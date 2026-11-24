@@ -177,6 +177,14 @@ where
     fn definition_source(&self) -> Option<SourceLocation> {
         self.as_ref().definition_source()
     }
+
+    fn label(&self) -> String {
+        self.as_ref().label()
+    }
+
+    fn description(&self) -> Option<String> {
+        self.as_ref().description()
+    }
 }
 
 #[cfg(test)]
@@ -279,5 +287,13 @@ mod tests {
         let t: std::sync::Arc<WithDefinition> = std::sync::Arc::new(WithDefinition);
         let source = t.definition_source().unwrap();
         assert_eq!((source.file.as_str(), source.line), ("src/steps.rs", 18));
+    }
+
+    #[test]
+    fn arc_wrapped_transition_forwards_label_and_description() {
+        let t: std::sync::Arc<WithDefinition> = std::sync::Arc::new(WithDefinition);
+        // Without forwarding, the default would report `WithDefinition>`.
+        assert_eq!(t.label(), "WithDefinition");
+        assert_eq!(t.description(), None);
     }
 }

@@ -63,6 +63,14 @@ where
         self.inner.definition_source()
     }
 
+    fn label(&self) -> String {
+        self.inner.label()
+    }
+
+    fn description(&self) -> Option<String> {
+        self.inner.description()
+    }
+
     async fn run(
         &self,
         input: From,

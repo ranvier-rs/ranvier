@@ -159,6 +159,9 @@ fn parallel_records_definitions_only_on_branches() {
         .filter(|node| matches!(node.kind, NodeKind::Atom))
         .collect();
     assert_eq!(atoms.len(), 2);
+    // `Arc` forwards the inner label, so shared branches keep their names.
+    assert_eq!(atoms[0].label, "defined_step");
+    assert_eq!(atoms[1].label, "ManualStep");
     assert_location(atoms[0].definition_source.as_ref(), DEFINED_LINE);
     assert!(atoms[1].definition_source.is_none());
     for atom in atoms {
@@ -170,6 +173,7 @@ fn parallel_records_definitions_only_on_branches() {
 fn traced_wrapper_forwards_the_inner_definition() {
     let traced = ranvier_core::telemetry::Traced::new(defined_step, "traced");
     assert_location(traced.definition_source().as_ref(), DEFINED_LINE);
+    assert_eq!(traced.label(), "defined_step");
 }
 
 #[cfg(feature = "streaming")]
