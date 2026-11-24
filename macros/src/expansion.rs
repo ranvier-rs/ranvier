@@ -63,6 +63,7 @@ pub(crate) fn expand_transition(
     };
 
     let definition_method = definition_source_method(&core_path, name);
+    let label_method = source_label_method(name);
 
     let expanded = quote! {
         #(#shared_attributes)*
@@ -85,6 +86,7 @@ pub(crate) fn expand_transition(
             #bus_policy_method
             #schema_method
             #definition_method
+            #label_method
 
             async fn run(
                 &self,
@@ -99,6 +101,18 @@ pub(crate) fn expand_transition(
     };
 
     Ok(expanded)
+}
+
+/// `label` for a generated transition: the source function name (macro
+/// contract section 3), not the hidden generated type's name that the trait
+/// default would report. A raw identifier is labelled without its `r#` prefix.
+pub(crate) fn source_label_method(name: &syn::Ident) -> TokenStream2 {
+    let label = syn::ext::IdentExt::unraw(name).to_string();
+    quote! {
+        fn label(&self) -> ::std::string::String {
+            ::std::string::String::from(#label)
+        }
+    }
 }
 
 /// `definition_source` for a generated transition: the file and line of the

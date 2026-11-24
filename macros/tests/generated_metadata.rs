@@ -91,6 +91,19 @@ fn definition_source_points_at_the_annotated_function() {
     assert!(source.column.is_none());
 }
 
+#[transition]
+async fn r#match() -> Outcome<(), Infallible> {
+    Outcome::next(())
+}
+
+#[test]
+fn label_is_the_source_function_name() {
+    // Macro contract section 3: the source function name is the default
+    // label, not the hidden generated type's name.
+    assert_eq!(located.label(), "located");
+    assert_eq!(r#match.label(), "match");
+}
+
 #[cfg(feature = "streaming")]
 mod streaming_definition {
     // The macro regenerates the signature with its own paths, so the stream
@@ -121,5 +134,10 @@ mod streaming_definition {
             .expect("#[streaming_transition] should record its definition");
         assert_eq!(source.file, file!());
         assert_eq!(source.line, STREAM_LINE);
+    }
+
+    #[test]
+    fn streaming_label_is_the_source_function_name() {
+        assert_eq!(located_stream.label(), "located_stream");
     }
 }

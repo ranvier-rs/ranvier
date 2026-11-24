@@ -65,6 +65,11 @@ fn nodes_record_definition_and_attachment_separately() {
 
     assert!(nodes[2].definition_source.is_none());
     assert_location(nodes[2].attachment_source.as_ref(), attach_manual_line);
+
+    // Macro contract section 3: a macro transition node is labelled with the
+    // source function name; a manual transition keeps the type-name default.
+    assert_eq!(nodes[1].label, "defined_step");
+    assert_eq!(nodes[2].label, "ManualStep");
 }
 
 #[test]

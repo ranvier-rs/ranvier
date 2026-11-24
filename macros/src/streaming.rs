@@ -43,6 +43,7 @@ pub(crate) fn expand(attr: TokenStream2, item: TokenStream2) -> syn::Result<Toke
     };
 
     let definition_method = crate::expansion::definition_source_method(&core_path, name);
+    let label_method = crate::expansion::source_label_method(name);
 
     Ok(quote! {
         #(#shared_attributes)*
@@ -64,6 +65,7 @@ pub(crate) fn expand(attr: TokenStream2, item: TokenStream2) -> syn::Result<Toke
             type Resources = #resource_type;
 
             #definition_method
+            #label_method
 
             async fn run_stream(
                 &self,
