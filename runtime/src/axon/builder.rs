@@ -1027,7 +1027,7 @@ where
                 .position()
                 .map(|(x, y)| ranvier_core::schematic::Position { x, y }),
             compensation_node_id: Some(comp_node_id.clone()),
-            input_schema: None,
+            input_schema: transition.input_schema(),
             output_schema: None,
             item_type: None,
             terminal: None,
@@ -1043,14 +1043,14 @@ where
             output_type: "void".to_string(),
             resource_type: type_name_of::<Res>(),
             metadata: Default::default(),
-            bus_capability: None,
+            bus_capability: bus_capability_schema_from_policy(compensation.bus_access_policy()),
             definition_source: compensation.definition_source(),
             attachment_source: None,
             position: compensation
                 .position()
                 .map(|(x, y)| ranvier_core::schematic::Position { x, y }),
             compensation_node_id: None,
-            input_schema: None,
+            input_schema: compensation.input_schema(),
             output_schema: None,
             item_type: None,
             terminal: None,
@@ -1296,14 +1296,14 @@ where
             output_type: "void".to_string(),
             resource_type: type_name_of::<Res>(),
             metadata: Default::default(),
-            bus_capability: None,
+            bus_capability: bus_capability_schema_from_policy(transition.bus_access_policy()),
             definition_source: transition.definition_source(),
             attachment_source: Some(SourceLocation::new(caller.file(), caller.line())),
             position: transition
                 .position()
                 .map(|(x, y)| ranvier_core::schematic::Position { x, y }),
             compensation_node_id: None,
-            input_schema: None,
+            input_schema: transition.input_schema(),
             output_schema: None,
             item_type: None,
             terminal: None,

@@ -13,6 +13,26 @@ pub mod __macro_support {
 
     #[cfg(feature = "schema")]
     pub use schemars;
+
+    /// Stand-in for `schemars` when the `schema` feature is disabled, so that
+    /// `#[transition(schema)]` fails with an actionable message instead of an
+    /// unresolved `schemars` path in generated code.
+    #[cfg(not(feature = "schema"))]
+    pub mod schemars {
+        pub use crate::__ranvier_schema_feature_disabled as schema_for;
+    }
+}
+
+/// Expansion target of `schema_for!` when the `schema` feature is disabled.
+#[cfg(not(feature = "schema"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __ranvier_schema_feature_disabled {
+    ($($tokens:tt)*) => {
+        ::core::compile_error!(
+            "`#[transition(schema)]` requires the `schema` feature: enable `ranvier/schema` when using the `ranvier` facade, or `ranvier-core/schema` with a direct `ranvier-core` dependency"
+        )
+    };
 }
 
 pub mod bus;

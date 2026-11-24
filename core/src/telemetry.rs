@@ -71,6 +71,18 @@ where
         self.inner.description()
     }
 
+    fn position(&self) -> Option<(f32, f32)> {
+        self.inner.position()
+    }
+
+    fn bus_access_policy(&self) -> Option<crate::bus::BusAccessPolicy> {
+        self.inner.bus_access_policy()
+    }
+
+    fn input_schema(&self) -> Option<serde_json::Value> {
+        self.inner.input_schema()
+    }
+
     async fn run(
         &self,
         input: From,

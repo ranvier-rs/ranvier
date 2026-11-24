@@ -185,6 +185,10 @@ where
     fn description(&self) -> Option<String> {
         self.as_ref().description()
     }
+
+    fn position(&self) -> Option<(f32, f32)> {
+        self.as_ref().position()
+    }
 }
 
 #[cfg(test)]
@@ -295,5 +299,74 @@ mod tests {
         // Without forwarding, the default would report `WithDefinition>`.
         assert_eq!(t.label(), "WithDefinition");
         assert_eq!(t.description(), None);
+    }
+
+    /// Overrides every metadata method so wrappers can be checked for forwarding.
+    struct FullMetadata;
+
+    #[async_trait]
+    impl Transition<i32, i32> for FullMetadata {
+        type Error = std::convert::Infallible;
+        type Resources = ();
+
+        fn label(&self) -> String {
+            "full".to_string()
+        }
+
+        fn description(&self) -> Option<String> {
+            Some("all metadata".to_string())
+        }
+
+        fn position(&self) -> Option<(f32, f32)> {
+            Some((12.0, 34.0))
+        }
+
+        fn bus_access_policy(&self) -> Option<BusAccessPolicy> {
+            Some(BusAccessPolicy::allow_only(vec![
+                crate::bus::BusTypeRef::of::<u8>(),
+            ]))
+        }
+
+        fn input_schema(&self) -> Option<serde_json::Value> {
+            Some(serde_json::json!({"type": "integer"}))
+        }
+
+        fn definition_source(&self) -> Option<SourceLocation> {
+            Some(SourceLocation::new("src/full.rs", 7))
+        }
+
+        async fn run(
+            &self,
+            state: i32,
+            _resources: &Self::Resources,
+            _bus: &mut Bus,
+        ) -> Outcome<i32, Self::Error> {
+            Outcome::Next(state)
+        }
+    }
+
+    fn assert_full_metadata<T: Transition<i32, i32>>(t: &T) {
+        assert_eq!(t.label(), "full");
+        assert_eq!(t.description().as_deref(), Some("all metadata"));
+        assert_eq!(t.position(), Some((12.0, 34.0)));
+        let policy = t.bus_access_policy().expect("bus policy forwarded");
+        assert_eq!(policy.allow.map(|a| a.len()), Some(1));
+        assert_eq!(
+            t.input_schema(),
+            Some(serde_json::json!({"type": "integer"}))
+        );
+        let source = t.definition_source().expect("definition source forwarded");
+        assert_eq!((source.file.as_str(), source.line), ("src/full.rs", 7));
+    }
+
+    #[test]
+    fn wrappers_forward_every_metadata_method() {
+        assert_full_metadata(&FullMetadata);
+        assert_full_metadata(&std::sync::Arc::new(FullMetadata));
+        assert_full_metadata(&crate::telemetry::Traced::new(FullMetadata, "full"));
+        assert_full_metadata(&std::sync::Arc::new(crate::telemetry::Traced::new(
+            FullMetadata,
+            "full",
+        )));
     }
 }

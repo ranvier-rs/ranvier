@@ -70,8 +70,8 @@ expectCompileFailure([
   'tests/compile/facade-schema-attribute/Cargo.toml',
   '--locked'
 ], [
-  'error[E0433]',
-  'could not find `schemars` in `__macro_support`'
+  '`#[transition(schema)]` requires the `schema` feature',
+  'enable `ranvier/schema`'
 ], 'facade schema attribute with schema feature disabled');
 run([
   'check',
