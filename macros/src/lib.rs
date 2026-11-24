@@ -19,8 +19,11 @@ pub fn transition(attr: TokenStream, item: TokenStream) -> TokenStream {
 
 /// Attribute macro to transform an async function into a `StreamingTransition` implementation.
 ///
-/// The function must return `Result<impl Stream<Item = T> + Send, E>`.
-/// The macro generates a zero-sized struct and `StreamingTransition` trait impl.
+/// The function must return `Result<impl Stream<Item = T> + Send, E>` or
+/// `Result<Pin<Box<dyn Stream<Item = T> + Send>>, E>`.
+/// The macro generates a doc-hidden zero-sized type that implements
+/// `StreamingTransition`, and a value with the function's name and visibility.
+/// Pass that value to `then_stream`; it is not a type.
 ///
 /// ## Parameter Binding
 ///
