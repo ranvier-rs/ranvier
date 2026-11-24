@@ -1284,6 +1284,8 @@ where
     {
         // NOTE: This currently only updates the Schematic.
         // For runtime compensation behavior, use `then_compensated`.
+        // The node still records the transition's metadata (schema, Bus
+        // capability) so the Schematic describes compensations consistently.
         let caller = Location::caller();
         let comp_node_id = uuid::Uuid::new_v4().to_string();
 

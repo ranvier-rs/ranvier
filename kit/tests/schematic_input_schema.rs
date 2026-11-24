@@ -29,7 +29,10 @@ async fn check(order: Order) -> Outcome<Order, String> {
     Outcome::next(order)
 }
 
-#[transition(schema)]
+/// Bus type the compensation may read; gives the compensation a Bus policy.
+pub struct AuditTrail;
+
+#[transition(schema, bus_allow = [AuditTrail])]
 async fn refund(_order: Order) -> Outcome<(), String> {
     Outcome::next(())
 }
@@ -59,97 +62,125 @@ fn node<'a>(schematic: &'a Schematic, label: &str, line: Option<u32>) -> &'a Nod
     found[0]
 }
 
-fn build() -> (Axon<Order, Order, String>, u32) {
-    let base = line!() + 1;
-    let axon = Axon::<Order, Order, String>::new("orders")
-        .then(check)
-        .then_with_retry(check, RetryPolicy::fixed(1, Duration::from_millis(1)))
-        .then_with_timeout(check, Duration::from_secs(1), || "timeout".to_string())
-        .then_compensated(check, refund)
-        .compensate_with(refund)
-        .parallel(
-            vec![Arc::new(check), Arc::new(plain)],
-            ParallelStrategy::AllMustSucceed,
-        )
-        .then(Traced::new(check, "traced"))
-        .then(Arc::new(check));
-    (axon, base)
+/// Attachment line of each builder call, recorded next to the call so the
+/// test does not depend on how rustfmt wraps the chain.
+struct Lines {
+    then: u32,
+    retry: u32,
+    timeout: u32,
+    compensated: u32,
+    compensate_with: u32,
+    parallel: u32,
+    traced: u32,
+    arc: u32,
 }
 
-fn assert_paths(schematic: &Schematic, base: u32) {
-    let expected = order_schema();
+fn build() -> (Axon<Order, Order, String>, Lines) {
+    let axon = Axon::<Order, Order, String>::new("orders");
+    let then = line!() + 1;
+    let axon = axon.then(check);
+    let retry = line!() + 1;
+    let axon = axon.then_with_retry(check, RetryPolicy::fixed(1, Duration::from_millis(1)));
+    let timeout = line!() + 1;
+    let axon = axon.then_with_timeout(check, Duration::from_secs(1), || "timeout".to_string());
+    let compensated = line!() + 1;
+    let axon = axon.then_compensated(check, refund);
+    let compensate_with = line!() + 1;
+    let axon = axon.compensate_with(refund);
+    let parallel = line!() + 1;
+    let axon = axon.parallel(
+        vec![Arc::new(check), Arc::new(plain)],
+        ParallelStrategy::AllMustSucceed,
+    );
+    let traced = line!() + 1;
+    let axon = axon.then(Traced::new(check, "traced"));
+    let arc = line!() + 1;
+    let axon = axon.then(Arc::new(check));
+    let lines = Lines {
+        then,
+        retry,
+        timeout,
+        compensated,
+        compensate_with,
+        parallel,
+        traced,
+        arc,
+    };
+    (axon, lines)
+}
+
+fn assert_paths(schematic: &Schematic, at: &Lines) {
+    let expected = Some(order_schema());
     let schema_of =
         |label: &str, line: Option<u32>| node(schematic, label, line).input_schema.clone();
+    let cases = [
+        ("then", "check", Some(at.then), true),
+        ("then_with_retry", "check", Some(at.retry), true),
+        ("then_with_timeout", "check", Some(at.timeout), true),
+        (
+            "then_compensated primary",
+            "check",
+            Some(at.compensated),
+            true,
+        ),
+        (
+            "then_compensated compensation",
+            "Compensate: refund",
+            None,
+            true,
+        ),
+        ("compensate_with", "refund", Some(at.compensate_with), true),
+        (
+            "parallel branch with schema",
+            "check",
+            Some(at.parallel),
+            true,
+        ),
+        (
+            "parallel branch without schema",
+            "plain",
+            Some(at.parallel),
+            false,
+        ),
+        ("Traced wrapper", "check", Some(at.traced), true),
+        ("Arc wrapper", "check", Some(at.arc), true),
+    ];
+    for (path, label, line, has_schema) in cases {
+        let want = if has_schema { expected.clone() } else { None };
+        assert_eq!(schema_of(label, line), want, "{path}");
+    }
 
-    assert_eq!(
-        schema_of("check", Some(base + 1)),
-        Some(expected.clone()),
-        "then"
-    );
-    assert_eq!(
-        schema_of("check", Some(base + 2)),
-        Some(expected.clone()),
-        "then_with_retry"
-    );
-    assert_eq!(
-        schema_of("check", Some(base + 3)),
-        Some(expected.clone()),
-        "then_with_timeout"
-    );
-    assert_eq!(
-        schema_of("check", Some(base + 4)),
-        Some(expected.clone()),
-        "then_compensated primary"
-    );
-    assert_eq!(
-        schema_of("Compensate: refund", None),
-        Some(expected.clone()),
-        "then_compensated compensation"
-    );
-    assert_eq!(
-        schema_of("refund", Some(base + 5)),
-        Some(expected.clone()),
-        "compensate_with"
-    );
-    assert_eq!(
-        schema_of("check", Some(base + 6)),
-        Some(expected.clone()),
-        "parallel branch with schema"
-    );
-    assert_eq!(
-        schema_of("plain", Some(base + 6)),
-        None,
-        "parallel branch without schema"
-    );
-    assert_eq!(
-        schema_of("check", Some(base + 7)),
-        Some(expected.clone()),
-        "Traced wrapper"
-    );
-    assert_eq!(
-        schema_of("check", Some(base + 8)),
-        Some(expected),
-        "Arc wrapper"
-    );
+    // Compensation nodes also carry the compensation's Bus capability.
+    for (label, line) in [
+        ("Compensate: refund", None),
+        ("refund", Some(at.compensate_with)),
+    ] {
+        assert!(
+            node(schematic, label, line).bus_capability.is_some(),
+            "{label} should record the compensation Bus capability"
+        );
+    }
 }
 
 #[test]
 fn every_transition_path_carries_the_input_schema() {
-    let (axon, base) = build();
-    assert_paths(&axon.schematic, base);
+    let (axon, lines) = build();
+    assert_paths(&axon.schematic, &lines);
 }
 
 #[test]
 fn input_schema_survives_schematic_serialization() {
-    let (axon, base) = build();
+    let (axon, lines) = build();
     let json = serde_json::to_string(&axon.schematic).unwrap();
     let parsed: Schematic = serde_json::from_str(&json).unwrap();
-    assert_paths(&parsed, base);
+    assert_paths(&parsed, &lines);
 }
 
 #[test]
 fn order_schema_snapshot() {
-    // Fixed snapshot of the wire value for one representative input type.
+    // Fixed snapshot of the wire value for one representative input type. The
+    // shape follows schemars 1.x (pinned by Cargo.lock); a schemars upgrade may
+    // change it.
     assert_eq!(
         order_schema(),
         serde_json::json!({
