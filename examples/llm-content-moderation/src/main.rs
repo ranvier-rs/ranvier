@@ -50,11 +50,7 @@ fn health_circuit() -> Axon<(), serde_json::Value, String> {
     use ranvier_macros::transition;
 
     #[transition]
-    async fn health_check(
-        _input: (),
-        _res: &(),
-        _bus: &mut Bus,
-    ) -> Outcome<serde_json::Value, String> {
+    async fn health_check() -> Outcome<serde_json::Value, String> {
         Outcome::Next(serde_json::json!({
             "status": "ok",
             "service": "llm-content-moderation",

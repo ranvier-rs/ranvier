@@ -36,18 +36,14 @@ use ranvier_runtime::Axon;
 
 // ── Transitions ──────────────────────────────────────────────────────────
 
-#[transition]
-async fn greet(_state: (), _resources: &RanvierConfig, _bus: &mut Bus) -> Outcome<String, String> {
+#[transition(resources = RanvierConfig)]
+async fn greet() -> Outcome<String, String> {
     tracing::info!("Processing greet request");
     Outcome::Next("Hello from Ranvier with telemetry!".to_string())
 }
 
-#[transition]
-async fn health_info(
-    _state: (),
-    _resources: &RanvierConfig,
-    _bus: &mut Bus,
-) -> Outcome<String, String> {
+#[transition(resources = RanvierConfig)]
+async fn health_info() -> Outcome<String, String> {
     let config = _resources;
     let info = serde_json::json!({
         "service": config.telemetry.service_name,

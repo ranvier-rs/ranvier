@@ -6,7 +6,7 @@ use ranvier_macros::transition;
 
 /// Get order by ID — reads `:id` path param via `BusHttpExt::path_param()`.
 #[transition]
-pub async fn get_order(_input: (), _res: &(), bus: &mut Bus) -> Outcome<serde_json::Value, String> {
+pub async fn get_order(bus: &mut Bus) -> Outcome<serde_json::Value, String> {
     let auth_header = bus
         .read::<Vec<(String, String)>>()
         .and_then(|headers| {

@@ -52,17 +52,17 @@ enum DemoRouteError {
 }
 
 #[transition]
-async fn order_route(_state: (), _resources: &(), _bus: &mut Bus) -> Outcome<String, String> {
+async fn order_route() -> Outcome<String, String> {
     Outcome::Next("route:/orders/:id".to_string())
 }
 
 #[transition]
-async fn asset_route(_state: (), _resources: &(), _bus: &mut Bus) -> Outcome<String, String> {
+async fn asset_route() -> Outcome<String, String> {
     Outcome::Next("route:/assets/*path".to_string())
 }
 
 #[transition]
-async fn not_found_route(_state: (), _resources: &(), _bus: &mut Bus) -> Outcome<String, String> {
+async fn not_found_route() -> Outcome<String, String> {
     Outcome::Next("route:fallback".to_string())
 }
 
@@ -79,29 +79,17 @@ fn fallback_circuit() -> Axon<(), String, String> {
 }
 
 #[transition]
-async fn unauthorized_route(
-    _state: (),
-    _resources: &(),
-    _bus: &mut Bus,
-) -> Outcome<String, DemoRouteError> {
+async fn unauthorized_route() -> Outcome<String, DemoRouteError> {
     Outcome::Fault(DemoRouteError::Unauthorized)
 }
 
 #[transition]
-async fn missing_route(
-    _state: (),
-    _resources: &(),
-    _bus: &mut Bus,
-) -> Outcome<String, DemoRouteError> {
+async fn missing_route() -> Outcome<String, DemoRouteError> {
     Outcome::Fault(DemoRouteError::Missing)
 }
 
 #[transition]
-async fn internal_route(
-    _state: (),
-    _resources: &(),
-    _bus: &mut Bus,
-) -> Outcome<String, DemoRouteError> {
+async fn internal_route() -> Outcome<String, DemoRouteError> {
     Outcome::Fault(DemoRouteError::Internal)
 }
 

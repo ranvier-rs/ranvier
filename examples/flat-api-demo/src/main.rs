@@ -41,7 +41,7 @@ struct MyResources {
 
 // 2. Define Transitions with Macros
 #[transition(resources = MyResources)]
-async fn init_state(_input: ()) -> Outcome<i32, String> {
+async fn init_state() -> Outcome<i32, String> {
     Outcome::Next(10i32)
 }
 
@@ -62,7 +62,7 @@ async fn add_three(input: i32) -> Outcome<i32, String> {
 }
 
 #[transition(resources = MyResources)]
-async fn pass_through(input: i32, _bus: &mut Bus) -> Outcome<i32, String> {
+async fn pass_through(input: i32) -> Outcome<i32, String> {
     Outcome::Next(input)
 }
 

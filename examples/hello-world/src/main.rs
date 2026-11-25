@@ -39,13 +39,13 @@ use ranvier_runtime::Axon;
 
 /// First Transition: Generate greeting message
 #[transition]
-async fn greet(_state: (), _resources: &(), _bus: &mut Bus) -> Outcome<String, String> {
+async fn greet() -> Outcome<String, String> {
     Outcome::Next("Hello, Ranvier!".to_string())
 }
 
 /// Second Transition: Add emoji to message
 #[transition]
-async fn exclaim(state: String, _resources: &(), _bus: &mut Bus) -> Outcome<String, String> {
+async fn exclaim(state: String) -> Outcome<String, String> {
     Outcome::Next(format!("{} 🚀", state))
 }
 

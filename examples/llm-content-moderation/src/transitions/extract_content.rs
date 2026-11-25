@@ -7,11 +7,7 @@ use ranvier_macros::transition;
 /// No manual JSON parsing needed: the HTTP ingress auto-deserializes
 /// the request body into `ContentInput` and passes it as the pipeline input.
 #[transition]
-pub async fn extract_content(
-    content: ContentInput,
-    _res: &(),
-    _bus: &mut Bus,
-) -> Outcome<serde_json::Value, String> {
+pub async fn extract_content(content: ContentInput) -> Outcome<serde_json::Value, String> {
     if content.text.trim().is_empty() {
         return Outcome::Fault("Content text cannot be empty".to_string());
     }

@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex};
 #[transition]
 pub async fn create_todo(
     request: CreateTodoRequest,
-    _res: &(),
     bus: &mut Bus,
 ) -> Outcome<serde_json::Value, String> {
     if let Err(error) = auth::require_claims(bus) {

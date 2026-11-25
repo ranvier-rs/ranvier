@@ -5,7 +5,6 @@ use ranvier_macros::transition;
 #[transition]
 pub async fn login(
     input: serde_json::Value,
-    _res: &(),
     bus: &mut ranvier_core::Bus,
 ) -> Outcome<serde_json::Value, String> {
     let username = input.get("username").and_then(|v| v.as_str()).unwrap_or("");

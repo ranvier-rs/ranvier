@@ -33,7 +33,7 @@ fn local_demo_outcome<T, E>(
 }
 
 #[transition(bus_allow = [i32])]
-async fn allowed_read(_state: (), bus: &mut Bus) -> Outcome<i32, String> {
+async fn allowed_read(bus: &mut Bus) -> Outcome<i32, String> {
     match bus.get::<i32>() {
         Ok(value) => Outcome::next(*value),
         Err(err) => Outcome::fault(err.to_string()),
@@ -41,7 +41,7 @@ async fn allowed_read(_state: (), bus: &mut Bus) -> Outcome<i32, String> {
 }
 
 #[transition(bus_allow = [i32], bus_deny = [String])]
-async fn blocked_read(_state: (), bus: &mut Bus) -> Outcome<(), String> {
+async fn blocked_read(bus: &mut Bus) -> Outcome<(), String> {
     match bus.get::<String>() {
         Ok(_) => Outcome::next(()),
         Err(err) => Outcome::fault(err.to_string()),
@@ -49,7 +49,7 @@ async fn blocked_read(_state: (), bus: &mut Bus) -> Outcome<(), String> {
 }
 
 #[transition(bus_allow = [i32], bus_deny = [String])]
-async fn blocked_write(_state: (), bus: &mut Bus) -> Outcome<(), String> {
+async fn blocked_write(bus: &mut Bus) -> Outcome<(), String> {
     match bus.try_insert("attempted-private-value".to_string()) {
         Ok(()) => Outcome::Next(()),
         Err(_) => Outcome::Fault("bus_write_denied".into()),
@@ -103,7 +103,7 @@ mod tests {
     // This transition deliberately attempts denied operations for a guard test;
     // its unit outcome is not acknowledgement of the attempted String writes.
     #[transition(bus_allow = [i32], bus_deny = [String])]
-    async fn attempt_guarded_writes(_state: (), bus: &mut Bus) -> Outcome<(), String> {
+    async fn attempt_guarded_writes(bus: &mut Bus) -> Outcome<(), String> {
         bus.insert(42_i32);
         bus.insert("denied-local".to_string());
         bus.insert_shared("denied-shared".to_string());

@@ -4,11 +4,7 @@ use ranvier_macros::transition;
 use std::time::Duration;
 
 #[transition]
-async fn concurrent_task(
-    _input: (),
-    _res: &(),
-    _bus: &mut Bus,
-) -> Outcome<serde_json::Value, Never> {
+async fn concurrent_task() -> Outcome<serde_json::Value, Never> {
     // Simulate a small I/O delay or async operation
     // This tests how well the Ranvier runtime handles many concurrent async tasks
     tokio::time::sleep(Duration::from_millis(5)).await;

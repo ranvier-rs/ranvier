@@ -77,7 +77,7 @@ enum AppError {
 
 /// Protected handler reads identity transferred by the adapter to a fresh Bus.
 #[transition]
-async fn protected_handler(_input: (), _res: &(), bus: &mut Bus) -> Outcome<Response, AppError> {
+async fn protected_handler(bus: &mut Bus) -> Outcome<Response, AppError> {
     let Some(auth) = bus.read::<auth::AuthContext>() else {
         return Outcome::Fault(AppError::Unauthenticated);
     };

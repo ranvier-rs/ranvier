@@ -9,7 +9,7 @@ struct WorkflowState {
 }
 
 #[transition]
-async fn step1(_input: (), _res: &(), _bus: &mut Bus) -> Outcome<WorkflowState, Never> {
+async fn step1() -> Outcome<WorkflowState, Never> {
     Outcome::Next(WorkflowState {
         counter: 1,
         steps_completed: vec!["step1".to_string()],
@@ -17,22 +17,14 @@ async fn step1(_input: (), _res: &(), _bus: &mut Bus) -> Outcome<WorkflowState, 
 }
 
 #[transition]
-async fn step2(
-    mut state: WorkflowState,
-    _res: &(),
-    _bus: &mut Bus,
-) -> Outcome<WorkflowState, Never> {
+async fn step2(mut state: WorkflowState) -> Outcome<WorkflowState, Never> {
     state.counter *= 10;
     state.steps_completed.push("step2".to_string());
     Outcome::Next(state)
 }
 
 #[transition]
-async fn step3(
-    mut state: WorkflowState,
-    _res: &(),
-    _bus: &mut Bus,
-) -> Outcome<serde_json::Value, Never> {
+async fn step3(mut state: WorkflowState) -> Outcome<serde_json::Value, Never> {
     state.counter += 5;
     state.steps_completed.push("step3".to_string());
 

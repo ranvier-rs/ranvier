@@ -4,11 +4,7 @@ use ranvier_http::PathParams;
 use ranvier_macros::transition;
 
 #[transition]
-pub async fn room_history(
-    _input: (),
-    _res: &(),
-    bus: &mut ranvier_core::Bus,
-) -> Outcome<serde_json::Value, String> {
+pub async fn room_history(bus: &mut ranvier_core::Bus) -> Outcome<serde_json::Value, String> {
     let room_id = bus
         .get_cloned::<PathParams>()
         .ok()

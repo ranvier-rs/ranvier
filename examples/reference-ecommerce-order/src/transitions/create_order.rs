@@ -13,7 +13,6 @@ use ranvier_macros::transition;
 #[transition]
 pub async fn create_order(
     request: CreateOrderRequest,
-    _res: &(),
     bus: &mut Bus,
 ) -> Outcome<serde_json::Value, String> {
     // Extract JWT from Authorization header (injected into Bus by bus_injector)

@@ -6,7 +6,6 @@ use ranvier_macros::transition;
 #[transition]
 pub async fn schedule_shipping(
     input: serde_json::Value,
-    _res: &(),
     bus: &mut Bus,
 ) -> Outcome<serde_json::Value, String> {
     let order_id = input["id"].as_u64().unwrap_or(0);

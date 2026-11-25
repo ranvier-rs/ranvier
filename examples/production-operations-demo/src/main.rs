@@ -38,11 +38,7 @@ use ranvier_runtime::Axon;
 // ── Transitions ───────────────────────────────────────────────────────────
 
 #[transition]
-async fn hello(
-    _input: (),
-    _res: &(),
-    _bus: &mut ranvier_core::Bus,
-) -> ranvier_core::Outcome<serde_json::Value, String> {
+async fn hello() -> ranvier_core::Outcome<serde_json::Value, String> {
     ranvier_core::Outcome::Next(serde_json::json!({
         "service": "production-operations-demo",
         "docs": "GET /health, GET /readyz, GET /livez, Inspector :3001/metrics"
@@ -50,11 +46,7 @@ async fn hello(
 }
 
 #[transition]
-async fn order_handler(
-    _input: (),
-    _res: &(),
-    _bus: &mut ranvier_core::Bus,
-) -> ranvier_core::Outcome<serde_json::Value, String> {
+async fn order_handler() -> ranvier_core::Outcome<serde_json::Value, String> {
     // Simulate order processing
     tokio::time::sleep(std::time::Duration::from_millis(10)).await;
 

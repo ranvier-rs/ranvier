@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 /// Get todo by ID — reads `:id` path param via `BusHttpExt::path_param()`.
 #[transition]
-pub async fn get_todo(_input: (), _res: &(), bus: &mut Bus) -> Outcome<serde_json::Value, String> {
+pub async fn get_todo(bus: &mut Bus) -> Outcome<serde_json::Value, String> {
     if let Err(error) = auth::require_claims(bus) {
         return Outcome::Fault(error);
     }

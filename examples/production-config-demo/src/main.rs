@@ -30,8 +30,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 #[transition]
 async fn health_status(
-    _input: (),
-    _res: &(),
     bus: &mut ranvier_core::Bus,
 ) -> ranvier_core::Outcome<serde_json::Value, String> {
     let count = bus
@@ -47,11 +45,7 @@ async fn health_status(
 }
 
 #[transition]
-async fn hello(
-    _input: (),
-    _res: &(),
-    _bus: &mut ranvier_core::Bus,
-) -> ranvier_core::Outcome<serde_json::Value, String> {
+async fn hello() -> ranvier_core::Outcome<serde_json::Value, String> {
     ranvier_core::Outcome::Next(serde_json::json!({
         "message": "Hello from Ranvier production config demo!",
         "docs": "See ranvier.toml for configuration options"

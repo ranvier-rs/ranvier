@@ -5,7 +5,7 @@ use ranvier_macros::transition;
 use ranvier_runtime::prelude::*;
 
 #[transition]
-async fn increment(input: i64, _res: &(), _bus: &mut Bus) -> Outcome<i64, Never> {
+async fn increment(input: i64) -> Outcome<i64, Never> {
     Outcome::Next(input + 1)
 }
 

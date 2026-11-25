@@ -5,7 +5,7 @@ use ranvier_macros::transition;
 use ranvier_runtime::prelude::*;
 
 #[transition]
-async fn identity_logic(input: String, _res: &(), _bus: &mut Bus) -> Outcome<String, Never> {
+async fn identity_logic(input: String) -> Outcome<String, Never> {
     Outcome::Next(input)
 }
 

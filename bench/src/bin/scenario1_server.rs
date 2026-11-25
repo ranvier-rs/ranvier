@@ -3,7 +3,7 @@ use ranvier_core::Never;
 use ranvier_macros::transition;
 
 #[transition]
-async fn json_logic(_input: (), _res: &(), _bus: &mut Bus) -> Outcome<serde_json::Value, Never> {
+async fn json_logic() -> Outcome<serde_json::Value, Never> {
     Outcome::Next(serde_json::json!({
         "message": "Hello, World!",
         "status": 200

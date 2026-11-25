@@ -53,11 +53,7 @@ struct TransformRequest {
 // ── Traditional macro transition (complex step) ─────────────────────
 
 #[transition]
-async fn repeat_text(
-    input: String,
-    _res: &(),
-    bus: &mut Bus,
-) -> Outcome<serde_json::Value, String> {
+async fn repeat_text(input: String, bus: &mut Bus) -> Outcome<serde_json::Value, String> {
     let multiplier = bus.read::<usize>().copied().unwrap_or(1);
 
     let repeated = input.repeat(multiplier);

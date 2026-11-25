@@ -6,7 +6,6 @@ use ranvier_macros::transition;
 #[transition]
 pub async fn create_room(
     input: serde_json::Value,
-    _res: &(),
     bus: &mut ranvier_core::Bus,
 ) -> Outcome<serde_json::Value, String> {
     // Verify auth

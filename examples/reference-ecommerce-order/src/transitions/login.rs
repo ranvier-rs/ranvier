@@ -8,7 +8,7 @@ use ranvier_macros::transition;
 /// No manual JSON parsing needed: the HTTP ingress auto-deserializes
 /// the request body and passes it as the typed Axon input.
 #[transition]
-pub async fn login(req: LoginReq, _res: &(), _bus: &mut Bus) -> Outcome<serde_json::Value, String> {
+pub async fn login(req: LoginReq) -> Outcome<serde_json::Value, String> {
     // Demo credentials
     if req.username == "merchant" && req.password == "merchant123" {
         let token = auth::create_token(&req.username, &req.tenant_id, "merchant");

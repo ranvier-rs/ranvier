@@ -10,11 +10,7 @@ use ranvier_macros::transition;
 /// - Unsafe category + confidence 0.7..0.9  -> Flag for manual review
 /// - Unsafe category + confidence < 0.7     -> Approve (low-confidence, allow through)
 #[transition]
-pub async fn apply_policy(
-    input: serde_json::Value,
-    _res: &(),
-    _bus: &mut Bus,
-) -> Outcome<serde_json::Value, String> {
+pub async fn apply_policy(input: serde_json::Value) -> Outcome<serde_json::Value, String> {
     let text = input["text"].as_str().unwrap_or("").to_string();
     let user_id = input["user_id"].as_str().unwrap_or("").to_string();
 

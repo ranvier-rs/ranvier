@@ -38,9 +38,7 @@
 //! **With `#[transition]` macro** (same behavior, less boilerplate):
 //! ```rust,ignore
 //! #[transition]
-//! async fn validate(input: OrderRequest, _res: &(), _bus: &mut Bus)
-//!     -> Outcome<ValidatedOrder, String>
-//! {
+//! async fn validate(input: OrderRequest) -> Outcome<ValidatedOrder, String> {
 //!     // ... validation logic ...
 //! }
 //! ```
@@ -95,11 +93,7 @@ struct ProcessedOrder {
 /// Validates incoming orders.
 /// The macro generates a `validate` struct that implements `Transition<OrderRequest, ValidatedOrder>`.
 #[transition]
-async fn validate(
-    input: OrderRequest,
-    _res: &(),
-    _bus: &mut Bus,
-) -> Outcome<ValidatedOrder, String> {
+async fn validate(input: OrderRequest) -> Outcome<ValidatedOrder, String> {
     if !input.amount.is_finite() || input.amount <= 0.0 {
         return Outcome::fault("Invalid amount".into());
     }
@@ -121,11 +115,7 @@ async fn validate(
 /// Processes validated orders — applies tax and finalizes.
 /// The macro infers Resources = () and Error = String from the signature.
 #[transition]
-async fn process(
-    input: ValidatedOrder,
-    _res: &(),
-    _bus: &mut Bus,
-) -> Outcome<ProcessedOrder, String> {
+async fn process(input: ValidatedOrder) -> Outcome<ProcessedOrder, String> {
     if !input.validated || !input.amount.is_finite() || input.amount < 0.0 {
         return Outcome::fault("Invalid validated order".into());
     }
@@ -144,11 +134,7 @@ async fn process(
 
 /// Only allowed to read `f64` (discount rate) from Bus.
 #[transition(bus_allow = [f64])]
-async fn apply_discount(
-    input: ValidatedOrder,
-    _res: &(),
-    bus: &mut Bus,
-) -> Outcome<ValidatedOrder, String> {
+async fn apply_discount(input: ValidatedOrder, bus: &mut Bus) -> Outcome<ValidatedOrder, String> {
     if !input.validated || !input.amount.is_finite() || input.amount < 0.0 {
         return Outcome::fault("Invalid validated order".into());
     }
@@ -168,11 +154,7 @@ async fn apply_discount(
 
 /// Denied from accessing `String` (secrets) in Bus.
 #[transition(bus_deny = [String])]
-async fn finalize(
-    input: ProcessedOrder,
-    _res: &(),
-    _bus: &mut Bus,
-) -> Outcome<ProcessedOrder, String> {
+async fn finalize(input: ProcessedOrder) -> Outcome<ProcessedOrder, String> {
     Outcome::next(ProcessedOrder {
         status: format!("{} (finalized)", input.status),
         ..input

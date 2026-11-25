@@ -8,11 +8,7 @@ use ranvier_macros::transition;
 /// classify content. For CI/demo purposes we simulate classification with
 /// keyword pattern matching and return a `ModerationResult`.
 #[transition]
-pub async fn moderate_content(
-    input: serde_json::Value,
-    _res: &(),
-    _bus: &mut Bus,
-) -> Outcome<serde_json::Value, String> {
+pub async fn moderate_content(input: serde_json::Value) -> Outcome<serde_json::Value, String> {
     let content: ContentInput = match serde_json::from_value(input) {
         Ok(c) => c,
         Err(e) => return Outcome::Fault(format!("Failed to parse content input: {e}")),

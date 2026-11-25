@@ -10,7 +10,7 @@
 //! use ranvier_http::prelude::*;
 //!
 //! #[transition]
-//! async fn list_items(_: (), _: &(), bus: &mut Bus) -> Outcome<Paginated<Item>, String> {
+//! async fn list_items(bus: &mut Bus) -> Outcome<Paginated<Item>, String> {
 //!     let page = PageParams::from_bus(bus);
 //!     let pool = try_outcome!(bus.get_cloned::<PgPool>(), "PgPool");
 //!

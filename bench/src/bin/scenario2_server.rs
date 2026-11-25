@@ -12,7 +12,7 @@ struct Claims {
 
 /// Transition that verifies JWT token from Authorization header in Bus.
 #[transition]
-async fn verify_token(_input: (), _res: &(), bus: &mut Bus) -> Outcome<Claims, String> {
+async fn verify_token(bus: &mut Bus) -> Outcome<Claims, String> {
     let headers: http::HeaderMap = bus.read::<http::HeaderMap>().cloned().unwrap_or_default();
     let bearer: Option<&str> = headers
         .get("authorization")
@@ -43,11 +43,7 @@ async fn verify_token(_input: (), _res: &(), bus: &mut Bus) -> Outcome<Claims, S
 }
 
 #[transition]
-async fn final_response(
-    claims: Claims,
-    _res: &(),
-    _bus: &mut Bus,
-) -> Outcome<serde_json::Value, String> {
+async fn final_response(claims: Claims) -> Outcome<serde_json::Value, String> {
     Outcome::Next(serde_json::json!({
         "subject": claims.sub,
         "message": "Access Granted via Typed Bus Capability"

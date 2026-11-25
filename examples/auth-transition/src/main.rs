@@ -96,12 +96,8 @@ enum AppError {
 ///
 /// Expects `IamToken` in Bus (similar to auth-jwt-role-demo pattern).
 /// Returns `AuthContext` which is stored in Bus.
-#[transition]
-async fn authenticate(
-    _input: (),
-    _res: &AuthResources,
-    bus: &mut Bus,
-) -> Outcome<AuthContext, AppError> {
+#[transition(resources = AuthResources)]
+async fn authenticate(bus: &mut Bus) -> Outcome<AuthContext, AppError> {
     if matches!(
         bus.get::<AuthContext>(),
         Err(ranvier_core::BusAccessError::Unauthorized { .. })
@@ -141,12 +137,8 @@ async fn authenticate(
 /// Transition 2: Check role-based authorization.
 ///
 /// Reads `AuthContext` from Bus (stored by `authenticate`).
-#[transition]
-async fn authorize(
-    _input: AuthContext,
-    _res: &AuthResources,
-    bus: &mut Bus,
-) -> Outcome<(), AppError> {
+#[transition(resources = AuthResources)]
+async fn authorize(_input: AuthContext, bus: &mut Bus) -> Outcome<(), AppError> {
     let auth = match bus.get_cloned::<AuthContext>() {
         Ok(auth) => auth,
         Err(_) => return Outcome::Fault(AppError::Auth("Authentication required".into())),
@@ -169,12 +161,8 @@ async fn authorize(
 /// Transition 3: Protected business logic handler.
 ///
 /// Reads `AuthContext` from Bus (stored by `authenticate`).
-#[transition]
-async fn protected_handler(
-    _input: (),
-    _res: &AuthResources,
-    bus: &mut Bus,
-) -> Outcome<Response, AppError> {
+#[transition(resources = AuthResources)]
+async fn protected_handler(bus: &mut Bus) -> Outcome<Response, AppError> {
     let auth = match bus.get_cloned::<AuthContext>() {
         Ok(auth) => auth,
         Err(_) => return Outcome::Fault(AppError::Auth("Authentication required".into())),

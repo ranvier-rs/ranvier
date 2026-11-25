@@ -210,11 +210,7 @@ mod tests {
     }
 
     #[ranvier_macros::transition]
-    async fn fail_private(
-        _input: (),
-        _res: &(),
-        _bus: &mut Bus,
-    ) -> Outcome<DomainResponse, AppError> {
+    async fn fail_private() -> Outcome<DomainResponse, AppError> {
         Outcome::Fault(AppError::Internal("private-backend-secret".into()))
     }
 

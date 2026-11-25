@@ -131,7 +131,7 @@ pub use transition::Transition;
 /// use ranvier_core::prelude::*;
 ///
 /// #[transition]
-/// async fn my_transition(input: String, _res: &(), bus: &mut Bus) -> Outcome<i32, String> {
+/// async fn my_transition(input: String) -> Outcome<i32, String> {
 ///     let parsed = try_outcome!(input.parse::<i32>(), "parse failed");
 ///     Outcome::Next(parsed * 2)
 /// }

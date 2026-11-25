@@ -4,11 +4,7 @@ use ranvier_core::prelude::*;
 use ranvier_macros::transition;
 
 #[transition]
-pub async fn list_orders(
-    _input: (),
-    _res: &(),
-    bus: &mut Bus,
-) -> Outcome<serde_json::Value, String> {
+pub async fn list_orders(bus: &mut Bus) -> Outcome<serde_json::Value, String> {
     let auth_header = bus
         .read::<Vec<(String, String)>>()
         .and_then(|headers| {
