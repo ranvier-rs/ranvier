@@ -42,9 +42,8 @@ async fn greet() -> Outcome<String, String> {
     Outcome::Next("Hello from Ranvier with telemetry!".to_string())
 }
 
-#[transition(resources = RanvierConfig)]
-async fn health_info() -> Outcome<String, String> {
-    let config = _resources;
+#[transition]
+async fn health_info(config: &RanvierConfig) -> Outcome<String, String> {
     let info = serde_json::json!({
         "service": config.telemetry.service_name,
         "otlp_endpoint_configured": config.telemetry.otlp_endpoint.is_some(),

@@ -153,6 +153,7 @@ async fn apply_discount(input: ValidatedOrder, bus: &mut Bus) -> Outcome<Validat
 }
 
 /// Denied from accessing `String` (secrets) in Bus.
+/// The policy wraps the run even though this function takes no Bus parameter.
 #[transition(bus_deny = [String])]
 async fn finalize(input: ProcessedOrder) -> Outcome<ProcessedOrder, String> {
     Outcome::next(ProcessedOrder {

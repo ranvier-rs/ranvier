@@ -96,8 +96,8 @@ enum AppError {
 ///
 /// Expects `IamToken` in Bus (similar to auth-jwt-role-demo pattern).
 /// Returns `AuthContext` which is stored in Bus.
-#[transition(resources = AuthResources)]
-async fn authenticate(bus: &mut Bus) -> Outcome<AuthContext, AppError> {
+#[transition]
+async fn authenticate(res: &AuthResources, bus: &mut Bus) -> Outcome<AuthContext, AppError> {
     if matches!(
         bus.get::<AuthContext>(),
         Err(ranvier_core::BusAccessError::Unauthorized { .. })
@@ -120,7 +120,7 @@ async fn authenticate(bus: &mut Bus) -> Outcome<AuthContext, AppError> {
     };
 
     // Validate JWT
-    let auth_ctx = match validate_jwt(&token, &_res.jwt_secret) {
+    let auth_ctx = match validate_jwt(&token, &res.jwt_secret) {
         Ok(ctx) => ctx,
         Err(e) => return Outcome::Fault(AppError::Auth(e.to_string())),
     };
