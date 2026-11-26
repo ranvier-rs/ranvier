@@ -2,7 +2,7 @@
 // Custom Error Type
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_40_custom_error_type {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use serde::{Serialize, Deserialize};
 use thiserror::Error;
 
@@ -22,7 +22,7 @@ enum AppError {
 // Transition with Custom Error
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_41_transition_with_custom_error {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier_core::prelude::*;
 use async_trait::async_trait;
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, thiserror::Error)]
@@ -66,7 +66,7 @@ impl Transition<Input, Output> for MyStep {
 // Error Conversion
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_42_error_conversion {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 #[derive(Debug)]
 enum AppError {
     Validation(String),

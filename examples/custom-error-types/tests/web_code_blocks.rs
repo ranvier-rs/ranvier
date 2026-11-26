@@ -1,7 +1,7 @@
 // Generated from public web strings by web/scripts/extract-code-blocks-fixture.mjs. Do not edit.
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod getting_started_errors_en {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 #[derive(Debug, Error, Serialize, Deserialize)]
@@ -15,7 +15,7 @@ enum AppError {
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod getting_started_errors_ko {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 #[derive(Debug, Error, Serialize, Deserialize)]
@@ -29,7 +29,7 @@ enum AppError {
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_errors_en {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 #[derive(Debug, Error, Serialize, Deserialize)]
@@ -45,7 +45,7 @@ enum OrderError {
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_errors_ko {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 #[derive(Debug, Error, Serialize, Deserialize)]

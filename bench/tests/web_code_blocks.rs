@@ -1,7 +1,7 @@
 // Generated from public web strings by web/scripts/extract-code-blocks-fixture.mjs. Do not edit.
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod getting_started_pipeline {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct ValidateInput;
@@ -44,7 +44,7 @@ let _ = axon;
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod getting_started_tenant_en {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 fn build(bus: &mut Bus) {
 bus.insert(TenantId::new("tenant-a"));
@@ -56,7 +56,7 @@ let _ = tenant;
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod getting_started_tenant_ko {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 fn build(bus: &mut Bus) {
 bus.insert(TenantId::new("tenant-a"));
@@ -68,7 +68,7 @@ let _ = tenant;
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod dlq_policy {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 fn build(axon: Axon<String, String, String>) {
 axon.with_dlq_policy(DlqPolicy::RetryThenDlq {
@@ -80,7 +80,7 @@ axon.with_dlq_policy(DlqPolicy::RetryThenDlq {
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_resources {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 use async_trait::async_trait;
 #[derive(Clone)]
@@ -105,7 +105,7 @@ impl Transition<UserId, User> for FetchUser {
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_bus_en {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, Debug)]
 struct RequestId(String);
@@ -122,7 +122,7 @@ let _ = (tenant, req_id);
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_bus_ko {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, Debug)]
 struct RequestId(String);
@@ -139,7 +139,7 @@ let _ = (tenant, req_id);
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_dlq_sink {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 struct Sink;
 #[async_trait::async_trait]
@@ -159,7 +159,7 @@ axon.with_dlq_policy(DlqPolicy::RetryThenDlq {
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_compensation_en {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 use ranvier_runtime::prelude::*;
 use async_trait::async_trait;
@@ -176,7 +176,7 @@ impl CompensationHook for RefundPayment {
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_compensation_ko {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 use ranvier_runtime::prelude::*;
 use async_trait::async_trait;
@@ -193,7 +193,7 @@ impl CompensationHook for RefundPayment {
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_tenant_isolation {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 struct Store;
 impl Store {
@@ -213,7 +213,7 @@ Outcome::Next(data)
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_circuit_breaker {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 struct Breaker {
@@ -233,7 +233,7 @@ Outcome::Next(())
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod pattern_timeout {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -249,7 +249,7 @@ match timeout(Duration::from_millis(500), slow_op(&input)).await {
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod intro {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct Hello;
@@ -278,7 +278,7 @@ Ok(())
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod tutorial {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 
 #[transition]
@@ -316,7 +316,7 @@ async fn main() -> anyhow::Result<()> {
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod manual_http {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 async fn serve(hello_axon: Axon<(), String, String>, user_axon: Axon<(), String, String>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 Ranvier::http()
@@ -331,7 +331,7 @@ Ok(())
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod manual_stdlib {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 fn build() {
 use ranvier::prelude::*;
 
@@ -344,7 +344,7 @@ Axon::<i64, i64, String>::new("LogicLoop")
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod manual_observability {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 use ranvier_inspector::Inspector;
@@ -361,7 +361,7 @@ Ok(())
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod manual_auth {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct ApiRequest;
@@ -398,7 +398,7 @@ let admin = Axon::new("admin")
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod manual_operations {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier::prelude::*;
 async fn serve(api_axon: Axon<(), String, String>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 let config = RanvierConfig::load()?;
@@ -417,7 +417,7 @@ Ok(())
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod integration_actix_handler {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)]
 struct Order;
@@ -462,7 +462,7 @@ async fn create_order(
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod integration_actix_extractor {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)]
 struct RequestData;
@@ -509,7 +509,7 @@ async fn protected_handler(
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod integration_axum_state {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)]
 struct CreateUser;
@@ -553,7 +553,7 @@ async fn create_user_handler(
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod integration_axum_extractor {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use ranvier_core::{Bus, Outcome};

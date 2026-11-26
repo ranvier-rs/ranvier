@@ -2,7 +2,7 @@
 // rust.json/Ranvier Transition (input)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_0_rust_ranvier_transition_input {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -20,7 +20,7 @@ fn attach() {
 // rust.json/Ranvier Transition (no parameters)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_1_rust_ranvier_transition_no_parameters {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -38,7 +38,7 @@ fn attach() {
 // rust.json/Ranvier Transition (input, resources)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_2_rust_ranvier_transition_input_resources {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -56,7 +56,7 @@ fn attach() {
 // rust.json/Ranvier Transition (input, Bus)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_3_rust_ranvier_transition_input_bus {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -74,7 +74,7 @@ fn attach() {
 // rust.json/Ranvier Transition (input, resources, Bus)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_4_rust_ranvier_transition_input_resources_bus {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -92,7 +92,7 @@ fn attach() {
 // rust.json/Ranvier Transition (resources)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_5_rust_ranvier_transition_resources {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -110,7 +110,7 @@ fn attach() {
 // rust.json/Ranvier Transition (Bus)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_6_rust_ranvier_transition_bus {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -128,7 +128,7 @@ fn attach() {
 // rust.json/Ranvier Transition (resources, Bus)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_7_rust_ranvier_transition_resources_bus {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -146,7 +146,7 @@ fn attach() {
 // rust.json/Ranvier Transition (input, resources = Type)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_8_rust_ranvier_transition_input_resources_type {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -164,7 +164,7 @@ fn attach() {
 // rust.json/Ranvier Transition (no parameters, resources = Type)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_9_rust_ranvier_transition_no_parameters_resources_type {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -182,7 +182,7 @@ fn attach() {
 // rust.json/Ranvier Transition (Bus, resources = Type)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_10_rust_ranvier_transition_bus_resources_type {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -200,7 +200,7 @@ fn attach() {
 // rust.json/Ranvier Transition (input, Bus, resources = Type)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_11_rust_ranvier_transition_input_bus_resources_type {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -218,7 +218,7 @@ fn attach() {
 // rust.json/Ranvier Transition (manual)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_12_rust_ranvier_transition_manual {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type InputType = String;
 type OutputType = String;
@@ -247,7 +247,7 @@ fn attach() {
 // rust.json/Ranvier Axon Builder
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_13_rust_ranvier_axon_builder {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 #[transition]
@@ -272,7 +272,7 @@ let _ = result;
 // rust.json/Ranvier Bus Insert/Get
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_14_rust_ranvier_bus_insert_get {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct ResourceType;
@@ -289,7 +289,7 @@ let _ = value;
 // rust.json/Ranvier JSON Route
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_15_rust_ranvier_json_route {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 async fn snippet(handler: Axon<(), Vec<String>, String>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 Ranvier::http()
@@ -304,7 +304,7 @@ Ok(())
 // rust.json/Ranvier try_outcome
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_16_rust_ranvier_try_outcome {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 fn snippet() -> Outcome<u32, String> {
 let expression: Result<u32, String> = Ok(1);
@@ -317,7 +317,7 @@ Outcome::Next(value)
 // rust.json/Ranvier Transition Test
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_17_rust_ranvier_transition_test {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct MyTransition;
@@ -350,7 +350,7 @@ async fn test_transition_name() {
 // #[transition] (input)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_18_transition_input {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -370,7 +370,7 @@ fn attach() {
 // #[transition] (no parameters)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_19_transition_no_parameters {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -390,7 +390,7 @@ fn attach() {
 // #[transition] (input, resources)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_20_transition_input_resources {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -410,7 +410,7 @@ fn attach() {
 // #[transition] (input, Bus)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_21_transition_input_bus {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -430,7 +430,7 @@ fn attach() {
 // #[transition] (input, resources, Bus)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_22_transition_input_resources_bus {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -450,7 +450,7 @@ fn attach() {
 // #[transition] (resources)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_23_transition_resources {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -470,7 +470,7 @@ fn attach() {
 // #[transition] (Bus)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_24_transition_bus {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -490,7 +490,7 @@ fn attach() {
 // #[transition] (resources, Bus)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_25_transition_resources_bus {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -510,7 +510,7 @@ fn attach() {
 // #[transition] (input, resources = Type)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_26_transition_input_resources_type {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -530,7 +530,7 @@ fn attach() {
 // #[transition] (no parameters, resources = Type)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_27_transition_no_parameters_resources_type {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -550,7 +550,7 @@ fn attach() {
 // #[transition] (Bus, resources = Type)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_28_transition_bus_resources_type {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -570,7 +570,7 @@ fn attach() {
 // #[transition] (input, Bus, resources = Type)
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_29_transition_input_bus_resources_type {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 type Input = String;
 type Output = String;
@@ -590,7 +590,7 @@ fn attach() {
 // Manual Transition
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_30_manual_transition {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 type Input = String;
 type Output = String;
 use ranvier::prelude::*;
@@ -621,7 +621,7 @@ fn attach() {
 // Transition with Resources
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_31_transition_with_resources {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Request;
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -664,7 +664,7 @@ fn attach() {
 // Branching Transition
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_32_branching_transition {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 type Input = String;
 type Output = String;
 const condition: bool = true;
@@ -703,7 +703,7 @@ fn attach() {
 // Simple Pipeline
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_33_simple_pipeline {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn step_one() -> Outcome<String, String> {
@@ -726,7 +726,7 @@ let _ = axon;
 // Multi-Step Axon
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_34_multi_step_axon {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn validate(input: String) -> Outcome<String, String> {
@@ -758,7 +758,7 @@ println!("Execution report: {:?}", report);
 // Parallel Execution
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_35_parallel_execution {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Input;
@@ -808,7 +808,7 @@ let _ = axon;
 // Saga Compensation
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_36_saga_compensation {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn create_order() -> Outcome<String, String> {
@@ -850,7 +850,7 @@ let _ = axon;
 // Insert Bus Capability
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_37_insert_bus_capability {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct MyCapability;
@@ -872,7 +872,7 @@ let _ = cap;
 // Custom Capability Struct
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_38_custom_capability_struct {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 
 #[derive(Debug, Clone)]
@@ -898,7 +898,7 @@ impl AppConfig {
 // Bus Access Patterns
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_39_bus_access_patterns {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct AppConfig;
@@ -924,7 +924,7 @@ Outcome::Next(())
 // DLQ Retry Policy
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_43_dlq_retry_policy {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn process_step() -> Outcome<String, String> {
@@ -946,7 +946,7 @@ let _ = axon;
 // DLQ Send Immediately
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_44_dlq_send_immediately {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn process_step() -> Outcome<String, String> {
@@ -965,7 +965,7 @@ let _ = axon;
 // State Persistence
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_45_state_persistence {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn step_one() -> Outcome<String, String> {
@@ -991,7 +991,7 @@ let _ = axon;
 // HTTP Server
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_46_http_server {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 
 #[transition]
@@ -1019,7 +1019,7 @@ async fn main() -> anyhow::Result<()> {
 // Guard Pipeline
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_47_guard_pipeline {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn business_logic() -> Outcome<String, String> {
@@ -1040,7 +1040,7 @@ let _ = guarded;
 // IAM / JWT Auth
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_48_iam_jwt_auth {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct JwtVerifier;
@@ -1074,7 +1074,7 @@ Ok(())
 // try_outcome! Macro
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_49_try_outcome_macro {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier_core::try_outcome;
 use ranvier::prelude::*;
 
@@ -1091,7 +1091,7 @@ fn attach() {
 // Outcome Combinators
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_50_outcome_combinators {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 fn fallible_call() -> Result<i32, String> { Ok(1) }
 fn snippet() {
 use ranvier::prelude::*;
@@ -1110,7 +1110,7 @@ let _ = result;
 // JSON Outcome Helper
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_51_json_outcome_helper {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 fn snippet() -> ranvier::prelude::Outcome<String, String> {
 let result = "done";
 use ranvier::prelude::*;
@@ -1122,7 +1122,7 @@ json_outcome(&serde_json::json!({ "status": "ok", "data": result }))
 // Typed JSON Routes
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_52_typed_json_routes {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Item;
@@ -1144,7 +1144,7 @@ Ok(())
 // BusHttpExt Path Params
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_53_bushttpext_path_params {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 fn snippet(bus: &Bus) -> Outcome<u64, String> {
 use ranvier_core::try_outcome;
@@ -1158,7 +1158,7 @@ Outcome::Next(user_id)
 // Saga with Compensation
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_54_saga_with_compensation {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct OrderRequest;
@@ -1202,7 +1202,7 @@ let _ = saga;
 // Cascade Screening
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_55_cascade_screening {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Application;
@@ -1232,7 +1232,7 @@ let _ = screening;
 // Typed Pipeline
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_56_typed_pipeline {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Input;
@@ -1269,7 +1269,7 @@ let _ = pipeline;
 // Branch Routing
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod snippet_57_branch_routing {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, unreachable_code, non_upper_case_globals, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unreachable_code, non_upper_case_globals, clippy::all)]
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Request {
     category: String,

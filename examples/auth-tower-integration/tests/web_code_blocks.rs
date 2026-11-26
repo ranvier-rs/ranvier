@@ -1,7 +1,7 @@
 // Generated from public web strings by web/scripts/extract-code-blocks-fixture.mjs. Do not edit.
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod integration_tower_layers {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 fn build<S>(ranvier_adapter: S) {
 use std::time::Duration;
 use http::StatusCode;
@@ -23,7 +23,7 @@ let _ = service;
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod integration_tower_auth {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 #[derive(Clone)]
 struct Claims;
 fn validate_jwt(_token: &str, _secret: &str) -> Result<Claims, ()> { Ok(Claims) }
@@ -71,7 +71,7 @@ let _ = service;
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod decision_cors {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 fn build<S>(ranvier_handler: S) {
 use tower::ServiceBuilder;
 use tower_http::cors::{CorsLayer, Any};
@@ -89,7 +89,7 @@ let _ = app;
 
 #[rustfmt::skip] // Preserve the exact exported source for drift checking.
 mod decision_tower_middleware {
-#![allow(dead_code, unused_variables, unused_imports, unused_must_use, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, clippy::all)]
 use ranvier_core::prelude::*;
 use http::{Request, Response, StatusCode};
 use ranvier_core::{Bus, Outcome};
