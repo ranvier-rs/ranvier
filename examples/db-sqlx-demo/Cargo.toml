@@ -15,5 +15,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
 
+[dev-dependencies]
+# Compiles the Web persistence quickstart block (tests/web_code_blocks.rs).
+ranvier-runtime = { workspace = true, features = ["persistence-postgres"] }
+
 [lints]
 workspace = true
