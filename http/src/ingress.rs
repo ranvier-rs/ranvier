@@ -8094,7 +8094,9 @@ mod tests {
     #[tokio::test]
     async fn timeout_layer_surfaces_pending_intent_for_reconciliation_without_compensation() {
         #[derive(Clone)]
-        struct NeverCompletes;
+        struct NeverCompletes {
+            started: Arc<std::sync::atomic::AtomicBool>,
+        }
 
         #[async_trait]
         impl Transition<(), String> for NeverCompletes {
@@ -8107,17 +8109,24 @@ mod tests {
                 _resources: &(),
                 _bus: &mut Bus,
             ) -> Outcome<String, String> {
+                self.started.store(true, Ordering::SeqCst);
                 std::future::pending::<()>().await;
                 Outcome::Next("unreachable".to_string())
             }
         }
+
+        // The deadline must expire after the transition has started (its Intent
+        // is recorded first); a deadline that fires before the step starts is a
+        // plain 408. 10ms was too tight when the whole workspace test suite ran,
+        // so give the step ample time to start; it never completes anyway.
+        let started = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
         let store = Arc::new(ranvier_runtime::persistence::InMemoryPersistenceStore::new());
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let store_for_bus = store.clone();
         let calls_for_bus = calls.clone();
         let ingress = HttpIngress::<()>::new()
-            .timeout_layer(Duration::from_millis(10))
+            .timeout_layer(Duration::from_millis(250))
             .bus_injector(move |_parts, bus| {
                 let store_dyn: Arc<dyn ranvier_runtime::persistence::PersistenceStore> =
                     store_for_bus.clone();
@@ -8135,7 +8144,9 @@ mod tests {
             })
             .get(
                 "/slow",
-                Axon::<(), (), String, ()>::new("HttpTimeoutCancellation").then(NeverCompletes),
+                Axon::<(), (), String, ()>::new("HttpTimeoutCancellation").then(NeverCompletes {
+                    started: started.clone(),
+                }),
             );
         let app = crate::test_harness::TestApp::new(ingress, ());
 
@@ -8143,6 +8154,10 @@ mod tests {
             .send(crate::test_harness::TestRequest::get("/slow"))
             .await
             .expect("timeout response");
+        assert!(
+            started.load(Ordering::SeqCst),
+            "the deadline expired before the transition started; the test did not reach the in-flight Intent path"
+        );
         assert_eq!(response.status(), StatusCode::CONFLICT);
         let report: serde_json::Value = response.json().expect("durability report");
         assert_eq!(report["durability"], "unconfirmed");
