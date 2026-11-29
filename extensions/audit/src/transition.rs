@@ -84,6 +84,18 @@ pub struct AuditLog<S: AuditSink> {
     target: String,
 }
 
+// `Axon::then` takes `Clone` transitions. A derive would require `S: Clone`;
+// the sink is shared through its `Arc`, so any sink works.
+impl<S: AuditSink> Clone for AuditLog<S> {
+    fn clone(&self) -> Self {
+        Self {
+            sink: Arc::clone(&self.sink),
+            action: self.action.clone(),
+            target: self.target.clone(),
+        }
+    }
+}
+
 impl<S: AuditSink> AuditLog<S> {
     /// Creates a new audit log transition node.
     ///
@@ -195,6 +207,25 @@ mod tests {
         let log = AuditLog::new(sink, AuditAction::Create, "departments");
         let label = <AuditLog<InMemoryAuditSink> as Transition<String, String>>::label(&log);
         assert_eq!(label, "AuditLog(Create:departments)");
+    }
+
+    #[tokio::test]
+    async fn audit_log_is_clone_for_any_sink_and_clones_share_the_sink() {
+        fn assert_clone<T: Clone>(_: &T) {}
+        // FailingSink is not Clone; AuditLog must still be (Axon::then needs it).
+        assert_clone(&AuditLog::new(
+            Arc::new(FailingSink),
+            AuditAction::Read,
+            "x",
+        ));
+
+        let sink = Arc::new(InMemoryAuditSink::new());
+        let log = AuditLog::new(sink.clone(), AuditAction::Update, "users");
+        let copy = log.clone();
+        let mut bus = Bus::new();
+        let _ = log.run(1_u8, &(), &mut bus).await;
+        let _ = copy.run(2_u8, &(), &mut bus).await;
+        assert_eq!(sink.get_events().await.len(), 2);
     }
 
     #[tokio::test]
