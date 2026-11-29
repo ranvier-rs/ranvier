@@ -1,0 +1,17 @@
+error[E0308]: mismatched types
+  --> tests/ui/fail/r30_foreign_bus_type.rs:10:41
+   |
+10 | async fn invalid(_input: (), _bus: &mut Bus) -> Outcome<(), String> {
+   |                                         ^^^ expected `Bus`, found `ranvier_core::Bus`
+   |
+   = note: `ranvier_core::Bus` and `Bus` have similar names, but are actually distinct types
+note: `ranvier_core::Bus` is defined in crate `ranvier_core`
+  --> $WORKSPACE/core/src/bus.rs
+   |
+   | pub struct Bus {
+   | ^^^^^^^^^^^^^^
+note: `Bus` is defined in the current crate
+  --> tests/ui/fail/r30_foreign_bus_type.rs:7:1
+   |
+ 7 | struct Bus;
+   | ^^^^^^^^^^

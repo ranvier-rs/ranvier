@@ -27,11 +27,15 @@ pub(crate) fn expand(attr: TokenStream2, item: TokenStream2) -> syn::Result<Toke
     let item_type = &function.item_type;
     let error_type = &function.error_type;
     let body = &function.body;
+    let body_statements = &function.body.stmts;
 
+    // As in expansion.rs: emit the statements, not the block, so a one-line body
+    // does not raise `unused_braces` in the user's crate.
     let run_body = if function.result_is_boxed {
-        quote! { #body }
+        quote! { #(#body_statements)* }
     } else {
         quote! {
+            #[allow(unused_braces)]
             let __ranvier_stream_result = #body;
             __ranvier_stream_result.map(|stream| {
                 ::std::boxed::Box::pin(stream)

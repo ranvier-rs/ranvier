@@ -20,7 +20,10 @@ pub(crate) fn expand_transition(
     let bindings = &function.bindings;
     let output_type = &function.output_type;
     let error_type = &function.error_type;
-    let body = &function.body;
+    // The body's statements are emitted directly after the bindings. Emitting
+    // the block itself nests it as `{ { expr } }`, which raises `unused_braces`
+    // in the user's crate when the body is written on one line.
+    let body_statements = &function.body.stmts;
     let bus_allow_types = &args.bus_allow;
     let bus_deny_types = &args.bus_deny;
 
@@ -95,7 +98,7 @@ pub(crate) fn expand_transition(
                 bus: &mut #core_path::bus::Bus,
             ) -> #core_path::outcome::Outcome<#output_type, Self::Error> {
                 #bindings
-                #body
+                #(#body_statements)*
             }
         }
     };

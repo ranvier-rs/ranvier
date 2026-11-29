@@ -9,7 +9,8 @@ use syn::{Error, FnArg, ItemFn, PatType, ReturnType, Type};
 enum ParameterRole {
     Input(Type),
     Resources(Type),
-    Bus,
+    /// The referenced type as written (`Bus`, `ranvier::Bus`, ...).
+    Bus(Type),
 }
 
 impl ParameterRole {
@@ -17,7 +18,7 @@ impl ParameterRole {
         match self {
             Self::Input(_) => 0,
             Self::Resources(_) => 1,
-            Self::Bus => 2,
+            Self::Bus(_) => 2,
         }
     }
 }
@@ -109,7 +110,7 @@ pub(crate) fn parse_parameters(
                     "transition functions accept at most one resources parameter",
                 ));
             }
-            ParameterRole::Bus if bus_seen => {
+            ParameterRole::Bus(_) if bus_seen => {
                 return Err(Error::new_spanned(
                     argument,
                     "transition functions accept at most one Bus parameter",
@@ -143,9 +144,13 @@ pub(crate) fn parse_parameters(
                 resource_type = quote!(#ty);
                 bindings.push(quote!(let #pat = resources;));
             }
-            ParameterRole::Bus => {
+            ParameterRole::Bus(bus_type) => {
                 bus_seen = true;
-                bindings.push(quote!(let #pat = bus;));
+                // Bind with the type as written: the compiler then checks it is
+                // Ranvier's Bus (the role check above is by name only), and an
+                // import used only in the signature is not reported unused.
+                let span = syn::spanned::Spanned::span(&bus_type);
+                bindings.push(quote::quote_spanned!(span=> let #pat: &mut #bus_type = bus;));
             }
         }
     }
@@ -226,7 +231,7 @@ fn classify_parameter(ty: &Type) -> syn::Result<ParameterRole> {
     match ty {
         Type::Reference(reference) if is_bus_type(&reference.elem) => {
             if reference.mutability.is_some() {
-                Ok(ParameterRole::Bus)
+                Ok(ParameterRole::Bus((*reference.elem).clone()))
             } else {
                 Err(Error::new_spanned(
                     ty,
