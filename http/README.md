@@ -15,6 +15,13 @@
 
 ## 🚀 Usage
 
+<!-- docs-snippet
+async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+@@block@@
+Ok(())
+}
+-->
+
 ```rust
 use ranvier_core::{Bus, Outcome, Transition};
 use ranvier_http::prelude::*;
@@ -56,7 +63,16 @@ ranvier-http = { version = "0.51", features = ["validation"] }
 validator = { version = "0.20", features = ["derive"] }
 ```
 
-```rust,ignore
+<!-- docs-snippet
+fn _example() {
+#[derive(Clone)]
+struct AppState;
+let create_user_circuit: Axon<CreateUser, String, String, AppState> = todo!();
+@@block@@
+}
+-->
+
+```rust
 use ranvier_core::prelude::*;
 use ranvier_http::prelude::*;
 use ranvier_runtime::Axon;
@@ -110,7 +126,15 @@ as JSON Schema constraints.
 execution order. This keeps guard visibility explicit even when routes are
 grouped or additional per-route guards are attached.
 
-```rust,ignore
+<!-- docs-snippet
+use ranvier_guard::prelude::*;
+use ranvier_http::prelude::*;
+fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {
+@@block@@
+}
+-->
+
+```rust
 let ingress = Ranvier::http::<()>()
     .guard(AccessLogGuard::<()>::new())
     .group("/api", |g| {

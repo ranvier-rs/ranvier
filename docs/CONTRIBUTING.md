@@ -164,6 +164,14 @@ Prefixes: `feat`, `fix`, `refactor`, `docs`, `test`, `ci`, `chore`
 
 - Use descriptive test names: `test_rate_limiter_blocks_after_threshold`
 - For HTTP tests, use `TestApp` from `ranvier_http::prelude`:
+  <!-- docs-snippet
+  use ranvier_http::prelude::*;
+  use http::StatusCode;
+  async fn _example(ingress: HttpIngress<()>, resources: ()) {
+  @@block@@
+  }
+  -->
+
   ```rust
   let app = TestApp::new(ingress, resources);
   let response = app.send(TestRequest::get("/path")).await.unwrap();

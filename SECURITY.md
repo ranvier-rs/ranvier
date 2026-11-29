@@ -21,22 +21,45 @@ Ranvier is a **Typed Decision Engine** — it orchestrates business logic throug
 
 Use `IamVerifier` to validate tokens inside a Transition:
 
-```rust
-use ranvier_core::iam::{IamVerifier, AuthContext};
+<!-- docs-snippet
+use ranvier_core::iam::{IamError, IamIdentity};
+struct HttpRequest { authorization: String }
+#[derive(Debug)]
+enum AuthError { Unauthorized(IamError) }
+struct JwtVerifier;
+#[async_trait::async_trait]
+impl ranvier_core::iam::IamVerifier for JwtVerifier {
+    async fn verify(&self, token: &str) -> Result<IamIdentity, IamError> { todo!() }
+}
+fn extract_bearer(request: &HttpRequest) -> &str { &request.authorization }
+-->
 
+```rust
+use ranvier_core::iam::{AuthContext, AuthScheme, IamVerifier};
+use ranvier_core::prelude::*;
+
+#[derive(Clone)]
 struct AuthTransition;
 
-#[async_trait]
-impl Transition for AuthTransition {
-    type Input = HttpRequest;
-    type Output = AuthContext;
+#[async_trait::async_trait]
+impl Transition<HttpRequest, AuthContext> for AuthTransition {
     type Error = AuthError;
+    type Resources = ();
 
-    async fn execute(&self, input: Self::Input, bus: &Bus) -> Outcome<Self::Output, Self::Error> {
+    async fn run(
+        &self,
+        input: HttpRequest,
+        _resources: &Self::Resources,
+        bus: &mut Bus,
+    ) -> Outcome<AuthContext, Self::Error> {
         let verifier = bus.require::<JwtVerifier>();
         let token = extract_bearer(&input);
         match verifier.verify(token).await {
-            Ok(identity) => Outcome::Next(AuthContext::from(identity)),
+            Ok(identity) => Outcome::Next(AuthContext::new(
+                identity.subject,
+                identity.roles,
+                AuthScheme::Bearer,
+            )),
             Err(e) => Outcome::Fault(AuthError::Unauthorized(e)),
         }
     }
@@ -61,13 +84,22 @@ For applications using Tower/Hyper middleware, inject `AuthContext` into the Bus
 
 Ranvier does not enforce CORS at the framework level — this is the responsibility of the HTTP adapter layer.
 
-For `HttpIngress`-based applications, add CORS headers in a middleware hook:
+For `HttpIngress`-based applications, register a `CorsGuard` from `ranvier-guard`:
+
+<!-- docs-snippet
+fn _example(ingress: ranvier_http::HttpIngress<()>) {
+@@block@@
+}
+-->
 
 ```rust
-ingress.middleware(|req, res| {
-    res.headers_mut().insert("Access-Control-Allow-Origin", "https://your-domain.com".parse().unwrap());
-    res.headers_mut().insert("Access-Control-Allow-Methods", "GET, POST, OPTIONS".parse().unwrap());
-});
+use ranvier_guard::prelude::*;
+
+let ingress = ingress.guard(CorsGuard::<()>::new(CorsConfig {
+    allowed_origins: vec!["https://your-domain.com".into()],
+    allowed_methods: vec!["GET".into(), "POST".into(), "OPTIONS".into()],
+    ..CorsConfig::default()
+}));
 ```
 
 For studio-server, set `RANVIER_CORS_ORIGINS` to a comma-separated list of allowed origins.
@@ -89,6 +121,12 @@ For production HTTP responses, set these headers (example for Cloudflare Pages `
 
 Use `Sensitive<T>` to wrap PII/PHI data:
 
+<!-- docs-snippet
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 use ranvier_compliance::{Sensitive, ClassificationLevel};
 
@@ -105,14 +143,31 @@ Use `expose()` only when explicit data access is required (e.g., sending to a ve
 
 Table names are validated against `[a-zA-Z_][a-zA-Z0-9_]{0,62}` at configuration time to prevent SQL injection:
 
+<!-- docs-snippet
+use ranvier_audit::postgres::PostgresAuditConfig;
+fn _example(database_url: &str) -> Result<(), ranvier_audit::AuditError> {
+@@block@@
+Ok(())
+}
+-->
+
 ```rust
-let config = PostgresAuditConfig::new(pool)
+let config = PostgresAuditConfig::new(database_url)
     .table_name("audit_events")?;  // Returns Result — invalid names are rejected
 ```
 
 ## Bus Access Policies
 
 Use `BusAccessPolicy` to restrict which resources a Transition can access:
+
+<!-- docs-snippet
+use ranvier_core::prelude::*;
+struct PaymentGateway;
+struct AuditLogger;
+fn _example(bus: &mut Bus) {
+@@block@@
+}
+-->
 
 ```rust
 bus.set_access_policy("PaymentTransition", Some(

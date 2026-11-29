@@ -29,6 +29,13 @@ Built-in Inspector REST + WebSocket server for runtime observability and debuggi
 
 ## Usage
 
+<!-- docs-snippet
+async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+@@block@@
+Ok(())
+}
+-->
+
 ```rust
 use ranvier_core::config::ResolvedRuntimeConfig;
 use ranvier_core::runtime_policy::RuntimeProfile;

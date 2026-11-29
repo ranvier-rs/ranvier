@@ -1,0 +1,175 @@
+// Generated from docs/manual/ranvier/operations.md by scripts/docs-snippets.mjs. Do not edit.
+
+// docs/manual/ranvier/operations.md:28: same code as docs/manual/ranvier/operations.ko.md:28
+
+// docs/manual/ranvier/operations.md:58
+#[rustfmt::skip]
+mod b02 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use ranvier::prelude::*;
+async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+Ranvier::http()
+    .on_start(|| println!("Server started"))
+    .on_shutdown(|| println!("Shutdown complete"))
+    .run(())
+    .await?;
+Ok(())
+}
+}
+
+// docs/manual/ranvier/operations.md:81: same code as docs/manual/ranvier/operations.ko.md:81
+
+// docs/manual/ranvier/operations.md:107
+#[rustfmt::skip]
+mod b04 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use ranvier::prelude::*;
+async fn check_database_connection() -> Result<(), String> {
+    Ok(())
+}
+async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+Ranvier::http()
+    .health_endpoint("/health")
+    .health_check("database", |_resources| async {
+        // Return Ok(()) or Err(String)
+        check_database_connection().await
+    })
+    .run(())
+    .await?;
+Ok(())
+}
+}
+
+// docs/manual/ranvier/operations.md:129
+#[rustfmt::skip]
+mod b05 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use ranvier::prelude::*;
+async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+Ranvier::http()
+    .health_endpoint("/health")
+    .readiness_liveness_default()   // adds /ready and /live
+    .run(())
+    .await?;
+Ok(())
+}
+}
+
+// docs/manual/ranvier/operations.md:147: same code as docs/manual/ranvier/operations.ko.md:147
+
+// docs/manual/ranvier/operations.md:184: same code as docs/manual/ranvier/operations.ko.md:184
+
+// docs/manual/ranvier/operations.md:214
+#[rustfmt::skip]
+mod b08 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use ranvier::prelude::*;
+type T = String;
+struct LogRequestId;
+#[async_trait::async_trait]
+impl Transition<T, T> for LogRequestId {
+    type Error = String;
+    type Resources = ();
+async fn run(&self, input: T, _res: &(), bus: &mut Bus) -> Outcome<T, String> {
+    // RequestId(String) is inserted by RequestIdGuard: .guard(RequestIdGuard::new())
+    if let Ok(RequestId(request_id)) = bus.get_cloned::<RequestId>() {
+        tracing::info!(%request_id, "Processing request");
+    }
+    Outcome::next(input)
+}
+}
+}
+
+// docs/manual/ranvier/operations.md:246
+#[rustfmt::skip]
+mod b09 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use ranvier::prelude::*;
+async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+let config = RanvierConfig::load()?;
+config.init_logging();
+
+Ranvier::http()
+    .config(&config)   // applies bind address, shutdown timeout, telemetry
+    .run(())
+    .await?;
+Ok(())
+}
+}
+
+// docs/manual/ranvier/operations.md:355
+#[rustfmt::skip]
+mod b10 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use ranvier::prelude::*;
+async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+let config = RanvierConfig::load()?;
+config.init_logging();
+// or standalone:
+ranvier_core::config::init_logging(&config.logging);
+Ok(())
+}
+}
+
+// docs/manual/ranvier/operations.md:385: same code as docs/manual/ranvier/operations.ko.md:385
+
+// docs/manual/ranvier/operations.md:433
+#[rustfmt::skip]
+mod b12 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use ranvier::prelude::*;
+use std::sync::Arc;
+async fn _example(schematic: Schematic) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+use ranvier_inspector::trace_store::InMemoryTraceStore;
+
+let store = InMemoryTraceStore::new(1000);  // retain last 1000 traces
+Inspector::new(schematic, 3001)
+    .with_trace_store(Arc::new(store))
+    .serve()
+    .await?;
+Ok(())
+}
+}
+
+// docs/manual/ranvier/operations.md:453: same code as docs/manual/ranvier/operations.ko.md:453
+
+// docs/manual/ranvier/operations.md:602
+#[rustfmt::skip]
+mod b14 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use ranvier_macros::transition;
+#[transition]
+async fn business_logic() -> ranvier_core::Outcome<String, String> {
+    ranvier_core::Outcome::Next("ok".to_string())
+}
+use ranvier::prelude::*;
+use ranvier_core::config::RanvierConfig;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // Load layered config (file + profile + env)
+    let config = RanvierConfig::load()?;
+    config.init_logging();
+
+    // Build circuit with operational guards
+    let api = Axon::simple::<String>("api")
+        .then(AccessLogGuard::new()
+            .redact_paths(vec!["/auth/login".into()]))
+        .then(CorsGuard::<()>::permissive())
+        .then(business_logic);
+
+    // Launch with full operational stack
+    Ranvier::http()
+        .config(&config)                    // bind + shutdown + telemetry
+        .request_id_layer()                 // x-request-id propagation
+        .health_endpoint("/health")         // basic health
+        .readiness_liveness_default()       // /ready + /live
+        .get("/api", api)
+        .on_start(|| println!("Ranvier is ready"))
+        .on_shutdown(|| println!("Shutdown complete"))
+        .run(())
+        .await?;
+
+    Ok(())
+}
+}

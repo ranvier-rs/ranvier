@@ -22,6 +22,20 @@
 
 검증된 `tower-http` 미들웨어를 수정 없이 활용:
 
+<!-- docs-snippet
+use std::time::Duration;
+use http::StatusCode;
+use tower::ServiceBuilder;
+#[derive(Clone)]
+struct ranvier_adapter;
+fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
+    tower::layer::util::Identity::new()
+}
+fn _example(secret: String) {
+@@block@@
+}
+-->
+
 ```rust
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, trace::TraceLayer, timeout::TimeoutLayer};
@@ -29,7 +43,7 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer, timeout::TimeoutLayer};
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
-    .layer(TimeoutLayer::new(Duration::from_secs(30)))
+    .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
     .layer(jwt_auth_layer(secret))  // 커스텀 인증 레이어
     .service(ranvier_adapter);
 ```
@@ -43,16 +57,28 @@ let service = ServiceBuilder::new()
 
 팀이 이미 Tower를 알고 있다면, 학습 곡선 최소화:
 
+<!-- docs-snippet excerpt ranvier/examples/auth-tower-integration/src/tower_auth.rs -->
+
 ```rust
 // 익숙한 Tower 패턴
-impl<B> AuthorizeRequest<B> for JwtAuthorizer {
-    fn authorize(&mut self, request: &mut Request<B>) -> Result<(), Response<Self::ResponseBody>> {
-        // 표준 Tower 인증 로직
-        let auth_header = request.headers().get("authorization")?;
-        let token = extract_bearer_token(auth_header)?;
-        let auth_ctx = validate_jwt(token, &self.secret)?;
+impl<B> AsyncAuthorizeRequest<B> for JwtAuthorizer
+where
+    B: Send + 'static,
+{
+    type RequestBody = B;
+    type ResponseBody = String;
+    type Future = std::future::Ready<Result<Request<B>, Response<Self::ResponseBody>>>;
+
+    fn authorize(&mut self, mut request: Request<B>) -> Self::Future {
+        let auth_ctx = match authenticate(&request, &self.secret) {
+            Ok(context) => context,
+            Err(()) => return std::future::ready(Err(unauthorized())),
+        };
+
+        // AuthContext를 요청 extensions에 저장해 다운스트림에서 사용
         request.extensions_mut().insert(auth_ctx);
-        Ok(())
+
+        std::future::ready(Ok(request))
     }
 }
 ```
@@ -67,6 +93,17 @@ impl<B> AuthorizeRequest<B> for JwtAuthorizer {
 기존 Tower 앱이 있다면, 점진적으로 마이그레이션:
 
 **1단계**: HTTP 관심사(CORS, 인증, 추적)는 Tower 유지
+<!-- docs-snippet
+use tower::ServiceBuilder;
+#[derive(Clone)]
+struct ranvier_adapter;
+#[derive(Clone)]
+struct existing_tower_app;
+fn _example(cors_layer: tower_http::cors::CorsLayer, jwt_auth_layer: tower::layer::util::Identity) {
+@@block@@
+}
+-->
+
 ```rust
 let service = ServiceBuilder::new()
     .layer(cors_layer)
@@ -75,6 +112,17 @@ let service = ServiceBuilder::new()
 ```
 
 **2단계**: 새 비즈니스 로직에 Ranvier 추가
+<!-- docs-snippet
+use tower::ServiceBuilder;
+#[derive(Clone)]
+struct ranvier_adapter;
+#[derive(Clone)]
+struct existing_tower_app;
+fn _example(cors_layer: tower_http::cors::CorsLayer, jwt_auth_layer: tower::layer::util::Identity) {
+@@block@@
+}
+-->
+
 ```rust
 let service = ServiceBuilder::new()
     .layer(cors_layer)
@@ -83,6 +131,8 @@ let service = ServiceBuilder::new()
 ```
 
 **3단계**: 비즈니스 로직을 Ranvier transition으로 점진적 이동
+<!-- docs-snippet ignore pseudo: before/after outline with `{ ... }` bodies and placeholder types -->
+
 ```rust
 // 이전: Tower Service
 async fn handler(req: Request) -> Response { ... }
@@ -214,24 +264,67 @@ examples/auth-tower-integration/
 
 Tower 내부를 보여주는 저수준 구현:
 
+<!-- docs-snippet excerpt ranvier/examples/auth-tower-integration/src/tower_auth.rs -->
+
 ```rust
-pub struct AuthLayer { secret: String }
-pub struct AuthService<S> { inner: S, secret: String }
+#[derive(Clone)]
+#[allow(dead_code)]
+pub struct AuthLayer {
+    pub secret: String,
+}
+
+// ...
 
 impl<S> Layer<S> for AuthLayer {
     type Service = AuthService<S>;
+
     fn layer(&self, inner: S) -> Self::Service {
-        AuthService { inner, secret: self.secret.clone() }
+        AuthService {
+            inner,
+            secret: self.secret.clone(),
+        }
     }
 }
 
-impl<S, B> Service<Request<B>> for AuthService<S>
+#[derive(Clone)]
+#[allow(dead_code)]
+pub struct AuthService<S> {
+    inner: S,
+    secret: String,
+}
+
+impl<S, ReqBody, ResBody> Service<Request<ReqBody>> for AuthService<S>
 where
-    S: Service<Request<B>, Response = Response<BoxBody>>,
+    S: Service<Request<ReqBody>, Response = Response<ResBody>> + Clone + Send + 'static,
+    S::Future: Send + 'static,
+    ReqBody: Send + 'static,
+    ResBody: Default + From<String> + Send + 'static,
 {
-    fn call(&mut self, mut req: Request<B>) -> Self::Future {
-        // JWT 검증 로직...
-        self.inner.call(req)
+    type Response = S::Response;
+    type Error = S::Error;
+    type Future = std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Self::Response, Self::Error>> + Send>,
+    >;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, mut req: Request<ReqBody>) -> Self::Future {
+        let secret = self.secret.clone();
+        let replacement = self.inner.clone();
+        let mut inner = std::mem::replace(&mut self.inner, replacement);
+
+        Box::pin(async move {
+            let auth_ctx = match authenticate(&req, &secret) {
+                Ok(context) => context,
+                Err(()) => return Ok(unauthorized()),
+            };
+
+            // JWT 검증 후 AuthContext를 요청 extensions에 저장
+            req.extensions_mut().insert(auth_ctx);
+            inner.call(req).await
+        })
     }
 }
 ```
@@ -242,26 +335,39 @@ where
 
 `tower-http::auth::RequireAuthorizationLayer`를 사용한 고수준 API:
 
+<!-- docs-snippet excerpt ranvier/examples/auth-tower-integration/src/tower_auth.rs -->
+
 ```rust
 #[derive(Clone)]
 pub struct JwtAuthorizer {
     pub secret: String,
 }
 
-impl<B> AuthorizeRequest<B> for JwtAuthorizer {
+impl<B> AsyncAuthorizeRequest<B> for JwtAuthorizer
+where
+    B: Send + 'static,
+{
+    type RequestBody = B;
     type ResponseBody = String;
+    type Future = std::future::Ready<Result<Request<B>, Response<Self::ResponseBody>>>;
 
-    fn authorize(&mut self, request: &mut Request<B>) -> Result<(), Response<Self::ResponseBody>> {
-        let auth_header = request.headers().get("authorization")...;
-        let token = extract_bearer_token(auth_header)?;
-        let auth_ctx = validate_jwt(token, &self.secret)?;
+    fn authorize(&mut self, mut request: Request<B>) -> Self::Future {
+        let auth_ctx = match authenticate(&request, &self.secret) {
+            Ok(context) => context,
+            Err(()) => return std::future::ready(Err(unauthorized())),
+        };
+
+        // AuthContext를 요청 extensions에 저장해 다운스트림에서 사용
         request.extensions_mut().insert(auth_ctx);
-        Ok(())
+
+        std::future::ready(Ok(request))
     }
 }
 
-pub fn jwt_auth_layer(secret: String) -> RequireAuthorizationLayer<JwtAuthorizer> {
-    RequireAuthorizationLayer::new(JwtAuthorizer { secret })
+// ...
+
+pub fn jwt_auth_layer(secret: String) -> AsyncRequireAuthorizationLayer<JwtAuthorizer> {
+    AsyncRequireAuthorizationLayer::new(JwtAuthorizer { secret })
 }
 ```
 
@@ -274,6 +380,20 @@ pub fn jwt_auth_layer(secret: String) -> RequireAuthorizationLayer<JwtAuthorizer
 ### 이 예제 확장하기
 
 1. **CORS 레이어 추가**
+   <!-- docs-snippet
+   use std::time::Duration;
+   use http::StatusCode;
+   use tower::ServiceBuilder;
+   #[derive(Clone)]
+   struct ranvier_adapter;
+   fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
+       tower::layer::util::Identity::new()
+   }
+   fn _example(secret: String) {
+   @@block@@
+   }
+   -->
+
    ```rust
    use tower_http::cors::CorsLayer;
 
@@ -284,6 +404,20 @@ pub fn jwt_auth_layer(secret: String) -> RequireAuthorizationLayer<JwtAuthorizer
    ```
 
 2. **요청 추적 추가**
+   <!-- docs-snippet
+   use std::time::Duration;
+   use http::StatusCode;
+   use tower::ServiceBuilder;
+   #[derive(Clone)]
+   struct ranvier_adapter;
+   fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
+       tower::layer::util::Identity::new()
+   }
+   fn _example(secret: String) {
+   @@block@@
+   }
+   -->
+
    ```rust
    use tower_http::trace::TraceLayer;
 
@@ -294,6 +428,19 @@ pub fn jwt_auth_layer(secret: String) -> RequireAuthorizationLayer<JwtAuthorizer
    ```
 
 3. **속도 제한 추가** (`tower::limit::RateLimitLayer` 사용)
+   <!-- docs-snippet
+   use http::StatusCode;
+   use tower::ServiceBuilder;
+   #[derive(Clone)]
+   struct ranvier_adapter;
+   fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
+       tower::layer::util::Identity::new()
+   }
+   fn _example(secret: String) {
+   @@block@@
+   }
+   -->
+
    ```rust
    use tower::limit::RateLimitLayer;
    use std::time::Duration;
@@ -305,11 +452,25 @@ pub fn jwt_auth_layer(secret: String) -> RequireAuthorizationLayer<JwtAuthorizer
    ```
 
 4. **타임아웃 보호 추가**
+   <!-- docs-snippet
+   use std::time::Duration;
+   use http::StatusCode;
+   use tower::ServiceBuilder;
+   #[derive(Clone)]
+   struct ranvier_adapter;
+   fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
+       tower::layer::util::Identity::new()
+   }
+   fn _example(secret: String) {
+   @@block@@
+   }
+   -->
+
    ```rust
    use tower_http::timeout::TimeoutLayer;
 
    let service = ServiceBuilder::new()
-       .layer(TimeoutLayer::new(Duration::from_secs(30)))
+       .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
        .layer(jwt_auth_layer(secret))
        .service(ranvier_adapter);
    ```

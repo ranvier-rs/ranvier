@@ -1,0 +1,74 @@
+[package]
+name = "ranvier-docs-snippets"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Compiles the Rust code blocks of the Ranvier documentation (generated; M426 U16)"
+
+# src/ is generated from the documentation by the workspace script
+# scripts/docs-snippets.mjs (--write). Do not edit it by hand; edit the
+# Markdown code block or its <!-- docs-snippet --> directive instead.
+# Dependencies are limited to crates already in Cargo.lock: a doc block that
+# needs another crate is marked `ignore external` rather than adding supply
+# chain for documentation.
+
+[dependencies]
+ranvier = { path = "../kit", features = ["http", "std", "guard", "inspector", "openapi", "streaming", "schema", "validation"] }
+ranvier-core = { workspace = true, features = ["streaming", "schema"] }
+ranvier-runtime = { workspace = true, features = ["streaming", "schema", "inspector", "persistence-postgres", "persistence-redis"] }
+ranvier-http = { workspace = true, features = ["validation", "streaming", "tls", "http3"] }
+ranvier-std = { workspace = true }
+ranvier-guard = { workspace = true, features = ["distributed"] }
+ranvier-macros = { workspace = true, features = ["streaming"] }
+ranvier-audit = { workspace = true, features = ["postgres"] }
+ranvier-compliance = { workspace = true }
+ranvier-inspector = { workspace = true }
+ranvier-openapi = { workspace = true }
+ranvier-test = { path = "../testing", features = ["streaming"] }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+futures-util = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true }
+reqwest = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, features = ["sqlite"] }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+futures-core = { workspace = true }
+# Same versions and features as the workspace examples/bench that already use
+# them, so feature unification does not change what other members build with.
+actix-web = { version = "4", default-features = false, features = ["macros", "compress-brotli", "compress-gzip", "compress-zstd", "unicode", "compat", "ws"] }
+async-graphql = "7"
+async-stream = "0.3"
+axum = "0.8"
+clap = { version = "4.4", features = ["derive"] }
+futures = "0.3"
+hex = "0.4"
+jsonwebtoken = "9"
+sea-orm = { version = "1.1", features = ["runtime-tokio-rustls", "sqlx-sqlite", "macros"] }
+# Already in Cargo.lock as transitive dependencies; default features off so no
+# new crate or feature enters the lock.
+dotenvy = { version = "0.15", default-features = false }
+hmac = { version = "0.12", default-features = false }
+regex = { version = "1", default-features = false, features = ["std"] }
+rust_decimal = { version = "1.43", default-features = false, features = ["std"] }
+sha2 = { version = "0.10", default-features = false }
+strsim = { version = "0.11", default-features = false }
+redis = { version = "0.27", features = ["tokio-comp", "aio", "connection-manager"] }
+tower = { version = "0.5", features = ["util", "limit"] }
+tower-http = { version = "0.6", features = ["auth", "cors", "trace", "timeout"] }
+validator = { version = "0.20", features = ["derive"] }
+
+[lints]
+workspace = true

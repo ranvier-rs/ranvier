@@ -13,6 +13,30 @@
 
 ## Axon Builder
 
+<!-- docs-snippet
+use ranvier_core::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Input;
+#[ranvier_macros::transition]
+async fn validate_order(input: Input) -> Outcome<Input, String> {
+    let _ = ();
+    Outcome::next(input)
+}
+#[ranvier_macros::transition]
+async fn charge_payment(input: Input) -> Outcome<Input, String> {
+    let _ = ();
+    Outcome::next(input)
+}
+#[ranvier_macros::transition]
+async fn notify_shipping(input: Input) -> Outcome<Input, String> {
+    let _ = ();
+    Outcome::next(input)
+}
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 use ranvier_runtime::{Axon, retry::RetryPolicy};
 use ranvier_core::prelude::*;
@@ -53,6 +77,13 @@ let pipeline = Axon::<Input, Input, String>::new("OrderPipeline")
 [dependencies]
 ranvier-runtime = { version = "0.32", features = ["persistence-postgres"] }
 ```
+
+<!-- docs-snippet
+async fn _example() -> anyhow::Result<()> {
+@@block@@
+Ok(())
+}
+-->
 
 ```rust
 use ranvier_runtime::{PostgresPersistenceStore, PersistenceHandle, PersistenceTraceId};

@@ -39,6 +39,20 @@ corresponding Tower HTTP features; they are not runnable server examples.
 
 Leverage battle-tested `tower-http` middleware without modification:
 
+<!-- docs-snippet
+use std::time::Duration;
+use http::StatusCode;
+use tower::ServiceBuilder;
+#[derive(Clone)]
+struct ranvier_adapter;
+fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
+    tower::layer::util::Identity::new()
+}
+fn _example(secret: String) {
+@@block@@
+}
+-->
+
 ```rust
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, trace::TraceLayer, timeout::TimeoutLayer};
@@ -46,7 +60,7 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer, timeout::TimeoutLayer};
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
-    .layer(TimeoutLayer::new(Duration::from_secs(30)))
+    .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
     .layer(jwt_auth_layer(secret))  // Your custom auth layer
     .service(ranvier_adapter);
 ```
@@ -74,6 +88,17 @@ the request with verified identity or the fixed unauthorized response.
 If you have an existing Tower app, migrate incrementally:
 
 **Stage 1**: Keep Tower for HTTP concerns (CORS, auth, trace)
+<!-- docs-snippet
+use tower::ServiceBuilder;
+#[derive(Clone)]
+struct ranvier_adapter;
+#[derive(Clone)]
+struct existing_tower_app;
+fn _example(cors_layer: tower_http::cors::CorsLayer, jwt_auth_layer: tower::layer::util::Identity) {
+@@block@@
+}
+-->
+
 ```rust
 let service = ServiceBuilder::new()
     .layer(cors_layer)
@@ -82,6 +107,17 @@ let service = ServiceBuilder::new()
 ```
 
 **Stage 2**: Add Ranvier for new business logic
+<!-- docs-snippet
+use tower::ServiceBuilder;
+#[derive(Clone)]
+struct ranvier_adapter;
+#[derive(Clone)]
+struct existing_tower_app;
+fn _example(cors_layer: tower_http::cors::CorsLayer, jwt_auth_layer: tower::layer::util::Identity) {
+@@block@@
+}
+-->
+
 ```rust
 let service = ServiceBuilder::new()
     .layer(cors_layer)
@@ -90,6 +126,8 @@ let service = ServiceBuilder::new()
 ```
 
 **Stage 3**: Gradually move business logic to Ranvier transitions
+<!-- docs-snippet ignore pseudo: before/after outline with `{ ... }` bodies and placeholder types -->
+
 ```rust
 // Old: Tower Service
 async fn handler(req: Request) -> Response { ... }
@@ -221,24 +259,67 @@ This example demonstrates **two ways** to integrate Tower auth:
 
 Low-level implementation showing Tower internals:
 
+<!-- docs-snippet excerpt ranvier/examples/auth-tower-integration/src/tower_auth.rs -->
+
 ```rust
-pub struct AuthLayer { secret: String }
-pub struct AuthService<S> { inner: S, secret: String }
+#[derive(Clone)]
+#[allow(dead_code)]
+pub struct AuthLayer {
+    pub secret: String,
+}
+
+// ...
 
 impl<S> Layer<S> for AuthLayer {
     type Service = AuthService<S>;
+
     fn layer(&self, inner: S) -> Self::Service {
-        AuthService { inner, secret: self.secret.clone() }
+        AuthService {
+            inner,
+            secret: self.secret.clone(),
+        }
     }
 }
 
-impl<S, B> Service<Request<B>> for AuthService<S>
+#[derive(Clone)]
+#[allow(dead_code)]
+pub struct AuthService<S> {
+    inner: S,
+    secret: String,
+}
+
+impl<S, ReqBody, ResBody> Service<Request<ReqBody>> for AuthService<S>
 where
-    S: Service<Request<B>, Response = Response<BoxBody>>,
+    S: Service<Request<ReqBody>, Response = Response<ResBody>> + Clone + Send + 'static,
+    S::Future: Send + 'static,
+    ReqBody: Send + 'static,
+    ResBody: Default + From<String> + Send + 'static,
 {
-    fn call(&mut self, mut req: Request<B>) -> Self::Future {
-        // JWT validation logic...
-        self.inner.call(req)
+    type Response = S::Response;
+    type Error = S::Error;
+    type Future = std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Self::Response, Self::Error>> + Send>,
+    >;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, mut req: Request<ReqBody>) -> Self::Future {
+        let secret = self.secret.clone();
+        let replacement = self.inner.clone();
+        let mut inner = std::mem::replace(&mut self.inner, replacement);
+
+        Box::pin(async move {
+            let auth_ctx = match authenticate(&req, &secret) {
+                Ok(context) => context,
+                Err(()) => return Ok(unauthorized()),
+            };
+
+            // JWT validated: store AuthContext in request extensions
+            req.extensions_mut().insert(auth_ctx);
+            inner.call(req).await
+        })
     }
 }
 ```
@@ -249,26 +330,39 @@ where
 
 High-level API using `tower-http::auth::RequireAuthorizationLayer`:
 
+<!-- docs-snippet excerpt ranvier/examples/auth-tower-integration/src/tower_auth.rs -->
+
 ```rust
 #[derive(Clone)]
 pub struct JwtAuthorizer {
     pub secret: String,
 }
 
-impl<B> AuthorizeRequest<B> for JwtAuthorizer {
+impl<B> AsyncAuthorizeRequest<B> for JwtAuthorizer
+where
+    B: Send + 'static,
+{
+    type RequestBody = B;
     type ResponseBody = String;
+    type Future = std::future::Ready<Result<Request<B>, Response<Self::ResponseBody>>>;
 
-    fn authorize(&mut self, request: &mut Request<B>) -> Result<(), Response<Self::ResponseBody>> {
-        let auth_header = request.headers().get("authorization")...;
-        let token = extract_bearer_token(auth_header)?;
-        let auth_ctx = validate_jwt(token, &self.secret)?;
+    fn authorize(&mut self, mut request: Request<B>) -> Self::Future {
+        let auth_ctx = match authenticate(&request, &self.secret) {
+            Ok(context) => context,
+            Err(()) => return std::future::ready(Err(unauthorized())),
+        };
+
+        // Store AuthContext in request extensions for downstream use
         request.extensions_mut().insert(auth_ctx);
-        Ok(())
+
+        std::future::ready(Ok(request))
     }
 }
 
-pub fn jwt_auth_layer(secret: String) -> RequireAuthorizationLayer<JwtAuthorizer> {
-    RequireAuthorizationLayer::new(JwtAuthorizer { secret })
+// ...
+
+pub fn jwt_auth_layer(secret: String) -> AsyncRequireAuthorizationLayer<JwtAuthorizer> {
+    AsyncRequireAuthorizationLayer::new(JwtAuthorizer { secret })
 }
 ```
 
@@ -281,6 +375,20 @@ pub fn jwt_auth_layer(secret: String) -> RequireAuthorizationLayer<JwtAuthorizer
 ### Extend This Example
 
 1. **Add CORS layer**
+   <!-- docs-snippet
+   use std::time::Duration;
+   use http::StatusCode;
+   use tower::ServiceBuilder;
+   #[derive(Clone)]
+   struct ranvier_adapter;
+   fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
+       tower::layer::util::Identity::new()
+   }
+   fn _example(secret: String) {
+   @@block@@
+   }
+   -->
+
    ```rust
    use tower_http::cors::CorsLayer;
 
@@ -291,6 +399,20 @@ pub fn jwt_auth_layer(secret: String) -> RequireAuthorizationLayer<JwtAuthorizer
    ```
 
 2. **Add request tracing**
+   <!-- docs-snippet
+   use std::time::Duration;
+   use http::StatusCode;
+   use tower::ServiceBuilder;
+   #[derive(Clone)]
+   struct ranvier_adapter;
+   fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
+       tower::layer::util::Identity::new()
+   }
+   fn _example(secret: String) {
+   @@block@@
+   }
+   -->
+
    ```rust
    use tower_http::trace::TraceLayer;
 
@@ -301,6 +423,19 @@ pub fn jwt_auth_layer(secret: String) -> RequireAuthorizationLayer<JwtAuthorizer
    ```
 
 3. **Add rate limiting** (using `tower::limit::RateLimitLayer`)
+   <!-- docs-snippet
+   use http::StatusCode;
+   use tower::ServiceBuilder;
+   #[derive(Clone)]
+   struct ranvier_adapter;
+   fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
+       tower::layer::util::Identity::new()
+   }
+   fn _example(secret: String) {
+   @@block@@
+   }
+   -->
+
    ```rust
    use tower::limit::RateLimitLayer;
    use std::time::Duration;
@@ -312,11 +447,25 @@ pub fn jwt_auth_layer(secret: String) -> RequireAuthorizationLayer<JwtAuthorizer
    ```
 
 4. **Add timeout protection**
+   <!-- docs-snippet
+   use std::time::Duration;
+   use http::StatusCode;
+   use tower::ServiceBuilder;
+   #[derive(Clone)]
+   struct ranvier_adapter;
+   fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
+       tower::layer::util::Identity::new()
+   }
+   fn _example(secret: String) {
+   @@block@@
+   }
+   -->
+
    ```rust
    use tower_http::timeout::TimeoutLayer;
 
    let service = ServiceBuilder::new()
-       .layer(TimeoutLayer::new(Duration::from_secs(30)))
+       .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
        .layer(jwt_auth_layer(secret))
        .service(ranvier_adapter);
    ```

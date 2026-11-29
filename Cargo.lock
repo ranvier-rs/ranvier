@@ -4418,6 +4418,62 @@ dependencies = [
 ]
 
 [[package]]
+name = "ranvier-docs-snippets"
+version = "0.0.0"
+dependencies = [
+ "actix-web",
+ "anyhow",
+ "async-graphql",
+ "async-stream",
+ "async-trait",
+ "axum 0.8.9",
+ "bytes",
+ "chrono",
+ "clap",
+ "dotenvy",
+ "futures",
+ "futures-core",
+ "futures-util",
+ "hex",
+ "hmac",
+ "http 1.4.2",
+ "http-body-util",
+ "hyper",
+ "jsonwebtoken",
+ "ranvier",
+ "ranvier-audit",
+ "ranvier-compliance",
+ "ranvier-core",
+ "ranvier-guard",
+ "ranvier-http",
+ "ranvier-inspector",
+ "ranvier-macros",
+ "ranvier-openapi",
+ "ranvier-runtime",
+ "ranvier-std",
+ "ranvier-test",
+ "redis 0.27.6",
+ "regex",
+ "reqwest 0.12.28",
+ "rust_decimal",
+ "schemars",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "strsim",
+ "thiserror 2.0.18",
+ "tokio",
+ "tower 0.5.3",
+ "tower-http 0.6.11",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "validator",
+]
+
+[[package]]
 name = "ranvier-guard"
 version = "0.52.0"
 dependencies = [

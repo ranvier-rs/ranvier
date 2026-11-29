@@ -142,6 +142,7 @@ Ranvier v0.20 used **Tower** (`tower`, `tower-http`) for HTTP handling:
 - **No `tower::Service` implementation** — Ranvier is NOT a Tower middleware
 
 **User migration path**:
+<!-- docs-snippet ignore historical: contrasts the removed v0.20 Tower-based setup with v0.21; Option B is an outline with a placeholder expression -->
 ```rust
 // v0.20 (Tower-based)
 let app = ServiceBuilder::new()

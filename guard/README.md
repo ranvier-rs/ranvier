@@ -33,6 +33,13 @@ Guards are `Transition<T, T>` nodes: they read from the Bus, either pass through
 
 ## Usage
 
+<!-- docs-snippet
+use ranvier_runtime::Axon;
+async fn _example(hello_circuit: Axon<(), String, String>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+@@block@@
+}
+-->
+
 ```rust
 use ranvier_guard::prelude::*;
 use ranvier_http::prelude::*;
@@ -49,6 +56,18 @@ Ranvier::http()
 ```
 
 ### Per-Route Guards
+
+<!-- docs-snippet
+use ranvier_guard::prelude::*;
+use ranvier_http::prelude::*;
+use ranvier_runtime::Axon;
+async fn _example(
+    public_circuit: Axon<(), String, String>,
+    order_circuit: Axon<(), String, String>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+@@block@@
+}
+-->
 
 ```rust
 use ranvier_http::guards;
@@ -71,7 +90,14 @@ Legacy constructors retain their 0.51 behavior. The opt-in production path
 validates bounded local retention and an explicit distributed backend failure
 mode before connecting to Redis:
 
-```rust,ignore
+<!-- docs-snippet
+async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+@@block@@
+Ok(())
+}
+-->
+
+```rust
 use ranvier_core::config::ResolvedRuntimeConfig;
 use ranvier_core::runtime_policy::RuntimeProfile;
 use ranvier_guard::{

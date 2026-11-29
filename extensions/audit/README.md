@@ -18,15 +18,43 @@ Audit trail recording for Ranvier transition executions and state changes.
 
 ## Usage
 
-```rust
-use ranvier_audit::*;
+<!-- docs-snippet
+async fn _example(hmac_key: &[u8], bus: &mut ranvier_core::Bus) -> Result<(), ranvier_audit::AuditError> {
+@@block@@
+Ok(())
+}
+-->
 
-let sink = FileAuditSink::new("audit.log", hmac_key)?;
-let logger = AuditLogger::new(Arc::new(sink));
+```rust
+use ranvier_audit::AuditLogger;
+use ranvier_audit::file_sink::FileAuditSink;
+
+let sink = FileAuditSink::new("audit.log", hmac_key).await?;
+let logger = AuditLogger::new(sink);
 bus.insert(logger); // Available to all downstream Transitions
 ```
 
 ### Explicit Axon-chain audit node
+
+<!-- docs-snippet
+use ranvier_core::prelude::*;
+use ranvier_runtime::Axon;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct CreateUserInput { name: String }
+#[derive(Clone)]
+struct CreateUser;
+#[async_trait::async_trait]
+impl Transition<CreateUserInput, String> for CreateUser {
+    type Error = String;
+    type Resources = ();
+    async fn run(&self, input: CreateUserInput, _resources: &(), _bus: &mut Bus) -> Outcome<String, String> {
+        Outcome::next(input.name)
+    }
+}
+fn _example() {
+@@block@@
+}
+-->
 
 ```rust
 use ranvier_audit::{AuditAction, AuditActor, AuditLog, InMemoryAuditSink};

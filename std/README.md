@@ -4,7 +4,7 @@ Standard transition nodes and utility helpers for Ranvier circuits.
 
 ## Guard Transition Nodes
 
-Guard nodes are `Transition<T, T>` — they pass input through on success or return `Fault` on rejection.
+Guard nodes (provided by the `ranvier-guard` crate) are `Transition<T, T>` — they pass input through on success or return `Fault` on rejection.
 Every guard is visible in the Schematic as a named node.
 
 | Guard | Purpose |
@@ -14,10 +14,24 @@ Every guard is visible in the Schematic as a named node.
 | `SecurityHeadersGuard` | Injects HSTS, CSP, X-Frame-Options into Bus |
 | `IpFilterGuard` | Allow-list / deny-list IP filtering |
 
-```rust
-use ranvier_std::prelude::*;
+<!-- docs-snippet
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request;
+#[ranvier_macros::transition]
+async fn business_logic(input: Request) -> ranvier_core::Outcome<String, String> {
+    let _ = ();
+    todo!()
+}
+fn _example(cors_config: ranvier_guard::CorsConfig) {
+@@block@@
+}
+-->
 
-let pipeline = Axon::new("Guarded API")
+```rust
+use ranvier_guard::prelude::*;
+use ranvier_runtime::Axon;
+
+let pipeline = Axon::<Request, Request, String>::new("Guarded API")
     .then(CorsGuard::new(cors_config))
     .then(RateLimitGuard::new(100, 60_000))  // 100 req/min
     .then(IpFilterGuard::allow_list(["127.0.0.1"]))

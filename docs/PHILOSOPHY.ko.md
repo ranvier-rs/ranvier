@@ -26,7 +26,7 @@ Ranvier의 정체성은 네 가지 기본 개념 위에 구축되어 있습니�
 **주요 특성**:
 - **순수성**: 동일한 입력이 주어지면 항상 동일한 출력을 생성합니다 (비동기 I/O 제외)
 - **타입 안전성**: 입력, 출력, 오류 타입이 명시적입니다
-- **조합 가능성**: Transition은 `.pipe()`, `.fanout()`, `.parallel()`로 연결할 수 있습니다
+- **조합 가능성**: Transition은 `.then()`과 `.parallel()`로 연결할 수 있습니다
 - **테스트 용이성**: 격리된 환경에서 단위 테스트하기 쉽습니다
 
 **왜 중요한가**:
@@ -36,28 +36,53 @@ Ranvier의 정체성은 네 가지 기본 개념 위에 구축되어 있습니�
 - **테스트**: 인프라를 건드리지 않고 입력/출력을 모의(mock)합니다
 
 **예제**:
+<!-- docs-snippet
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request { body: String }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ValidRequest { body: String }
+impl From<Request> for ValidRequest {
+    fn from(req: Request) -> Self { Self { body: req.body } }
+}
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AppError { EmptyBody, Compute(String) }
+async fn compute(input: &ValidRequest) -> Result<String, AppError> {
+    Ok(input.body.clone())
+}
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 use ranvier::prelude::*;
 
 #[transition]
-async fn validate_input(req: Request) -> Outcome<ValidRequest, ValidationError> {
+async fn validate_input(req: Request) -> Outcome<ValidRequest, AppError> {
     if req.body.is_empty() {
-        return Outcome::err(ValidationError::EmptyBody);
+        return Outcome::fault(AppError::EmptyBody);
     }
-    Outcome::ok(ValidRequest::from(req))
+    Outcome::next(ValidRequest::from(req))
 }
 
 #[transition]
-async fn process(input: ValidRequest) -> Outcome<Response, ProcessError> {
+async fn process(input: ValidRequest) -> Outcome<Response, AppError> {
     // 비즈니스 로직
-    let result = compute(&input).await?;
-    Outcome::ok(Response::new(result))
+    match compute(&input).await {
+        Ok(result) => Outcome::next(Response::new(result)),
+        Err(error) => Outcome::fault(error),
+    }
 }
 
 // 조합:
-let pipeline = Axon::simple::<AppError>()
-    .pipe(validate_input, process)
-    .build();
+let pipeline = Axon::typed::<Request, AppError>("request-pipeline")
+    .then(validate_input)
+    .then(process);
 ```
 
 ### 1.2. Outcome
@@ -76,22 +101,44 @@ let pipeline = Axon::simple::<AppError>()
 - **디버깅**: Outcome 메타데이터가 schematic을 통해 실패를 추적하는 데 도움을 줍니다
 
 **예제**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+struct UserId(u64);
+struct User { name: String }
+struct Profile;
+struct EnrichedUser { user: User, profile: Profile }
+#[derive(Debug)]
+struct DbError;
+#[derive(Debug)]
+struct AppError;
+impl From<DbError> for AppError {
+    fn from(_: DbError) -> Self { AppError }
+}
+struct Database;
+impl Database {
+    async fn get_user(&self, id: UserId) -> Result<User, DbError> { todo!(); }
+    async fn fetch_profile(&self, user: &User) -> Result<Profile, DbError> { todo!(); }
+}
+-->
+
 ```rust
 // Transition은 Outcome을 반환합니다
 #[transition]
-async fn fetch_user(id: UserId) -> Outcome<User, DatabaseError> {
+async fn fetch_user(id: UserId, db: &Database) -> Outcome<User, AppError> {
     match db.get_user(id).await {
-        Ok(user) => Outcome::ok(user),
-        Err(e) => Outcome::err(DatabaseError::from(e)),
+        Ok(user) => Outcome::next(user),
+        Err(e) => Outcome::fault(AppError::from(e)),
     }
 }
 
-// Outcome 값은 표시된 경우 자동으로 Bus에 저장됩니다
+// 이전 단계의 Next 값이 이 단계의 입력이 됩니다
 #[transition]
-async fn enrich_user(user: User) -> Outcome<EnrichedUser, EnrichmentError> {
-    // 'user'는 Bus에서 왔습니다 (자동 주입)
-    let profile = fetch_profile(&user).await?;
-    Outcome::ok(EnrichedUser { user, profile })
+async fn enrich_user(user: User, db: &Database) -> Outcome<EnrichedUser, AppError> {
+    let profile = match db.fetch_profile(&user).await {
+        Ok(profile) => profile,
+        Err(e) => return Outcome::fault(AppError::from(e)),
+    };
+    Outcome::next(EnrichedUser { user, profile })
 }
 ```
 
@@ -112,28 +159,57 @@ async fn enrich_user(user: User) -> Outcome<EnrichedUser, EnrichmentError> {
 - **컨텍스트 전파**: 인증, 테넌트 ID 등을 파이프라인을 통해 전달합니다
 
 **예제**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request { authorization: Option<String>, path: String }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Clone)]
+struct AuthContext { user_id: String, roles: Vec<String> }
+impl AuthContext {
+    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
+}
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AuthError { MissingToken, InvalidToken, Unauthorized }
+fn extract_token(req: &Request) -> Option<&str> { req.authorization.as_deref() }
+async fn validate(token: &str) -> Result<AuthContext, AuthError> { todo!(); }
+-->
+
 ```rust
 #[transition]
-async fn authenticate(req: Request) -> Outcome<AuthContext, AuthError> {
-    let token = extract_token(&req)?;
-    let auth = validate(token).await?;
-    // AuthContext가 다운스트림 transition을 위해 자동으로 Bus에 저장됩니다
-    Outcome::ok(auth)
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    let Some(token) = extract_token(&req) else {
+        return Outcome::fault(AuthError::MissingToken);
+    };
+    let auth = match validate(token).await {
+        Ok(auth) => auth,
+        Err(e) => return Outcome::fault(e),
+    };
+    // 다운스트림 transition을 위해 AuthContext를 Bus에 저장합니다
+    bus.insert(auth);
+    Outcome::next(req)
 }
 
 #[transition]
-async fn authorize(auth: &AuthContext) -> Outcome<(), AuthError> {
-    // 'auth'가 Bus에서 자동으로 주입됩니다 (타입별로)
-    if !auth.has_role("admin") {
-        return Outcome::err(AuthError::Unauthorized);
+async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    // Bus에서 AuthContext를 읽습니다 (타입별로)
+    match bus.get_cloned::<AuthContext>() {
+        Ok(auth) if auth.has_role("admin") => Outcome::next(req),
+        _ => Outcome::fault(AuthError::Unauthorized),
     }
-    Outcome::ok(())
 }
 
 #[transition]
-async fn handle_request(auth: &AuthContext, req: &Request) -> Outcome<Response, AppError> {
-    // 'auth'와 'req' 모두 Bus에서 주입됩니다
-    Ok(Response::new(format!("Hello, {}", auth.user_id)))
+async fn handle_request(req: Request, bus: &mut Bus) -> Outcome<Response, AuthError> {
+    // AuthContext는 Bus에서, 요청은 입력으로 받습니다
+    let Ok(auth) = bus.get_cloned::<AuthContext>() else {
+        return Outcome::fault(AuthError::Unauthorized);
+    };
+    Outcome::next(Response::new(format!("Hello, {}", auth.user_id)))
 }
 ```
 
@@ -154,17 +230,47 @@ async fn handle_request(auth: &AuthContext, req: &Request) -> Outcome<Response, 
 - **최적화**: 병목 지점을 식별하고 가능한 경우 병렬화합니다
 
 **예제**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request { authorization: Option<String>, path: String }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Clone)]
+struct AuthContext { user_id: String, roles: Vec<String> }
+impl AuthContext {
+    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
+}
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AuthError { MissingToken, InvalidToken, Unauthorized }
+#[transition]
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
+#[transition]
+async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
+#[transition]
+async fn handle_request(req: Request, bus: &mut Bus) -> Outcome<Response, AuthError> { todo!(); }
+async fn _example(request: Request) -> Result<(), Box<dyn std::error::Error>> {
+@@block@@
+Ok(())
+}
+-->
+
 ```rust
-// Schematic 구축
-let schematic = Axon::simple::<AppError>()
-    .pipe(authenticate, authorize, handle_request)
-    .build();
+// 회로(Axon) 구축
+let pipeline = Axon::typed::<Request, AuthError>("admin-request")
+    .then(authenticate)
+    .then(authorize)
+    .then(handle_request);
 
 // 실행
-let outcome = schematic.execute(request).await;
+let mut bus = Bus::new();
+let report = pipeline.execute(request, &(), &mut bus).await;
 
-// JSON으로 내보내기 (VSCode 시각화용)
-let json = schematic.to_json();
+// Schematic을 JSON으로 내보내기 (VSCode 시각화용)
+let json = serde_json::to_string_pretty(pipeline.schematic())?;
 std::fs::write("schematic.json", json)?;
 ```
 
@@ -213,15 +319,28 @@ Transition을 선택 사항으로 만들거나 Bus를 구성 가능하게 만들
 - **결정 피로 감소**: 새로운 사용자는 대안을 평가하는 데 시간을 낭비하지 않습니다
 
 **예제**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+struct Input;
+struct Output;
+impl From<Input> for Output {
+    fn from(_: Input) -> Self { Output }
+}
+#[derive(Debug)]
+struct Error;
+-->
+
 ```rust
 // ❌ 유연한 프레임워크의 혼란:
 // "미들웨어를 사용해야 할까? 추출기? 가드? 서비스 레이어?"
 
 // ✅ Ranvier의 명확성:
-// "Transition을 작성하세요. .pipe()로 체이닝하세요. 완료."
+// "Transition을 작성하세요. .then()로 체이닝하세요. 완료."
 #[transition]
 async fn my_logic(input: Input) -> Outcome<Output, Error> {
     // 비즈니스 로직
+    let output = Output::from(input);
+    Outcome::next(output)
 }
 ```
 
@@ -280,22 +399,40 @@ src/
 - **정적 자산**: nginx, Caddy, object storage/CDN, 또는 API와 빌드된 프론트엔드를 함께 서빙해야 할 때의 `Ranvier::http().serve_dir()`
 
 **예제**: Ranvier와 함께 Tower 미들웨어 사용
+<!-- docs-snippet
+struct Request;
+struct Response;
+impl From<Request> for Response {
+    fn from(_: Request) -> Self { Response }
+}
+#[derive(Debug)]
+struct AppError;
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
+use std::time::Duration;
+use http::StatusCode;
 use tower::ServiceBuilder;
-use tower_http::cors::CorsLayer;
+use tower_http::{cors::CorsLayer, timeout::TimeoutLayer, trace::TraceLayer};
 use ranvier::prelude::*;
 
 // Tower가 인프라를 처리합니다 (CORS, 추적, 타임아웃)
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
-    .layer(TimeoutLayer::new(Duration::from_secs(30)))
+    .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
     .service(ranvier_handler);
 
 // Ranvier가 비즈니스 로직을 처리합니다 (ranvier_handler 내부)
 #[transition]
 async fn business_logic(req: Request) -> Outcome<Response, AppError> {
     // 순수 비즈니스 로직, 인프라 관심사 없음
+    Outcome::next(Response::from(req))
 }
 ```
 
@@ -326,14 +463,40 @@ SPA나 admin UI를 함께 서빙할 수 있지만, 순수 정적 호스팅이나
 - "대규모 재작성" 없이 점진적 개선만
 
 **예제**: 하이브리드 접근 방식
+<!-- docs-snippet
+use ranvier::prelude::*;
+use tower::ServiceBuilder;
+use tower_http::validate_request::ValidateRequestHeaderLayer;
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Clone)]
+struct AuthContext { user_id: String }
+#[derive(Debug)]
+enum Error { Unauthenticated }
+fn legacy_auth_check(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
+    todo!()
+}
+#[derive(Clone)]
+struct ranvier_pipeline;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // 레거시 Tower 인증 레이어 (유지, 작동합니다)
-let auth_layer = RequireAuthorizationLayer::new(...);
+let auth_layer = ValidateRequestHeaderLayer::custom(legacy_auth_check);
 
 // 새로운 Ranvier 비즈니스 로직 (시각화 얻기)
 #[transition]
-async fn new_feature(auth: &AuthContext) -> Outcome<Response, Error> {
+async fn new_feature(_input: (), bus: &mut Bus) -> Outcome<Response, Error> {
     // Schematic 시각화를 사용한 최신 코드
+    let Ok(auth) = bus.get_cloned::<AuthContext>() else {
+        return Outcome::fault(Error::Unauthenticated);
+    };
+    Outcome::next(Response::new(format!("Hello, {}", auth.user_id)))
 }
 
 // 결합
@@ -360,22 +523,43 @@ let app = ServiceBuilder::new()
 - Ranvier는 Hyper vs actix-web vs Axum을 지시하지 않습니다
 - 단순성을 위해 `ranvier-http` (Hyper 기반)를 사용하세요
 - 또는 기존 Axum 앱에 Ranvier를 통합하세요:
+  <!-- docs-snippet
+  use ranvier::prelude::*;
+  use axum::extract::State;
+  use std::sync::Arc;
+  -->
+
   ```rust
   // Ranvier를 호출하는 Axum 라우트
-  async fn axum_handler(State(schematic): State<Schematic>) -> Response {
-      schematic.execute(req).await.into()
+  async fn axum_handler(
+      State(pipeline): State<Arc<Axon<String, String, String>>>,
+      body: String,
+  ) -> String {
+      let mut bus = Bus::new();
+      match pipeline.execute(body, &(), &mut bus).await {
+          ExecutionReport::Unpersisted { result: Outcome::Next(reply), .. } => reply,
+          _ => "pipeline did not complete".to_string(),
+      }
   }
   ```
 
 **예제 2: 데이터베이스**
 - Ranvier는 sqlx vs diesel을 강요하지 않습니다
 - *당신의* DB 라이브러리를 사용하는 Transition을 작성하세요:
+  <!-- docs-snippet
+  use ranvier::prelude::*;
+  use sqlx::PgPool;
+  #[derive(sqlx::FromRow)]
+  struct User { id: i64, name: String }
+  struct UserId(i64);
+  -->
+
   ```rust
   #[transition]
-  async fn fetch_user(pool: &PgPool, id: UserId) -> Outcome<User, DbError> {
+  async fn fetch_user(id: UserId, pool: &PgPool) -> Outcome<User, String> {
       // sqlx, diesel, sea-orm 등 원하는 것을 사용하세요
-      let user = sqlx::query_as("SELECT ...").fetch_one(pool).await?;
-      Outcome::ok(user)
+      let user = try_outcome!(sqlx::query_as("SELECT ...").fetch_one(pool).await);
+      Outcome::next(user)
   }
   ```
 
@@ -409,38 +593,81 @@ Ranvier는 다음과 같이 알려줍니다:
 | **비즈니스 로직** | `#[transition]` 사용 | 시각화, 조합, 테스트 용이성 |
 | **데이터 흐름** | `Outcome<T, E>` 반환 | 타입 안전한 오류 전파 |
 | **상태 공유** | `Bus`에 저장 | 명시적 의존성 |
-| **파이프라인 조합** | `Axon::pipe()`, `.parallel()` 사용 | Schematic 그래프 생성 |
+| **파이프라인 조합** | `Axon::then()`, `.parallel()` 사용 | Schematic 그래프 생성 |
 | **도메인 오류** | 사용자 정의 오류 열거형 정의 | 명확한 실패 모드 |
 
 **핵심 패턴 예제**:
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Order { items: Vec<String> }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ValidOrder { items: Vec<String> }
+impl From<Order> for ValidOrder {
+    fn from(order: Order) -> Self { Self { items: order.items } }
+}
+#[derive(Clone)]
+struct TaxRate(f64);
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct TaxedOrder { items: Vec<String>, tax_rate: f64 }
+impl TaxedOrder {
+    fn new(order: ValidOrder, rate: TaxRate) -> Self { Self { items: order.items, tax_rate: rate.0 } }
+}
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum OrderError { EmptyOrder, MissingTaxRate }
+#[transition]
+async fn apply_discount(order: TaxedOrder) -> Outcome<TaxedOrder, OrderError> { todo!(); }
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // ✅ 핵심: Transition으로서의 비즈니스 로직
 #[transition]
-async fn validate_order(order: Order) -> Outcome<ValidOrder, ValidationError> {
+async fn validate_order(order: Order) -> Outcome<ValidOrder, OrderError> {
     if order.items.is_empty() {
-        return Outcome::err(ValidationError::EmptyOrder);
+        return Outcome::fault(OrderError::EmptyOrder);
     }
-    Outcome::ok(ValidOrder::from(order))
+    Outcome::next(ValidOrder::from(order))
 }
 
 // ✅ 핵심: Bus의 상태
 #[transition]
-async fn calculate_tax(order: &ValidOrder, tax_rate: &TaxRate) -> Outcome<Tax, TaxError> {
-    // tax_rate가 Bus에서 주입됩니다
+async fn calculate_tax(order: ValidOrder, bus: &mut Bus) -> Outcome<TaxedOrder, OrderError> {
+    // tax_rate는 Bus에서 읽습니다
+    let Ok(tax_rate) = bus.get_cloned::<TaxRate>() else {
+        return Outcome::fault(OrderError::MissingTaxRate);
+    };
+    Outcome::next(TaxedOrder::new(order, tax_rate))
 }
 
 // ✅ 핵심: Axon으로 조합
-let pipeline = Axon::simple()
-    .pipe(validate_order, calculate_tax, apply_discount)
-    .build();
+let pipeline = Axon::typed::<Order, OrderError>("order")
+    .then(validate_order)
+    .then(calculate_tax)
+    .then(apply_discount);
 ```
 
 **안티패턴** (핵심에서 외부 패턴 사용):
+<!-- docs-snippet
+use std::sync::Mutex;
+struct Input;
+struct Output;
+impl From<Input> for Output {
+    fn from(_: Input) -> Self { Output }
+}
+#[derive(Debug)]
+struct Error;
+struct AuthContext;
+-->
+
 ```rust
 // ❌ 하지 마세요: Transition 대신 일반 함수
 async fn my_logic(input: Input) -> Result<Output, Error> {
-    // Schematic에 표시되지 않음, .pipe()로 조합할 수 없음
+    // Schematic에 표시되지 않음, .then()로 조합할 수 없음
+    Ok(Output::from(input))
 }
 
 // ❌ 하지 마세요: Bus 대신 전역 상태
@@ -469,6 +696,18 @@ static AUTH: Mutex<Option<AuthContext>> = Mutex::new(None);
 
 **에지 통합 예제**:
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+use sqlx::PgPool;
+#[derive(sqlx::FromRow)]
+struct User { id: i64, name: String }
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // ✅ 에지: Tower 미들웨어
 use tower::ServiceBuilder;
@@ -480,19 +719,24 @@ let app = ServiceBuilder::new()
 
 // ✅ 에지: 데이터베이스용 sqlx
 #[transition]
-async fn fetch_user(pool: &PgPool, id: UserId) -> Outcome<User, DbError> {
-    let user = sqlx::query_as("SELECT * FROM users WHERE id = $1")
-        .bind(id)
-        .fetch_one(pool)
-        .await?;
-    Outcome::ok(user)
+async fn fetch_user(id: i64, pool: &PgPool) -> Outcome<User, String> {
+    let user = try_outcome!(
+        sqlx::query_as("SELECT * FROM users WHERE id = $1")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+    );
+    Outcome::next(user)
 }
 
 // ✅ 에지: 캐싱용 redis
+use redis::AsyncCommands;
+
 #[transition]
-async fn get_cached(cache: &RedisPool, key: &str) -> Outcome<String, CacheError> {
-    let value = cache.get(key).await?;
-    Outcome::ok(value)
+async fn get_cached(key: String, cache: &redis::Client) -> Outcome<String, String> {
+    let mut conn = try_outcome!(cache.get_multiplexed_async_connection().await);
+    let value: String = try_outcome!(conn.get(&key).await);
+    Outcome::next(value)
 }
 ```
 
@@ -511,16 +755,40 @@ async fn get_cached(cache: &RedisPool, key: &str) -> Outcome<String, CacheError>
 | **Transition 기반** | Schematic 시각화, 테스트 가능, 조합 가능 | Ranvier 전용 | 새 프로젝트, 시각화 필요 |
 | **Tower 미들웨어** | 생태계 재사용, 팀 지식 | Schematic에 없음 | 기존 Tower 앱, 팀이 Tower를 알고 있음 |
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+use tower::ServiceBuilder;
+use tower_http::validate_request::ValidateRequestHeaderLayer;
+struct Request;
+struct AuthContext;
+#[derive(Debug)]
+enum AuthError { Unauthorized }
+fn verify_bearer(req: &Request) -> Option<AuthContext> { todo!(); }
+fn check_authorization(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
+    todo!()
+}
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // 옵션 A: Transition (Ranvier 방식, 시각화됨)
 #[transition]
-async fn authenticate(req: Request) -> Outcome<AuthContext, AuthError> {
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
     // Schematic 그래프에 표시됨
+    let Some(auth) = verify_bearer(&req) else {
+        return Outcome::fault(AuthError::Unauthorized);
+    };
+    bus.insert(auth);
+    Outcome::next(req)
 }
 
 // 옵션 B: Tower (생태계 방식, 시각화되지 않음)
 let app = ServiceBuilder::new()
-    .layer(RequireAuthorizationLayer::new(...))
+    .layer(ValidateRequestHeaderLayer::custom(check_authorization))
     .service(ranvier_handler);
 ```
 
@@ -532,18 +800,37 @@ let app = ServiceBuilder::new()
 - **Transition 내부**: 항상 `Outcome` (#[transition]에서 필수)
 - **Transition 외부** (헬퍼, 유틸리티): `Result`도 괜찮음, 경계에서 변환
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+use std::path::{Path, PathBuf};
+struct Config { text: String }
+#[derive(Debug)]
+struct ConfigError(std::io::Error);
+impl From<std::io::Error> for ConfigError {
+    fn from(error: std::io::Error) -> Self { ConfigError(error) }
+}
+#[derive(Debug)]
+struct AppError(ConfigError);
+impl From<ConfigError> for AppError {
+    fn from(error: ConfigError) -> Self { AppError(error) }
+}
+-->
+
 ```rust
 // 헬퍼 함수 (Transition 외부) — Result OK
 fn parse_config(path: &Path) -> Result<Config, ConfigError> {
-    // ...
+    let text = std::fs::read_to_string(path)?;
+    Ok(Config { text })
 }
 
 // Transition (핵심) — Outcome 필수
 #[transition]
-async fn load_config(path: &Path) -> Outcome<Config, AppError> {
-    let config = parse_config(path)
-        .map_err(AppError::from)?;  // Result → Outcome 변환
-    Outcome::ok(config)
+async fn load_config(path: PathBuf) -> Outcome<Config, AppError> {
+    // 경계에서 Result → Outcome 변환
+    match parse_config(&path) {
+        Ok(config) => Outcome::next(config),
+        Err(e) => Outcome::fault(AppError::from(e)),
+    }
 }
 ```
 
@@ -555,19 +842,43 @@ async fn load_config(path: &Path) -> Outcome<Config, AppError> {
 - **요청 범위 데이터** (auth, tenant): Bus (Schematic에서 시각화됨)
 - **전역 공유 리소스** (DB 풀, 구성): 프레임워크 상태 또는 Arc
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+use axum::extract::State;
+use std::sync::Arc;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Clone)]
+struct AuthContext { user_id: String }
+#[derive(Clone)]
+struct TenantId(String);
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AppError { Unauthorized }
+#[derive(Clone)]
+struct AppState { pool: sqlx::PgPool, pipeline: Arc<Axon<Request, Response, AppError>> }
+-->
+
 ```rust
 // 요청 범위: Bus (요청마다 변경됨)
 #[transition]
-async fn handler(auth: &AuthContext, tenant: &TenantId) -> Outcome<...> {
+async fn handler(req: Request, bus: &mut Bus) -> Outcome<Response, AppError> {
     // auth, tenant은 Bus에서 옴
+    let (Ok(auth), Ok(tenant)) = (bus.get_cloned::<AuthContext>(), bus.get_cloned::<TenantId>()) else {
+        return Outcome::fault(AppError::Unauthorized);
+    };
+    Outcome::next(Response::new(format!("{} @ {}", auth.user_id, tenant.0)))
 }
 
 // 전역 공유: Axum State (모든 요청에 대해 동일)
-async fn axum_route(
-    State(pool): State<PgPool>,
-    State(schematic): State<Schematic>,
-) -> Response {
-    // pool, schematic은 요청 간에 공유됨
+async fn axum_route(State(state): State<AppState>) -> String {
+    // pool, pipeline shared across requests
+    let AppState { pool, pipeline } = state;
+    format!("pool size: {}", pool.size())
 }
 ```
 
@@ -618,25 +929,71 @@ async fn axum_route(
 | **간단한 API 키** | Tower 미들웨어 | 1줄에 Transition을 사용하는 것은 과함 |
 
 **코드**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+use tower::ServiceBuilder;
+use tower_http::validate_request::ValidateRequestHeaderLayer;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Response;
+#[derive(Clone)]
+struct AuthContext { subscribed: bool, roles: Vec<String> }
+impl AuthContext {
+    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
+}
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AuthError { InvalidToken, NoSubscription, Forbidden }
+fn verify_token(req: &Request) -> Option<AuthContext> { todo!(); }
+#[transition]
+async fn handle_request(req: Request) -> Outcome<Response, AuthError> { todo!(); }
+fn require_secret_token(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
+    todo!()
+}
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // 간단한 경우: Tower 미들웨어 (시각화되지 않음)
 let app = ServiceBuilder::new()
-    .layer(ValidateRequestHeaderLayer::bearer("secret"))
+    .layer(ValidateRequestHeaderLayer::custom(require_secret_token))
     .service(ranvier_handler);
 
-// 복잡한 경우: Transition (시각화됨)
+// 복잡한 경우: Transition (시각화됨), Bus로 AuthContext 공유
 #[transition]
-async fn authenticate(req: Request) -> Outcome<AuthContext, AuthError> { /*...*/ }
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    let Some(auth) = verify_token(&req) else {
+        return Outcome::fault(AuthError::InvalidToken);
+    };
+    bus.insert(auth);
+    Outcome::next(req)
+}
 
 #[transition]
-async fn check_subscription(auth: &AuthContext) -> Outcome<(), AuthError> { /*...*/ }
+async fn check_subscription(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    match bus.get_cloned::<AuthContext>() {
+        Ok(auth) if auth.subscribed => Outcome::next(req),
+        _ => Outcome::fault(AuthError::NoSubscription),
+    }
+}
 
 #[transition]
-async fn authorize(auth: &AuthContext, required_role: &str) -> Outcome<(), AuthError> { /*...*/ }
+async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    match bus.get_cloned::<AuthContext>() {
+        Ok(auth) if auth.has_role("admin") => Outcome::next(req),
+        _ => Outcome::fault(AuthError::Forbidden),
+    }
+}
 
-let pipeline = Axon::simple()
-    .pipe(authenticate, check_subscription, authorize, handle_request)
-    .build();
+let pipeline = Axon::typed::<Request, AuthError>("protected")
+    .then(authenticate)
+    .then(check_subscription)
+    .then(authorize)
+    .then(handle_request);
 ```
 
 #### 시나리오 2: CORS
@@ -651,6 +1008,14 @@ let pipeline = Axon::simple()
 **권장 사항**: ✅ **Tower의 `CorsLayer` 사용** (생태계 방식)
 
 **코드**:
+<!-- docs-snippet
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 use tower::ServiceBuilder;
 use tower_http::cors::{CorsLayer, Any};
@@ -686,24 +1051,40 @@ let app = ServiceBuilder::new()
 | **sea-orm** | ✅ | Active Record 패턴 |
 
 **코드**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+use sqlx::PgPool;
+#[derive(sqlx::FromRow)]
+struct User { id: i64, name: String }
+#[derive(Clone)]
+struct Amount(i64);
+-->
+
 ```rust
 // Transition 내부에서 모든 DB 라이브러리 사용
 #[transition]
-async fn fetch_user(pool: &PgPool, id: UserId) -> Outcome<User, DbError> {
-    let user = sqlx::query_as!(User, "SELECT * FROM users WHERE id = $1", id)
-        .fetch_one(pool)
-        .await
-        .map_err(DbError::from)?;
-    Outcome::ok(user)
+async fn fetch_user(id: i64, pool: &PgPool) -> Outcome<User, String> {
+    let user = try_outcome!(
+        sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+    );
+    Outcome::next(user)
 }
 
 #[transition]
-async fn update_balance(user: &User, amount: i64) -> Outcome<(), DbError> {
+async fn update_balance(user: User, pool: &PgPool, bus: &mut Bus) -> Outcome<User, String> {
     // Schematic에 표시됨: fetch_user → update_balance
-    sqlx::query!("UPDATE users SET balance = balance + $1 WHERE id = $2", amount, user.id)
-        .execute(pool)
-        .await?;
-    Outcome::ok(())
+    let amount = bus.get_cloned::<Amount>().map(|a| a.0).unwrap_or(0);
+    try_outcome!(
+        sqlx::query("UPDATE users SET balance = balance + $1 WHERE id = $2")
+            .bind(amount)
+            .bind(user.id)
+            .execute(pool)
+            .await
+    );
+    Outcome::next(user)
 }
 ```
 
@@ -723,6 +1104,24 @@ async fn update_balance(user: &User, amount: i64) -> Outcome<(), DbError> {
 **권장 사항**: ✅ **Tower/생태계 도구 사용**
 
 **코드**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+use tower::ServiceBuilder;
+#[derive(Debug)]
+struct Input;
+struct Output;
+impl From<Input> for Output {
+    fn from(_: Input) -> Self { Output }
+}
+#[derive(Debug)]
+struct Error;
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 use tower_http::trace::TraceLayer;
 
@@ -735,6 +1134,7 @@ let app = ServiceBuilder::new()
 async fn process(input: Input) -> Outcome<Output, Error> {
     tracing::info!("Processing input: {:?}", input);
     // ...
+    Outcome::next(Output::from(input))
 }
 ```
 
@@ -749,14 +1149,31 @@ async fn process(input: Input) -> Outcome<Output, Error> {
 **권장 사항**: **하이브리드** — WebSocket 업그레이드는 Tower, 메시지 처리는 Transition
 
 **코드**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ChatMessage { text: String }
+fn _example(message_pipeline: Axon<ChatMessage, ChatMessage, String>) {
+@@block@@
+}
+-->
+
 ```rust
-// Tower가 HTTP → WebSocket으로 업그레이드
-let ws_layer = WebSocketUpgrade::new(|socket| async {
-    // WebSocket 핸들러 내부:
-    while let Some(msg) = socket.recv().await {
-        // Ranvier Transition이 각 메시지를 처리
-        let outcome = message_pipeline.execute(msg).await;
-        socket.send(outcome.into()).await;
+// HTTP ingress가 HTTP → WebSocket 업그레이드를 처리합니다
+let ingress = Ranvier::http::<()>().ws("/ws", move |mut socket, _resources, _bus| {
+    let message_pipeline = message_pipeline.clone();
+    async move {
+        // WebSocket 핸들러 내부:
+        while let Ok(Some(msg)) = socket.next_json::<ChatMessage>().await {
+            // Ranvier Transition이 각 메시지를 처리
+            let mut bus = Bus::new();
+            let report = message_pipeline.execute(msg, &(), &mut bus).await;
+            if let ExecutionReport::Unpersisted { result: Outcome::Next(reply), .. } = report {
+                if socket.send_json(&reply).await.is_err() {
+                    break;
+                }
+            }
+        }
     }
 });
 ```
@@ -876,18 +1293,39 @@ EOF
 - ✅ 새 기능에만 Ranvier 이점 얻기
 
 **마이그레이션 전략**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+use tower::ServiceBuilder;
+use tower_http::{cors::CorsLayer, trace::TraceLayer, validate_request::ValidateRequestHeaderLayer};
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Debug)]
+struct Error;
+fn existing_auth_check(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
+    todo!()
+}
+#[derive(Clone)]
+struct tower_router;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // 1주차: 모든 Tower 레이어 유지, 하나의 새 엔드포인트에 Ranvier 추가
 let existing_tower_app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
-    .layer(AuthLayer::new(...))
-    .layer(TraceLayer::new())
+    .layer(ValidateRequestHeaderLayer::custom(existing_auth_check))
+    .layer(TraceLayer::new_for_http())
     .service(tower_router);  // 기존 유지
 
 // 새 기능을 위한 Ranvier 핸들러 추가
 #[transition]
-async fn new_feature() -> Outcome<Response, Error> {
+async fn new_feature(_input: ()) -> Outcome<Response, Error> {
     // 새 코드는 Ranvier 사용
+    Outcome::next(Response::new("new feature".to_string()))
 }
 
 // 2-4주차: 더 많은 엔드포인트를 Ranvier로 변환
@@ -914,22 +1352,25 @@ use ranvier::prelude::*;
 
 // Ranvier transition
 #[transition]
-async fn process(input: String) -> Outcome<String, Error> {
+async fn process(body: String) -> Outcome<String, String> {
     // 비즈니스 로직
-    Outcome::ok(input.to_uppercase())
+    Outcome::next(body.to_uppercase())
 }
 
 // actix 핸들러가 Ranvier 호출
 async fn actix_handler(body: String) -> HttpResponse {
-    let schematic = Axon::simple().pipe(process).build();
-    match schematic.execute(body).await {
-        Ok(result) => HttpResponse::Ok().body(result),
-        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    let pipeline = Axon::typed::<String, String>("uppercase").then(process);
+    let mut bus = Bus::new();
+    match pipeline.execute(body, &(), &mut bus).await {
+        ExecutionReport::Unpersisted { result: Outcome::Next(result), .. } => {
+            HttpResponse::Ok().body(result)
+        }
+        _ => HttpResponse::InternalServerError().body("pipeline did not complete"),
     }
 }
 
 #[actix_web::main]
-async fn main() {
+async fn main() -> std::io::Result<()> {
     HttpServer::new(|| {
         App::new().route("/", web::post().to(actix_handler))
     }).bind("127.0.0.1:8080")?.run().await
@@ -937,25 +1378,35 @@ async fn main() {
 ```
 
 **Axum 예제**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[transition]
+async fn process(body: String) -> Outcome<String, String> { todo!(); }
+-->
+
 ```rust
 use axum::{Router, routing::post, extract::State};
+use std::sync::Arc;
 
-// Ranvier schematic을 공유 상태로
+// 공유 상태로서의 Ranvier 파이프라인
 #[tokio::main]
-async fn main() {
-    let schematic = Axon::simple().pipe(process).build();
+async fn main() -> std::io::Result<()> {
+    let pipeline = Arc::new(Axon::typed::<String, String>("uppercase").then(process));
 
     let app = Router::new()
         .route("/", post(axum_handler))
-        .with_state(schematic);
+        .with_state(pipeline);
 
-    axum::Server::bind(&"0.0.0.0:3000".parse().unwrap())
-        .serve(app.into_make_service())
-        .await
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await?;
+    axum::serve(listener, app).await
 }
 
-async fn axum_handler(State(schematic): State<Schematic>, body: String) -> String {
-    schematic.execute(body).await.unwrap_or_else(|e| e.to_string())
+async fn axum_handler(State(pipeline): State<Arc<Axon<String, String, String>>>, body: String) -> String {
+    let mut bus = Bus::new();
+    match pipeline.execute(body, &(), &mut bus).await {
+        ExecutionReport::Unpersisted { result: Outcome::Next(result), .. } => result,
+        _ => "pipeline did not complete".to_string(),
+    }
 }
 ```
 
@@ -984,18 +1435,50 @@ async fn axum_handler(State(schematic): State<Schematic>, body: String) -> Strin
 - ✅ 단계 추가/제거 용이
 
 **패턴**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+use std::sync::Arc;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Order;
+#[transition]
+async fn validate_order(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn check_inventory(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn check_fraud(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn calculate_tax(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn apply_discount(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn charge_payment(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn create_shipment(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn send_confirmation(order: Order) -> Outcome<Order, String> { todo!(); }
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // Ranvier의 복잡한 비즈니스 로직
-let order_pipeline = Axon::simple()
-    .pipe(validate_order, check_inventory)
-    .parallel(calculate_tax, apply_discount, check_fraud)
-    .pipe(charge_payment, create_shipment, send_confirmation)
-    .build();
+let order_pipeline = Axon::typed::<Order, String>("order")
+    .then(validate_order)
+    .parallel(
+        vec![Arc::new(check_inventory), Arc::new(check_fraud)],
+        ParallelStrategy::AllMustSucceed,
+    )
+    .then(calculate_tax)
+    .then(apply_discount)
+    .then(charge_payment)
+    .then(create_shipment)
+    .then(send_confirmation);
 
 // 모든 HTTP 프레임워크로 요청 처리
 // - Hyper: ranvier-http
-// - Axum: State(order_pipeline)
-// - actix: web::Data<Schematic>
+// - Axum: State(Arc::new(order_pipeline))
+// - actix: web::Data<Axon<..>>
 // - Tower: ServiceBuilder::service(ranvier_adapter)
 ```
 
@@ -1013,11 +1496,24 @@ Ranvier는 다음이 있을 때 가치를 추가합니다:
 - 복잡한 상태 관리
 
 간단한 CORS/auth의 경우 생태계 도구가 더 간단합니다:
+<!-- docs-snippet
+use tower::ServiceBuilder;
+use tower_http::{cors::CorsLayer, validate_request::ValidateRequestHeaderLayer};
+fn require_secret_token(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
+    todo!()
+}
+#[derive(Clone)]
+struct simple_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // Tower만 사용
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
-    .layer(AuthLayer::bearer("secret"))
+    .layer(ValidateRequestHeaderLayer::custom(require_secret_token))
     .service(simple_handler);
 ```
 
@@ -1027,6 +1523,8 @@ let app = ServiceBuilder::new()
 
 Tower는 학습 곡선이 가파릅니다 (Service trait, Layer trait, 미들웨어 순서).
 Ranvier의 Transition 매크로가 더 간단합니다:
+<!-- docs-snippet ignore pseudo: outline with `{ ... }` bodies comparing the shape of a Transition and a hand-written Tower Service -->
+
 ```rust
 // Ranvier: 간단
 #[transition]
@@ -1087,6 +1585,11 @@ graph TD
 
 **Ranvier 방식을 사용하는 이유**: 복잡한 흐름은 Schematic 시각화와 테스트 용이성의 이점을 얻습니다.
 
+<!-- docs-snippet
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request { authorization: Option<String>, path: String }
+-->
+
 ```rust
 use ranvier::prelude::*;
 use jsonwebtoken::{decode, DecodingKey, Validation};
@@ -1099,7 +1602,7 @@ struct AuthContext {
     roles: Vec<String>,
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Serialize, Deserialize, thiserror::Error)]
 enum AuthError {
     #[error("Missing authorization header")]
     MissingHeader,
@@ -1111,65 +1614,70 @@ enum AuthError {
 
 // Transition 1: JWT 추출 및 검증
 #[transition]
-async fn authenticate(req: Request) -> Outcome<AuthContext, AuthError> {
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
     // Authorization 헤더 추출
-    let header = req.headers()
-        .get("Authorization")
-        .ok_or(AuthError::MissingHeader)?;
-
-    let token = header
-        .to_str()
-        .ok()?
-        .strip_prefix("Bearer ")
-        .ok_or(AuthError::InvalidToken("Invalid format".into()))?;
+    let Some(header) = req.authorization.as_deref() else {
+        return Outcome::fault(AuthError::MissingHeader);
+    };
+    let Some(token) = header.strip_prefix("Bearer ") else {
+        return Outcome::fault(AuthError::InvalidToken("Invalid format".into()));
+    };
 
     // JWT 검증
     let secret = std::env::var("JWT_SECRET").expect("JWT_SECRET not set");
     let key = DecodingKey::from_secret(secret.as_bytes());
-    let claims = decode::<AuthContext>(token, &key, &Validation::default())
-        .map_err(|e| AuthError::InvalidToken(e.to_string()))?
-        .claims;
+    let claims = match decode::<AuthContext>(token, &key, &Validation::default()) {
+        Ok(data) => data.claims,
+        Err(e) => return Outcome::fault(AuthError::InvalidToken(e.to_string())),
+    };
 
-    // AuthContext가 자동으로 Bus에 저장됩니다
-    Outcome::ok(claims)
+    // 다운스트림 transition을 위해 AuthContext를 Bus에 저장합니다
+    bus.insert(claims);
+    Outcome::next(req)
 }
 
 // Transition 2: 역할 기반 권한 부여 확인
 #[transition]
-async fn authorize(auth: &AuthContext, required_role: &str) -> Outcome<(), AuthError> {
-    // AuthContext가 Bus에서 자동으로 주입됩니다
-    if !auth.roles.contains(&required_role.to_string()) {
-        return Outcome::err(AuthError::Unauthorized(required_role.into()));
+async fn authorize_admin(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    // Bus에서 AuthContext를 읽습니다
+    match bus.get_cloned::<AuthContext>() {
+        Ok(auth) if auth.roles.iter().any(|role| role == "admin") => Outcome::next(req),
+        _ => Outcome::fault(AuthError::Unauthorized("admin".into())),
     }
-    Outcome::ok(())
 }
 
 // Transition 3: 감사 로그 (선택 사항)
 #[transition]
-async fn audit_log(auth: &AuthContext, req: &Request) -> Outcome<(), Never> {
-    tracing::info!(
-        user_id = %auth.user_id,
-        path = %req.uri().path(),
-        "Authenticated request"
-    );
-    Outcome::ok(())
+async fn audit_log(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    if let Ok(auth) = bus.get_cloned::<AuthContext>() {
+        tracing::info!(
+            user_id = %auth.user_id,
+            path = %req.path,
+            "Authenticated request"
+        );
+    }
+    Outcome::next(req)
 }
 
 // Transition 4: 비즈니스 로직
 #[transition]
-async fn protected_handler(auth: &AuthContext) -> Outcome<Response, AppError> {
-    let body = format!("Hello, {}! Roles: {:?}", auth.user_id, auth.roles);
-    Ok(Response::new(body.into()))
+async fn protected_handler(_req: Request, bus: &mut Bus) -> Outcome<String, AuthError> {
+    let Ok(auth) = bus.get_cloned::<AuthContext>() else {
+        return Outcome::fault(AuthError::MissingHeader);
+    };
+    Outcome::next(format!("Hello, {}! Roles: {:?}", auth.user_id, auth.roles))
 }
 
 // 파이프라인 조합
 fn main() {
-    let admin_pipeline = Axon::simple::<AppError>()
-        .pipe(authenticate, |auth| authorize(auth, "admin"), audit_log, protected_handler)
-        .build();
+    let admin_pipeline = Axon::typed::<Request, AuthError>("admin")
+        .then(authenticate)
+        .then(authorize_admin)
+        .then(audit_log)
+        .then(protected_handler);
 
     // VSCode에서 시각화:
-    // authenticate → authorize → audit_log → protected_handler
+    // authenticate → authorize_admin → audit_log → protected_handler
     //                  ↓ (권한 없는 경우)
     //                401 Unauthorized
 }
@@ -1187,21 +1695,28 @@ fn main() {
 
 **Tower 방식을 사용하는 이유**: 검증된 `tower-http::auth` 재사용, 팀이 이미 Tower를 알고 있음.
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone)]
+struct ranvier_handler;
+-->
+
 ```rust
 use tower::ServiceBuilder;
-use tower_http::auth::RequireAuthorizationLayer;
-use hyper::{Request, Response, Body};
+use tower_http::validate_request::ValidateRequestHeaderLayer;
+use http::{Request, Response, StatusCode};
+use hyper::body::Incoming;
 
-// Tower 권한 부여 검증자
-async fn validate_api_key(request: &Request<Body>) -> Result<(), &'static str> {
-    let header = request.headers()
+// Tower 요청 검증기
+fn validate_api_key(request: &mut Request<Incoming>) -> Result<(), Response<String>> {
+    let key = request.headers()
         .get("X-API-Key")
-        .ok_or("Missing API key")?;
+        .and_then(|value| value.to_str().ok());
 
-    let key = header.to_str().map_err(|_| "Invalid API key format")?;
-
-    if key != "secret-key-123" {
-        return Err("Invalid API key");
+    if key != Some("secret-key-123") {
+        let mut response = Response::new("Invalid API key".to_string());
+        *response.status_mut() = StatusCode::UNAUTHORIZED;
+        return Err(response);
     }
 
     Ok(())
@@ -1209,15 +1724,15 @@ async fn validate_api_key(request: &Request<Body>) -> Result<(), &'static str> {
 
 // Ranvier 핸들러 (비즈니스 로직)
 #[transition]
-async fn business_logic(req: Request) -> Outcome<Response, AppError> {
+async fn business_logic(_req: ()) -> Outcome<String, String> {
     // Tower가 이미 API 키를 검증했습니다
-    Ok(Response::new("Authenticated!".into()))
+    Outcome::next("Authenticated!".to_string())
 }
 
 fn main() {
     // Tower가 인증을 처리 (Schematic에 없음)
     let app = ServiceBuilder::new()
-        .layer(RequireAuthorizationLayer::custom(validate_api_key))
+        .layer(ValidateRequestHeaderLayer::custom(validate_api_key))
         .service(ranvier_handler);
 
     // Ranvier가 비즈니스 로직을 처리 (Schematic에 있음)
@@ -1236,21 +1751,45 @@ fn main() {
 
 **하이브리드를 사용하는 이유**: Tower의 인프라 레이어 + 비즈니스 로직을 위한 Ranvier의 시각화 활용.
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request;
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AuthError { Unauthorized }
+#[transition]
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
+#[transition]
+async fn authorize_admin(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
+#[transition]
+async fn audit_log(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
+#[transition]
+async fn protected_handler(req: Request, bus: &mut Bus) -> Outcome<String, AuthError> { todo!(); }
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
-use tower::ServiceBuilder;
-use tower_http::{cors::CorsLayer, limit::RateLimitLayer};
 use std::time::Duration;
+use tower::{ServiceBuilder, limit::RateLimitLayer};
+use tower_http::cors::CorsLayer;
+
+// Ranvier가 비즈니스 로직을 처리 (시각화됨)
+let admin_pipeline = Axon::typed::<Request, AuthError>("admin")
+    .then(authenticate)
+    .then(authorize_admin)
+    .then(audit_log)
+    .then(protected_handler);
+let ranvier_handler = Ranvier::http::<()>()
+    .post_json("/admin", admin_pipeline)
+    .into_raw_service(());
 
 // Tower가 인프라를 처리
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())  // 인프라: CORS
     .layer(RateLimitLayer::new(100, Duration::from_secs(60)))  // 인프라: 속도 제한
     .service(ranvier_handler);
-
-// Ranvier가 비즈니스 로직을 처리 (시각화됨)
-let ranvier_handler = Axon::simple::<AppError>()
-    .pipe(authenticate, authorize, audit_log, protected_handler)
-    .build();
 ```
 
 **VSCode에서의 시각화**:
@@ -1272,54 +1811,85 @@ Ranvier 파이프라인 (시각화됨):
 
 복잡한 비즈니스 로직을 위한 **완전한 Ranvier 방식**:
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Discount(u8);
+impl Discount {
+    fn percent(value: u8) -> Self { Discount(value) }
+    fn none() -> Self { Discount(0) }
+}
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Order { discount: Option<Discount> }
+impl Order {
+    fn with_discount(self, discount: Discount) -> Self { Order { discount: Some(discount) } }
+}
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ShipmentId(String);
+#[derive(Clone)]
+struct AuthContext { roles: Vec<String> }
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AppError { Invalid }
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 #[transition]
-async fn authenticate(req: Request) -> Outcome<AuthContext, AuthError> { /*...*/ }
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { todo!(); }
 
 #[transition]
-async fn parse_order(req: &Request) -> Outcome<Order, ValidationError> { /*...*/ }
+async fn parse_order(req: Request, bus: &mut Bus) -> Outcome<Order, AppError> { todo!(); }
 
 #[transition]
-async fn check_inventory(order: &Order) -> Outcome<(), InventoryError> { /*...*/ }
+async fn check_inventory(order: Order) -> Outcome<Order, AppError> { todo!(); }
 
 #[transition]
-async fn calculate_tax(order: &Order, auth: &AuthContext) -> Outcome<Tax, TaxError> {
-    // 세율은 사용자의 위치에 따라 달라집니다 (auth에서)
-    /*...*/
+async fn calculate_tax(order: Order, bus: &mut Bus) -> Outcome<Order, AppError> {
+    // 세율은 사용자 위치에 따라 다릅니다 (Bus의 AuthContext)
+    todo!()
 }
 
 #[transition]
-async fn apply_discount(order: &Order, auth: &AuthContext) -> Outcome<Discount, ()> {
+async fn apply_discount(order: Order, bus: &mut Bus) -> Outcome<Order, AppError> {
     // VIP 사용자는 10% 할인
-    if auth.roles.contains(&"vip".into()) {
-        Outcome::ok(Discount::percent(10))
+    let is_vip = bus
+        .get_cloned::<AuthContext>()
+        .is_ok_and(|auth| auth.roles.iter().any(|role| role == "vip"));
+    if is_vip {
+        Outcome::next(order.with_discount(Discount::percent(10)))
     } else {
-        Outcome::ok(Discount::none())
+        Outcome::next(order.with_discount(Discount::none()))
     }
 }
 
 #[transition]
-async fn charge_payment(order: &Order, tax: &Tax, discount: &Discount) -> Outcome<PaymentId, PaymentError> { /*...*/ }
+async fn charge_payment(order: Order, bus: &mut Bus) -> Outcome<Order, AppError> { todo!(); }
 
 #[transition]
-async fn create_shipment(order: &Order, payment: &PaymentId) -> Outcome<ShipmentId, ShipmentError> { /*...*/ }
+async fn create_shipment(order: Order, bus: &mut Bus) -> Outcome<ShipmentId, AppError> { todo!(); }
 
-let pipeline = Axon::simple::<AppError>()
-    .pipe(authenticate, parse_order)
-    .parallel(check_inventory, calculate_tax, apply_discount)  // 병렬 실행
-    .pipe(charge_payment, create_shipment)
-    .build();
+let pipeline = Axon::typed::<Request, AppError>("checkout")
+    .then(authenticate)
+    .then(parse_order)
+    .then(check_inventory)
+    .then(calculate_tax)
+    .then(apply_discount)
+    .then(charge_payment)
+    .then(create_shipment);
 ```
 
 **Schematic 시각화**:
 ```
-authenticate → parse_order → ┬─ check_inventory ─┐
-                              ├─ calculate_tax ────┤→ charge_payment → create_shipment
-                              └─ apply_discount ───┘
+authenticate → parse_order → check_inventory → calculate_tax → apply_discount
+  → charge_payment → create_shipment
 ```
 
 **여기서 Ranvier가 빛나는 이유**:
-- **복잡한 흐름**: 병렬 실행이 있는 7단계
+- **복잡한 흐름**: Bus로 요청 컨텍스트를 공유하는 7단계
 - **시각화**: VSCode Circuit 뷰에서 전체 주문 흐름 확인
 - **테스트**: 각 단계를 독립적으로 모의 (재고 확인, 세금 계산, 결제)
 - **디버깅**: 배송이 실패하면 Schematic을 통해 어떤 단계가 어떤 데이터를 전달했는지 역추적

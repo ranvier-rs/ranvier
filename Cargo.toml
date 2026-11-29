@@ -91,6 +91,7 @@ members = [
     "examples/sensor-decision-loop",
     "examples/triage-branching",
     "examples/eligibility-rule-chain",
+    "docs-snippets",
 ]
 
 # Routine local and CI commands intentionally cover only product crates plus

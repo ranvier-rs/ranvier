@@ -49,38 +49,51 @@ Two `HttpIngress` methods were renamed to remove the `with_` prefix:
 
 v0.17 introduces convenience type aliases in the runtime prelude:
 
+<!-- docs-snippet
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 use ranvier_runtime::prelude::*;
 
 // Before: explicit generics
-let axon: Axon<String, String, String> = Axon::new("Demo").then(step);
+let axon: Axon<String, String, String> = Axon::new("Demo");
 
 // After: SimpleAxon (Error = String)
-let axon: SimpleAxon<String, String> = Axon::new("Demo").then(step);
+let axon: SimpleAxon<String, String> = Axon::new("Demo");
 
 // Or: TypedAxon (Error = RanvierError)
-let axon: TypedAxon<String, String> = Axon::new("Demo").then(step);
+let axon: TypedAxon<String, String> = Axon::new("Demo");
 
-// Or: InfallibleAxon (Error = Infallible) — for infallible pipelines
-let axon: InfallibleAxon<String, String> = Axon::new("Demo").then(step);
+// Or: InfallibleAxon (Error = ranvier_core::Never) — for infallible pipelines
+let axon: InfallibleAxon<String, String> = Axon::new("Demo");
 ```
 
 ## Step 4: Use RanvierError (Optional)
 
 The core prelude now includes `RanvierError` — a serde-compatible error type:
 
+<!-- docs-snippet
+struct Input { name: String }
+struct Output { name: String }
+struct MyNode;
+-->
+
 ```rust
 use ranvier_core::prelude::*; // RanvierError now included
 
+#[async_trait::async_trait]
 impl Transition<Input, Output> for MyNode {
     type Error = RanvierError; // instead of String
     type Resources = ();
 
     async fn run(&self, input: Input, _: &(), _: &mut Bus) -> Outcome<Output, RanvierError> {
-        if invalid {
+        if input.name.is_empty() {
             return Outcome::Fault(RanvierError::validation("input is invalid"));
         }
-        Outcome::Next(output)
+        Outcome::Next(Output { name: input.name })
     }
 }
 ```
@@ -91,6 +104,13 @@ Variants: `Message(String)`, `NotFound(String)`, `Validation(String)`, `Internal
 
 ### Html response type
 
+<!-- docs-snippet
+use ranvier_core::Outcome;
+fn _example() -> ranvier_core::Outcome<ranvier_http::Html, String> {
+@@block@@
+}
+-->
+
 ```rust
 use ranvier_http::Html;
 // Returns text/html; charset=utf-8
@@ -99,6 +119,8 @@ Outcome::Next(Html("<h1>Hello</h1>".to_string()))
 
 ### Header extractor
 
+<!-- docs-snippet ignore pseudo: the initializer is a placeholder comment, not an expression -->
+
 ```rust
 use ranvier_http::Header;
 let auth: Header = /* extracted from request */;
@@ -106,12 +128,26 @@ let auth: Header = /* extracted from request */;
 
 ### CookieJar extractor
 
+<!-- docs-snippet ignore pseudo: the initializer is a placeholder comment, not an expression -->
+
 ```rust
 use ranvier_http::CookieJar;
 let cookies: CookieJar = /* extracted from request */;
 ```
 
 ### Symmetric error handler methods
+
+<!-- docs-snippet
+use ranvier_http::prelude::*;
+fn _example(
+    ingress: HttpIngress<()>,
+    create_axon: ranvier_runtime::Axon<(), String, String>,
+    error_mapper: fn(&String) -> HttpResponse,
+) -> HttpIngress<()> {
+ingress
+@@block@@
+}
+-->
 
 ```rust
 // New: post_with_error, put_with_error, delete_with_error, patch_with_error
@@ -185,25 +221,56 @@ ranvier-kit = "0.16"
 
 ### `static_gen::StaticNode` → `StaticAxon`
 
+<!-- docs-snippet ignore historical: the removed StaticNode API -->
+
 ```rust
 // Before
 use ranvier_core::static_gen::StaticNode;
 let node = StaticNode::new("label", value);
+```
 
-// After
-use ranvier_core::StaticAxon;
-let node = StaticAxon::new("label", value);
+```rust
+// After: implement the StaticAxon trait
+use ranvier_core::{Bus, Outcome, StaticAxon};
+
+struct LandingPage;
+
+impl StaticAxon for LandingPage {
+    type Output = String;
+    type Error = anyhow::Error;
+
+    fn name(&self) -> &'static str {
+        "landing_page"
+    }
+
+    fn generate(&self, _bus: &mut Bus) -> anyhow::Result<Outcome<String, anyhow::Error>> {
+        Ok(Outcome::Next("Welcome".to_string()))
+    }
+}
 ```
 
 ### `read_json_file` / `write_json_file`
 
 These internal utility functions have been made `pub(crate)`. If you were using them, replace with direct `serde_json` calls:
 
+<!-- docs-snippet ignore historical: the 0.15 public read_json_file helper -->
+
 ```rust
 // Before
 use ranvier_core::read_json_file;
 let data = read_json_file("config.json")?;
+```
 
+<!-- docs-snippet
+#[derive(serde::Deserialize)]
+struct MyConfig { name: String }
+fn _example() -> anyhow::Result<()> {
+@@block@@
+Ok(())
+}
+-->
+
+```rust
 // After
 let content = std::fs::read_to_string("config.json")?;
 let data: MyConfig = serde_json::from_str(&content)?;
@@ -223,15 +290,28 @@ let data: MyConfig = serde_json::from_str(&content)?;
 | `&'static str` | Not `DeserializeOwned` | Use `String` for output type |
 | Custom types | Missing derives | Add `#[derive(Serialize, Deserialize)]` |
 
+<!-- docs-snippet ignore historical: pre-0.16 error type that no longer satisfies the Axon serde bounds -->
+
 ```rust
 // Before (won't compile)
 Axon::<(), (), Infallible, ()>::new("MyFlow")
+```
 
+<!-- docs-snippet
+use ranvier_runtime::Axon;
+fn _example() -> Axon<(), (), String, ()> {
+@@block@@
+}
+-->
+
+```rust
 // After
 Axon::<(), (), String, ()>::new("MyFlow")
 ```
 
 For transitions:
+
+<!-- docs-snippet ignore historical: pre-0.16 transition shape (Infallible error, &'static str output) -->
 
 ```rust
 // Before
@@ -239,10 +319,19 @@ impl Transition<(), &'static str> for MyTransition {
     type Error = Infallible;
     // ...
 }
+```
 
+<!-- docs-snippet
+use ranvier_core::prelude::*;
+struct MyTransition;
+-->
+
+```rust
 // After
+#[async_trait::async_trait]
 impl Transition<(), String> for MyTransition {
     type Error = String;
+    type Resources = ();
 
     async fn run(&self, _: (), _: &(), _: &mut Bus) -> Outcome<String, String> {
         Outcome::next("result".to_string())

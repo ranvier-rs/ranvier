@@ -36,6 +36,12 @@ The request path is intentionally visible:
 
 For route/guard visibility audits, inspect the ingress before `run()`:
 
+<!-- docs-snippet
+fn _example(ingress: ranvier_http::HttpIngress<()>) {
+@@block@@
+}
+-->
+
 ```rust
 for route in ingress.route_descriptors() {
     println!("{} {}", route.method(), route.path_pattern());

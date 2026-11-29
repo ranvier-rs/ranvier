@@ -28,7 +28,7 @@ Ranvier's identity is built on four foundational concepts:
 **Key characteristics**:
 - **Pure**: Given the same input, always produces the same output (modulo async I/O)
 - **Typed**: Input, output, and error types are explicit
-- **Composable**: Transitions can be chained with `.pipe()`, `.fanout()`, `.parallel()`
+- **Composable**: Transitions can be chained with `.then()` and `.parallel()`
 - **Testable**: Easy to unit test in isolation
 
 **Why it matters**:
@@ -38,28 +38,53 @@ Ranvier's identity is built on four foundational concepts:
 - **Testing**: Mock inputs/outputs without touching infrastructure
 
 **Example**:
+<!-- docs-snippet
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request { body: String }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ValidRequest { body: String }
+impl From<Request> for ValidRequest {
+    fn from(req: Request) -> Self { Self { body: req.body } }
+}
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AppError { EmptyBody, Compute(String) }
+async fn compute(input: &ValidRequest) -> Result<String, AppError> {
+    Ok(input.body.clone())
+}
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 use ranvier::prelude::*;
 
 #[transition]
-async fn validate_input(req: Request) -> Outcome<ValidRequest, ValidationError> {
+async fn validate_input(req: Request) -> Outcome<ValidRequest, AppError> {
     if req.body.is_empty() {
-        return Outcome::err(ValidationError::EmptyBody);
+        return Outcome::fault(AppError::EmptyBody);
     }
-    Outcome::ok(ValidRequest::from(req))
+    Outcome::next(ValidRequest::from(req))
 }
 
 #[transition]
-async fn process(input: ValidRequest) -> Outcome<Response, ProcessError> {
+async fn process(input: ValidRequest) -> Outcome<Response, AppError> {
     // Business logic here
-    let result = compute(&input).await?;
-    Outcome::ok(Response::new(result))
+    match compute(&input).await {
+        Ok(result) => Outcome::next(Response::new(result)),
+        Err(error) => Outcome::fault(error),
+    }
 }
 
 // Compose:
-let pipeline = Axon::simple::<AppError>()
-    .pipe(validate_input, process)
-    .build();
+let pipeline = Axon::typed::<Request, AppError>("request-pipeline")
+    .then(validate_input)
+    .then(process);
 ```
 
 ### 1.2. Outcome
@@ -78,22 +103,44 @@ let pipeline = Axon::simple::<AppError>()
 - **Debugging**: Outcome metadata helps trace failures through the schematic
 
 **Example**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+struct UserId(u64);
+struct User { name: String }
+struct Profile;
+struct EnrichedUser { user: User, profile: Profile }
+#[derive(Debug)]
+struct DbError;
+#[derive(Debug)]
+struct AppError;
+impl From<DbError> for AppError {
+    fn from(_: DbError) -> Self { AppError }
+}
+struct Database;
+impl Database {
+    async fn get_user(&self, id: UserId) -> Result<User, DbError> { todo!(); }
+    async fn fetch_profile(&self, user: &User) -> Result<Profile, DbError> { todo!(); }
+}
+-->
+
 ```rust
 // Transition returns Outcome
 #[transition]
-async fn fetch_user(id: UserId) -> Outcome<User, DatabaseError> {
+async fn fetch_user(id: UserId, db: &Database) -> Outcome<User, AppError> {
     match db.get_user(id).await {
-        Ok(user) => Outcome::ok(user),
-        Err(e) => Outcome::err(DatabaseError::from(e)),
+        Ok(user) => Outcome::next(user),
+        Err(e) => Outcome::fault(AppError::from(e)),
     }
 }
 
-// Outcome values automatically stored in Bus if marked
+// The previous step's Next value becomes this step's input
 #[transition]
-async fn enrich_user(user: User) -> Outcome<EnrichedUser, EnrichmentError> {
-    // 'user' came from Bus (injected automatically)
-    let profile = fetch_profile(&user).await?;
-    Outcome::ok(EnrichedUser { user, profile })
+async fn enrich_user(user: User, db: &Database) -> Outcome<EnrichedUser, AppError> {
+    let profile = match db.fetch_profile(&user).await {
+        Ok(profile) => profile,
+        Err(e) => return Outcome::fault(AppError::from(e)),
+    };
+    Outcome::next(EnrichedUser { user, profile })
 }
 ```
 
@@ -114,28 +161,57 @@ async fn enrich_user(user: User) -> Outcome<EnrichedUser, EnrichmentError> {
 - **Context propagation**: Pass authentication, tenant ID, etc. through the pipeline
 
 **Example**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request { authorization: Option<String>, path: String }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Clone)]
+struct AuthContext { user_id: String, roles: Vec<String> }
+impl AuthContext {
+    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
+}
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AuthError { MissingToken, InvalidToken, Unauthorized }
+fn extract_token(req: &Request) -> Option<&str> { req.authorization.as_deref() }
+async fn validate(token: &str) -> Result<AuthContext, AuthError> { todo!(); }
+-->
+
 ```rust
 #[transition]
-async fn authenticate(req: Request) -> Outcome<AuthContext, AuthError> {
-    let token = extract_token(&req)?;
-    let auth = validate(token).await?;
-    // AuthContext automatically stored in Bus for downstream transitions
-    Outcome::ok(auth)
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    let Some(token) = extract_token(&req) else {
+        return Outcome::fault(AuthError::MissingToken);
+    };
+    let auth = match validate(token).await {
+        Ok(auth) => auth,
+        Err(e) => return Outcome::fault(e),
+    };
+    // Store AuthContext in the Bus for downstream transitions
+    bus.insert(auth);
+    Outcome::next(req)
 }
 
 #[transition]
-async fn authorize(auth: &AuthContext) -> Outcome<(), AuthError> {
-    // 'auth' automatically injected from Bus (by type)
-    if !auth.has_role("admin") {
-        return Outcome::err(AuthError::Unauthorized);
+async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    // Read AuthContext from the Bus (by type)
+    match bus.get_cloned::<AuthContext>() {
+        Ok(auth) if auth.has_role("admin") => Outcome::next(req),
+        _ => Outcome::fault(AuthError::Unauthorized),
     }
-    Outcome::ok(())
 }
 
 #[transition]
-async fn handle_request(auth: &AuthContext, req: &Request) -> Outcome<Response, AppError> {
-    // Both 'auth' and 'req' injected from Bus
-    Ok(Response::new(format!("Hello, {}", auth.user_id)))
+async fn handle_request(req: Request, bus: &mut Bus) -> Outcome<Response, AuthError> {
+    // AuthContext from the Bus, the request as the input
+    let Ok(auth) = bus.get_cloned::<AuthContext>() else {
+        return Outcome::fault(AuthError::Unauthorized);
+    };
+    Outcome::next(Response::new(format!("Hello, {}", auth.user_id)))
 }
 ```
 
@@ -156,17 +232,47 @@ async fn handle_request(auth: &AuthContext, req: &Request) -> Outcome<Response, 
 - **Optimization**: Identify bottlenecks, parallelize where possible
 
 **Example**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request { authorization: Option<String>, path: String }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Clone)]
+struct AuthContext { user_id: String, roles: Vec<String> }
+impl AuthContext {
+    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
+}
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AuthError { MissingToken, InvalidToken, Unauthorized }
+#[transition]
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
+#[transition]
+async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
+#[transition]
+async fn handle_request(req: Request, bus: &mut Bus) -> Outcome<Response, AuthError> { todo!(); }
+async fn _example(request: Request) -> Result<(), Box<dyn std::error::Error>> {
+@@block@@
+Ok(())
+}
+-->
+
 ```rust
-// Build a schematic
-let schematic = Axon::simple::<AppError>()
-    .pipe(authenticate, authorize, handle_request)
-    .build();
+// Build a circuit
+let pipeline = Axon::typed::<Request, AuthError>("admin-request")
+    .then(authenticate)
+    .then(authorize)
+    .then(handle_request);
 
 // Execute
-let outcome = schematic.execute(request).await;
+let mut bus = Bus::new();
+let report = pipeline.execute(request, &(), &mut bus).await;
 
-// Export to JSON (for VSCode visualization)
-let json = schematic.to_json();
+// Export the Schematic to JSON (for VSCode visualization)
+let json = serde_json::to_string_pretty(pipeline.schematic())?;
 std::fs::write("schematic.json", json)?;
 ```
 
@@ -215,15 +321,28 @@ Each has a clear identity. Ranvier's opinionated core IS that identity.
 - **Reduced decision fatigue**: New users don't waste time evaluating alternatives
 
 **Example**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+struct Input;
+struct Output;
+impl From<Input> for Output {
+    fn from(_: Input) -> Self { Output }
+}
+#[derive(Debug)]
+struct Error;
+-->
+
 ```rust
 // ❌ Confusion in a flexible framework:
 // "Do I use middleware? Extractors? Guards? Service layers?"
 
 // ✅ Clarity in Ranvier:
-// "Write a Transition. Chain with .pipe(). Done."
+// "Write a Transition. Chain with .then(). Done."
 #[transition]
 async fn my_logic(input: Input) -> Outcome<Output, Error> {
     // Business logic here
+    let output = Output::from(input);
+    Outcome::next(output)
 }
 ```
 
@@ -282,22 +401,40 @@ While the core is opinionated, Ranvier embraces the Rust ecosystem at its bounda
 - **Static assets**: nginx, Caddy, object storage/CDN, or `Ranvier::http().serve_dir()` when one process should serve both API and a built frontend
 
 **Example**: Using Tower middleware with Ranvier
+<!-- docs-snippet
+struct Request;
+struct Response;
+impl From<Request> for Response {
+    fn from(_: Request) -> Self { Response }
+}
+#[derive(Debug)]
+struct AppError;
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
+use std::time::Duration;
+use http::StatusCode;
 use tower::ServiceBuilder;
-use tower_http::cors::CorsLayer;
+use tower_http::{cors::CorsLayer, timeout::TimeoutLayer, trace::TraceLayer};
 use ranvier::prelude::*;
 
 // Tower handles infrastructure (CORS, tracing, timeouts)
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
-    .layer(TimeoutLayer::new(Duration::from_secs(30)))
+    .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
     .service(ranvier_handler);
 
 // Ranvier handles business logic (inside ranvier_handler)
 #[transition]
 async fn business_logic(req: Request) -> Outcome<Response, AppError> {
     // Pure business logic, no infrastructure concerns
+    Outcome::next(Response::from(req))
 }
 ```
 
@@ -328,14 +465,40 @@ delivery remain edge concerns better handled by dedicated servers or platforms.
 - No "big rewrite", just gradual improvement
 
 **Example**: Hybrid approach
+<!-- docs-snippet
+use ranvier::prelude::*;
+use tower::ServiceBuilder;
+use tower_http::validate_request::ValidateRequestHeaderLayer;
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Clone)]
+struct AuthContext { user_id: String }
+#[derive(Debug)]
+enum Error { Unauthenticated }
+fn legacy_auth_check(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
+    todo!()
+}
+#[derive(Clone)]
+struct ranvier_pipeline;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // Legacy Tower auth layer (keep it, it works)
-let auth_layer = RequireAuthorizationLayer::new(...);
+let auth_layer = ValidateRequestHeaderLayer::custom(legacy_auth_check);
 
 // New Ranvier business logic (get visualization)
 #[transition]
-async fn new_feature(auth: &AuthContext) -> Outcome<Response, Error> {
+async fn new_feature(_input: (), bus: &mut Bus) -> Outcome<Response, Error> {
     // Modern code with Schematic visualization
+    let Ok(auth) = bus.get_cloned::<AuthContext>() else {
+        return Outcome::fault(Error::Unauthenticated);
+    };
+    Outcome::next(Response::new(format!("Hello, {}", auth.user_id)))
 }
 
 // Combine
@@ -362,22 +525,43 @@ let app = ServiceBuilder::new()
 - Ranvier doesn't dictate Hyper vs actix-web vs Axum
 - Use `ranvier-http` (Hyper-based) for simplicity
 - Or integrate Ranvier into your existing Axum app:
+  <!-- docs-snippet
+  use ranvier::prelude::*;
+  use axum::extract::State;
+  use std::sync::Arc;
+  -->
+
   ```rust
   // Axum route that calls Ranvier
-  async fn axum_handler(State(schematic): State<Schematic>) -> Response {
-      schematic.execute(req).await.into()
+  async fn axum_handler(
+      State(pipeline): State<Arc<Axon<String, String, String>>>,
+      body: String,
+  ) -> String {
+      let mut bus = Bus::new();
+      match pipeline.execute(body, &(), &mut bus).await {
+          ExecutionReport::Unpersisted { result: Outcome::Next(reply), .. } => reply,
+          _ => "pipeline did not complete".to_string(),
+      }
   }
   ```
 
 **Example 2: Database**
 - Ranvier doesn't force sqlx vs diesel
 - Write a Transition that uses *your* DB library:
+  <!-- docs-snippet
+  use ranvier::prelude::*;
+  use sqlx::PgPool;
+  #[derive(sqlx::FromRow)]
+  struct User { id: i64, name: String }
+  struct UserId(i64);
+  -->
+
   ```rust
   #[transition]
-  async fn fetch_user(pool: &PgPool, id: UserId) -> Outcome<User, DbError> {
+  async fn fetch_user(id: UserId, pool: &PgPool) -> Outcome<User, String> {
       // Use sqlx, diesel, sea-orm, whatever you want
-      let user = sqlx::query_as("SELECT ...").fetch_one(pool).await?;
-      Outcome::ok(user)
+      let user = try_outcome!(sqlx::query_as("SELECT ...").fetch_one(pool).await);
+      Outcome::next(user)
   }
   ```
 
@@ -411,38 +595,81 @@ These must use Transition/Outcome/Bus/Schematic:
 | **Business logic** | Use `#[transition]` | Visualization, composition, testability |
 | **Data flow** | Return `Outcome<T, E>` | Type-safe error propagation |
 | **State sharing** | Store in `Bus` | Explicit dependencies |
-| **Pipeline composition** | Use `Axon::pipe()`, `.parallel()` | Schematic graph generation |
+| **Pipeline composition** | Use `Axon::then()`, `.parallel()` | Schematic graph generation |
 | **Domain errors** | Define custom error enums | Clear failure modes |
 
 **Examples of Core patterns**:
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Order { items: Vec<String> }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ValidOrder { items: Vec<String> }
+impl From<Order> for ValidOrder {
+    fn from(order: Order) -> Self { Self { items: order.items } }
+}
+#[derive(Clone)]
+struct TaxRate(f64);
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct TaxedOrder { items: Vec<String>, tax_rate: f64 }
+impl TaxedOrder {
+    fn new(order: ValidOrder, rate: TaxRate) -> Self { Self { items: order.items, tax_rate: rate.0 } }
+}
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum OrderError { EmptyOrder, MissingTaxRate }
+#[transition]
+async fn apply_discount(order: TaxedOrder) -> Outcome<TaxedOrder, OrderError> { todo!(); }
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // ✅ Core: Business logic as Transition
 #[transition]
-async fn validate_order(order: Order) -> Outcome<ValidOrder, ValidationError> {
+async fn validate_order(order: Order) -> Outcome<ValidOrder, OrderError> {
     if order.items.is_empty() {
-        return Outcome::err(ValidationError::EmptyOrder);
+        return Outcome::fault(OrderError::EmptyOrder);
     }
-    Outcome::ok(ValidOrder::from(order))
+    Outcome::next(ValidOrder::from(order))
 }
 
 // ✅ Core: State in Bus
 #[transition]
-async fn calculate_tax(order: &ValidOrder, tax_rate: &TaxRate) -> Outcome<Tax, TaxError> {
-    // tax_rate injected from Bus
+async fn calculate_tax(order: ValidOrder, bus: &mut Bus) -> Outcome<TaxedOrder, OrderError> {
+    // tax_rate read from the Bus
+    let Ok(tax_rate) = bus.get_cloned::<TaxRate>() else {
+        return Outcome::fault(OrderError::MissingTaxRate);
+    };
+    Outcome::next(TaxedOrder::new(order, tax_rate))
 }
 
 // ✅ Core: Composition with Axon
-let pipeline = Axon::simple()
-    .pipe(validate_order, calculate_tax, apply_discount)
-    .build();
+let pipeline = Axon::typed::<Order, OrderError>("order")
+    .then(validate_order)
+    .then(calculate_tax)
+    .then(apply_discount);
 ```
 
 **Anti-patterns** (using external patterns in core):
+<!-- docs-snippet
+use std::sync::Mutex;
+struct Input;
+struct Output;
+impl From<Input> for Output {
+    fn from(_: Input) -> Self { Output }
+}
+#[derive(Debug)]
+struct Error;
+struct AuthContext;
+-->
+
 ```rust
 // ❌ Don't: Regular function instead of Transition
 async fn my_logic(input: Input) -> Result<Output, Error> {
-    // Won't appear in Schematic, can't compose with .pipe()
+    // Won't appear in Schematic, can't compose with .then()
+    Ok(Output::from(input))
 }
 
 // ❌ Don't: Global state instead of Bus
@@ -471,6 +698,18 @@ delivery itself is the primary workload.
 
 **Examples of Edge integrations**:
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+use sqlx::PgPool;
+#[derive(sqlx::FromRow)]
+struct User { id: i64, name: String }
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // ✅ Edge: Tower middleware
 use tower::ServiceBuilder;
@@ -482,19 +721,24 @@ let app = ServiceBuilder::new()
 
 // ✅ Edge: sqlx for database
 #[transition]
-async fn fetch_user(pool: &PgPool, id: UserId) -> Outcome<User, DbError> {
-    let user = sqlx::query_as("SELECT * FROM users WHERE id = $1")
-        .bind(id)
-        .fetch_one(pool)
-        .await?;
-    Outcome::ok(user)
+async fn fetch_user(id: i64, pool: &PgPool) -> Outcome<User, String> {
+    let user = try_outcome!(
+        sqlx::query_as("SELECT * FROM users WHERE id = $1")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+    );
+    Outcome::next(user)
 }
 
 // ✅ Edge: redis for caching
+use redis::AsyncCommands;
+
 #[transition]
-async fn get_cached(cache: &RedisPool, key: &str) -> Outcome<String, CacheError> {
-    let value = cache.get(key).await?;
-    Outcome::ok(value)
+async fn get_cached(key: String, cache: &redis::Client) -> Outcome<String, String> {
+    let mut conn = try_outcome!(cache.get_multiplexed_async_connection().await);
+    let value: String = try_outcome!(conn.get(&key).await);
+    Outcome::next(value)
 }
 ```
 
@@ -513,16 +757,40 @@ Some domains can go either way. Choose based on your needs:
 | **Transition-based** | Schematic visualization, testable, composable | Ranvier-specific | New projects, need visualization |
 | **Tower middleware** | Ecosystem reuse, team knowledge | Not in Schematic | Existing Tower app, team knows Tower |
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+use tower::ServiceBuilder;
+use tower_http::validate_request::ValidateRequestHeaderLayer;
+struct Request;
+struct AuthContext;
+#[derive(Debug)]
+enum AuthError { Unauthorized }
+fn verify_bearer(req: &Request) -> Option<AuthContext> { todo!(); }
+fn check_authorization(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
+    todo!()
+}
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // Option A: Transition (Ranvier way, visualized)
 #[transition]
-async fn authenticate(req: Request) -> Outcome<AuthContext, AuthError> {
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
     // Appears in Schematic graph
+    let Some(auth) = verify_bearer(&req) else {
+        return Outcome::fault(AuthError::Unauthorized);
+    };
+    bus.insert(auth);
+    Outcome::next(req)
 }
 
 // Option B: Tower (ecosystem way, not visualized)
 let app = ServiceBuilder::new()
-    .layer(RequireAuthorizationLayer::new(...))
+    .layer(ValidateRequestHeaderLayer::custom(check_authorization))
     .service(ranvier_handler);
 ```
 
@@ -534,18 +802,37 @@ let app = ServiceBuilder::new()
 - **Inside Transitions**: Always `Outcome` (required by #[transition])
 - **Outside Transitions** (helpers, utils): `Result` is fine, convert at boundary
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+use std::path::{Path, PathBuf};
+struct Config { text: String }
+#[derive(Debug)]
+struct ConfigError(std::io::Error);
+impl From<std::io::Error> for ConfigError {
+    fn from(error: std::io::Error) -> Self { ConfigError(error) }
+}
+#[derive(Debug)]
+struct AppError(ConfigError);
+impl From<ConfigError> for AppError {
+    fn from(error: ConfigError) -> Self { AppError(error) }
+}
+-->
+
 ```rust
 // Helper function (outside Transition) — Result OK
 fn parse_config(path: &Path) -> Result<Config, ConfigError> {
-    // ...
+    let text = std::fs::read_to_string(path)?;
+    Ok(Config { text })
 }
 
 // Transition (core) — Outcome required
 #[transition]
-async fn load_config(path: &Path) -> Outcome<Config, AppError> {
-    let config = parse_config(path)
-        .map_err(AppError::from)?;  // Convert Result → Outcome
-    Outcome::ok(config)
+async fn load_config(path: PathBuf) -> Outcome<Config, AppError> {
+    // Convert Result → Outcome at the boundary
+    match parse_config(&path) {
+        Ok(config) => Outcome::next(config),
+        Err(e) => Outcome::fault(AppError::from(e)),
+    }
 }
 ```
 
@@ -557,19 +844,43 @@ async fn load_config(path: &Path) -> Outcome<Config, AppError> {
 - **Request-scoped data** (auth, tenant): Bus (visualized in Schematic)
 - **Global shared resources** (DB pool, config): Framework state or Arc
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+use axum::extract::State;
+use std::sync::Arc;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Clone)]
+struct AuthContext { user_id: String }
+#[derive(Clone)]
+struct TenantId(String);
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AppError { Unauthorized }
+#[derive(Clone)]
+struct AppState { pool: sqlx::PgPool, pipeline: Arc<Axon<Request, Response, AppError>> }
+-->
+
 ```rust
 // Request-scoped: Bus (changes per request)
 #[transition]
-async fn handler(auth: &AuthContext, tenant: &TenantId) -> Outcome<...> {
+async fn handler(req: Request, bus: &mut Bus) -> Outcome<Response, AppError> {
     // auth, tenant from Bus
+    let (Ok(auth), Ok(tenant)) = (bus.get_cloned::<AuthContext>(), bus.get_cloned::<TenantId>()) else {
+        return Outcome::fault(AppError::Unauthorized);
+    };
+    Outcome::next(Response::new(format!("{} @ {}", auth.user_id, tenant.0)))
 }
 
 // Global shared: Axum State (same for all requests)
-async fn axum_route(
-    State(pool): State<PgPool>,
-    State(schematic): State<Schematic>,
-) -> Response {
-    // pool, schematic shared across requests
+async fn axum_route(State(state): State<AppState>) -> String {
+    // pool, pipeline shared across requests
+    let AppState { pool, pipeline } = state;
+    format!("pool size: {}", pool.size())
 }
 ```
 
@@ -620,25 +931,71 @@ Ask these questions in order. The first "Yes" determines your approach:
 | **Simple API key** | Tower middleware | Overkill to use Transition for 1 line |
 
 **Code**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+use tower::ServiceBuilder;
+use tower_http::validate_request::ValidateRequestHeaderLayer;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Response;
+#[derive(Clone)]
+struct AuthContext { subscribed: bool, roles: Vec<String> }
+impl AuthContext {
+    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
+}
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AuthError { InvalidToken, NoSubscription, Forbidden }
+fn verify_token(req: &Request) -> Option<AuthContext> { todo!(); }
+#[transition]
+async fn handle_request(req: Request) -> Outcome<Response, AuthError> { todo!(); }
+fn require_secret_token(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
+    todo!()
+}
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // Simple case: Tower middleware (not visualized)
 let app = ServiceBuilder::new()
-    .layer(ValidateRequestHeaderLayer::bearer("secret"))
+    .layer(ValidateRequestHeaderLayer::custom(require_secret_token))
     .service(ranvier_handler);
 
-// Complex case: Transition (visualized)
+// Complex case: Transitions (visualized), sharing AuthContext through the Bus
 #[transition]
-async fn authenticate(req: Request) -> Outcome<AuthContext, AuthError> { /*...*/ }
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    let Some(auth) = verify_token(&req) else {
+        return Outcome::fault(AuthError::InvalidToken);
+    };
+    bus.insert(auth);
+    Outcome::next(req)
+}
 
 #[transition]
-async fn check_subscription(auth: &AuthContext) -> Outcome<(), AuthError> { /*...*/ }
+async fn check_subscription(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    match bus.get_cloned::<AuthContext>() {
+        Ok(auth) if auth.subscribed => Outcome::next(req),
+        _ => Outcome::fault(AuthError::NoSubscription),
+    }
+}
 
 #[transition]
-async fn authorize(auth: &AuthContext, required_role: &str) -> Outcome<(), AuthError> { /*...*/ }
+async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    match bus.get_cloned::<AuthContext>() {
+        Ok(auth) if auth.has_role("admin") => Outcome::next(req),
+        _ => Outcome::fault(AuthError::Forbidden),
+    }
+}
 
-let pipeline = Axon::simple()
-    .pipe(authenticate, check_subscription, authorize, handle_request)
-    .build();
+let pipeline = Axon::typed::<Request, AuthError>("protected")
+    .then(authenticate)
+    .then(check_subscription)
+    .then(authorize)
+    .then(handle_request);
 ```
 
 #### Scenario 2: CORS
@@ -653,6 +1010,14 @@ let pipeline = Axon::simple()
 **Recommendation**: ✅ **Use Tower's `CorsLayer`** (ecosystem way)
 
 **Code**:
+<!-- docs-snippet
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 use tower::ServiceBuilder;
 use tower_http::cors::{CorsLayer, Any};
@@ -688,24 +1053,40 @@ let app = ServiceBuilder::new()
 | **sea-orm** | ✅ | Active Record pattern |
 
 **Code**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+use sqlx::PgPool;
+#[derive(sqlx::FromRow)]
+struct User { id: i64, name: String }
+#[derive(Clone)]
+struct Amount(i64);
+-->
+
 ```rust
 // Use any DB library inside a Transition
 #[transition]
-async fn fetch_user(pool: &PgPool, id: UserId) -> Outcome<User, DbError> {
-    let user = sqlx::query_as!(User, "SELECT * FROM users WHERE id = $1", id)
-        .fetch_one(pool)
-        .await
-        .map_err(DbError::from)?;
-    Outcome::ok(user)
+async fn fetch_user(id: i64, pool: &PgPool) -> Outcome<User, String> {
+    let user = try_outcome!(
+        sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+    );
+    Outcome::next(user)
 }
 
 #[transition]
-async fn update_balance(user: &User, amount: i64) -> Outcome<(), DbError> {
+async fn update_balance(user: User, pool: &PgPool, bus: &mut Bus) -> Outcome<User, String> {
     // Appears in Schematic: fetch_user → update_balance
-    sqlx::query!("UPDATE users SET balance = balance + $1 WHERE id = $2", amount, user.id)
-        .execute(pool)
-        .await?;
-    Outcome::ok(())
+    let amount = bus.get_cloned::<Amount>().map(|a| a.0).unwrap_or(0);
+    try_outcome!(
+        sqlx::query("UPDATE users SET balance = balance + $1 WHERE id = $2")
+            .bind(amount)
+            .bind(user.id)
+            .execute(pool)
+            .await
+    );
+    Outcome::next(user)
 }
 ```
 
@@ -725,6 +1106,24 @@ async fn update_balance(user: &User, amount: i64) -> Outcome<(), DbError> {
 **Recommendation**: ✅ **Use Tower/ecosystem tools**
 
 **Code**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+use tower::ServiceBuilder;
+#[derive(Debug)]
+struct Input;
+struct Output;
+impl From<Input> for Output {
+    fn from(_: Input) -> Self { Output }
+}
+#[derive(Debug)]
+struct Error;
+#[derive(Clone)]
+struct ranvier_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 use tower_http::trace::TraceLayer;
 
@@ -737,6 +1136,7 @@ let app = ServiceBuilder::new()
 async fn process(input: Input) -> Outcome<Output, Error> {
     tracing::info!("Processing input: {:?}", input);
     // ...
+    Outcome::next(Output::from(input))
 }
 ```
 
@@ -751,14 +1151,31 @@ async fn process(input: Input) -> Outcome<Output, Error> {
 **Recommendation**: **Hybrid** — Tower for WebSocket upgrade, Transition for message processing
 
 **Code**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ChatMessage { text: String }
+fn _example(message_pipeline: Axon<ChatMessage, ChatMessage, String>) {
+@@block@@
+}
+-->
+
 ```rust
-// Tower upgrades HTTP → WebSocket
-let ws_layer = WebSocketUpgrade::new(|socket| async {
-    // Inside WebSocket handler:
-    while let Some(msg) = socket.recv().await {
-        // Ranvier Transition processes each message
-        let outcome = message_pipeline.execute(msg).await;
-        socket.send(outcome.into()).await;
+// The HTTP ingress upgrades HTTP → WebSocket
+let ingress = Ranvier::http::<()>().ws("/ws", move |mut socket, _resources, _bus| {
+    let message_pipeline = message_pipeline.clone();
+    async move {
+        // Inside WebSocket handler:
+        while let Ok(Some(msg)) = socket.next_json::<ChatMessage>().await {
+            // Ranvier Transition processes each message
+            let mut bus = Bus::new();
+            let report = message_pipeline.execute(msg, &(), &mut bus).await;
+            if let ExecutionReport::Unpersisted { result: Outcome::Next(reply), .. } = report {
+                if socket.send_json(&reply).await.is_err() {
+                    break;
+                }
+            }
+        }
     }
 });
 ```
@@ -878,18 +1295,39 @@ EOF
 - ✅ Get Ranvier benefits for new features only
 
 **Migration strategy**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+use tower::ServiceBuilder;
+use tower_http::{cors::CorsLayer, trace::TraceLayer, validate_request::ValidateRequestHeaderLayer};
+struct Response { body: String }
+impl Response {
+    fn new(body: String) -> Self { Self { body } }
+}
+#[derive(Debug)]
+struct Error;
+fn existing_auth_check(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
+    todo!()
+}
+#[derive(Clone)]
+struct tower_router;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // Week 1: Keep ALL Tower layers, add Ranvier for ONE new endpoint
 let existing_tower_app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
-    .layer(AuthLayer::new(...))
-    .layer(TraceLayer::new())
+    .layer(ValidateRequestHeaderLayer::custom(existing_auth_check))
+    .layer(TraceLayer::new_for_http())
     .service(tower_router);  // Keep existing
 
 // Add Ranvier handler for new feature
 #[transition]
-async fn new_feature() -> Outcome<Response, Error> {
+async fn new_feature(_input: ()) -> Outcome<Response, Error> {
     // New code uses Ranvier
+    Outcome::next(Response::new("new feature".to_string()))
 }
 
 // Week 2-4: Convert more endpoints to Ranvier
@@ -916,22 +1354,25 @@ use ranvier::prelude::*;
 
 // Ranvier transition
 #[transition]
-async fn process(input: String) -> Outcome<String, Error> {
+async fn process(body: String) -> Outcome<String, String> {
     // Business logic
-    Outcome::ok(input.to_uppercase())
+    Outcome::next(body.to_uppercase())
 }
 
 // actix handler calls Ranvier
 async fn actix_handler(body: String) -> HttpResponse {
-    let schematic = Axon::simple().pipe(process).build();
-    match schematic.execute(body).await {
-        Ok(result) => HttpResponse::Ok().body(result),
-        Err(e) => HttpResponse::InternalServerError().body(e.to_string()),
+    let pipeline = Axon::typed::<String, String>("uppercase").then(process);
+    let mut bus = Bus::new();
+    match pipeline.execute(body, &(), &mut bus).await {
+        ExecutionReport::Unpersisted { result: Outcome::Next(result), .. } => {
+            HttpResponse::Ok().body(result)
+        }
+        _ => HttpResponse::InternalServerError().body("pipeline did not complete"),
     }
 }
 
 #[actix_web::main]
-async fn main() {
+async fn main() -> std::io::Result<()> {
     HttpServer::new(|| {
         App::new().route("/", web::post().to(actix_handler))
     }).bind("127.0.0.1:8080")?.run().await
@@ -939,25 +1380,35 @@ async fn main() {
 ```
 
 **Axum example**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[transition]
+async fn process(body: String) -> Outcome<String, String> { todo!(); }
+-->
+
 ```rust
 use axum::{Router, routing::post, extract::State};
+use std::sync::Arc;
 
-// Ranvier schematic as shared state
+// Ranvier pipeline as shared state
 #[tokio::main]
-async fn main() {
-    let schematic = Axon::simple().pipe(process).build();
+async fn main() -> std::io::Result<()> {
+    let pipeline = Arc::new(Axon::typed::<String, String>("uppercase").then(process));
 
     let app = Router::new()
         .route("/", post(axum_handler))
-        .with_state(schematic);
+        .with_state(pipeline);
 
-    axum::Server::bind(&"0.0.0.0:3000".parse().unwrap())
-        .serve(app.into_make_service())
-        .await
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await?;
+    axum::serve(listener, app).await
 }
 
-async fn axum_handler(State(schematic): State<Schematic>, body: String) -> String {
-    schematic.execute(body).await.unwrap_or_else(|e| e.to_string())
+async fn axum_handler(State(pipeline): State<Arc<Axon<String, String, String>>>, body: String) -> String {
+    let mut bus = Bus::new();
+    match pipeline.execute(body, &(), &mut bus).await {
+        ExecutionReport::Unpersisted { result: Outcome::Next(result), .. } => result,
+        _ => "pipeline did not complete".to_string(),
+    }
 }
 ```
 
@@ -986,18 +1437,50 @@ async fn axum_handler(State(schematic): State<Schematic>, body: String) -> Strin
 - ✅ Easy to add/remove steps
 
 **Pattern**:
+<!-- docs-snippet
+use ranvier::prelude::*;
+use std::sync::Arc;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Order;
+#[transition]
+async fn validate_order(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn check_inventory(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn check_fraud(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn calculate_tax(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn apply_discount(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn charge_payment(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn create_shipment(order: Order) -> Outcome<Order, String> { todo!(); }
+#[transition]
+async fn send_confirmation(order: Order) -> Outcome<Order, String> { todo!(); }
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // Complex business logic in Ranvier
-let order_pipeline = Axon::simple()
-    .pipe(validate_order, check_inventory)
-    .parallel(calculate_tax, apply_discount, check_fraud)
-    .pipe(charge_payment, create_shipment, send_confirmation)
-    .build();
+let order_pipeline = Axon::typed::<Order, String>("order")
+    .then(validate_order)
+    .parallel(
+        vec![Arc::new(check_inventory), Arc::new(check_fraud)],
+        ParallelStrategy::AllMustSucceed,
+    )
+    .then(calculate_tax)
+    .then(apply_discount)
+    .then(charge_payment)
+    .then(create_shipment)
+    .then(send_confirmation);
 
 // Serve with any HTTP framework
 // - Hyper: ranvier-http
-// - Axum: State(order_pipeline)
-// - actix: web::Data<Schematic>
+// - Axum: State(Arc::new(order_pipeline))
+// - actix: web::Data<Axon<..>>
 // - Tower: ServiceBuilder::service(ranvier_adapter)
 ```
 
@@ -1015,11 +1498,24 @@ Ranvier adds value when you have:
 - Complex state management
 
 For simple CORS/auth, ecosystem tools are simpler:
+<!-- docs-snippet
+use tower::ServiceBuilder;
+use tower_http::{cors::CorsLayer, validate_request::ValidateRequestHeaderLayer};
+fn require_secret_token(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
+    todo!()
+}
+#[derive(Clone)]
+struct simple_handler;
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 // Just use Tower
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
-    .layer(AuthLayer::bearer("secret"))
+    .layer(ValidateRequestHeaderLayer::custom(require_secret_token))
     .service(simple_handler);
 ```
 
@@ -1029,6 +1525,8 @@ let app = ServiceBuilder::new()
 
 Tower has a steeper learning curve (the Service trait, the Layer trait, middleware ordering).
 Ranvier's Transition macro is simpler:
+<!-- docs-snippet ignore pseudo: outline with `{ ... }` bodies comparing the shape of a Transition and a hand-written Tower Service -->
+
 ```rust
 // Ranvier: Simple
 #[transition]
@@ -1089,6 +1587,11 @@ graph TD
 
 **Why Ranvier way**: Complex flow benefits from Schematic visualization and testability.
 
+<!-- docs-snippet
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request { authorization: Option<String>, path: String }
+-->
+
 ```rust
 use ranvier::prelude::*;
 use jsonwebtoken::{decode, DecodingKey, Validation};
@@ -1101,7 +1604,7 @@ struct AuthContext {
     roles: Vec<String>,
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Serialize, Deserialize, thiserror::Error)]
 enum AuthError {
     #[error("Missing authorization header")]
     MissingHeader,
@@ -1113,65 +1616,70 @@ enum AuthError {
 
 // Transition 1: Extract and validate JWT
 #[transition]
-async fn authenticate(req: Request) -> Outcome<AuthContext, AuthError> {
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
     // Extract Authorization header
-    let header = req.headers()
-        .get("Authorization")
-        .ok_or(AuthError::MissingHeader)?;
-
-    let token = header
-        .to_str()
-        .ok()?
-        .strip_prefix("Bearer ")
-        .ok_or(AuthError::InvalidToken("Invalid format".into()))?;
+    let Some(header) = req.authorization.as_deref() else {
+        return Outcome::fault(AuthError::MissingHeader);
+    };
+    let Some(token) = header.strip_prefix("Bearer ") else {
+        return Outcome::fault(AuthError::InvalidToken("Invalid format".into()));
+    };
 
     // Validate JWT
     let secret = std::env::var("JWT_SECRET").expect("JWT_SECRET not set");
     let key = DecodingKey::from_secret(secret.as_bytes());
-    let claims = decode::<AuthContext>(token, &key, &Validation::default())
-        .map_err(|e| AuthError::InvalidToken(e.to_string()))?
-        .claims;
+    let claims = match decode::<AuthContext>(token, &key, &Validation::default()) {
+        Ok(data) => data.claims,
+        Err(e) => return Outcome::fault(AuthError::InvalidToken(e.to_string())),
+    };
 
-    // AuthContext automatically stored in Bus
-    Outcome::ok(claims)
+    // Store AuthContext in the Bus for downstream transitions
+    bus.insert(claims);
+    Outcome::next(req)
 }
 
 // Transition 2: Check role-based authorization
 #[transition]
-async fn authorize(auth: &AuthContext, required_role: &str) -> Outcome<(), AuthError> {
-    // AuthContext automatically injected from Bus
-    if !auth.roles.contains(&required_role.to_string()) {
-        return Outcome::err(AuthError::Unauthorized(required_role.into()));
+async fn authorize_admin(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    // Read AuthContext from the Bus
+    match bus.get_cloned::<AuthContext>() {
+        Ok(auth) if auth.roles.iter().any(|role| role == "admin") => Outcome::next(req),
+        _ => Outcome::fault(AuthError::Unauthorized("admin".into())),
     }
-    Outcome::ok(())
 }
 
 // Transition 3: Audit log (optional)
 #[transition]
-async fn audit_log(auth: &AuthContext, req: &Request) -> Outcome<(), Never> {
-    tracing::info!(
-        user_id = %auth.user_id,
-        path = %req.uri().path(),
-        "Authenticated request"
-    );
-    Outcome::ok(())
+async fn audit_log(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
+    if let Ok(auth) = bus.get_cloned::<AuthContext>() {
+        tracing::info!(
+            user_id = %auth.user_id,
+            path = %req.path,
+            "Authenticated request"
+        );
+    }
+    Outcome::next(req)
 }
 
 // Transition 4: Business logic
 #[transition]
-async fn protected_handler(auth: &AuthContext) -> Outcome<Response, AppError> {
-    let body = format!("Hello, {}! Roles: {:?}", auth.user_id, auth.roles);
-    Ok(Response::new(body.into()))
+async fn protected_handler(_req: Request, bus: &mut Bus) -> Outcome<String, AuthError> {
+    let Ok(auth) = bus.get_cloned::<AuthContext>() else {
+        return Outcome::fault(AuthError::MissingHeader);
+    };
+    Outcome::next(format!("Hello, {}! Roles: {:?}", auth.user_id, auth.roles))
 }
 
 // Compose pipeline
 fn main() {
-    let admin_pipeline = Axon::simple::<AppError>()
-        .pipe(authenticate, |auth| authorize(auth, "admin"), audit_log, protected_handler)
-        .build();
+    let admin_pipeline = Axon::typed::<Request, AuthError>("admin")
+        .then(authenticate)
+        .then(authorize_admin)
+        .then(audit_log)
+        .then(protected_handler);
 
     // Visualize in VSCode:
-    // authenticate → authorize → audit_log → protected_handler
+    // authenticate → authorize_admin → audit_log → protected_handler
     //                  ↓ (if unauthorized)
     //                401 Unauthorized
 }
@@ -1189,21 +1697,28 @@ fn main() {
 
 **Why Tower way**: Reuse battle-tested `tower-http::auth`, team already knows Tower.
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone)]
+struct ranvier_handler;
+-->
+
 ```rust
 use tower::ServiceBuilder;
-use tower_http::auth::RequireAuthorizationLayer;
-use hyper::{Request, Response, Body};
+use tower_http::validate_request::ValidateRequestHeaderLayer;
+use http::{Request, Response, StatusCode};
+use hyper::body::Incoming;
 
-// Tower authorization validator
-async fn validate_api_key(request: &Request<Body>) -> Result<(), &'static str> {
-    let header = request.headers()
+// Tower request validator
+fn validate_api_key(request: &mut Request<Incoming>) -> Result<(), Response<String>> {
+    let key = request.headers()
         .get("X-API-Key")
-        .ok_or("Missing API key")?;
+        .and_then(|value| value.to_str().ok());
 
-    let key = header.to_str().map_err(|_| "Invalid API key format")?;
-
-    if key != "secret-key-123" {
-        return Err("Invalid API key");
+    if key != Some("secret-key-123") {
+        let mut response = Response::new("Invalid API key".to_string());
+        *response.status_mut() = StatusCode::UNAUTHORIZED;
+        return Err(response);
     }
 
     Ok(())
@@ -1211,15 +1726,15 @@ async fn validate_api_key(request: &Request<Body>) -> Result<(), &'static str> {
 
 // Ranvier handler (business logic)
 #[transition]
-async fn business_logic(req: Request) -> Outcome<Response, AppError> {
+async fn business_logic(_req: ()) -> Outcome<String, String> {
     // Tower already validated API key
-    Ok(Response::new("Authenticated!".into()))
+    Outcome::next("Authenticated!".to_string())
 }
 
 fn main() {
     // Tower handles auth (not in Schematic)
     let app = ServiceBuilder::new()
-        .layer(RequireAuthorizationLayer::custom(validate_api_key))
+        .layer(ValidateRequestHeaderLayer::custom(validate_api_key))
         .service(ranvier_handler);
 
     // Ranvier handles business logic (in Schematic)
@@ -1238,21 +1753,45 @@ fn main() {
 
 **Why hybrid**: Leverage Tower's infrastructure layers + Ranvier's visualization for business logic.
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request;
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AuthError { Unauthorized }
+#[transition]
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
+#[transition]
+async fn authorize_admin(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
+#[transition]
+async fn audit_log(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
+#[transition]
+async fn protected_handler(req: Request, bus: &mut Bus) -> Outcome<String, AuthError> { todo!(); }
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
-use tower::ServiceBuilder;
-use tower_http::{cors::CorsLayer, limit::RateLimitLayer};
 use std::time::Duration;
+use tower::{ServiceBuilder, limit::RateLimitLayer};
+use tower_http::cors::CorsLayer;
+
+// Ranvier handles business logic (visualized)
+let admin_pipeline = Axon::typed::<Request, AuthError>("admin")
+    .then(authenticate)
+    .then(authorize_admin)
+    .then(audit_log)
+    .then(protected_handler);
+let ranvier_handler = Ranvier::http::<()>()
+    .post_json("/admin", admin_pipeline)
+    .into_raw_service(());
 
 // Tower handles infrastructure
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())  // Infrastructure: CORS
     .layer(RateLimitLayer::new(100, Duration::from_secs(60)))  // Infrastructure: Rate limit
     .service(ranvier_handler);
-
-// Ranvier handles business logic (visualized)
-let ranvier_handler = Axon::simple::<AppError>()
-    .pipe(authenticate, authorize, audit_log, protected_handler)
-    .build();
 ```
 
 **Visualization in VSCode**:
@@ -1274,54 +1813,85 @@ Ranvier Pipeline (visualized):
 
 **Full Ranvier way** for complex business logic:
 
+<!-- docs-snippet
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Request;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Discount(u8);
+impl Discount {
+    fn percent(value: u8) -> Self { Discount(value) }
+    fn none() -> Self { Discount(0) }
+}
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Order { discount: Option<Discount> }
+impl Order {
+    fn with_discount(self, discount: Discount) -> Self { Order { discount: Some(discount) } }
+}
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ShipmentId(String);
+#[derive(Clone)]
+struct AuthContext { roles: Vec<String> }
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AppError { Invalid }
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 #[transition]
-async fn authenticate(req: Request) -> Outcome<AuthContext, AuthError> { /*...*/ }
+async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { todo!(); }
 
 #[transition]
-async fn parse_order(req: &Request) -> Outcome<Order, ValidationError> { /*...*/ }
+async fn parse_order(req: Request, bus: &mut Bus) -> Outcome<Order, AppError> { todo!(); }
 
 #[transition]
-async fn check_inventory(order: &Order) -> Outcome<(), InventoryError> { /*...*/ }
+async fn check_inventory(order: Order) -> Outcome<Order, AppError> { todo!(); }
 
 #[transition]
-async fn calculate_tax(order: &Order, auth: &AuthContext) -> Outcome<Tax, TaxError> {
-    // Tax rate depends on user's location (from auth)
-    /*...*/
+async fn calculate_tax(order: Order, bus: &mut Bus) -> Outcome<Order, AppError> {
+    // Tax rate depends on user's location (AuthContext from the Bus)
+    todo!()
 }
 
 #[transition]
-async fn apply_discount(order: &Order, auth: &AuthContext) -> Outcome<Discount, ()> {
+async fn apply_discount(order: Order, bus: &mut Bus) -> Outcome<Order, AppError> {
     // VIP users get 10% off
-    if auth.roles.contains(&"vip".into()) {
-        Outcome::ok(Discount::percent(10))
+    let is_vip = bus
+        .get_cloned::<AuthContext>()
+        .is_ok_and(|auth| auth.roles.iter().any(|role| role == "vip"));
+    if is_vip {
+        Outcome::next(order.with_discount(Discount::percent(10)))
     } else {
-        Outcome::ok(Discount::none())
+        Outcome::next(order.with_discount(Discount::none()))
     }
 }
 
 #[transition]
-async fn charge_payment(order: &Order, tax: &Tax, discount: &Discount) -> Outcome<PaymentId, PaymentError> { /*...*/ }
+async fn charge_payment(order: Order, bus: &mut Bus) -> Outcome<Order, AppError> { todo!(); }
 
 #[transition]
-async fn create_shipment(order: &Order, payment: &PaymentId) -> Outcome<ShipmentId, ShipmentError> { /*...*/ }
+async fn create_shipment(order: Order, bus: &mut Bus) -> Outcome<ShipmentId, AppError> { todo!(); }
 
-let pipeline = Axon::simple::<AppError>()
-    .pipe(authenticate, parse_order)
-    .parallel(check_inventory, calculate_tax, apply_discount)  // Run in parallel
-    .pipe(charge_payment, create_shipment)
-    .build();
+let pipeline = Axon::typed::<Request, AppError>("checkout")
+    .then(authenticate)
+    .then(parse_order)
+    .then(check_inventory)
+    .then(calculate_tax)
+    .then(apply_discount)
+    .then(charge_payment)
+    .then(create_shipment);
 ```
 
 **Schematic visualization**:
 ```
-authenticate → parse_order → ┬─ check_inventory ─┐
-                              ├─ calculate_tax ────┤→ charge_payment → create_shipment
-                              └─ apply_discount ───┘
+authenticate → parse_order → check_inventory → calculate_tax → apply_discount
+  → charge_payment → create_shipment
 ```
 
 **Why Ranvier shines here**:
-- **Complex flow**: 7 steps with parallel execution
+- **Complex flow**: 7 steps sharing request context through the Bus
 - **Visualization**: See entire order flow in VSCode Circuit view
 - **Testing**: Mock each step independently (inventory check, tax calculation, payment)
 - **Debugging**: If shipment fails, trace back through Schematic to see which step passed what data

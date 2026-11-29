@@ -12,7 +12,18 @@ OpenAPI 3.0 generation helpers for `ranvier-http`.
 
 ## Usage
 
-```rust,ignore
+<!-- docs-snippet
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct CreateUser { name: String }
+fn _example(
+    get_user: ranvier_runtime::Axon<(), String, String>,
+    create_user: ranvier_runtime::Axon<CreateUser, String, String>,
+) {
+@@block@@
+}
+-->
+
+```rust
 use ranvier_core::prelude::*;
 use ranvier_http::prelude::*;
 use ranvier_openapi::prelude::*;
@@ -62,7 +73,7 @@ Validated JSON routes in `ranvier-http` use `validator::Validate` at runtime and
 still expose the same `schemars::JsonSchema` request body metadata through
 `route_descriptors()`. A practical DTO pattern is:
 
-```rust,ignore
+```rust
 #[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema, validator::Validate)]
 struct CreateUser {
     #[validate(length(min = 3, max = 32))]

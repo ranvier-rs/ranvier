@@ -118,9 +118,48 @@ ranvier new my-chat   --template pipeline    # Multi-step pipeline
 
 Axum serves HTTP, Ranvier processes complex logic:
 
+<!-- docs-snippet
+use ranvier_core::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct OrderRequest { id: String }
+#[ranvier_macros::transition]
+async fn validate_order(input: OrderRequest) -> Outcome<OrderRequest, String> {
+    let _ = ();
+    Outcome::next(input)
+}
+#[ranvier_macros::transition]
+async fn reserve_inventory(input: OrderRequest) -> Outcome<OrderRequest, String> {
+    let _ = ();
+    Outcome::next(input)
+}
+#[ranvier_macros::transition]
+async fn release_inventory(input: OrderRequest) -> Outcome<(), String> {
+    let _ = ();
+    Outcome::next(())
+}
+#[ranvier_macros::transition]
+async fn charge_payment(input: OrderRequest) -> Outcome<OrderRequest, String> {
+    let _ = ();
+    Outcome::next(input)
+}
+#[ranvier_macros::transition]
+async fn refund_payment(input: OrderRequest) -> Outcome<(), String> {
+    let _ = ();
+    Outcome::next(())
+}
+#[ranvier_macros::transition]
+async fn complete_order(input: OrderRequest) -> Outcome<serde_json::Value, String> {
+    let _ = ();
+    Outcome::next(serde_json::json!({ "id": input.id }))
+}
+fn _example() {
+@@block@@
+}
+-->
+
 ```rust
 use axum::{Router, Json, routing::post};
-use ranvier_runtime::Axon;
+use ranvier_runtime::{Axon, ExecutionReport};
 use ranvier_core::prelude::*;
 
 async fn handle_order(Json(req): Json<OrderRequest>) -> Json<serde_json::Value> {
@@ -133,13 +172,15 @@ async fn handle_order(Json(req): Json<OrderRequest>) -> Json<serde_json::Value> 
 
     let mut bus = Bus::new();
     match pipeline.execute(req, &(), &mut bus).await {
-        Outcome::Next(result) => Json(result),
-        Outcome::Fault(err) => Json(serde_json::json!({"error": err})),
+        ExecutionReport::Unpersisted { result: Outcome::Next(result), .. } => Json(result),
+        ExecutionReport::Unpersisted { result: Outcome::Fault(err), .. } => {
+            Json(serde_json::json!({"error": err}))
+        }
         _ => Json(serde_json::json!({"error": "unexpected"})),
     }
 }
 
-let app = Router::new().route("/api/orders", post(handle_order));
+let app: Router = Router::new().route("/api/orders", post(handle_order));
 ```
 
 Read the full guide: [Axum Integration](https://ranvier.studio/docs/integration-axum) | [Ranvier vs Axum](https://ranvier.studio/docs/ranvier-vs-axum)
