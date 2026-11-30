@@ -1,9 +1,9 @@
-// Generated from docs/02_api_spec/api_spec.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/02_api_spec/api_spec.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/02_api_spec/api_spec.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[ranvier::transition]
 async fn MyTransition() -> ranvier::core::outcome::Outcome<(), String> {
     ranvier::core::outcome::Outcome::Next(())
@@ -21,7 +21,7 @@ let axon = Axon::<(), (), String>::new("Hello")
 // docs/02_api_spec/api_spec.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn StepA() -> Outcome<(), String> {
@@ -41,7 +41,7 @@ let axon = Axon::<(), (), String>::new("Hello")
 // docs/02_api_spec/api_spec.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example(axon: Axon<(), (), String>) {
 let mut bus = Bus::new();
@@ -52,7 +52,7 @@ let outcome = axon.execute((), &(), &mut bus).await;
 // docs/02_api_spec/api_spec.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example(
     hello_axon: Axon<(), String, String>,
@@ -71,7 +71,7 @@ Ok(())
 // docs/02_api_spec/api_spec.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 
@@ -97,7 +97,7 @@ impl Transition<i32, i32> for AddOne {
 // docs/02_api_spec/api_spec.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn _example(axon: Axon<(), (), String>) -> anyhow::Result<()> {
 let json = serde_json::to_string_pretty(axon.schematic())?;

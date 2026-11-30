@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_multi_step_pipeline.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_multi_step_pipeline.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_multi_step_pipeline.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)] struct UserQuery;
@@ -28,7 +28,7 @@ let pipeline = Axon::typed::<UserQuery, String>("agent-pipeline")
 // docs/03_guides/cookbook_multi_step_pipeline.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)] struct RawRecord;
@@ -52,7 +52,7 @@ let etl = Axon::typed::<RawRecord, String>("etl-pipeline")
 // docs/03_guides/cookbook_multi_step_pipeline.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)] struct SensorReading;
@@ -74,7 +74,7 @@ let iot_pipeline = Axon::typed::<SensorReading, String>("iot-analysis")
 // docs/03_guides/cookbook_multi_step_pipeline.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)] struct UserQuery;
@@ -108,7 +108,7 @@ let streaming = Axon::typed::<UserQuery, String>("chat-stream")
 // docs/03_guides/cookbook_multi_step_pipeline.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)] struct UserQuery { text: String }
@@ -143,7 +143,7 @@ async fn classify_intent(query: UserQuery) -> Outcome<ClassifiedQuery, String> {
 // docs/03_guides/cookbook_multi_step_pipeline.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)] struct UserQuery { text: String }

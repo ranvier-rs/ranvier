@@ -1,11 +1,11 @@
-// Generated from docs/03_guides/cookbook_saga_compensation_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_saga_compensation_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_saga_compensation_ko.md block 01: same code as docs/03_guides/cookbook_saga_compensation.md block 01
 
 // docs/03_guides/cookbook_saga_compensation_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)] pub struct OrderItem { pub product_id: String, pub quantity: u32 }
 #[derive(Clone, Serialize, Deserialize)] pub struct OrderItems { pub items: Vec<OrderItem> }
@@ -86,7 +86,7 @@ impl Transition<OrderItems, ()> for ReleaseInventory {
 // docs/03_guides/cookbook_saga_compensation_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -141,7 +141,7 @@ impl Transition<PaymentRequest, ()> for RefundPayment {
 // docs/03_guides/cookbook_saga_compensation_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
 macro_rules! stub {
@@ -181,7 +181,7 @@ let pipeline = Axon::simple::<String>("mixed-pipeline")
 // docs/03_guides/cookbook_saga_compensation_ko.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -232,7 +232,7 @@ impl Transition<PaymentRequest, ()> for RefundPayment {
 // docs/03_guides/cookbook_saga_compensation_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
 macro_rules! stub {

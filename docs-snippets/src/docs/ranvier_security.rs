@@ -1,9 +1,9 @@
-// Generated from ranvier/SECURITY.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from ranvier/SECURITY.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // ranvier/SECURITY.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::iam::{IamError, IamIdentity};
 struct HttpRequest { authorization: String }
 #[derive(Debug)]
@@ -51,7 +51,7 @@ impl Transition<HttpRequest, AuthContext> for AuthTransition {
 // ranvier/SECURITY.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn _example(ingress: ranvier_http::HttpIngress<()>) {
 use ranvier_guard::prelude::*;
 
@@ -66,7 +66,7 @@ let ingress = ingress.guard(CorsGuard::<()>::new(CorsConfig {
 // ranvier/SECURITY.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn _example() {
 use ranvier_compliance::{Sensitive, ClassificationLevel};
 
@@ -81,7 +81,7 @@ let email = Sensitive::new("user@example.com".to_string());
 // ranvier/SECURITY.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_audit::postgres::PostgresAuditConfig;
 fn _example(database_url: &str) -> Result<(), ranvier_audit::AuditError> {
 let config = PostgresAuditConfig::new(database_url)
@@ -93,7 +93,7 @@ Ok(())
 // ranvier/SECURITY.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_audit::{AuditLogger, InMemoryAuditSink};
 struct PaymentGateway;

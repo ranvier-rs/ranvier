@@ -1,4 +1,4 @@
-// Generated from docs/03_guides/cookbook_guard_patterns_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_guard_patterns_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_guard_patterns_ko.md block 01: same code as docs/03_guides/cookbook_guard_patterns.md block 01
 
@@ -7,7 +7,7 @@
 // docs/03_guides/cookbook_guard_patterns_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -62,7 +62,7 @@ impl<T: Send + Sync + 'static> Transition<T, T> for ApiVersionGuard<T> {
 // docs/03_guides/cookbook_guard_patterns_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_runtime::Axon;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -112,7 +112,7 @@ Ok(())
 // docs/03_guides/cookbook_guard_patterns_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 struct Claims { sub: String, role: String }
 fn validate_jwt(_token: &str) -> Result<Claims, String> { todo!() }
 fn _example() {
@@ -133,7 +133,7 @@ let jwt_auth = AuthGuard::<()>::custom(|header_value| {
 // docs/03_guides/cookbook_guard_patterns_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::Axon;
 async fn _example(
     list_users: Axon<(), String, String, ()>,

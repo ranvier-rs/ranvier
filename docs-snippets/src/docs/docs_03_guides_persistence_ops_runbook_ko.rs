@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/persistence_ops_runbook_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/persistence_ops_runbook_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/persistence_ops_runbook_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::env;
 async fn startup() -> anyhow::Result<()> {
@@ -17,7 +17,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::env;
 async fn startup() -> anyhow::Result<()> {
@@ -30,7 +30,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn inspect(store: &dyn PersistenceStore, trace_id: &str) -> anyhow::Result<()> {
 let trace = store.load(trace_id).await?.expect("trace exists");
@@ -45,7 +45,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn now_ms() -> u64 { todo!() }
 // now_ms()는 애플리케이션의 시계 헬퍼입니다 (Unix epoch 밀리초).
@@ -87,7 +87,7 @@ fn operator_event(
 // docs/03_guides/persistence_ops_runbook_ko.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use std::time::Duration;
 async fn connect(database_url: String) -> anyhow::Result<()> {
 let pool = sqlx::postgres::PgPoolOptions::new()

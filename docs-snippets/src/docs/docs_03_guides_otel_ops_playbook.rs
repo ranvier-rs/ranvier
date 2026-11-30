@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/otel_ops_playbook.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/otel_ops_playbook.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/otel_ops_playbook.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn build(schematic: Schematic) {
 // In your ranvier-inspector setup:
@@ -16,7 +16,7 @@ let inspector = Inspector::new(schematic, 9090)
 // docs/03_guides/otel_ops_playbook.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Debug)]
 struct Error;

@@ -1,4 +1,4 @@
-// Generated from docs/03_guides/cookbook_llm_pipeline_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_llm_pipeline_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_llm_pipeline_ko.md block 01: same code as docs/03_guides/cookbook_llm_pipeline.md block 01
 
@@ -9,7 +9,7 @@
 // docs/03_guides/cookbook_llm_pipeline_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_compliance::Sensitive;
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -35,7 +35,7 @@ fn message_text(message: &UserMessage) -> &str {
 // docs/03_guides/cookbook_llm_pipeline_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -101,7 +101,7 @@ impl Transition<ChatRequest, Intent> for ClassifyIntent {
 // docs/03_guides/cookbook_llm_pipeline_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -186,7 +186,7 @@ impl Transition<Intent, ToolResults> for ToolRouter {
 // docs/03_guides/cookbook_llm_pipeline_ko.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

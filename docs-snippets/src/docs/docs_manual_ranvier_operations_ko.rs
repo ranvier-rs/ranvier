@@ -1,9 +1,9 @@
-// Generated from docs/manual/ranvier/operations.ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/manual/ranvier/operations.ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/manual/ranvier/operations.ko.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example(my_circuit: Axon<(), String, String, ()>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use std::time::Duration;
@@ -20,7 +20,7 @@ Ok(())
 // docs/manual/ranvier/operations.ko.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 Ranvier::http()
@@ -35,7 +35,7 @@ Ok(())
 // docs/manual/ranvier/operations.ko.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 Ranvier::http()
@@ -49,7 +49,7 @@ Ok(())
 // docs/manual/ranvier/operations.ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn check_database_connection() -> Result<(), String> {
     Ok(())
@@ -70,7 +70,7 @@ Ok(())
 // docs/manual/ranvier/operations.ko.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 Ranvier::http()
@@ -85,7 +85,7 @@ Ok(())
 // docs/manual/ranvier/operations.ko.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn _example() {
 let _ingress = Ranvier::http::<()>()
@@ -97,7 +97,7 @@ let _ingress = Ranvier::http::<()>()
 // docs/manual/ranvier/operations.ko.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 Ranvier::http()
@@ -111,7 +111,7 @@ Ok(())
 // docs/manual/ranvier/operations.ko.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 type T = String;
 struct LogRequestId;
@@ -132,7 +132,7 @@ async fn run(&self, input: T, _res: &(), bus: &mut Bus) -> Outcome<T, String> {
 // docs/manual/ranvier/operations.ko.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 let config = RanvierConfig::load()?;
@@ -149,7 +149,7 @@ Ok(())
 // docs/manual/ranvier/operations.ko.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 let config = RanvierConfig::load()?;
@@ -163,7 +163,7 @@ Ok(())
 // docs/manual/ranvier/operations.ko.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn _example(axon: Axon<(), String, String, ()>) {
 let schematic = axon.schematic().clone();
@@ -181,7 +181,7 @@ tokio::spawn(async move {
 // docs/manual/ranvier/operations.ko.md block 12
 #[rustfmt::skip]
 mod b12 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 async fn _example(schematic: Schematic) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -199,7 +199,7 @@ Ok(())
 // docs/manual/ranvier/operations.ko.md block 13
 #[rustfmt::skip]
 mod b13 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 async fn _example(schematic: Schematic) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -219,7 +219,7 @@ Ok(())
 // docs/manual/ranvier/operations.ko.md block 14
 #[rustfmt::skip]
 mod b14 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_macros::transition;
 #[transition]
 async fn business_logic() -> ranvier_core::Outcome<String, String> {

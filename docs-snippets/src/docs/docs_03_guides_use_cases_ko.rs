@@ -1,4 +1,4 @@
-// Generated from docs/03_guides/use_cases_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/use_cases_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/use_cases_ko.md block 01: same code as docs/03_guides/use_cases.md block 01
 
@@ -11,7 +11,7 @@
 // docs/03_guides/use_cases_ko.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct PatientIntake;

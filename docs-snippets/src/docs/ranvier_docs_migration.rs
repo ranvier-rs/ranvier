@@ -1,9 +1,9 @@
-// Generated from ranvier/docs/MIGRATION.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from ranvier/docs/MIGRATION.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // ranvier/docs/MIGRATION.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn _example() {
 use ranvier_runtime::prelude::*;
 
@@ -24,7 +24,7 @@ let axon: InfallibleAxon<String, String> = Axon::new("Demo");
 // ranvier/docs/MIGRATION.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 struct Input { name: String }
 struct Output { name: String }
 struct MyNode;
@@ -47,7 +47,7 @@ impl Transition<Input, Output> for MyNode {
 // ranvier/docs/MIGRATION.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::Outcome;
 fn _example() -> ranvier_core::Outcome<ranvier_http::Html, String> {
 use ranvier_http::Html;
@@ -59,7 +59,7 @@ Outcome::Next(Html("<h1>Hello</h1>".to_string()))
 // ranvier/docs/MIGRATION.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_http::prelude::*;
 fn _example(
     ingress: HttpIngress<()>,
@@ -75,7 +75,7 @@ ingress
 // ranvier/docs/MIGRATION.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 // After: implement the StaticAxon trait
 use ranvier_core::{Bus, Outcome, StaticAxon};
 
@@ -98,7 +98,7 @@ impl StaticAxon for LandingPage {
 // ranvier/docs/MIGRATION.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(serde::Deserialize)]
 struct MyConfig { name: String }
 fn _example() -> anyhow::Result<()> {
@@ -112,7 +112,7 @@ Ok(())
 // ranvier/docs/MIGRATION.md block 12
 #[rustfmt::skip]
 mod b12 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::Axon;
 fn _example() -> Axon<(), (), String, ()> {
 // After
@@ -123,7 +123,7 @@ Axon::<(), (), String, ()>::new("MyFlow")
 // ranvier/docs/MIGRATION.md block 14
 #[rustfmt::skip]
 mod b14 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 struct MyTransition;
 // After

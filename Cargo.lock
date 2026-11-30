@@ -4452,7 +4452,7 @@ dependencies = [
  "ranvier-runtime",
  "ranvier-std",
  "ranvier-test",
- "redis 0.27.6",
+ "redis 0.29.5",
  "regex",
  "reqwest 0.12.28",
  "rust_decimal",

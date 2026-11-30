@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_outcome_patterns.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_outcome_patterns.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_outcome_patterns.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::Bus;
 use sqlx::PgPool;
 fn _example(bus: &mut Bus) -> ranvier::prelude::Outcome<(), String> {
@@ -18,7 +18,7 @@ todo!()
 // docs/03_guides/cookbook_outcome_patterns.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 fn _example(bus: &mut Bus) -> Outcome<(), String> {
@@ -31,7 +31,7 @@ todo!()
 // docs/03_guides/cookbook_outcome_patterns.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 fn _example(bus: &mut Bus) -> Outcome<(), String> {
@@ -50,7 +50,7 @@ todo!()
 // docs/03_guides/cookbook_outcome_patterns.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn _example() {
 let outcome: Outcome<i64, String> = Outcome::from_result("42".parse::<i64>());
@@ -62,7 +62,7 @@ let outcome: Outcome<i64, String> = Outcome::from_result("42".parse::<i64>());
 // docs/03_guides/cookbook_outcome_patterns.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn _example() {
 let result = Outcome::<i64, String>::Next(10)
@@ -81,7 +81,7 @@ let result = Outcome::<i64, String>::Next(10)
 // docs/03_guides/cookbook_outcome_patterns.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn _example() {
 // map: transform Next value
@@ -98,7 +98,7 @@ let typed_err = Outcome::<(), i32>::Fault(404)
 // docs/03_guides/cookbook_outcome_patterns.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn _example(some_outcome: Outcome<i64, String>) {
 let value = some_outcome.unwrap_or(0);
@@ -110,7 +110,7 @@ let value = some_outcome.unwrap_or(0);
 // docs/03_guides/cookbook_outcome_patterns.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 struct OrderInput { order_id: i64 }

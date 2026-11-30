@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_outcome_from_result_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_outcome_from_result_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_outcome_from_result_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use sqlx::PgPool;
 #[derive(sqlx::FromRow)] struct User { id: String }
 async fn _example(pool: PgPool) {
@@ -22,7 +22,7 @@ let outcome: Outcome<Vec<User>, String> = Outcome::from_result(result);
 // docs/03_guides/cookbook_outcome_from_result_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 #[derive(sqlx::FromRow)] struct Department { id: String }

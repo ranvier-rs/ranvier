@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/security_hardening_guide_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/security_hardening_guide_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/security_hardening_guide_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 struct DatabasePool;
 impl DatabasePool { fn list_orders(&self) -> Vec<Order> { todo!() } }
 struct Order;
@@ -26,7 +26,7 @@ async fn load_orders(_input: (), bus: &mut Bus) -> Outcome<Vec<Order>, String> {
 // docs/03_guides/security_hardening_guide_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn build() {
 use ranvier_guard::prelude::*;
 
@@ -43,7 +43,7 @@ let security = SecurityHeadersGuard::<()>::new(
 // docs/03_guides/security_hardening_guide_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn build() {
 use ranvier_guard::prelude::*;
 

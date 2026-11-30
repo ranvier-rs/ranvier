@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_reconciliation_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_reconciliation_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_reconciliation_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,7 +49,7 @@ pub struct ReconciliationReport {
 // docs/03_guides/cookbook_reconciliation_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
 use strsim::{jaro_winkler, normalized_levenshtein};
@@ -65,7 +65,7 @@ fn fuzzy_reference_match(internal: &SourceRecord, external: &SourceRecord) -> f6
 // docs/03_guides/cookbook_reconciliation_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
 use rust_decimal::Decimal;
@@ -93,7 +93,7 @@ fn amount_match(internal: &SourceRecord, external: &SourceRecord) -> f64 {
 // docs/03_guides/cookbook_reconciliation_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -236,7 +236,7 @@ impl Transition<ReconciliationInput, ReconciliationReport> for ReconcileTransiti
 // docs/03_guides/cookbook_reconciliation_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -285,7 +285,7 @@ let recon_pipeline = Axon::typed::<ReconciliationInput, String>("reconcile")
 // docs/03_guides/cookbook_reconciliation_ko.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -367,7 +367,7 @@ let audited_recon = Axon::typed::<ReconciliationInput, String>("audited-recon")
 // docs/03_guides/cookbook_reconciliation_ko.md block 12
 #[rustfmt::skip]
 mod b12 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

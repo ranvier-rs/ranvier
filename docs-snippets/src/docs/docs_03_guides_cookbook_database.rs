@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook/database.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook/database.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook/database.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use sqlx::postgres::PgPoolOptions;
 use std::time::Duration;
 
@@ -33,7 +33,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 // docs/03_guides/cookbook/database.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 
@@ -131,7 +131,7 @@ async fn create_user(
 // docs/03_guides/cookbook/database.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 use ranvier_core::Bus;
@@ -163,7 +163,7 @@ async fn my_transition(
 // docs/03_guides/cookbook/database.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::{PgPool, Postgres, Transaction};
 
@@ -236,7 +236,7 @@ async fn transfer_credits(
 // docs/03_guides/cookbook/database.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 #[transition]
@@ -291,7 +291,7 @@ async fn complex_operation(
 // docs/03_guides/cookbook/database.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 mod post {
     use sea_orm::entity::prelude::*;
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
@@ -346,7 +346,7 @@ impl ActiveModelBehavior for ActiveModel {}
 // docs/03_guides/cookbook/database.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use sea_orm_migration::prelude::*;
 
 #[derive(DeriveMigrationName)]
@@ -400,7 +400,7 @@ enum Users {
 // docs/03_guides/cookbook/database.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sea_orm::{Database, DatabaseConnection, EntityTrait, Set, ActiveModelTrait};
 
@@ -492,7 +492,7 @@ async fn create_user_orm(
 // docs/03_guides/cookbook/database.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use sqlx::{Pool, Sqlite, Postgres};
 
 #[derive(Clone)]
@@ -541,7 +541,7 @@ impl DbPool {
 // docs/03_guides/cookbook/database.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 use serde::{Deserialize, Serialize};
@@ -749,7 +749,7 @@ async fn delete_user(
 // docs/03_guides/cookbook/database.md block 12
 #[rustfmt::skip]
 mod b12 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 #[derive(Debug, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
@@ -832,7 +832,7 @@ async fn list_users_paginated(
 // docs/03_guides/cookbook/database.md block 13
 #[rustfmt::skip]
 mod b13 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 #[transition]
@@ -854,7 +854,7 @@ async fn pool_stats(
 // docs/03_guides/cookbook/database.md block 15
 #[rustfmt::skip]
 mod b15 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 #[derive(Debug, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
@@ -910,7 +910,7 @@ async fn get_user_internal(bus: &ranvier_core::Bus) -> Result<User, AppError> {
 // docs/03_guides/cookbook/database.md block 16
 #[rustfmt::skip]
 mod b16 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use sqlx::postgres::PgPoolOptions;
 fn _example() -> PgPoolOptions {
 let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
@@ -922,7 +922,7 @@ PgPoolOptions::new()
 // docs/03_guides/cookbook/database.md block 17
 #[rustfmt::skip]
 mod b17 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 struct NewUser { name: String, email: String }
 async fn _example(pool: sqlx::PgPool, users: Vec<NewUser>) -> Result<(), sqlx::Error> {
 let mut tx = pool.begin().await?;
@@ -941,7 +941,7 @@ Ok(())
 // docs/03_guides/cookbook/database.md block 18
 #[rustfmt::skip]
 mod b18 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use std::time::Duration;
 async fn _example(database_url: String) -> Result<PgPool, sqlx::Error> {

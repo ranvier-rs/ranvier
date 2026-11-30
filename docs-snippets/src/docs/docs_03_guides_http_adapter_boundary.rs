@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/http_adapter_boundary.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/http_adapter_boundary.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/http_adapter_boundary.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 struct Claims { sub: String }
 fn verify_jwt(token: &str) -> Result<Claims, String> { todo!() }
 use ranvier_core::prelude::*;
@@ -38,7 +38,7 @@ async fn authenticate(
 // docs/03_guides/http_adapter_boundary.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn fetch_orders_for(subject: &str) -> Vec<String> { todo!() }
 #[transition]
@@ -58,7 +58,7 @@ async fn list_orders(
 // docs/03_guides/http_adapter_boundary.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Output;
@@ -81,7 +81,7 @@ let protected = Axon::<(), (), String>::new("protected-endpoint")
 // docs/03_guides/http_adapter_boundary.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn build() -> HttpIngress<()> {
 Ranvier::http()
@@ -100,7 +100,7 @@ Ranvier::http()
 // docs/03_guides/http_adapter_boundary.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(serde::Deserialize)]
 struct CreateOrderRequest { items: Vec<String> }
@@ -128,7 +128,7 @@ async fn validate_order(
 // docs/03_guides/http_adapter_boundary.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn orders_circuit() -> Axon<(), String, String> { todo!() }
 async fn serve() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -145,7 +145,7 @@ Ok(())
 // docs/03_guides/http_adapter_boundary.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn slow_circuit() -> Axon<(), String, String> { todo!() }
 async fn serve() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -164,7 +164,7 @@ Ok(())
 // docs/03_guides/http_adapter_boundary.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn data_circuit() -> Axon<(), String, String> { todo!() }
 async fn serve() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -186,7 +186,7 @@ Ok(())
 // docs/03_guides/http_adapter_boundary.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn home_circuit() -> Axon<(), String, String> { todo!() }
 async fn serve() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -203,7 +203,7 @@ Ok(())
 // docs/03_guides/http_adapter_boundary.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn health_circuit() -> Axon<(), String, String> { todo!() }
 async fn serve() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -231,7 +231,7 @@ Ok(())
 // docs/03_guides/http_adapter_boundary.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_core::iam::IamToken;
 use ranvier_http::Ranvier;

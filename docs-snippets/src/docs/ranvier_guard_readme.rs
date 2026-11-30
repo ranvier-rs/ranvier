@@ -1,9 +1,9 @@
-// Generated from ranvier/guard/README.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from ranvier/guard/README.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // ranvier/guard/README.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::Axon;
 async fn _example(hello_circuit: Axon<(), String, String>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use ranvier_guard::prelude::*;
@@ -24,7 +24,7 @@ Ranvier::http()
 // ranvier/guard/README.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_guard::prelude::*;
 use ranvier_http::prelude::*;
 use ranvier_runtime::Axon;
@@ -50,7 +50,7 @@ Ranvier::http()
 // ranvier/guard/README.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use ranvier_core::config::ResolvedRuntimeConfig;
 use ranvier_core::runtime_policy::RuntimeProfile;

@@ -1,9 +1,9 @@
-// Generated from docs/04_tutorials/common_patterns.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/04_tutorials/common_patterns.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/04_tutorials/common_patterns.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_macros::transition;
 use serde::Deserialize;
@@ -41,7 +41,7 @@ async fn validate_create_user(
 // docs/04_tutorials/common_patterns.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 struct User;
 async fn db_find_user(user_id: u64) -> Option<User> { todo!() }
@@ -73,7 +73,7 @@ async fn find_user(
 // docs/04_tutorials/common_patterns.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 // Writer: set correlation ID early in the pipeline
 #[transition]
@@ -103,7 +103,7 @@ async fn process_with_correlation(
 // docs/04_tutorials/common_patterns.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_macros::transition;
 
@@ -130,7 +130,7 @@ async fn process_payment(
 // docs/04_tutorials/common_patterns.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 struct Config;
@@ -163,7 +163,7 @@ async fn fetch_user_from_db(
 // docs/04_tutorials/common_patterns.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Clone)]
 struct AppResources;
 async fn _example(
@@ -189,7 +189,7 @@ Ok(())
 // docs/04_tutorials/common_patterns.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 struct AppResources;
 impl AppResources { async fn new() -> anyhow::Result<Self> { todo!() } }
 use ranvier_core::prelude::*;
@@ -238,7 +238,7 @@ async fn main() -> anyhow::Result<()> {
 // docs/04_tutorials/common_patterns.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(serde::Serialize, serde::Deserialize)]
 struct User;

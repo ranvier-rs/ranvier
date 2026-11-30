@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook/auth.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook/auth.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook/auth.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -18,7 +18,7 @@ pub struct Claims {
 // docs/03_guides/cookbook/auth.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Claims { pub sub: String, pub exp: usize, pub iat: usize, pub role: String }
 use jsonwebtoken::{encode, EncodingKey, Header};
@@ -48,7 +48,7 @@ pub fn create_jwt_token(user_id: &str, role: &str, secret: &str) -> Result<Strin
 // docs/03_guides/cookbook/auth.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn create_jwt_token(user_id: &str, role: &str, secret: &str) -> Result<String, String> { todo!() }
 use ranvier::{Outcome, transition};
 use schemars::JsonSchema;
@@ -92,7 +92,7 @@ pub async fn login(
 // docs/03_guides/cookbook/auth.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Claims { pub sub: String, pub exp: usize, pub iat: usize, pub role: String }
 use jsonwebtoken::{decode, DecodingKey, Validation};
@@ -111,7 +111,7 @@ pub fn verify_jwt_token(token: &str, secret: &str) -> Result<Claims, String> {
 // docs/03_guides/cookbook/auth.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Claims { pub sub: String, pub exp: usize, pub iat: usize, pub role: String }
 fn verify_jwt_token(token: &str, secret: &str) -> Result<Claims, String> { todo!() }
@@ -127,7 +127,7 @@ pub fn inject_claims_to_bus(token: &str, secret: &str, bus: &mut Bus) -> Result<
 // docs/03_guides/cookbook/auth.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Claims { pub sub: String, pub exp: usize, pub iat: usize, pub role: String }
 fn verify_jwt_token(token: &str, secret: &str) -> Result<Claims, String> { todo!() }
@@ -156,7 +156,7 @@ async fn setup_auth_middleware() -> HttpIngress<()> {
 // docs/03_guides/cookbook/auth.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::{Outcome, transition};
 use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -191,7 +191,7 @@ pub async fn get_profile(
 // docs/03_guides/cookbook/auth.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Claims { pub sub: String, pub exp: usize, pub iat: usize, pub role: String }
 pub fn require_role(bus: &ranvier_core::Bus, required_role: &str) -> Result<Claims, String> {
@@ -224,7 +224,7 @@ pub fn has_any_role(bus: &ranvier_core::Bus, allowed_roles: &[&str]) -> Result<C
 // docs/03_guides/cookbook/auth.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::{Outcome, transition};
 use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -259,7 +259,7 @@ pub async fn admin_dashboard(
 // docs/03_guides/cookbook/auth.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::{Outcome, transition};
 use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -294,7 +294,7 @@ pub async fn generate_report(
 // docs/03_guides/cookbook/auth.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::{Axon, Ranvier, transition};
 use ranvier_core::{Bus, Outcome};
 use schemars::JsonSchema;
@@ -492,7 +492,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 // docs/03_guides/cookbook/auth.md block 12
 #[rustfmt::skip]
 mod b12 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Claims { pub sub: String, pub exp: usize, pub iat: usize, pub role: String }
 fn _example(user_id: &str, role: &str, now: usize) {
@@ -508,7 +508,7 @@ let claims = Claims {
 // docs/03_guides/cookbook/auth.md block 14
 #[rustfmt::skip]
 mod b14 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use jsonwebtoken::{encode, EncodingKey, Header};
 use serde::Serialize;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

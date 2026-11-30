@@ -1,9 +1,9 @@
-// Generated from docs/04_tutorials/video_scripts/01_core_concepts.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/04_tutorials/video_scripts/01_core_concepts.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/04_tutorials/video_scripts/01_core_concepts.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn greet(_input: (), _resources: &(), _bus: &mut Bus)
@@ -16,7 +16,7 @@ async fn greet(_input: (), _resources: &(), _bus: &mut Bus)
 // docs/04_tutorials/video_scripts/01_core_concepts.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 enum Outcome<T, E> {
     Next(T),                                    // continue the pipeline
     Branch(String, Option<serde_json::Value>),  // take a named branch
@@ -29,7 +29,7 @@ enum Outcome<T, E> {
 // docs/04_tutorials/video_scripts/01_core_concepts.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn greet() -> Outcome<String, String> {
@@ -44,7 +44,7 @@ let greet_axon = Axon::<(), (), String>::new("greet")
 // docs/04_tutorials/video_scripts/01_core_concepts.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn validate_input() -> Outcome<(), String> {
@@ -74,7 +74,7 @@ let pipeline = Axon::<(), (), String>::new("order")
 // docs/04_tutorials/video_scripts/01_core_concepts.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn set_trace_id(input: (), _: &(), bus: &mut Bus)
@@ -96,7 +96,7 @@ async fn use_trace_id(input: (), _: &(), bus: &mut Bus)
 // docs/04_tutorials/video_scripts/01_core_concepts.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example(greet_axon: Axon<(), String, String>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 Ranvier::http()

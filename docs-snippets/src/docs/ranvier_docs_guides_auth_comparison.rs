@@ -1,4 +1,4 @@
-// Generated from ranvier/docs/guides/auth-comparison.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from ranvier/docs/guides/auth-comparison.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // ranvier/docs/guides/auth-comparison.md block 01: same code as ranvier/docs/guides/auth-comparison.ko.md block 01
 
@@ -7,7 +7,7 @@
 // ranvier/docs/guides/auth-comparison.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -45,7 +45,7 @@ let pipeline = Axon::typed::<Request, AppError>("auth-pipeline")
 // ranvier/docs/guides/auth-comparison.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -112,7 +112,7 @@ async fn handler(_input: (), _res: &(), bus: &mut Bus) -> Outcome<String, AppErr
 // ranvier/docs/guides/auth-comparison.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -152,7 +152,7 @@ let service = ServiceBuilder::new()
 // ranvier/docs/guides/auth-comparison.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -177,7 +177,7 @@ if let Some(ctx) = auth_ctx {
 // ranvier/docs/guides/auth-comparison.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -227,7 +227,7 @@ let auth_pipeline = Axon::typed::<Request, AppError>("auth")
 // ranvier/docs/guides/auth-comparison.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -263,7 +263,7 @@ let service = ServiceBuilder::new()
 // ranvier/docs/guides/auth-comparison.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -306,7 +306,7 @@ let auth_pipeline = Axon::typed::<Request, AppError>("auth")
 // ranvier/docs/guides/auth-comparison.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -339,7 +339,7 @@ let http_ingress = Ranvier::http::<()>()
 // ranvier/docs/guides/auth-comparison.md block 12
 #[rustfmt::skip]
 mod b12 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -384,7 +384,7 @@ let auth_pipeline = Axon::typed::<Request, AppError>("auth")
 // ranvier/docs/guides/auth-comparison.md block 13
 #[rustfmt::skip]
 mod b13 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -431,7 +431,7 @@ let auth_pipeline = Axon::typed::<Request, AppError>("business")
 // ranvier/docs/guides/auth-comparison.md block 16
 #[rustfmt::skip]
 mod b16 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -467,7 +467,7 @@ let checkout_pipeline = Axon::typed::<Request, AppError>("checkout")
 // ranvier/docs/guides/auth-comparison.md block 17
 #[rustfmt::skip]
 mod b17 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

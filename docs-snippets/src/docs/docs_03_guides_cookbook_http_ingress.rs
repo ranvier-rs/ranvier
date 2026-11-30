@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_http_ingress.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_http_ingress.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_http_ingress.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn start_job() -> Outcome<String, String> {
@@ -26,7 +26,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use ranvier_http::prelude::*;
@@ -63,7 +63,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::Axon;
 async fn _example(get_user_post: Axon<(), String, String, ()>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use ranvier_http::prelude::*;
@@ -88,7 +88,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_http::prelude::*;
 fn _example(bus: &Bus) {
@@ -105,7 +105,7 @@ let uuid: Option<uuid::Uuid> = bus.get_cloned::<PathParams>().ok()
 // docs/03_guides/cookbook_http_ingress.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::Axon;
 async fn _example(data_circuit: Axon<(), String, String, ()>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use ranvier_http::prelude::*;
@@ -140,7 +140,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_runtime::Axon;
 #[derive(Debug, Clone)]
@@ -159,7 +159,7 @@ let circuit = Axon::simple::<String>("data")
 // docs/03_guides/cookbook_http_ingress.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::Axon;
 async fn _example(
     list_products: Axon<(), String, String, ()>,
@@ -197,7 +197,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::Axon;
 async fn _example(data_circuit: Axon<(), String, String, ()>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use ranvier_http::prelude::*;
@@ -218,7 +218,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_http::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 Ranvier::http()
@@ -243,7 +243,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_http::prelude::*;
 use ranvier_runtime::Axon;
 async fn _example(data_circuit: Axon<(), String, String, ()>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -273,7 +273,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_http::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 // Still supported, but now treated as a compatibility shim:
@@ -289,7 +289,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 12
 #[rustfmt::skip]
 mod b12 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::Axon;
 async fn _example(data_circuit: Axon<(), String, String, ()>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use ranvier_http::prelude::*;
@@ -311,7 +311,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 13
 #[rustfmt::skip]
 mod b13 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_http::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 Ranvier::http()
@@ -325,7 +325,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 14
 #[rustfmt::skip]
 mod b14 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use ranvier_http::prelude::*;
 
@@ -348,7 +348,7 @@ Ok(())
 // docs/03_guides/cookbook_http_ingress.md block 15
 #[rustfmt::skip]
 mod b15 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::Axon;
 async fn _example(order_circuit: Axon<(), String, String, ()>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use http::StatusCode;

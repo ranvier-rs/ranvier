@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook/deploy.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook/deploy.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook/deploy.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[transition]
 async fn list_users() -> Outcome<String, String> {
     todo!()
@@ -37,7 +37,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 // docs/03_guides/cookbook/deploy.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[transition]
 async fn list_users() -> Outcome<String, String> {
     todo!()
@@ -85,7 +85,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 // docs/03_guides/cookbook/deploy.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 async fn run_server() -> Result<()> { todo!() }
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -141,7 +141,7 @@ async fn run_healthcheck() -> Result<()> {
 // docs/03_guides/cookbook/deploy.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 async fn run_server(config: RanvierConfig) -> Result<()> { todo!() }
 use anyhow::Result;
 use dotenvy::dotenv;
@@ -193,7 +193,7 @@ fn validate_required_env_vars(profile: &str, config: &RanvierConfig) -> Result<(
 // docs/03_guides/cookbook/deploy.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 mod config {
     pub struct AppConfig { pub profile: String, pub server: AppServerConfig, pub logging: AppLoggingConfig, pub database_url: String, pub redis_url: String }
     pub struct AppServerConfig { pub host: String, pub port: u16, pub shutdown_timeout_secs: u64 }
@@ -387,7 +387,7 @@ fn init_logging(config: &AppConfig) {
 // docs/03_guides/cookbook/deploy.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use serde::{Deserialize, Serialize};
 use std::env;
 
@@ -451,7 +451,7 @@ impl AppConfig {
 // docs/03_guides/cookbook/deploy.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -548,7 +548,7 @@ pub async fn delete(bus: &mut Bus) -> Outcome<serde_json::Value, String> {
 // docs/03_guides/cookbook/deploy.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use redis::Client as RedisClient;
 use sqlx::PgPool;
 
@@ -569,7 +569,7 @@ pub async fn check_redis(client: RedisClient) -> Result<(), redis::RedisError> {
 // docs/03_guides/cookbook/deploy.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use std::time::Duration;
 

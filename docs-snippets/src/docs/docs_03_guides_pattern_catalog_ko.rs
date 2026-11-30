@@ -1,4 +1,4 @@
-// Generated from docs/03_guides/pattern_catalog_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/pattern_catalog_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/pattern_catalog_ko.md block 01: same code as docs/03_guides/pattern_catalog.md block 01
 
@@ -7,7 +7,7 @@
 // docs/03_guides/pattern_catalog_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 struct In;
 struct Out;
@@ -34,7 +34,7 @@ async fn run(input: In, _res: &(), bus: &mut Bus) -> Outcome<Out, E> {
 // docs/03_guides/pattern_catalog_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
 fn demo() {
@@ -63,7 +63,7 @@ match result {
 // docs/03_guides/pattern_catalog_ko.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Req;
@@ -104,7 +104,7 @@ for event in &timeline.events {
 // docs/03_guides/pattern_catalog_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -135,7 +135,7 @@ Ok(())
 // docs/03_guides/pattern_catalog_ko.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 struct In;
 struct Out;

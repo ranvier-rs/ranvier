@@ -1,9 +1,9 @@
-// Generated from docs/manual/05_DATABASE_INTEGRATION.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/manual/05_DATABASE_INTEGRATION.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/manual/05_DATABASE_INTEGRATION.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use std::time::Duration;
@@ -26,7 +26,7 @@ async fn init_pool(database_url: &str) -> anyhow::Result<DbPool> {
 // docs/manual/05_DATABASE_INTEGRATION.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(serde::Serialize, serde::Deserialize, sqlx::FromRow)]
 struct User {
     id: i64,
@@ -55,7 +55,7 @@ async fn list_users(_: (), _: &(), bus: &mut Bus) -> Outcome<Vec<User>, String> 
 // docs/manual/05_DATABASE_INTEGRATION.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 mod safe_query_builder {
     pub enum SqlValue {
         Int(i64),
@@ -137,7 +137,7 @@ for binding in query.bindings {
 // docs/manual/05_DATABASE_INTEGRATION.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use http::StatusCode;
 use ranvier_http::{HttpResponse, IntoResponse};
 

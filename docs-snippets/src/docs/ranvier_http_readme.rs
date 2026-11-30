@@ -1,9 +1,9 @@
-// Generated from ranvier/http/README.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from ranvier/http/README.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // ranvier/http/README.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use ranvier_core::{Bus, Outcome, Transition};
 use ranvier_http::prelude::*;
@@ -39,7 +39,7 @@ Ok(())
 // ranvier/http/README.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn _example() {
 #[derive(Clone)]
 struct AppState;
@@ -70,7 +70,7 @@ Ranvier::http::<AppState>()
 // ranvier/http/README.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_guard::prelude::*;
 use ranvier_http::prelude::*;
 fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {

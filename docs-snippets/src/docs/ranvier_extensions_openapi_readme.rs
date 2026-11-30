@@ -1,9 +1,9 @@
-// Generated from ranvier/extensions/openapi/README.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from ranvier/extensions/openapi/README.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // ranvier/extensions/openapi/README.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 struct CreateUser { name: String }
 fn _example(
@@ -32,7 +32,7 @@ let openapi = OpenApiGenerator::from_ingress(&ingress)
 // ranvier/extensions/openapi/README.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema, validator::Validate)]
 struct CreateUser {
     #[validate(length(min = 3, max = 32))]

@@ -1,9 +1,9 @@
-// Generated from docs/01_architecture/core_framework.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/01_architecture/core_framework.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/01_architecture/core_framework.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier::prelude::*;
 #[async_trait]
@@ -22,7 +22,7 @@ pub trait Transition<From, To> {
 // docs/01_architecture/core_framework.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 pub enum Outcome<T, E> {
     Next(T),
     Branch(String, Option<serde_json::Value>),
@@ -35,7 +35,7 @@ pub enum Outcome<T, E> {
 // docs/01_architecture/core_framework.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn StepA() -> Outcome<(), String> {

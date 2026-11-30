@@ -1,9 +1,9 @@
-// Generated from docs/04_tutorials/video_scripts/02_first_api.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/04_tutorials/video_scripts/02_first_api.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/04_tutorials/video_scripts/02_first_api.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 
 // Add to resources struct:
@@ -38,7 +38,7 @@ fn api_routes(
 // docs/04_tutorials/video_scripts/02_first_api.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct ApiResources { service_name: String }
@@ -65,7 +65,7 @@ async fn greet_by_name(
 // docs/04_tutorials/video_scripts/02_first_api.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct ApiResources { service_name: String }

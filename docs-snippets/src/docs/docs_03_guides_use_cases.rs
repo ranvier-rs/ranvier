@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/use_cases.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/use_cases.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/use_cases.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct OrderRequest;
@@ -33,7 +33,7 @@ let order = Axon::typed::<OrderRequest, String>("order-saga")
 // docs/03_guides/use_cases.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct CustomerApplication;
@@ -56,7 +56,7 @@ let screening = Axon::typed::<CustomerApplication, String>("kyc-screening")
 // docs/03_guides/use_cases.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct UserQuery;
@@ -79,7 +79,7 @@ let pipeline = Axon::typed::<UserQuery, String>("agent-pipeline")
 // docs/03_guides/use_cases.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct SensorReading;
@@ -101,7 +101,7 @@ let iot = Axon::typed::<SensorReading, String>("iot-decision")
 // docs/03_guides/use_cases.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct PatientIntake;
@@ -124,7 +124,7 @@ let triage = Axon::typed::<PatientIntake, String>("triage")
 // docs/03_guides/use_cases.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Applicant;

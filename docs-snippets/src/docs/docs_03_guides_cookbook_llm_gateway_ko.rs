@@ -1,4 +1,4 @@
-// Generated from docs/03_guides/cookbook_llm_gateway_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_llm_gateway_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_llm_gateway_ko.md block 01: same code as docs/03_guides/cookbook_llm_gateway.md block 01
 
@@ -7,7 +7,7 @@
 // docs/03_guides/cookbook_llm_gateway_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct LlmRequest { pub model: String, pub messages: Vec<ChatMessage>, pub max_tokens: u32, pub temperature: f32 }
@@ -98,7 +98,7 @@ let gateway_pipeline = Axon::typed::<LlmRequest, String>("llm-gateway")
 // docs/03_guides/cookbook_llm_gateway_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct LlmRequest { pub model: String, pub messages: Vec<ChatMessage>, pub max_tokens: u32, pub temperature: f32 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]

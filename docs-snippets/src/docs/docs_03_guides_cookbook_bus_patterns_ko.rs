@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_bus_patterns_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_bus_patterns_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_bus_patterns_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 fn _example(bus: &mut Bus) {
 // 나쁜 예: 둘 다 String을 삽입, 두 번째가 첫 번째를 덮어씀
@@ -15,7 +15,7 @@ bus.insert::<String>("order-456".into());    // OrderId? UserId를 덮어씀!
 // docs/03_guides/cookbook_bus_patterns_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 fn _example(bus: &mut Bus) {
 #[derive(Debug, Clone)]
@@ -41,7 +41,7 @@ let order = bus.read::<OrderId>();  // Some(OrderId("order-456"))
 // docs/03_guides/cookbook_bus_patterns_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_http::prelude::*;
 use ranvier_runtime::Axon;
@@ -74,7 +74,7 @@ Ok(())
 // docs/03_guides/cookbook_bus_patterns_ko.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct CreateOrder { product_id: String, quantity: u32, shipping_address: String }
 fn _example() {
@@ -134,7 +134,7 @@ let order_pipeline = Axon::typed::<CreateOrder, String>("order-pipeline")
 // docs/03_guides/cookbook_bus_patterns_ko.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_runtime::Axon;
 fn _example() {
@@ -168,7 +168,7 @@ let circuit = Axon::simple::<String>("user-info")
 // docs/03_guides/cookbook_bus_patterns_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_guard::prelude::AuthorizationHeader;
 #[derive(Debug, Clone)]
 struct UserId(pub String);
@@ -198,7 +198,7 @@ bus.clear_access_policy();
 // docs/03_guides/cookbook_bus_patterns_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone)]
@@ -239,7 +239,7 @@ async fn test_order_enrichment() {
 // docs/03_guides/cookbook_bus_patterns_ko.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use sqlx::PgPool;
 fn _example(bus: &Bus) -> Result<(), String> {
@@ -253,7 +253,7 @@ Ok(())
 // docs/03_guides/cookbook_bus_patterns_ko.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use sqlx::PgPool;
 fn _example(bus: &Bus) -> Outcome<(), String> {
@@ -270,7 +270,7 @@ Outcome::next(())
 // docs/03_guides/cookbook_bus_patterns_ko.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 fn _example(bus: &Bus) -> Result<(), String> {
 use ranvier_http::BusHttpExt;  // 또는 prelude를 통해
@@ -290,7 +290,7 @@ Ok(())
 // docs/03_guides/cookbook_bus_patterns_ko.md block 12
 #[rustfmt::skip]
 mod b12 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_http::prelude::*;
 fn _example(bus: &Bus) -> Outcome<(), String> {

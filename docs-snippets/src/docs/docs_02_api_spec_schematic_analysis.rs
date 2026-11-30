@@ -1,9 +1,9 @@
-// Generated from docs/02_api_spec/schematic_analysis.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/02_api_spec/schematic_analysis.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/02_api_spec/schematic_analysis.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use chrono::{DateTime, Utc};
 use ranvier::core::schematic::{Edge, Node};
 pub struct Schematic {
@@ -20,7 +20,7 @@ pub struct Schematic {
 // docs/02_api_spec/schematic_analysis.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::core::metadata::StepMetadata;
 use ranvier::core::schematic::{NodeKind, SourceLocation};
 pub struct Node {
@@ -41,7 +41,7 @@ pub struct Node {
 // docs/02_api_spec/schematic_analysis.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn StepA() -> Outcome<(), String> {

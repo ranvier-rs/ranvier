@@ -1,9 +1,9 @@
-// Generated from ranvier/docs/PHILOSOPHY.ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from ranvier/docs/PHILOSOPHY.ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // ranvier/docs/PHILOSOPHY.ko.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request { body: String }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -51,7 +51,7 @@ let pipeline = Axon::typed::<Request, AppError>("request-pipeline")
 // ranvier/docs/PHILOSOPHY.ko.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 struct UserId(u64);
 struct User { name: String }
@@ -92,7 +92,7 @@ async fn enrich_user(user: User, db: &Database) -> Outcome<EnrichedUser, AppErro
 // ranvier/docs/PHILOSOPHY.ko.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request { authorization: Option<String>, path: String }
@@ -141,7 +141,7 @@ async fn handle_request(req: Request, bus: &mut Bus) -> Outcome<Response, AuthEr
 // ranvier/docs/PHILOSOPHY.ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request { authorization: Option<String>, path: String }
@@ -179,7 +179,7 @@ Ok(())
 // ranvier/docs/PHILOSOPHY.ko.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 struct Input;
 struct Output;
@@ -204,7 +204,7 @@ async fn my_logic(input: Input) -> Outcome<Output, Error> {
 // ranvier/docs/PHILOSOPHY.ko.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 struct Request;
 struct Response;
 impl From<Request> for Response {
@@ -242,7 +242,7 @@ async fn business_logic(req: Request) -> Outcome<Response, AppError> {
 // ranvier/docs/PHILOSOPHY.ko.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use tower::ServiceBuilder;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
@@ -282,7 +282,7 @@ let app = ServiceBuilder::new()
 // ranvier/docs/PHILOSOPHY.ko.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use axum::extract::State;
 use std::sync::Arc;
@@ -302,7 +302,7 @@ async fn axum_handler(
 // ranvier/docs/PHILOSOPHY.ko.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 #[derive(sqlx::FromRow)]
@@ -319,7 +319,7 @@ async fn fetch_user(id: UserId, pool: &PgPool) -> Outcome<User, String> {
 // ranvier/docs/PHILOSOPHY.ko.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Order { items: Vec<String> }
@@ -370,7 +370,7 @@ let pipeline = Axon::typed::<Order, OrderError>("order")
 // ranvier/docs/PHILOSOPHY.ko.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use std::sync::Mutex;
 use ranvier::prelude::AuthContext;
 struct Input;
@@ -394,7 +394,7 @@ static AUTH: Mutex<Option<AuthContext>> = Mutex::new(None);
 // ranvier/docs/PHILOSOPHY.ko.md block 12
 #[rustfmt::skip]
 mod b12 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 #[derive(sqlx::FromRow)]
@@ -439,7 +439,7 @@ async fn get_cached(key: String, cache: &redis::Client) -> Outcome<String, Strin
 // ranvier/docs/PHILOSOPHY.ko.md block 13
 #[rustfmt::skip]
 mod b13 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use tower::ServiceBuilder;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
@@ -476,7 +476,7 @@ let app = ServiceBuilder::new()
 // ranvier/docs/PHILOSOPHY.ko.md block 14
 #[rustfmt::skip]
 mod b14 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::path::{Path, PathBuf};
 struct Config { text: String }
@@ -510,7 +510,7 @@ async fn load_config(path: PathBuf) -> Outcome<Config, AppError> {
 // ranvier/docs/PHILOSOPHY.ko.md block 15
 #[rustfmt::skip]
 mod b15 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use axum::extract::State;
 use std::sync::Arc;
@@ -546,7 +546,7 @@ async fn axum_route(State(state): State<AppState>) -> String {
 // ranvier/docs/PHILOSOPHY.ko.md block 16
 #[rustfmt::skip]
 mod b16 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use tower::ServiceBuilder;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
@@ -609,7 +609,7 @@ let pipeline = Axon::typed::<Request, AuthError>("protected")
 // ranvier/docs/PHILOSOPHY.ko.md block 17
 #[rustfmt::skip]
 mod b17 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Clone)]
 struct ranvier_handler;
 fn _example() {
@@ -631,7 +631,7 @@ let app = ServiceBuilder::new()
 // ranvier/docs/PHILOSOPHY.ko.md block 18
 #[rustfmt::skip]
 mod b18 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use sqlx::PgPool;
 #[derive(sqlx::FromRow)]
@@ -668,7 +668,7 @@ async fn update_balance(user: User, pool: &PgPool, bus: &mut Bus) -> Outcome<Use
 // ranvier/docs/PHILOSOPHY.ko.md block 19
 #[rustfmt::skip]
 mod b19 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use tower::ServiceBuilder;
 #[derive(Debug)]
@@ -703,7 +703,7 @@ async fn process(input: Input) -> Outcome<Output, Error> {
 // ranvier/docs/PHILOSOPHY.ko.md block 20
 #[rustfmt::skip]
 mod b20 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct ChatMessage { text: String }
@@ -731,7 +731,7 @@ let ingress = Ranvier::http::<()>().ws("/ws", move |mut socket, _resources, _bus
 // ranvier/docs/PHILOSOPHY.ko.md block 21
 #[rustfmt::skip]
 mod b21 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, trace::TraceLayer, validate_request::ValidateRequestHeaderLayer};
@@ -769,7 +769,7 @@ async fn new_feature(_input: ()) -> Outcome<Response, Error> {
 // ranvier/docs/PHILOSOPHY.ko.md block 22
 #[rustfmt::skip]
 mod b22 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use actix_web::{web, App, HttpServer, HttpResponse};
 use ranvier::prelude::*;
 
@@ -803,7 +803,7 @@ async fn main() -> std::io::Result<()> {
 // ranvier/docs/PHILOSOPHY.ko.md block 23
 #[rustfmt::skip]
 mod b23 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn process(body: String) -> Outcome<String, String> { todo!(); }
@@ -835,7 +835,7 @@ async fn axum_handler(State(pipeline): State<Arc<Axon<String, String, String>>>,
 // ranvier/docs/PHILOSOPHY.ko.md block 24
 #[rustfmt::skip]
 mod b24 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -881,7 +881,7 @@ let order_pipeline = Axon::typed::<Order, String>("order")
 // ranvier/docs/PHILOSOPHY.ko.md block 25
 #[rustfmt::skip]
 mod b25 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, validate_request::ValidateRequestHeaderLayer};
 fn require_secret_token(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
@@ -901,7 +901,7 @@ let app = ServiceBuilder::new()
 // ranvier/docs/PHILOSOPHY.ko.md block 27
 #[rustfmt::skip]
 mod b27 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request { authorization: Option<String>, path: String }
 use ranvier::prelude::*;
@@ -999,7 +999,7 @@ fn main() {
 // ranvier/docs/PHILOSOPHY.ko.md block 28
 #[rustfmt::skip]
 mod b28 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct ranvier_handler;
@@ -1045,7 +1045,7 @@ fn main() {
 // ranvier/docs/PHILOSOPHY.ko.md block 29
 #[rustfmt::skip]
 mod b29 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request;
@@ -1086,7 +1086,7 @@ let app = ServiceBuilder::new()
 // ranvier/docs/PHILOSOPHY.ko.md block 30
 #[rustfmt::skip]
 mod b30 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request;

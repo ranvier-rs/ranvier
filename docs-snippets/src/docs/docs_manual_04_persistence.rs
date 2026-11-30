@@ -1,9 +1,9 @@
-// Generated from docs/manual/04_PERSISTENCE.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/manual/04_PERSISTENCE.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/manual/04_PERSISTENCE.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 fn _example(bus: &mut Bus) {
 use ranvier_runtime::persistence::*;
@@ -17,7 +17,7 @@ bus.insert(handle);
 // docs/manual/04_PERSISTENCE.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_runtime::persistence::*;
 async fn _example(bus: &mut Bus, database_url: String) -> anyhow::Result<()> {
@@ -36,7 +36,7 @@ Ok(())
 // docs/manual/04_PERSISTENCE.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_runtime::persistence::*;
 async fn _example(bus: &mut Bus, redis_url: String) -> anyhow::Result<()> {
@@ -52,7 +52,7 @@ Ok(())
 // docs/manual/04_PERSISTENCE.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 async fn _example() -> anyhow::Result<()> {
 use ranvier_runtime::persistence::*;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -84,7 +84,7 @@ Ok(())
 // docs/manual/04_PERSISTENCE.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_runtime::persistence::*;
 async fn _example(store: InMemoryPersistenceStore, trace_id: String) -> anyhow::Result<()> {
@@ -108,7 +108,7 @@ Ok(())
 // docs/manual/04_PERSISTENCE.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 struct PaymentClient;
 impl PaymentClient {
     async fn refund(&self, _trace_id: &str) -> anyhow::Result<()> {
@@ -138,7 +138,7 @@ impl CompensationHook for RefundPayment {
 // docs/manual/04_PERSISTENCE.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_runtime::persistence::*;
 struct PaymentClient;
@@ -161,7 +161,7 @@ bus.insert(handle);
 // docs/manual/04_PERSISTENCE.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_runtime::persistence::*;
 fn _example(bus: &mut Bus) {
@@ -174,7 +174,7 @@ bus.insert(idempotency_handle);
 // docs/manual/04_PERSISTENCE.md block 12
 #[rustfmt::skip]
 mod b12 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::persistence::*;
 fn _example() {
 // No external dependencies — use InMemory
@@ -185,7 +185,7 @@ let store = InMemoryPersistenceStore::new();
 // docs/manual/04_PERSISTENCE.md block 13
 #[rustfmt::skip]
 mod b13 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::persistence::*;
 use std::env;
 async fn _example() -> anyhow::Result<()> {
@@ -199,7 +199,7 @@ Ok(())
 // docs/manual/04_PERSISTENCE.md block 14
 #[rustfmt::skip]
 mod b14 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::persistence::*;
 use std::time::Duration;
 async fn _example(database_url: String) -> anyhow::Result<()> {

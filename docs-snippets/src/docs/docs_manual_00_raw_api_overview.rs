@@ -1,9 +1,9 @@
-// Generated from docs/manual/00_RAW_API_OVERVIEW.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/manual/00_RAW_API_OVERVIEW.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/manual/00_RAW_API_OVERVIEW.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use async_trait::async_trait;
 
@@ -30,7 +30,7 @@ impl Transition<i32, String> for MyInternalLogic {
 // docs/manual/00_RAW_API_OVERVIEW.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_runtime::Axon;
 #[derive(Clone)]

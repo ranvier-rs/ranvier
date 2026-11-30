@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_db_migration.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_db_migration.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_db_migration.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use sqlx::PgPool;
 async fn connect_with_retry(url: &str, max_attempts: u32) -> PgPool {
     for attempt in 1..=max_attempts {

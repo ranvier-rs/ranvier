@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_egress_patterns.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_egress_patterns.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_egress_patterns.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use hmac::{Hmac, Mac};
 use ranvier_core::prelude::*;
@@ -95,7 +95,7 @@ impl Transition<WebhookPayload, DeliveryResult> for WebhookDelivery {
 // docs/03_guides/cookbook_egress_patterns.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DeliveryResult { pub status: u16, pub url: String, pub duration_ms: u64 }
@@ -141,7 +141,7 @@ impl Transition<DeliveryResult, DeliveryOutcome> for ClassifyResponse {
 // docs/03_guides/cookbook_egress_patterns.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::event::DlqSink;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -181,7 +181,7 @@ let webhook_pipeline = Axon::typed::<WebhookPayload, String>("webhook-deliver")
 // docs/03_guides/cookbook_egress_patterns.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 use ranvier_runtime::{Axon, RetryPolicy};
@@ -218,7 +218,7 @@ let replay_pipeline = Axon::typed::<serde_json::Value, String>("dlq-replay")
 // docs/03_guides/cookbook_egress_patterns.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn _example() {
 use ranvier::prelude::*;
 
@@ -257,7 +257,7 @@ async fn send_sms(_notif: &Notification) -> Outcome<String, String> { todo!() }
 // docs/03_guides/cookbook_egress_patterns.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone)]
 pub enum NotificationChannel { Email, Slack, Sms }
@@ -288,7 +288,7 @@ async fn send_slack(notif: &Notification) -> Outcome<String, String> {
 // docs/03_guides/cookbook_egress_patterns.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone)]
 pub enum NotificationChannel { Email, Slack, Sms }
@@ -329,7 +329,7 @@ async fn send_sms(notif: &Notification) -> Outcome<String, String> {
 // docs/03_guides/cookbook_egress_patterns.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum NotificationChannel { Email, Slack, Sms }
@@ -382,7 +382,7 @@ struct FailedChannel(NotificationChannel);
 // docs/03_guides/cookbook_egress_patterns.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 use std::sync::atomic::{AtomicU32, AtomicBool, Ordering};
@@ -442,7 +442,7 @@ impl<T: Send + Sync + 'static> Transition<T, T> for CircuitBreakerGuard<T> {
 // docs/03_guides/cookbook_egress_patterns.md block 11
 #[rustfmt::skip]
 mod b11 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct WebhookPayload { pub url: String, pub secret: String, pub event_type: String, pub body: serde_json::Value }

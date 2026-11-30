@@ -1,9 +1,9 @@
-// Generated from docs/05_operations/http3_deployment_guide.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/05_operations/http3_deployment_guide.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/05_operations/http3_deployment_guide.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::Axon;
 fn load_certs(_path: &str) -> Vec<Vec<u8>> { todo!() }
 fn load_key(_path: &str) -> Vec<u8> { todo!() }
@@ -43,7 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 // docs/05_operations/http3_deployment_guide.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use std::net::SocketAddr;
 use ranvier_http::http3::Http3Config;
 fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {

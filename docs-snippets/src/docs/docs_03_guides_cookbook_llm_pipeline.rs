@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_llm_pipeline.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_llm_pipeline.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_llm_pipeline.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -61,7 +61,7 @@ fn chat_pipeline() -> Axon<ChatRequest, ChatResponse, PipelineError, AppResource
 // docs/03_guides/cookbook_llm_pipeline.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_runtime::Axon;
 fn _example() {
 use ranvier_runtime::llm::{LlmError, LlmProvider, LlmTransition};
@@ -81,7 +81,7 @@ let pipeline = Axon::typed::<String, LlmError>("classify")
 // docs/03_guides/cookbook_llm_pipeline.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -163,7 +163,7 @@ fn tool_executor() -> Axon<Intent, Intent, PipelineError, AppResources> {
 // docs/03_guides/cookbook_llm_pipeline.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_compliance::Sensitive;
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -185,7 +185,7 @@ fn message_text(message: &UserMessage) -> &str {
 // docs/03_guides/cookbook_llm_pipeline.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn _example() {
 use ranvier_compliance::{FieldNamePiiDetector, PiiDetector};
 
@@ -207,7 +207,7 @@ let is_pii = detector.contains_pii("credit_card");  // true
 // docs/03_guides/cookbook_llm_pipeline.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -271,7 +271,7 @@ let pipeline = Axon::<ChatRequest, ChatRequest, PipelineError, AppResources>::ne
 // docs/03_guides/cookbook_llm_pipeline.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -337,7 +337,7 @@ impl Transition<ChatRequest, Intent> for ClassifyIntent {
 // docs/03_guides/cookbook_llm_pipeline.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -422,7 +422,7 @@ impl Transition<Intent, ToolResults> for ToolRouter {
 // docs/03_guides/cookbook_llm_pipeline.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

@@ -1,9 +1,9 @@
-// Generated from ranvier/runtime/README.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from ranvier/runtime/README.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // ranvier/runtime/README.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Input;
@@ -41,7 +41,7 @@ let pipeline = Axon::<Input, Input, String>::new("OrderPipeline")
 // ranvier/runtime/README.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 async fn _example() -> anyhow::Result<()> {
 use ranvier_runtime::{PostgresPersistenceStore, PersistenceHandle, PersistenceTraceId};
 

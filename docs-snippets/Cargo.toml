@@ -71,7 +71,9 @@ regex = { version = "1", default-features = false, features = ["std"] }
 rust_decimal = { version = "1.43", default-features = false, features = ["std"] }
 sha2 = { version = "0.10", default-features = false }
 strsim = { version = "0.11", default-features = false }
-redis = { version = "0.27", features = ["tokio-comp", "aio", "connection-manager"] }
+# redis follows the product crates (ranvier-runtime, ranvier-guard: 0.29), whose
+# API the docs teach, not the 0.27 that two demos still use.
+redis = { version = "0.29", features = ["tokio-comp", "aio", "connection-manager"] }
 tower = { version = "0.5", features = ["util", "limit"] }
 tower-http = { version = "0.6", features = ["auth", "cors", "trace", "timeout"] }
 validator = { version = "0.20", features = ["derive"] }

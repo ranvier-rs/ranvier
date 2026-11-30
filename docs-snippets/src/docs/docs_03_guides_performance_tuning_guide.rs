@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/performance_tuning_guide.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/performance_tuning_guide.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/performance_tuning_guide.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
 struct DbPool;
@@ -40,7 +40,7 @@ async fn handle_good(&self, input: Input, _: &Res, bus: &mut Bus) -> Outcome<Out
 // docs/03_guides/performance_tuning_guide.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier::prelude::*;
 struct DbPool;
@@ -67,7 +67,7 @@ impl Transition<Input, Output> for MyStep {
 // docs/03_guides/performance_tuning_guide.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Request;

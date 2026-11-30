@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_pii_masking.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_pii_masking.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_pii_masking.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use regex::Regex;
 
 #[derive(Debug, Clone)]
@@ -58,7 +58,7 @@ pub fn pii_patterns() -> Vec<PiiPattern> {
 // docs/03_guides/cookbook_pii_masking.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MaskingStrategy {
     /// Replace entirely with [REDACTED]
@@ -105,7 +105,7 @@ pub fn apply_mask(value: &str, strategy: MaskingStrategy) -> String {
 // docs/03_guides/cookbook_pii_masking.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use regex::Regex;
 pub struct PiiPattern { pub name: &'static str, pub regex: Regex, pub locale: &'static str }
 pub fn pii_patterns() -> Vec<PiiPattern> { todo!() }
@@ -238,7 +238,7 @@ impl Transition<String, String> for PiiScanGuard {
 // docs/03_guides/cookbook_pii_masking.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use regex::Regex;
 pub struct PiiPattern { pub name: &'static str, pub regex: Regex, pub locale: &'static str }
@@ -329,7 +329,7 @@ impl Transition<serde_json::Value, serde_json::Value> for JsonPiiScanGuard {
 // docs/03_guides/cookbook_pii_masking.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use regex::Regex;
 pub struct PiiPattern { pub name: &'static str, pub regex: Regex, pub locale: &'static str }
 pub fn pii_patterns() -> Vec<PiiPattern> { todo!() }
@@ -368,7 +368,7 @@ let pii_protected_pipeline = Axon::typed::<String, String>("pii-protected")
 // docs/03_guides/cookbook_pii_masking.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use regex::Regex;
 pub struct PiiPattern { pub name: &'static str, pub regex: Regex, pub locale: &'static str }
 pub fn pii_patterns() -> Vec<PiiPattern> { todo!() }
@@ -433,7 +433,7 @@ Ok(())
 // docs/03_guides/cookbook_pii_masking.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use regex::Regex;
 pub struct PiiPattern { pub name: &'static str, pub regex: Regex, pub locale: &'static str }
 pub fn pii_patterns() -> Vec<PiiPattern> { todo!() }
@@ -494,7 +494,7 @@ let audited_pii_pipeline = Axon::typed::<String, String>("audited-pii")
 // docs/03_guides/cookbook_pii_masking.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use regex::Regex;
 pub struct PiiPattern { pub name: &'static str, pub regex: Regex, pub locale: &'static str }
 pub fn pii_patterns() -> Vec<PiiPattern> { todo!() }

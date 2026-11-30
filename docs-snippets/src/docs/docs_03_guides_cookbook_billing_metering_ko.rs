@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/cookbook_billing_metering_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_billing_metering_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_billing_metering_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone)]
 pub struct TenantContext { pub tenant_id: String }
 mod page {
@@ -108,7 +108,7 @@ fn seconds_until_next_month() -> u64 {
 // docs/03_guides/cookbook_billing_metering_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone)]
 pub struct TenantContext { pub tenant_id: String }
 mod page {
@@ -172,7 +172,7 @@ impl Transition<(), ()> for PlanResolver {
 // docs/03_guides/cookbook_billing_metering_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone)]
 pub struct TenantContext { pub tenant_id: String }
 mod page {
@@ -267,7 +267,7 @@ impl<T: Send + Sync + 'static> Transition<T, T> for OverageMeteringGuard<T> {
 // docs/03_guides/cookbook_billing_metering_ko.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone)]
@@ -345,7 +345,7 @@ let metered_pipeline = Axon::simple::<String>("metered-api")
 // docs/03_guides/cookbook_billing_metering_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone)]
 pub struct PlanLimits { pub monthly_api_calls: u64, pub monthly_tokens: u64, pub features: Vec<String> }

@@ -1,9 +1,9 @@
-// Generated from docs/manual/06_EXAMPLES.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/manual/06_EXAMPLES.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/manual/06_EXAMPLES.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(serde::Serialize, serde::Deserialize)]
 struct UserRequest {
@@ -32,7 +32,7 @@ let axon = Axon::typed::<UserRequest, String>("Validation Flow")
 // docs/manual/06_EXAMPLES.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn _example() {
 let axon = Axon::typed::<String, String>("Data Processing")
@@ -44,7 +44,7 @@ let axon = Axon::typed::<String, String>("Data Processing")
 // docs/manual/06_EXAMPLES.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 #[derive(Debug)]
 enum MyError {
@@ -74,7 +74,7 @@ async fn run(&self, input: T, _resources: &Self::Resources, _bus: &mut Bus) -> O
 // docs/manual/06_EXAMPLES.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 type Id = u64;
 struct User;

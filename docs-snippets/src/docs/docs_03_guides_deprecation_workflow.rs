@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/deprecation_workflow.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/deprecation_workflow.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/deprecation_workflow.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 /// Legacy authentication trait.
 ///
 /// # Deprecation
@@ -18,7 +18,7 @@ pub trait LegacyAuth {
 // docs/03_guides/deprecation_workflow.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 /// # Deprecation
 ///
 /// **Deprecated since v0.22**: This API will be removed in v0.24.
@@ -42,7 +42,7 @@ pub trait LegacyAuth { /* ... */ }
 // docs/03_guides/deprecation_workflow.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 // v0.22: Deprecate old API
 #[deprecated(since = "0.22", note = "Use new_function instead")]
 pub fn old_function() -> i32 {
@@ -60,7 +60,7 @@ pub fn new_function() -> i32 {
 // docs/03_guides/deprecation_workflow.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 // v0.22: Deprecate
 #[deprecated(since = "0.22", note = "Use calculate_optimized instead")]
 pub fn calculate(input: i32) -> i32 {
@@ -78,7 +78,7 @@ pub fn calculate_optimized(input: i32) -> i32 {
 // docs/03_guides/deprecation_workflow.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 // v0.22: Deprecate field
 pub struct Config {
     #[deprecated(since = "0.22", note = "Use timeout_seconds instead")]
@@ -100,7 +100,7 @@ impl Config {
 // docs/03_guides/deprecation_workflow.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 // v0.22: Mark entire module as deprecated
 #[deprecated(since = "0.22", note = "Use ranvier_std::legacy module instead")]
 pub mod legacy {

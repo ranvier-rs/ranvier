@@ -1,9 +1,9 @@
-// Generated from docs/04_tutorials/tutorial_todo_api.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/04_tutorials/tutorial_todo_api.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/04_tutorials/tutorial_todo_api.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use std::collections::HashMap;
@@ -46,7 +46,7 @@ impl TodoStore {
 // docs/04_tutorials/tutorial_todo_api.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 mod model {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
@@ -109,7 +109,7 @@ impl Transition<CreateTodo, String> for CreateTodoHandler {
 // docs/04_tutorials/tutorial_todo_api.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 mod model {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};

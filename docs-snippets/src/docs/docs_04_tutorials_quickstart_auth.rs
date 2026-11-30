@@ -1,9 +1,9 @@
-// Generated from docs/04_tutorials/quickstart_auth.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/04_tutorials/quickstart_auth.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/04_tutorials/quickstart_auth.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use jsonwebtoken::{encode, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -32,7 +32,7 @@ fn issue_token(subject: &str, roles: Vec<&str>) -> String {
 // docs/04_tutorials/quickstart_auth.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 const JWT_SECRET: &str = "my-secret-key";
 #[derive(serde::Deserialize)]
 struct Claims { sub: String, roles: Vec<String>, exp: usize }
@@ -85,7 +85,7 @@ fn verify_jwt(authorization: &str) -> Result<IamIdentity, String> {
 // docs/04_tutorials/quickstart_auth.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[transition]
 async fn PublicHandler() -> Outcome<String, Never> {

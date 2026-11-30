@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/persistence_ops_runbook.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/persistence_ops_runbook.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/persistence_ops_runbook.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::env;
 async fn startup() -> anyhow::Result<()> {
@@ -17,7 +17,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::env;
 async fn startup() -> anyhow::Result<()> {
@@ -30,7 +30,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn inspect(store: &dyn PersistenceStore, trace_id: &str) -> anyhow::Result<()> {
 let trace = store.load(trace_id).await?.expect("trace exists");
@@ -45,7 +45,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 fn now_ms() -> u64 { todo!() }
 // now_ms() is your application's clock helper (Unix epoch milliseconds).
@@ -77,7 +77,7 @@ fn operator_event(
 // docs/03_guides/persistence_ops_runbook.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use ranvier_runtime::persistence::Intervention;
 #[derive(serde::Serialize)]
@@ -116,7 +116,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use ranvier_runtime::persistence::Intervention;
 #[derive(serde::Serialize)]
@@ -162,7 +162,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use ranvier_runtime::persistence::Intervention;
 #[derive(serde::Serialize)]
@@ -204,7 +204,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook.md block 08
 #[rustfmt::skip]
 mod b08 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use ranvier_runtime::persistence::Intervention;
 #[derive(serde::Serialize)]
@@ -247,7 +247,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use chrono::{Duration, Utc};
 use ranvier::prelude::*;
 async fn cleanup(idempotency_store: PostgresCompensationIdempotencyStore) -> anyhow::Result<()> {
@@ -261,7 +261,7 @@ Ok(())
 // docs/03_guides/persistence_ops_runbook.md block 10
 #[rustfmt::skip]
 mod b10 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use std::time::Duration;
 async fn connect(database_url: String) -> anyhow::Result<()> {
 let pool = sqlx::postgres::PgPoolOptions::new()

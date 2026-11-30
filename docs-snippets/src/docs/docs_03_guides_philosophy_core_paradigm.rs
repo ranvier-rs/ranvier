@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/philosophy_core_paradigm.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/philosophy_core_paradigm.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/philosophy_core_paradigm.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Request { body: String }
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -46,7 +46,7 @@ let pipeline = Axon::typed::<Request, AppError>("pipeline")
 // docs/03_guides/philosophy_core_paradigm.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 struct UserId;
 struct User;
@@ -83,7 +83,7 @@ async fn enrich_user(user: User) -> Outcome<EnrichedUser, AppError> {
 // docs/03_guides/philosophy_core_paradigm.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 struct Request;
 struct Response;
@@ -130,7 +130,7 @@ async fn handle_request(req: Request, bus: &mut Bus) -> Outcome<Response, AuthEr
 // docs/03_guides/philosophy_core_paradigm.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Request;

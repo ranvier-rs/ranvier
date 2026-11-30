@@ -1,9 +1,9 @@
-// Generated from ranvier/extensions/audit/README.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from ranvier/extensions/audit/README.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // ranvier/extensions/audit/README.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 async fn _example(hmac_key: &[u8], bus: &mut ranvier_core::Bus) -> Result<(), ranvier_audit::AuditError> {
 use ranvier_audit::AuditLogger;
 use ranvier_audit::file_sink::FileAuditSink;
@@ -18,7 +18,7 @@ Ok(())
 // ranvier/extensions/audit/README.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_runtime::Axon;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]

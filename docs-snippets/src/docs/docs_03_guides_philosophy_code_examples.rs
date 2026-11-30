@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/philosophy_code_examples.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/philosophy_code_examples.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/philosophy_code_examples.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AuthError { MissingHeader, InvalidToken(String), Unauthorized(String) }
 fn build() {
@@ -60,7 +60,7 @@ async fn protected_handler(claims: Claims) -> Outcome<String, AuthError> {
 // docs/03_guides/philosophy_code_examples.md block 02
 #[rustfmt::skip]
 mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 struct OrderRequest;
 struct OrderResponse;
@@ -107,7 +107,7 @@ async fn business_logic(req: OrderRequest) -> Outcome<OrderResponse, AppError> {
 // docs/03_guides/philosophy_code_examples.md block 03
 #[rustfmt::skip]
 mod b03 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct AppError;
@@ -153,7 +153,7 @@ let app = ServiceBuilder::new()
 // docs/03_guides/philosophy_code_examples.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(serde::Serialize, serde::Deserialize)]

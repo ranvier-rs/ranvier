@@ -1,4 +1,4 @@
-// Generated from docs/03_guides/cookbook_json_outcomes_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/cookbook_json_outcomes_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/cookbook_json_outcomes_ko.md block 01: same code as docs/03_guides/cookbook_json_outcomes.md block 01
 
@@ -9,7 +9,7 @@
 // docs/03_guides/cookbook_json_outcomes_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use uuid::Uuid;
 fn _example(bus: &Bus) -> Result<(), String> {
@@ -30,7 +30,7 @@ Ok(())
 // docs/03_guides/cookbook_json_outcomes_ko.md block 05
 #[rustfmt::skip]
 mod b05 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_http::prelude::*;
 fn _example(bus: &Bus) -> Outcome<(), String> {
@@ -55,7 +55,7 @@ Outcome::next(())
 // docs/03_guides/cookbook_json_outcomes_ko.md block 06
 #[rustfmt::skip]
 mod b06 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use sqlx::PgPool;
 fn _example(bus: &Bus) -> Result<(), String> {
@@ -69,7 +69,7 @@ Ok(())
 // docs/03_guides/cookbook_json_outcomes_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use sqlx::PgPool;
 fn _example(bus: &Bus) -> Outcome<(), String> {
@@ -87,7 +87,7 @@ Outcome::next(())
 // docs/03_guides/cookbook_json_outcomes_ko.md block 09
 #[rustfmt::skip]
 mod b09 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_http::prelude::*;
 fn _example(outcome: Outcome<serde_json::Value, String>) {

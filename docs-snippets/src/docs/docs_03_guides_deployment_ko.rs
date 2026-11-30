@@ -1,9 +1,9 @@
-// Generated from docs/03_guides/deployment_ko.md by scripts/docs-snippets.mjs. Do not edit.
+// Generated from docs/03_guides/deployment_ko.md (path in the ranvier-workspace checkout) by scripts/docs-snippets.mjs. Do not edit.
 
 // docs/03_guides/deployment_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 async fn serve(hello_axon: ranvier::Axon<(), String, String, ()>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 use ranvier::prelude::*;
 
