@@ -137,6 +137,11 @@ impl DebugControl {
         }
     }
 
+    /// Whether `other` is the same control (a clone of it), not merely equal.
+    pub fn same_as(&self, other: &DebugControl) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+
     /// Get the current debugger state.
     pub fn state(&self) -> DebugState {
         DebugState::from_u8(self.inner.state.load(Ordering::Acquire))

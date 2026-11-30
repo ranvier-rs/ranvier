@@ -28,10 +28,10 @@
     "testing/Cargo.toml": "d67fa8409e5c25e7ead619c688b3d711c6ce5b130e200baca60eca6d472e4c4c"
   },
   "product_crate_count": 12,
-  "public_item_count": 3013,
+  "public_item_count": 3016,
   "counts_by_stability": {
     "Deprecated": 8,
-    "Experimental": 2817,
+    "Experimental": 2820,
     "Stable Candidate": 188
   },
   "crates": [
@@ -3573,12 +3573,12 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 717,
+      "public_item_count": 718,
       "counts_by_kind": {
         "assoc_type": 11,
         "constant": 4,
         "enum": 58,
-        "function": 214,
+        "function": 215,
         "macro": 3,
         "module": 24,
         "struct": 102,
@@ -3589,7 +3589,7 @@
       },
       "counts_by_stability": {
         "Deprecated": 6,
-        "Experimental": 577,
+        "Experimental": 578,
         "Stable Candidate": 134
       },
       "facade_reexport_count": 0,
@@ -6285,6 +6285,20 @@
         },
         {
           "path": "ranvier_core::debug::DebugControl::resume",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/debug.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::debug::DebugControl::same_as",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -24992,11 +25006,11 @@
       "default_stability": "Experimental",
       "owner": "security-ops",
       "features": [],
-      "public_item_count": 335,
+      "public_item_count": 337,
       "counts_by_kind": {
         "constant": 2,
         "enum": 8,
-        "function": 106,
+        "function": 108,
         "module": 13,
         "struct": 40,
         "struct_field": 128,
@@ -25004,7 +25018,7 @@
         "variant": 35
       },
       "counts_by_stability": {
-        "Experimental": 335
+        "Experimental": 337
       },
       "facade_reexport_count": 0,
       "boundary_item_count": 0,
@@ -27460,6 +27474,20 @@
           }
         },
         {
+          "path": "ranvier_inspector::register_debug_control_if_absent",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::relay",
           "kind": "module",
           "origin": "direct",
@@ -29645,6 +29673,20 @@
         },
         {
           "path": "ranvier_inspector::unregister_debug_control",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::unregister_debug_control_if_same",
           "kind": "function",
           "origin": "direct",
           "target": null,

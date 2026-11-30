@@ -1959,6 +1959,32 @@ pub fn register_debug_control(trace_id: String, control: DebugControl) {
     });
 }
 
+/// Registers `control` under `trace_id` unless a control is already registered
+/// there; returns whether it was registered. One lock, so two callers cannot
+/// both register.
+pub fn register_debug_control_if_absent(trace_id: &str, control: &DebugControl) -> bool {
+    with_debug_registry(|registry| {
+        if registry.contains_key(trace_id) {
+            return false;
+        }
+        registry.insert(trace_id.to_string(), control.clone());
+        true
+    })
+}
+
+/// Removes the registration under `trace_id` only if it is `control` itself,
+/// so a caller never removes a control that someone else registered.
+pub fn unregister_debug_control_if_same(trace_id: &str, control: &DebugControl) {
+    with_debug_registry(|registry| {
+        if registry
+            .get(trace_id)
+            .is_some_and(|registered| registered.same_as(control))
+        {
+            registry.remove(trace_id);
+        }
+    });
+}
+
 pub fn unregister_debug_control(trace_id: &str) {
     with_debug_registry(|registry| {
         registry.remove(trace_id);

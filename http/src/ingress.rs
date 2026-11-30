@@ -5234,9 +5234,11 @@ fn strip_mount_prefix(path: &str, prefix: &str) -> Option<String> {
 }
 
 /// Percent-decodes one matched path segment, as handlers expect (`a%3Ab`
-/// becomes `a:b`). Matching itself uses the raw segments, so an encoded `/`
-/// stays inside its parameter. A segment that is not valid percent-encoded
-/// UTF-8 is kept as it arrived.
+/// becomes `a:b`). A segment is kept as it arrived when it is not valid
+/// percent-encoded UTF-8, or when decoding would produce a path separator
+/// (`/` or a backslash), a NUL, or a dot segment (`.`, `..`): those values could
+/// otherwise reach file paths unnoticed by proxies that normalise only literal
+/// ones.
 fn percent_decode_path_segment(segment: &str) -> String {
     if !segment.contains('%') {
         return segment.to_string();
@@ -5262,7 +5264,10 @@ fn percent_decode_path_segment(segment: &str) -> String {
         decoded.push(bytes[index]);
         index += 1;
     }
-    String::from_utf8(decoded).unwrap_or_else(|_| segment.to_string())
+    match String::from_utf8(decoded) {
+        Ok(value) if !value.contains(['/', '\\', '\0']) && value != "." && value != ".." => value,
+        _ => segment.to_string(),
+    }
 }
 
 fn looks_like_spa_request(path: &str) -> bool {
@@ -6688,7 +6693,11 @@ mod tests {
             .match_path("/items/run%3A42%20a/x%2Fy/z")
             .expect("route matches");
         assert_eq!(params.get("id"), Some("run:42 a"));
-        assert_eq!(params.get("rest"), Some("x/y/z"));
+        // An encoded separator is not decoded: it stays distinguishable.
+        assert_eq!(params.get("rest"), Some("x%2Fy/z"));
+        for unsafe_segment in ["a%2Fb", "a%5Cb", "a%00b", "%2E%2E", "%2e", "."] {
+            assert_eq!(percent_decode_path_segment(unsafe_segment), unsafe_segment);
+        }
         // Invalid encodings are kept as they arrived.
         assert_eq!(percent_decode_path_segment("100%"), "100%");
         assert_eq!(percent_decode_path_segment("%zz"), "%zz");

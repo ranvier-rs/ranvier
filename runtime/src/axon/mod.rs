@@ -547,24 +547,28 @@ fn stable_trace_id(bus: &Bus) -> Option<String> {
 /// the Inspector's list reach this execution. A nested execution that finds
 /// the id already registered leaves the registration to the outer one.
 #[cfg(feature = "inspector")]
-struct DebugRegistration(String);
+struct DebugRegistration {
+    trace_id: String,
+    control: ranvier_core::debug::DebugControl,
+}
 
 #[cfg(feature = "inspector")]
 impl DebugRegistration {
     fn attach(trace_id: &str, bus: &Bus) -> Option<Self> {
-        let control = bus.read::<ranvier_core::debug::DebugControl>()?;
-        if ranvier_inspector::get_debug_control_for_trace(trace_id).is_some() {
-            return None;
-        }
-        ranvier_inspector::register_debug_control(trace_id.to_string(), control.clone());
-        Some(Self(trace_id.to_string()))
+        let control = bus.read::<ranvier_core::debug::DebugControl>()?.clone();
+        ranvier_inspector::register_debug_control_if_absent(trace_id, &control).then(|| Self {
+            trace_id: trace_id.to_string(),
+            control,
+        })
     }
 }
 
 #[cfg(feature = "inspector")]
 impl Drop for DebugRegistration {
     fn drop(&mut self) {
-        ranvier_inspector::unregister_debug_control(&self.0);
+        // Only our own registration: an application or another execution may
+        // have registered under the same id.
+        ranvier_inspector::unregister_debug_control_if_same(&self.trace_id, &self.control);
     }
 }
 
@@ -2929,12 +2933,19 @@ mod tests {
             "the registration ends with the execution"
         );
 
-        // Without a caller-fixed id nothing is registered.
+        // A registration made by the application under the same id is neither
+        // replaced nor removed by an execution.
+        let own = DebugControl::new();
+        ranvier_inspector::register_debug_control(trace_id.to_string(), own.clone());
         let axon = Axon::<i32, i32, TestInfallible>::start("DebugRegistration").then(AddOne);
         let mut bus = Bus::new();
+        bus.insert(PersistenceTraceId::new(trace_id));
         bus.insert(DebugControl::new());
         let _ = axon.execute(1, &(), &mut bus).await;
-        assert!(ranvier_inspector::get_debug_control_for_trace(trace_id).is_none());
+        let still = ranvier_inspector::get_debug_control_for_trace(trace_id)
+            .expect("the application's registration survives");
+        assert!(still.same_as(&own));
+        ranvier_inspector::unregister_debug_control(trace_id);
     }
 
     #[cfg(feature = "inspector")]

@@ -25,9 +25,12 @@ impl TraceRegistryStorage {
         }
     }
 
-    /// Registers an active trace. With `trace_id`, the record uses that id
-    /// (the application's trace id, so the list, the state query and the live
-    /// debugger agree); otherwise a new id is generated.
+    /// Registers one execution and returns its record key (pass it to
+    /// [`Self::complete`]). With `trace_id`, the record shows that id (the
+    /// application's trace id, so the list, the state query and the live
+    /// debugger agree); otherwise a new id is generated. The key is unique per
+    /// execution, so executions sharing a trace id (nested, concurrent,
+    /// retried) keep their own records.
     pub(super) fn register(&mut self, circuit: String, trace_id: Option<String>) -> Option<String> {
         self.prune_expired();
         if self.max_recent == 0 {
@@ -45,13 +48,14 @@ impl TraceRegistryStorage {
             self.active.remove(&oldest);
             self.capacity_evicted = self.capacity_evicted.saturating_add(1);
         }
-        let trace_id = trace_id.unwrap_or_else(|| {
-            format!(
-                "{}-{}",
-                circuit.replace(' ', "_").to_lowercase(),
-                uuid::Uuid::new_v4()
-            )
-        });
+        let unique = uuid::Uuid::new_v4();
+        let (record_key, trace_id) = match trace_id {
+            Some(trace_id) => (format!("{trace_id}#{unique}"), trace_id),
+            None => {
+                let generated = format!("{}-{}", circuit.replace(' ', "_").to_lowercase(), unique);
+                (generated.clone(), generated)
+            }
+        };
         let started_at = epoch_ms();
         if self.trace_ttl_ms > 0 {
             let expires_at = started_at
@@ -63,7 +67,7 @@ impl TraceRegistryStorage {
             );
         }
         self.active.insert(
-            trace_id.clone(),
+            record_key.clone(),
             TraceRecord {
                 trace_id: trace_id.clone(),
                 circuit,
@@ -74,17 +78,17 @@ impl TraceRegistryStorage {
                 outcome_type: None,
             },
         );
-        Some(trace_id)
+        Some(record_key)
     }
 
     pub(super) fn complete(
         &mut self,
-        trace_id: &str,
+        record_key: &str,
         outcome_type: Option<String>,
         duration_ms: Option<u64>,
     ) {
         self.prune_expired();
-        if let Some(mut record) = self.active.remove(trace_id) {
+        if let Some(mut record) = self.active.remove(record_key) {
             record.finished_at = Some(epoch_ms());
             record.duration_ms = duration_ms;
             record.outcome_type = outcome_type.clone();
@@ -302,6 +306,37 @@ mod tests {
         assert_eq!(registry.stats().max_recent, 7);
         assert_eq!(registry.stats().active_count, 0);
         assert_eq!(registry.stats().recent_count, 0);
+    }
+
+    #[test]
+    fn executions_sharing_an_application_trace_id_keep_their_own_records() {
+        let mut registry = TraceRegistryStorage::new(10, 60_000);
+        let outer = registry
+            .register("Outer".to_string(), Some("app-trace".to_string()))
+            .expect("outer key");
+        let inner = registry
+            .register("Inner".to_string(), Some("app-trace".to_string()))
+            .expect("inner key");
+        assert_ne!(outer, inner, "each execution has its own record");
+        assert_eq!(registry.active_count(), 2);
+        assert!(
+            registry
+                .list_all()
+                .iter()
+                .all(|r| r.trace_id == "app-trace")
+        );
+
+        // The inner execution finishing does not finish the outer one.
+        registry.complete(&inner, Some("Next".to_string()), Some(1));
+        assert_eq!(registry.active_count(), 1);
+        registry.complete(&outer, Some("Fault".to_string()), Some(2));
+        let records = registry.list_all();
+        assert_eq!(records.len(), 2);
+        assert!(
+            records
+                .iter()
+                .any(|r| r.circuit == "Outer" && r.status == TraceStatus::Faulted)
+        );
     }
 
     #[test]
