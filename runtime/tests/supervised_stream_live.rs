@@ -82,10 +82,19 @@ async fn supervised_stream_end_is_recorded_and_released_on_postgres() {
         .await
         .unwrap();
     let prefix = format!("sse_{}", uuid::Uuid::new_v4().simple());
-    let store =
-        ranvier_runtime::persistence::PostgresPersistenceStore::with_table_prefix(pool, &prefix);
+    let store = ranvier_runtime::persistence::PostgresPersistenceStore::with_table_prefix(
+        pool.clone(),
+        &prefix,
+    );
     store.ensure_schema().await.unwrap();
     supervised_stream_end_is_recorded_and_released(store, "POSTGRES").await;
+    // This run's tables on the shared fixture (the prefix is unique per run).
+    for suffix in ["_events", "_state", "_interventions", "_format"] {
+        sqlx::query(&format!("DROP TABLE IF EXISTS {prefix}{suffix}"))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
 }
 
 #[cfg(feature = "persistence-redis")]
@@ -98,9 +107,24 @@ async fn supervised_stream_end_is_recorded_and_released_on_redis() {
         .await
         .unwrap();
     let prefix = format!("sse_{}", uuid::Uuid::new_v4().simple());
-    let store = ranvier_runtime::persistence::RedisPersistenceStore::with_prefix(manager, prefix);
+    let store =
+        ranvier_runtime::persistence::RedisPersistenceStore::with_prefix(manager.clone(), &prefix);
     store.ensure_schema().await.unwrap();
     supervised_stream_end_is_recorded_and_released(store, "REDIS").await;
+    // This run's keys on the shared fixture (the prefix is unique per run).
+    let mut cleanup = manager;
+    let keys: Vec<String> = redis::cmd("KEYS")
+        .arg(format!("{prefix}:*"))
+        .query_async(&mut cleanup)
+        .await
+        .unwrap();
+    if !keys.is_empty() {
+        let _: () = redis::cmd("DEL")
+            .arg(&keys)
+            .query_async(&mut cleanup)
+            .await
+            .unwrap();
+    }
 }
 
 async fn supervised_stream_end_is_recorded_and_released<S>(store: S, backend: &str)
