@@ -37,7 +37,7 @@ use ranvier_core::runtime_policy::{
     StartupPolicyCode, StartupPolicyContribution, StartupPolicyError, StartupPolicyProvider,
 };
 use ranvier_core::schematic::{NodeKind, Schematic};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -45,9 +45,15 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+/// Read and recovery access to persisted traces, served by
+/// `GET /api/v1/state/:trace_id` (wire `inspector.state.v1`) and
+/// `POST /api/v1/state/:trace_id/resume`.
 #[async_trait]
 pub trait StateInspector: Send + Sync {
-    async fn get_state(&self, trace_id: &str) -> Option<Value>;
+    /// The stored state of one trace. The errors are distinct so that a
+    /// consumer reconciling a lost reply never mistakes an unavailable store
+    /// for a missing trace (M428 `STATE-QUERY-RESULT-CONTRACT-01`).
+    async fn get_state(&self, trace_id: &str) -> Result<StateSnapshot, StateQueryError>;
     async fn force_resume(
         &self,
         trace_id: &str,
@@ -55,6 +61,103 @@ pub trait StateInspector: Send + Sync {
         payload_override: Option<Value>,
     ) -> Result<(), String>;
 }
+
+/// A persisted trace as returned by [`StateInspector::get_state`].
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct StateSnapshot {
+    /// Number of stored events. This is the revision an intervention binds
+    /// to (`Intervention::expected_event_sequence` in ranvier-runtime), and it
+    /// never decreases for a trace.
+    pub revision: u64,
+    /// Read-only classification of the stored history.
+    pub reconciliation: StateReconciliation,
+    /// The stored trace as JSON.
+    pub trace: Value,
+}
+
+impl StateSnapshot {
+    pub fn new(revision: u64, reconciliation: StateReconciliation, trace: Value) -> Self {
+        Self {
+            revision,
+            reconciliation,
+            trace,
+        }
+    }
+}
+
+/// Wire form of ranvier-runtime's `TraceReconciliation`. An `invalid`
+/// history carries no reason on the wire; the reason is logged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum StateReconciliation {
+    /// No open intent and no terminal event.
+    Open,
+    /// An effect intent has no result; the effect may have run.
+    PendingIntent {
+        event_sequence: u64,
+        step: u64,
+        node_id: Option<String>,
+    },
+    /// The terminal event is recorded but completion is not.
+    TerminalWithoutCompletion,
+    /// The trace is complete.
+    Completed { completion: StateCompletion },
+    /// Completion is recorded without a terminal event.
+    CompletedWithoutTerminal,
+    /// The history does not follow the current format.
+    Invalid,
+}
+
+/// How a completed trace ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum StateCompletion {
+    Success,
+    Fault,
+    Cancelled,
+    Compensated,
+}
+
+/// Why [`StateInspector::get_state`] returned no state. Each variant has a
+/// stable wire code ([`StateQueryError::code`]); `reason` texts are logged,
+/// never sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum StateQueryError {
+    /// The store has no trace with this id.
+    NotFound,
+    /// No state source is configured (no `StateInspector`, or no store).
+    NotConfigured,
+    /// Reading the store failed.
+    StoreUnavailable { reason: String },
+    /// The stored value could not be serialized.
+    Invalid { reason: String },
+}
+
+impl StateQueryError {
+    /// Stable wire code: `trace_not_found`, `state_query_not_configured`,
+    /// `state_store_unavailable` or `state_invalid`.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotFound => "trace_not_found",
+            Self::NotConfigured => "state_query_not_configured",
+            Self::StoreUnavailable { .. } => "state_store_unavailable",
+            Self::Invalid { .. } => "state_invalid",
+        }
+    }
+
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::NotConfigured | Self::StoreUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Invalid { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
 use tokio::sync::broadcast;
 use tower_http::cors::CorsLayer;
 use tracing::{Event, Id, Subscriber};
@@ -1452,12 +1555,47 @@ async fn api_get_state(
     ensure_internal_access(&headers, &state.auth_policy)?;
     state.bearer_auth.validate(&headers)?;
 
-    if let Some(inspector) = state.state_inspector.as_ref()
-        && let Some(val) = inspector.get_state(&trace_id).await
-    {
-        return Ok(Json(val).into_response());
+    let result = match state.state_inspector.as_ref() {
+        Some(inspector) => inspector.get_state(&trace_id).await,
+        None => Err(StateQueryError::NotConfigured),
+    };
+    match result {
+        Ok(snapshot) => Ok(Json(serde_json::json!({
+            "kind": "inspector.state.v1",
+            "trace_id": trace_id,
+            "revision": snapshot.revision,
+            "reconciliation": snapshot.reconciliation,
+            "live": live_debug_state(&trace_id),
+            "trace": snapshot.trace,
+        }))
+        .into_response()),
+        Err(error) => {
+            if let StateQueryError::StoreUnavailable { reason }
+            | StateQueryError::Invalid { reason } = &error
+            {
+                tracing::warn!(trace_id = %trace_id, code = error.code(), reason = %reason, "Inspector state query failed");
+            }
+            Ok((
+                error.status(),
+                Json(serde_json::json!({
+                    "kind": "inspector.state.error.v1",
+                    "error": error.code(),
+                    "trace_id": trace_id,
+                })),
+            )
+                .into_response())
+        }
     }
-    Ok(StatusCode::NOT_FOUND.into_response())
+}
+
+/// The live debugger registration of a trace in this process. Separate from
+/// the stored state: `not_registered` does not mean the trace has finished.
+fn live_debug_state(trace_id: &str) -> &'static str {
+    match get_debug_control_for_trace(trace_id).map(|control| control.state()) {
+        Some(ranvier_core::debug::DebugState::Running) => "running",
+        Some(ranvier_core::debug::DebugState::Paused) => "paused",
+        None => "not_registered",
+    }
 }
 
 #[derive(Deserialize)]
@@ -3434,12 +3572,28 @@ mod tests {
 
     #[async_trait]
     impl StateInspector for TestStateInspector {
-        async fn get_state(&self, trace_id: &str) -> Option<Value> {
-            Some(serde_json::json!({
-                "trace_id": trace_id,
-                "status": "paused",
-                "private_payload": "test-state"
-            }))
+        async fn get_state(&self, trace_id: &str) -> Result<StateSnapshot, StateQueryError> {
+            match trace_id {
+                "missing" => Err(StateQueryError::NotFound),
+                "store-down" => Err(StateQueryError::StoreUnavailable {
+                    reason: "fixture-secret-dsn".to_owned(),
+                }),
+                "corrupt" => Err(StateQueryError::Invalid {
+                    reason: "fixture-secret-detail".to_owned(),
+                }),
+                _ => Ok(StateSnapshot::new(
+                    3,
+                    StateReconciliation::PendingIntent {
+                        event_sequence: 2,
+                        step: 1,
+                        node_id: Some("charge".to_owned()),
+                    },
+                    serde_json::json!({
+                        "trace_id": trace_id,
+                        "private_payload": "test-state"
+                    }),
+                )),
+            }
         }
 
         async fn force_resume(
@@ -4638,6 +4792,97 @@ expires_on = "2099-01-02"
         handle.abort();
     }
 
+    /// M428 `STATE-QUERY-RESULT-CONTRACT-01`: `inspector.state.v1` carries the
+    /// revision, the reconciliation class and the live debugger state, and each
+    /// failure has its own status and code without the internal reason.
+    #[tokio::test]
+    async fn state_query_returns_typed_results_without_leaking_reasons() {
+        async fn query(port: u16, trace_id: &str) -> (reqwest::StatusCode, Value) {
+            let response = reqwest::Client::new()
+                .get(format!("http://127.0.0.1:{port}/api/v1/state/{trace_id}"))
+                .send()
+                .await
+                .expect("state request");
+            let status = response.status();
+            let body = response.text().await.expect("state body");
+            assert!(!body.contains("fixture-secret"), "reason leaked: {body}");
+            (status, serde_json::from_str(&body).expect("state json"))
+        }
+
+        let (port, listener) = reserve_listener();
+        let inspector = Inspector::new(Schematic::new("state-contract"), port)
+            .with_mode("dev")
+            .with_state_inspector(Arc::new(TestStateInspector::default()));
+        let handle = tokio::spawn(async move {
+            let _ = inspector.serve_with_listener(listener).await;
+        });
+        wait_ready(port).await;
+
+        let (status, body) = query(port, "state-contract-trace").await;
+        assert_eq!(status, reqwest::StatusCode::OK);
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "kind": "inspector.state.v1",
+                "trace_id": "state-contract-trace",
+                "revision": 3,
+                "reconciliation": {
+                    "state": "pending_intent",
+                    "event_sequence": 2,
+                    "step": 1,
+                    "node_id": "charge"
+                },
+                "live": "not_registered",
+                "trace": {
+                    "trace_id": "state-contract-trace",
+                    "private_payload": "test-state"
+                }
+            })
+        );
+
+        register_debug_control("state-contract-live".to_owned(), DebugControl::new());
+        let (_, body) = query(port, "state-contract-live").await;
+        assert_eq!(body["live"], "running");
+        unregister_debug_control("state-contract-live");
+
+        for (trace_id, status, code) in [
+            ("missing", reqwest::StatusCode::NOT_FOUND, "trace_not_found"),
+            (
+                "store-down",
+                reqwest::StatusCode::SERVICE_UNAVAILABLE,
+                "state_store_unavailable",
+            ),
+            (
+                "corrupt",
+                reqwest::StatusCode::INTERNAL_SERVER_ERROR,
+                "state_invalid",
+            ),
+        ] {
+            let (actual, body) = query(port, trace_id).await;
+            assert_eq!(actual, status, "{trace_id}");
+            assert_eq!(
+                body,
+                serde_json::json!({
+                    "kind": "inspector.state.error.v1",
+                    "error": code,
+                    "trace_id": trace_id
+                })
+            );
+        }
+        handle.abort();
+
+        let (port, listener) = reserve_listener();
+        let inspector = Inspector::new(Schematic::new("state-unconfigured"), port).with_mode("dev");
+        let handle = tokio::spawn(async move {
+            let _ = inspector.serve_with_listener(listener).await;
+        });
+        wait_ready(port).await;
+        let (status, body) = query(port, "any").await;
+        assert_eq!(status, reqwest::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["error"], "state_query_not_configured");
+        handle.abort();
+    }
+
     #[tokio::test]
     async fn state_and_debug_routes_enforce_internal_access_policy() {
         let (port, listener) = reserve_listener();
@@ -4798,9 +5043,9 @@ expires_on = "2099-01-02"
             assert_eq!(allowed.status(), allowed_status, "authorized {path}");
             if path == "/api/v1/state/trace-1" {
                 let body: Value = allowed.json().await.expect("state response JSON");
+                assert_eq!(body["kind"], "inspector.state.v1");
                 assert_eq!(body["trace_id"], "trace-1");
-                assert_eq!(body["status"], "paused");
-                assert_eq!(body["private_payload"], "test-state");
+                assert_eq!(body["trace"]["private_payload"], "test-state");
             }
             match path {
                 "/debug/resume/auth-test-resume" => assert!(

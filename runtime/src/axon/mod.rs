@@ -218,10 +218,62 @@ where
     E: Send + Sync + Serialize + DeserializeOwned + std::fmt::Debug + 'static,
     Res: Send + Sync + 'static,
 {
-    async fn get_state(&self, trace_id: &str) -> Option<serde_json::Value> {
-        let store = self.persistence_store.as_ref()?;
-        let trace = store.load(trace_id).await.ok().flatten()?;
-        Some(serde_json::to_value(trace).unwrap_or(serde_json::Value::Null))
+    async fn get_state(
+        &self,
+        trace_id: &str,
+    ) -> Result<ranvier_inspector::StateSnapshot, ranvier_inspector::StateQueryError> {
+        use crate::persistence::{CompletionState, TraceReconciliation};
+        use ranvier_inspector::{
+            StateCompletion, StateQueryError, StateReconciliation, StateSnapshot,
+        };
+
+        let store = self
+            .persistence_store
+            .as_ref()
+            .ok_or(StateQueryError::NotConfigured)?;
+        let trace = store
+            .load(trace_id)
+            .await
+            .map_err(|error| StateQueryError::StoreUnavailable {
+                reason: error.to_string(),
+            })?
+            .ok_or(StateQueryError::NotFound)?;
+        // The same revision an intervention binds to (`expected_event_sequence`).
+        let revision = trace.events.len() as u64;
+        let reconciliation = match trace.reconciliation() {
+            TraceReconciliation::Open => StateReconciliation::Open,
+            TraceReconciliation::PendingIntent {
+                event_sequence,
+                step,
+                node_id,
+            } => StateReconciliation::PendingIntent {
+                event_sequence,
+                step,
+                node_id,
+            },
+            TraceReconciliation::TerminalWithoutCompletion => {
+                StateReconciliation::TerminalWithoutCompletion
+            }
+            TraceReconciliation::Completed(completion) => StateReconciliation::Completed {
+                completion: match completion {
+                    CompletionState::Success => StateCompletion::Success,
+                    CompletionState::Fault => StateCompletion::Fault,
+                    CompletionState::Cancelled => StateCompletion::Cancelled,
+                    CompletionState::Compensated => StateCompletion::Compensated,
+                },
+            },
+            TraceReconciliation::CompletedWithoutTerminal => {
+                StateReconciliation::CompletedWithoutTerminal
+            }
+            TraceReconciliation::Invalid { reason } => {
+                tracing::warn!(trace_id = %trace_id, reason = %reason, "stored trace history is invalid");
+                StateReconciliation::Invalid
+            }
+        };
+        let trace = serde_json::to_value(&trace).map_err(|error| StateQueryError::Invalid {
+            reason: error.to_string(),
+        })?;
+        Ok(StateSnapshot::new(revision, reconciliation, trace))
     }
 
     async fn force_resume(
@@ -2718,6 +2770,51 @@ mod tests {
             self.events.lock().await.push(event);
             Ok(())
         }
+    }
+
+    /// M428 `STATE-QUERY-RESULT-CONTRACT-01`: the Axon state source keeps
+    /// "no store", "no trace" and a stored trace apart and reports the
+    /// revision an intervention binds to.
+    #[cfg(feature = "inspector")]
+    #[tokio::test]
+    async fn state_query_distinguishes_missing_store_trace_and_reports_revision() {
+        use ranvier_inspector::{StateInspector, StateQueryError, StateReconciliation};
+
+        let without_store = Axon::<i32, i32, TestInfallible>::start("StateQuery").then(AddOne);
+        assert_eq!(
+            without_store.get_state("t").await.unwrap_err(),
+            StateQueryError::NotConfigured
+        );
+
+        let store = InMemoryPersistenceStore::new();
+        let axon = Axon::<i32, i32, TestInfallible>::start("StateQuery")
+            .then(AddOne)
+            .with_persistence_store(store.clone());
+        assert_eq!(
+            axon.get_state("state-query").await.unwrap_err(),
+            StateQueryError::NotFound
+        );
+
+        store
+            .append(crate::persistence::PersistenceEnvelope {
+                trace_id: "state-query".to_string(),
+                circuit: "StateQuery".to_string(),
+                schematic_version: axon.schematic.schema_version.clone(),
+                event_sequence: 0,
+                event_type: crate::persistence::persistence_event_type_for("Enter", None),
+                step: 0,
+                node_id: None,
+                outcome_kind: "Enter".to_string(),
+                timestamp_ms: 0,
+                payload_hash: None,
+                payload: Some(super::enter_input_payload(&serde_json::json!(10))),
+            })
+            .await
+            .unwrap();
+        let snapshot = axon.get_state("state-query").await.unwrap();
+        assert_eq!(snapshot.revision, 1);
+        assert_eq!(snapshot.reconciliation, StateReconciliation::Open);
+        assert_eq!(snapshot.trace["trace_id"], "state-query");
     }
 
     #[cfg(feature = "inspector")]
