@@ -250,6 +250,16 @@ impl AuthPolicy {
         }
     }
 
+    /// The policy in force for a profile. Production always requires a valid
+    /// `X-Ranvier-Role` (owner decision D-M428-2, 2026-12-01): role
+    /// enforcement cannot be turned off there, whatever the configuration says.
+    fn effective_for(self, profile: RuntimeProfile) -> Self {
+        Self {
+            enforce_headers: self.enforce_headers || profile == RuntimeProfile::Production,
+            ..self
+        }
+    }
+
     fn from_env() -> Self {
         let (enforce_headers, enforce_headers_valid) =
             env_flag_with_validity("RANVIER_AUTH_ENFORCE", false);
@@ -599,13 +609,15 @@ impl Inspector {
     /// Configure auth policy using environment variables.
     ///
     /// - `RANVIER_AUTH_ENFORCE=1`: require `X-Ranvier-Role` on inspector endpoints.
+    ///   The Production profile always requires it.
     /// - `RANVIER_AUTH_REQUIRE_TENANT_INTERNAL=1`: require `X-Ranvier-Tenant` for internal endpoints.
     pub fn with_auth_policy_from_env(mut self) -> Self {
         self.auth_policy = AuthPolicy::from_env();
         self
     }
 
-    /// Toggle role-header enforcement.
+    /// Toggle role-header enforcement. The Production profile always enforces
+    /// it; `false` only affects Development.
     pub fn with_auth_enforcement(mut self, enabled: bool) -> Self {
         self.auth_policy.enforce_headers = enabled;
         self.auth_policy.enforce_headers_valid = true;
@@ -824,7 +836,7 @@ impl Inspector {
             internal_projection_path: self.internal_projection_path.clone(),
             profile,
             surface_policy,
-            auth_policy: self.auth_policy,
+            auth_policy: self.auth_policy.effective_for(profile),
             redaction_policy: self.redaction_policy.clone(),
             state_inspector: self.state_inspector,
             dlq_reader: self.dlq_reader,
@@ -1130,7 +1142,7 @@ impl StartupPolicyProvider for Inspector {
                 PolicyObservation::new(cors_permissive, PolicyValue::Bool(is_cors_permissive)),
                 PolicyObservation::new(
                     role_header_enforced,
-                    PolicyValue::Bool(self.auth_policy.enforce_headers),
+                    PolicyValue::Bool(self.auth_policy.effective_for(profile).enforce_headers),
                 ),
                 PolicyObservation::new(
                     role_header_config_valid,
@@ -3881,6 +3893,7 @@ expires_on = "2099-01-02"
         let public = client
             .get(format!("http://127.0.0.1:{port}/trace/public"))
             .header("Authorization", "Bearer prod-token")
+            .header("X-Ranvier-Role", "viewer")
             .send()
             .await
             .expect("public request");
@@ -4340,6 +4353,7 @@ expires_on = "2099-01-02"
             .get(format!("http://127.0.0.1:{port}/schematic"))
             .header("Origin", "https://studio.local")
             .header("Authorization", "Bearer prod-token")
+            .header("X-Ranvier-Role", "viewer")
             .send()
             .await
             .expect("prod cors request");
@@ -4373,6 +4387,7 @@ expires_on = "2099-01-02"
         let response = reqwest::Client::new()
             .get(format!("http://127.0.0.1:{port}/trace/public"))
             .header("Authorization", "Bearer sentinel-auth-token")
+            .header("X-Ranvier-Role", "viewer")
             .send()
             .await
             .expect("public projection request");
@@ -4381,6 +4396,56 @@ expires_on = "2099-01-02"
         assert!(!body.contains("sentinel-auth-token"));
         assert!(!body.contains("sentinel-captured-payload"));
         assert!(body.contains("[REDACTED]"));
+
+        handle.abort();
+    }
+
+    /// D-M428-2: Production requires a valid role even when role enforcement
+    /// was not configured, and explicitly turning it off has no effect there.
+    #[tokio::test]
+    async fn production_requires_a_role_even_when_enforcement_is_off() {
+        let (port, listener) = reserve_listener();
+        let inspector = Inspector::new(Schematic::new("prod-role"), port)
+            .with_mode("prod")
+            .with_bearer_token("prod-token")
+            .with_auth_enforcement(false);
+        let handle = tokio::spawn(async move {
+            let _ = inspector.serve_with_listener(listener).await;
+        });
+        wait_ready(port).await;
+
+        let client = reqwest::Client::new();
+        let request = |role: Option<&'static str>| {
+            let mut builder = client
+                .get(format!("http://127.0.0.1:{port}/schematic"))
+                .header("Authorization", "Bearer prod-token");
+            if let Some(role) = role {
+                builder = builder.header("X-Ranvier-Role", role);
+            }
+            builder.send()
+        };
+        let missing = request(None).await.expect("schematic without role");
+        let invalid = request(Some("root"))
+            .await
+            .expect("schematic with unknown role");
+        let viewer = request(Some("viewer")).await.expect("schematic as viewer");
+        assert_eq!(missing.status(), reqwest::StatusCode::UNAUTHORIZED);
+        assert_eq!(invalid.status(), reqwest::StatusCode::UNAUTHORIZED);
+        assert_eq!(viewer.status(), reqwest::StatusCode::OK);
+
+        let health: Value = client
+            .get(format!("http://127.0.0.1:{port}/healthz"))
+            .header("Authorization", "Bearer prod-token")
+            .send()
+            .await
+            .expect("healthz request")
+            .json()
+            .await
+            .expect("healthz json");
+        assert_eq!(
+            health["data"]["auth"]["role_header_enforced"].as_bool(),
+            Some(true)
+        );
 
         handle.abort();
     }
