@@ -1163,12 +1163,66 @@ impl std::fmt::Debug for RedisCompensationIdempotencyStore {
     }
 }
 
+/// Connection attempt limit for the built-in Redis stores.
+#[cfg(feature = "persistence-redis")]
+pub const REDIS_CONNECTION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+/// Response limit for one Redis command of the built-in Redis stores.
+#[cfg(feature = "persistence-redis")]
+pub const REDIS_RESPONSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+/// Reconnect attempts after a broken connection (100 ms, then 200 ms backoff).
+#[cfg(feature = "persistence-redis")]
+pub const REDIS_RECONNECT_RETRIES: usize = 2;
+
+/// `ConnectionManager` settings the built-in Redis stores use in `connect`.
+///
+/// The redis crate's defaults have no connection or response timeout and retry
+/// a reconnect six times (about 12.6 s of backoff), so during an outage a store
+/// operation could wait for a long time, or without limit on a network
+/// partition. With these bounds an operation fails within about
+/// `3 × REDIS_CONNECTION_TIMEOUT + REDIS_RESPONSE_TIMEOUT` and execution fails
+/// closed (`BlockedBeforeEffect`, or `Unconfirmed` when a write may have been
+/// applied). Use the same settings when building your own manager for
+/// `with_prefix`: `ConnectionManager::new_with_config(client, redis_connection_config())`.
+#[cfg(feature = "persistence-redis")]
+pub fn redis_connection_config() -> redis::aio::ConnectionManagerConfig {
+    redis::aio::ConnectionManagerConfig::new()
+        .set_connection_timeout(REDIS_CONNECTION_TIMEOUT)
+        .set_response_timeout(REDIS_RESPONSE_TIMEOUT)
+        .set_number_of_retries(REDIS_RECONNECT_RETRIES)
+}
+
+/// Limit on one operation of the built-in Redis stores (a read, or a read and
+/// its conditional write).
+///
+/// The redis crate's `ConnectionManager` holds commands while it reconnects,
+/// without applying its connection or response timeouts to that wait, so
+/// without this limit an execution would block for the whole outage instead
+/// of failing closed. A timed-out read fails before the effect; a timed-out
+/// write is handled like a lost acknowledgement (`Unconfirmed`).
+#[cfg(feature = "persistence-redis")]
+pub const REDIS_OPERATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+#[cfg(feature = "persistence-redis")]
+async fn redis_bounded<T>(
+    operation: &'static str,
+    future: impl std::future::Future<Output = Result<T>>,
+) -> Result<T> {
+    match tokio::time::timeout(REDIS_OPERATION_TIMEOUT, future).await {
+        Ok(result) => result,
+        Err(_) => Err(anyhow!(
+            "Redis {operation} did not finish within {REDIS_OPERATION_TIMEOUT:?}; the store may be unreachable"
+        )),
+    }
+}
+
 #[cfg(feature = "persistence-redis")]
 impl RedisCompensationIdempotencyStore {
-    /// Connect using Redis connection URL.
+    /// Connect using Redis connection URL, with the bounds of [`redis_connection_config`].
     pub async fn connect(url: &str) -> Result<Self> {
         let client = redis::Client::open(url)?;
-        let manager = redis::aio::ConnectionManager::new(client).await?;
+        let manager =
+            redis::aio::ConnectionManager::new_with_config(client, redis_connection_config())
+                .await?;
         Ok(Self {
             manager,
             key_prefix: "ranvier:compensation:idempotency".to_string(),
@@ -1208,23 +1262,29 @@ impl RedisCompensationIdempotencyStore {
 #[async_trait]
 impl CompensationIdempotencyStore for RedisCompensationIdempotencyStore {
     async fn was_compensated(&self, key: &str) -> Result<bool> {
-        use redis::AsyncCommands;
-        let mut conn = self.manager.clone();
-        let exists: bool = conn.exists(self.key(key)).await?;
-        Ok(exists)
+        redis_bounded("was_compensated", async move {
+            use redis::AsyncCommands;
+            let mut conn = self.manager.clone();
+            let exists: bool = conn.exists(self.key(key)).await?;
+            Ok(exists)
+        })
+        .await
     }
 
     async fn mark_compensated(&self, key: &str) -> Result<()> {
-        let mut conn = self.manager.clone();
-        let redis_key = self.key(key);
-        // One command, so a marker can never be left without its configured TTL.
-        let mut command = redis::cmd("SET");
-        command.arg(&redis_key).arg("1").arg("NX");
-        if let Some(ttl_seconds) = self.ttl_seconds {
-            command.arg("EX").arg(ttl_seconds);
-        }
-        let _: Option<String> = command.query_async(&mut conn).await?;
-        Ok(())
+        redis_bounded("mark_compensated", async move {
+            let mut conn = self.manager.clone();
+            let redis_key = self.key(key);
+            // One command, so a marker can never be left without its configured TTL.
+            let mut command = redis::cmd("SET");
+            command.arg(&redis_key).arg("1").arg("NX");
+            if let Some(ttl_seconds) = self.ttl_seconds {
+                command.arg("EX").arg(ttl_seconds);
+            }
+            let _: Option<String> = command.query_async(&mut conn).await?;
+            Ok(())
+        })
+        .await
     }
 }
 
@@ -2265,12 +2325,14 @@ impl std::fmt::Debug for RedisPersistenceStore {
 
 #[cfg(feature = "persistence-redis")]
 impl RedisPersistenceStore {
-    /// Connect using Redis connection URL.
+    /// Connect using Redis connection URL, with the bounds of [`redis_connection_config`].
     ///
     /// Example: `redis://127.0.0.1:6379`
     pub async fn connect(url: &str) -> Result<Self> {
         let client = redis::Client::open(url)?;
-        let manager = redis::aio::ConnectionManager::new(client).await?;
+        let manager =
+            redis::aio::ConnectionManager::new_with_config(client, redis_connection_config())
+                .await?;
         Ok(Self {
             manager,
             key_prefix: "ranvier:persistence".to_string(),
@@ -2312,9 +2374,12 @@ impl RedisPersistenceStore {
     /// keyspace; keys a downgraded v0.51.x binary writes after that are not
     /// detected and stay invisible to this build.
     pub async fn ensure_schema(&self) -> Result<()> {
-        self.check_format().await?;
-        let _ = self.format_ready.set(());
-        Ok(())
+        redis_bounded("ensure_schema", async move {
+            self.check_format().await?;
+            let _ = self.format_ready.set(());
+            Ok(())
+        })
+        .await
     }
 
     async fn format_ready(&self) -> Result<()> {
@@ -2434,96 +2499,112 @@ impl RedisPersistenceStore {
 #[async_trait]
 impl PersistenceStore for RedisPersistenceStore {
     async fn append(&self, envelope: PersistenceEnvelope) -> Result<()> {
-        let (previous, loaded) = self.read_trace(&envelope.trace_id).await?;
-        let mut trace = loaded.unwrap_or_else(|| PersistedTrace {
-            trace_id: envelope.trace_id.clone(),
-            circuit: envelope.circuit.clone(),
-            format_version: PERSISTENCE_FORMAT_VERSION,
-            schematic_version: envelope.schematic_version.clone(),
-            events: Vec::new(),
-            interventions: Vec::new(),
-            resumed_from_step: None,
-            completion: None,
-        });
+        redis_bounded("append", async move {
+            let (previous, loaded) = self.read_trace(&envelope.trace_id).await?;
+            let mut trace = loaded.unwrap_or_else(|| PersistedTrace {
+                trace_id: envelope.trace_id.clone(),
+                circuit: envelope.circuit.clone(),
+                format_version: PERSISTENCE_FORMAT_VERSION,
+                schematic_version: envelope.schematic_version.clone(),
+                events: Vec::new(),
+                interventions: Vec::new(),
+                resumed_from_step: None,
+                completion: None,
+            });
 
-        if trace.circuit != envelope.circuit {
-            return Err(anyhow!(
-                "trace_id {} already exists for circuit {}, got {}",
-                envelope.trace_id,
-                trace.circuit,
-                envelope.circuit
-            ));
-        }
-        if trace.completion.is_some() {
-            return Err(conflict(
-                &envelope.trace_id,
-                PersistenceConflictKind::Completed,
-            ));
-        }
+            if trace.circuit != envelope.circuit {
+                return Err(anyhow!(
+                    "trace_id {} already exists for circuit {}, got {}",
+                    envelope.trace_id,
+                    trace.circuit,
+                    envelope.circuit
+                ));
+            }
+            if trace.completion.is_some() {
+                return Err(conflict(
+                    &envelope.trace_id,
+                    PersistenceConflictKind::Completed,
+                ));
+            }
 
-        if trace.format_version != PERSISTENCE_FORMAT_VERSION {
-            return Err(anyhow!(
-                "trace_id {} has unsupported persistence format {}",
-                envelope.trace_id,
-                trace.format_version
-            ));
-        }
-        let expected_sequence = u64::try_from(trace.events.len())?;
-        if envelope.event_sequence != expected_sequence {
-            return Err(stale_revision(
-                &envelope.trace_id,
-                envelope.event_sequence,
-                expected_sequence,
-            ));
-        }
-        validate_persistence_append(&trace.events, &envelope)?;
+            if trace.format_version != PERSISTENCE_FORMAT_VERSION {
+                return Err(anyhow!(
+                    "trace_id {} has unsupported persistence format {}",
+                    envelope.trace_id,
+                    trace.format_version
+                ));
+            }
+            let expected_sequence = u64::try_from(trace.events.len())?;
+            if envelope.event_sequence != expected_sequence {
+                return Err(stale_revision(
+                    &envelope.trace_id,
+                    envelope.event_sequence,
+                    expected_sequence,
+                ));
+            }
+            validate_persistence_append(&trace.events, &envelope)?;
 
-        trace.schematic_version = envelope.schematic_version.clone();
-        trace.events.push(envelope);
-        trace.events.sort_by_key(|event| event.event_sequence);
-        self.write_trace(&trace, previous.as_deref()).await?;
-        Ok(())
+            trace.schematic_version = envelope.schematic_version.clone();
+            trace.events.push(envelope);
+            trace.events.sort_by_key(|event| event.event_sequence);
+            self.write_trace(&trace, previous.as_deref()).await?;
+            Ok(())
+        })
+        .await
     }
 
     async fn load(&self, trace_id: &str) -> Result<Option<PersistedTrace>> {
-        Ok(self.read_trace(trace_id).await?.1)
+        redis_bounded(
+            "load",
+            async move { Ok(self.read_trace(trace_id).await?.1) },
+        )
+        .await
     }
 
     async fn resume(&self, trace_id: &str, resume_from_step: u64) -> Result<ResumeCursor> {
-        let (previous, loaded) = self.read_trace(trace_id).await?;
-        let mut trace = loaded.ok_or_else(|| anyhow!("trace_id {} not found", trace_id))?;
-        if trace.completion.is_some() {
-            return Err(conflict(trace_id, PersistenceConflictKind::Completed));
-        }
-        ensure_trace_lifecycle_safe(&trace, "resume")?;
-        trace.resumed_from_step = Some(resume_from_step);
-        self.write_trace(&trace, previous.as_deref()).await?;
-        Ok(ResumeCursor {
-            trace_id: trace_id.to_string(),
-            next_step: resume_from_step.saturating_add(1),
+        redis_bounded("resume", async move {
+            let (previous, loaded) = self.read_trace(trace_id).await?;
+            let mut trace = loaded.ok_or_else(|| anyhow!("trace_id {} not found", trace_id))?;
+            if trace.completion.is_some() {
+                return Err(conflict(trace_id, PersistenceConflictKind::Completed));
+            }
+            ensure_trace_lifecycle_safe(&trace, "resume")?;
+            trace.resumed_from_step = Some(resume_from_step);
+            self.write_trace(&trace, previous.as_deref()).await?;
+            Ok(ResumeCursor {
+                trace_id: trace_id.to_string(),
+                next_step: resume_from_step.saturating_add(1),
+            })
         })
+        .await
     }
 
     async fn complete(&self, trace_id: &str, completion: CompletionState) -> Result<()> {
-        let (previous, loaded) = self.read_trace(trace_id).await?;
-        let mut trace = loaded.ok_or_else(|| anyhow!("trace_id {} not found", trace_id))?;
-        ensure_trace_lifecycle_safe(&trace, "complete")?;
-        if completion_already_set(trace.completion.as_ref(), &completion, trace_id)? {
-            return Ok(());
-        }
-        ensure_completion_safe(&trace, &completion)?;
-        trace.completion = Some(completion);
-        self.write_trace(&trace, previous.as_deref()).await?;
-        Ok(())
+        redis_bounded("complete", async move {
+            let (previous, loaded) = self.read_trace(trace_id).await?;
+            let mut trace = loaded.ok_or_else(|| anyhow!("trace_id {} not found", trace_id))?;
+            ensure_trace_lifecycle_safe(&trace, "complete")?;
+            if completion_already_set(trace.completion.as_ref(), &completion, trace_id)? {
+                return Ok(());
+            }
+            ensure_completion_safe(&trace, &completion)?;
+            trace.completion = Some(completion);
+            self.write_trace(&trace, previous.as_deref()).await?;
+            Ok(())
+        })
+        .await
     }
 
     async fn save_intervention(&self, trace_id: &str, intervention: Intervention) -> Result<()> {
-        let (previous, loaded) = self.read_trace(trace_id).await?;
-        let mut trace = loaded.ok_or_else(|| anyhow!("trace_id {} not found", trace_id))?;
-        ensure_intervention_accepted(&trace, &intervention)?;
-        trace.interventions.push(intervention);
-        self.write_trace(&trace, previous.as_deref()).await?;
-        Ok(())
+        redis_bounded("save_intervention", async move {
+            let (previous, loaded) = self.read_trace(trace_id).await?;
+            let mut trace = loaded.ok_or_else(|| anyhow!("trace_id {} not found", trace_id))?;
+            ensure_intervention_accepted(&trace, &intervention)?;
+            trace.interventions.push(intervention);
+            self.write_trace(&trace, previous.as_deref()).await?;
+            Ok(())
+        })
+        .await
     }
 }
 

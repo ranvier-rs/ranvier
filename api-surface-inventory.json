@@ -28,10 +28,10 @@
     "testing/Cargo.toml": "d67fa8409e5c25e7ead619c688b3d711c6ce5b130e200baca60eca6d472e4c4c"
   },
   "product_crate_count": 12,
-  "public_item_count": 2962,
+  "public_item_count": 2967,
   "counts_by_stability": {
     "Deprecated": 8,
-    "Experimental": 2766,
+    "Experimental": 2771,
     "Stable Candidate": 188
   },
   "crates": [
@@ -30155,11 +30155,11 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 729,
+      "public_item_count": 734,
       "counts_by_kind": {
-        "constant": 3,
+        "constant": 7,
         "enum": 88,
-        "function": 186,
+        "function": 187,
         "module": 18,
         "struct": 133,
         "struct_field": 97,
@@ -30168,7 +30168,7 @@
         "variant": 177
       },
       "counts_by_stability": {
-        "Experimental": 712,
+        "Experimental": 717,
         "Stable Candidate": 17
       },
       "facade_reexport_count": 0,
@@ -34643,6 +34643,76 @@
         {
           "path": "ranvier_runtime::persistence::PostgresPersistenceStore::with_table_prefix",
           "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::redis_connection_config",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::REDIS_CONNECTION_TIMEOUT",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::REDIS_OPERATION_TIMEOUT",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::REDIS_RECONNECT_RETRIES",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::REDIS_RESPONSE_TIMEOUT",
+          "kind": "constant",
           "origin": "direct",
           "target": null,
           "stability": "Experimental",
