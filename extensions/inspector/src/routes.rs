@@ -76,8 +76,20 @@ fn default_mode() -> String {
 mod tests {
     use super::*;
 
+    // The registry is process-global and tests run in parallel: each test
+    // that clears and fills it holds this lock so one test cannot clear the
+    // routes another just registered.
+    static REGISTRY_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn lock_registry() -> std::sync::MutexGuard<'static, ()> {
+        REGISTRY_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     #[test]
     fn register_and_list_routes() {
+        let _guard = lock_registry();
         clear_routes();
         register_routes(vec![RouteInfo {
             method: "GET".to_string(),
@@ -94,6 +106,7 @@ mod tests {
 
     #[test]
     fn find_route_by_method_and_path() {
+        let _guard = lock_registry();
         clear_routes();
         register_routes(vec![
             RouteInfo {
