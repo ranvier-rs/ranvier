@@ -4311,6 +4311,70 @@ expires_on = "2099-01-02"
         handle.abort();
     }
 
+    /// M428 TOKEN-ROTATION-01 (D-M428-4): tokens rotate by a coordinated
+    /// restart with no overlap window. After the restart the old token must be
+    /// rejected and only the new one accepted.
+    #[tokio::test]
+    async fn restart_rotation_rejects_the_old_bearer_token() {
+        async fn status(port: u16, token: &str) -> reqwest::StatusCode {
+            reqwest::Client::new()
+                .get(format!("http://127.0.0.1:{port}/schematic"))
+                .header("Authorization", format!("Bearer {token}"))
+                .send()
+                .await
+                .expect("schematic request")
+                .status()
+        }
+
+        let (old_port, listener) = reserve_listener();
+        let before = Inspector::new(Schematic::new("rotation"), old_port)
+            .with_mode("dev")
+            .with_bearer_token("fixture-token-old");
+        let old = tokio::spawn(async move {
+            let _ = before.serve_with_listener(listener).await;
+        });
+        wait_ready(old_port).await;
+        assert_eq!(
+            status(old_port, "fixture-token-old").await,
+            reqwest::StatusCode::OK
+        );
+        assert_eq!(
+            status(old_port, "fixture-token-new").await,
+            reqwest::StatusCode::UNAUTHORIZED,
+            "the new token must not work before the restart (no overlap)"
+        );
+
+        old.abort();
+        let _ = old.await;
+        assert!(
+            reqwest::Client::new()
+                .get(format!("http://127.0.0.1:{old_port}/schematic"))
+                .send()
+                .await
+                .is_err(),
+            "the old process must be gone before the new one serves"
+        );
+
+        let (port, listener) = reserve_listener();
+        let after = Inspector::new(Schematic::new("rotation"), port)
+            .with_mode("dev")
+            .with_bearer_token("fixture-token-new");
+        let new = tokio::spawn(async move {
+            let _ = after.serve_with_listener(listener).await;
+        });
+        wait_ready(port).await;
+        assert_eq!(
+            status(port, "fixture-token-old").await,
+            reqwest::StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            status(port, "fixture-token-new").await,
+            reqwest::StatusCode::OK
+        );
+
+        new.abort();
+    }
+
     #[tokio::test]
     async fn dev_mode_keeps_permissive_cors_for_local_tools() {
         let (port, listener) = reserve_listener();
