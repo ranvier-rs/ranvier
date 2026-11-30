@@ -28,10 +28,10 @@
     "testing/Cargo.toml": "d67fa8409e5c25e7ead619c688b3d711c6ce5b130e200baca60eca6d472e4c4c"
   },
   "product_crate_count": 12,
-  "public_item_count": 3003,
+  "public_item_count": 3013,
   "counts_by_stability": {
     "Deprecated": 8,
-    "Experimental": 2807,
+    "Experimental": 2817,
     "Stable Candidate": 188
   },
   "crates": [
@@ -3573,12 +3573,12 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 716,
+      "public_item_count": 717,
       "counts_by_kind": {
         "assoc_type": 11,
         "constant": 4,
         "enum": 58,
-        "function": 213,
+        "function": 214,
         "macro": 3,
         "module": 24,
         "struct": 102,
@@ -3589,7 +3589,7 @@
       },
       "counts_by_stability": {
         "Deprecated": 6,
-        "Experimental": 576,
+        "Experimental": 577,
         "Stable Candidate": 134
       },
       "facade_reexport_count": 0,
@@ -6243,6 +6243,20 @@
         },
         {
           "path": "ranvier_core::debug::DebugControl::pause",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/debug.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::debug::DebugControl::pause_requested",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -24978,19 +24992,19 @@
       "default_stability": "Experimental",
       "owner": "security-ops",
       "features": [],
-      "public_item_count": 326,
+      "public_item_count": 335,
       "counts_by_kind": {
         "constant": 2,
-        "enum": 7,
-        "function": 105,
+        "enum": 8,
+        "function": 106,
         "module": 13,
         "struct": 40,
         "struct_field": 128,
         "trait": 3,
-        "variant": 28
+        "variant": 35
       },
       "counts_by_stability": {
-        "Experimental": 326
+        "Experimental": 335
       },
       "facade_reexport_count": 0,
       "boundary_item_count": 0,
@@ -26034,6 +26048,132 @@
         {
           "path": "ranvier_inspector::InspectorLayer",
           "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::InterventionError",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::InterventionError::AlreadyBound",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::InterventionError::code",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::InterventionError::ConcurrentUpdate",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::InterventionError::NotConfigured",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::InterventionError::NotFound",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::InterventionError::StaleRevision",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::InterventionError::StoreUnavailable",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::InterventionError::TraceFinished",
+          "kind": "variant",
           "origin": "direct",
           "target": null,
           "stability": "Experimental",

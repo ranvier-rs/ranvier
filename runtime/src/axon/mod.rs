@@ -281,32 +281,66 @@ where
         trace_id: &str,
         target_node: &str,
         payload_override: Option<Value>,
-    ) -> Result<(), String> {
+        expected_revision: Option<u64>,
+    ) -> Result<u64, ranvier_inspector::InterventionError> {
+        use crate::persistence::{PersistenceConflict, PersistenceConflictKind};
+        use ranvier_inspector::InterventionError;
+
         let store = self
             .persistence_store
             .as_ref()
-            .ok_or("No persistence store attached to Axon")?;
+            .ok_or(InterventionError::NotConfigured)?;
 
-        // Bind the jump to the revision observed now; the store rejects it if
-        // another writer advances the trace before it is saved.
-        let revision = store
+        let current = store
             .load(trace_id)
             .await
-            .map_err(|e| format!("Failed to load trace for intervention: {}", e))?
-            .ok_or_else(|| format!("trace_id {trace_id} not found"))?
+            .map_err(|error| InterventionError::StoreUnavailable {
+                reason: error.to_string(),
+            })?
+            .ok_or(InterventionError::NotFound)?
             .events
-            .len();
+            .len() as u64;
+        // Bind the jump to the revision the caller observed (or, without one,
+        // to the revision observed now). The store rejects it if another
+        // writer advanced the trace before it is saved.
+        let revision = expected_revision.unwrap_or(current);
+        if revision != current {
+            return Err(InterventionError::StaleRevision {
+                expected: revision,
+                actual: current,
+            });
+        }
         let intervention = crate::persistence::Intervention {
             target_node: target_node.to_string(),
             payload_override,
             timestamp_ms: now_ms(),
-            expected_event_sequence: revision as u64,
+            expected_event_sequence: revision,
         };
 
-        store
-            .save_intervention(trace_id, intervention)
-            .await
-            .map_err(|e| format!("Failed to save intervention: {}", e))?;
+        if let Err(error) = store.save_intervention(trace_id, intervention).await {
+            return Err(
+                match error.downcast_ref::<PersistenceConflict>().map(|c| &c.kind) {
+                    Some(PersistenceConflictKind::StaleRevision { expected, actual }) => {
+                        InterventionError::StaleRevision {
+                            expected: *expected,
+                            actual: *actual,
+                        }
+                    }
+                    Some(
+                        PersistenceConflictKind::Terminal | PersistenceConflictKind::Completed,
+                    ) => InterventionError::TraceFinished,
+                    Some(PersistenceConflictKind::InterventionExists { revision }) => {
+                        InterventionError::AlreadyBound {
+                            revision: *revision,
+                        }
+                    }
+                    Some(_) => InterventionError::ConcurrentUpdate,
+                    None => InterventionError::StoreUnavailable {
+                        reason: error.to_string(),
+                    },
+                },
+            );
+        }
 
         if let Some(sink) = self.audit_sink.as_ref() {
             let event = InterventionEvent::ForceResume {
@@ -320,8 +354,8 @@ where
             let _ = sink.log_intervention(event).await;
         }
 
-        tracing::info!(trace_id = %trace_id, target_node = %target_node, "Force resume requested via Inspector");
-        Ok(())
+        tracing::info!(trace_id = %trace_id, target_node = %target_node, revision, "Intervention recorded via Inspector");
+        Ok(revision)
     }
 }
 
@@ -2865,19 +2899,33 @@ mod tests {
             if outcome_kind == "Next" {
                 let before = store_impl.load(trace_id).await.unwrap().unwrap();
                 let refused = axon
-                    .force_resume(trace_id, &target_node_id, None)
+                    .force_resume(trace_id, &target_node_id, None, None)
                     .await
                     .unwrap_err();
-                assert!(refused.contains("terminal"), "{refused}");
+                assert_eq!(refused, ranvier_inspector::InterventionError::TraceFinished);
                 assert_eq!(store_impl.load(trace_id).await.unwrap().unwrap(), before);
                 assert!(events.lock().await.is_empty());
                 continue;
             }
 
             // 1. Trigger force_resume (should log ForceResume)
-            axon.force_resume(trace_id, &target_node_id, None)
-                .await
-                .unwrap();
+            // A caller that read an older revision is refused and nothing is
+            // recorded; the current revision is accepted.
+            assert_eq!(
+                axon.force_resume(trace_id, &target_node_id, None, Some(7))
+                    .await
+                    .unwrap_err(),
+                ranvier_inspector::InterventionError::StaleRevision {
+                    expected: 7,
+                    actual: 1
+                }
+            );
+            assert_eq!(
+                axon.force_resume(trace_id, &target_node_id, None, Some(1))
+                    .await
+                    .unwrap(),
+                1
+            );
 
             // 2. Execute (should log ApplyIntervention)
             assert!(matches!(

@@ -54,12 +54,66 @@ pub trait StateInspector: Send + Sync {
     /// consumer reconciling a lost reply never mistakes an unavailable store
     /// for a missing trace (M428 `STATE-QUERY-RESULT-CONTRACT-01`).
     async fn get_state(&self, trace_id: &str) -> Result<StateSnapshot, StateQueryError>;
+    /// Records a manual intervention (a jump to `target_node`) bound to a
+    /// revision. With `expected_revision`, the intervention is bound to the
+    /// revision the caller observed and refused if the trace has moved on;
+    /// without it, to the current revision. Returns the bound revision.
+    /// Recording does not resume execution (M428 D-M428-1).
     async fn force_resume(
         &self,
         trace_id: &str,
         target_node: &str,
         payload_override: Option<Value>,
-    ) -> Result<(), String>;
+        expected_revision: Option<u64>,
+    ) -> Result<u64, InterventionError>;
+}
+
+/// Why [`StateInspector::force_resume`] recorded nothing. Each variant has a
+/// stable wire code ([`InterventionError::code`]); `reason` texts are not
+/// sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InterventionError {
+    /// The store has no trace with this id.
+    NotFound,
+    /// No state source is configured.
+    NotConfigured,
+    /// Reading or writing the store failed.
+    StoreUnavailable { reason: String },
+    /// The trace is at another revision than the caller expected.
+    StaleRevision { expected: u64, actual: u64 },
+    /// The trace already ended (terminal event or completion recorded).
+    TraceFinished,
+    /// Another intervention is already bound to this revision.
+    AlreadyBound { revision: u64 },
+    /// Another writer changed the trace during the write.
+    ConcurrentUpdate,
+}
+
+impl InterventionError {
+    /// Stable wire code.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotFound => "trace_not_found",
+            Self::NotConfigured => "state_query_not_configured",
+            Self::StoreUnavailable { .. } => "state_store_unavailable",
+            Self::StaleRevision { .. } => "stale_revision",
+            Self::TraceFinished => "trace_finished",
+            Self::AlreadyBound { .. } => "intervention_exists",
+            Self::ConcurrentUpdate => "concurrent_update",
+        }
+    }
+
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::NotConfigured | Self::StoreUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
+            Self::StaleRevision { .. }
+            | Self::TraceFinished
+            | Self::AlreadyBound { .. }
+            | Self::ConcurrentUpdate => StatusCode::CONFLICT,
+        }
+    }
 }
 
 /// A persisted trace as returned by [`StateInspector::get_state`].
@@ -1570,17 +1624,22 @@ async fn api_get_state(
         }))
         .into_response()),
         Err(error) => {
-            if let StateQueryError::StoreUnavailable { reason }
-            | StateQueryError::Invalid { reason } = &error
-            {
-                tracing::warn!(trace_id = %trace_id, code = error.code(), reason = %reason, "Inspector state query failed");
+            // The reason can carry store details (hosts, statements); like
+            // the runtime's persistence logs, only the code is logged.
+            if matches!(
+                error,
+                StateQueryError::StoreUnavailable { .. } | StateQueryError::Invalid { .. }
+            ) {
+                tracing::warn!(trace_id = %trace_id, code = error.code(), "Inspector state query failed");
             }
+            // `live` needs no store, so it is reported on failures as well.
             Ok((
                 error.status(),
                 Json(serde_json::json!({
                     "kind": "inspector.state.error.v1",
                     "error": error.code(),
                     "trace_id": trace_id,
+                    "live": live_debug_state(&trace_id),
                 })),
             )
                 .into_response())
@@ -1589,11 +1648,19 @@ async fn api_get_state(
 }
 
 /// The live debugger registration of a trace in this process. Separate from
-/// the stored state: `not_registered` does not mean the trace has finished.
+/// the stored state: `not_registered` does not mean the trace has finished
+/// (an application registers its `DebugControl` with
+/// [`register_debug_control`]). `pause_requested` means a pause or step was
+/// accepted and has not yet been taken at a node.
 fn live_debug_state(trace_id: &str) -> &'static str {
-    match get_debug_control_for_trace(trace_id).map(|control| control.state()) {
-        Some(ranvier_core::debug::DebugState::Running) => "running",
-        Some(ranvier_core::debug::DebugState::Paused) => "paused",
+    match get_debug_control_for_trace(trace_id) {
+        Some(control) => match control.state() {
+            ranvier_core::debug::DebugState::Paused => "paused",
+            ranvier_core::debug::DebugState::Running if control.pause_requested() => {
+                "pause_requested"
+            }
+            ranvier_core::debug::DebugState::Running => "running",
+        },
         None => "not_registered",
     }
 }
@@ -1604,6 +1671,11 @@ struct ResumePayload {
     #[allow(dead_code)]
     force: bool,
     payload_override: Option<Value>,
+    /// The `revision` the caller read from `inspector.state.v1`. With it, a
+    /// caller whose reply was lost can tell from a fresh state query whether
+    /// its intervention was recorded (D-M428-1).
+    #[serde(default)]
+    expected_revision: Option<u64>,
 }
 
 struct RequireInternalAccess;
@@ -1628,20 +1700,49 @@ async fn api_post_resume(
     State(state): State<InspectorState>,
     Json(payload): Json<ResumePayload>,
 ) -> impl IntoResponse {
-    if let Some(inspector) = state.state_inspector.as_ref() {
-        match inspector
-            .force_resume(&trace_id, &payload.target_node, payload.payload_override)
-            .await
-        {
-            Ok(_) => StatusCode::OK.into_response(),
-            Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+    let result = match state.state_inspector.as_ref() {
+        Some(inspector) => {
+            inspector
+                .force_resume(
+                    &trace_id,
+                    &payload.target_node,
+                    payload.payload_override,
+                    payload.expected_revision,
+                )
+                .await
         }
-    } else {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "State inspector not configured",
-        )
-            .into_response()
+        None => Err(InterventionError::NotConfigured),
+    };
+    match result {
+        // Recorded, not resumed: a worker applies it when it next loads the trace.
+        Ok(revision) => Json(serde_json::json!({
+            "kind": "inspector.intervention.v1",
+            "trace_id": trace_id,
+            "target_node": payload.target_node,
+            "expected_event_sequence": revision,
+        }))
+        .into_response(),
+        Err(error) => {
+            if matches!(error, InterventionError::StoreUnavailable { .. }) {
+                tracing::warn!(trace_id = %trace_id, code = error.code(), "Inspector intervention failed");
+            }
+            let mut body = serde_json::json!({
+                "kind": "inspector.intervention.error.v1",
+                "error": error.code(),
+                "trace_id": trace_id,
+            });
+            match &error {
+                InterventionError::StaleRevision { expected, actual } => {
+                    body["expected_revision"] = (*expected).into();
+                    body["revision"] = (*actual).into();
+                }
+                InterventionError::AlreadyBound { revision } => {
+                    body["revision"] = (*revision).into();
+                }
+                _ => {}
+            }
+            (error.status(), Json(body)).into_response()
+        }
     }
 }
 
@@ -3601,12 +3702,28 @@ mod tests {
             trace_id: &str,
             target_node: &str,
             _payload_override: Option<Value>,
-        ) -> Result<(), String> {
+            expected_revision: Option<u64>,
+        ) -> Result<u64, InterventionError> {
+            match (trace_id, expected_revision) {
+                ("missing", _) => return Err(InterventionError::NotFound),
+                ("store-down", _) => {
+                    return Err(InterventionError::StoreUnavailable {
+                        reason: "fixture-secret-dsn".to_owned(),
+                    });
+                }
+                (_, Some(expected)) if expected != 3 => {
+                    return Err(InterventionError::StaleRevision {
+                        expected,
+                        actual: 3,
+                    });
+                }
+                _ => {}
+            }
             self.resume_calls
                 .lock()
                 .expect("resume call lock")
                 .push((trace_id.to_owned(), target_node.to_owned()));
-            Ok(())
+            Ok(3)
         }
     }
 
@@ -4840,9 +4957,16 @@ expires_on = "2099-01-02"
             })
         );
 
-        register_debug_control("state-contract-live".to_owned(), DebugControl::new());
+        let control = DebugControl::new();
+        register_debug_control("state-contract-live".to_owned(), control.clone());
         let (_, body) = query(port, "state-contract-live").await;
         assert_eq!(body["live"], "running");
+        control.pause();
+        let (_, body) = query(port, "state-contract-live").await;
+        assert_eq!(
+            body["live"], "pause_requested",
+            "an accepted pause not yet taken"
+        );
         unregister_debug_control("state-contract-live");
 
         for (trace_id, status, code) in [
@@ -4865,7 +4989,8 @@ expires_on = "2099-01-02"
                 serde_json::json!({
                     "kind": "inspector.state.error.v1",
                     "error": code,
-                    "trace_id": trace_id
+                    "trace_id": trace_id,
+                    "live": "not_registered"
                 })
             );
         }
@@ -4880,6 +5005,90 @@ expires_on = "2099-01-02"
         let (status, body) = query(port, "any").await;
         assert_eq!(status, reqwest::StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(body["error"], "state_query_not_configured");
+        handle.abort();
+    }
+
+    /// M428 review: an intervention is bound to the revision the caller read,
+    /// so a caller whose reply was lost can check it with a state query; a
+    /// stale revision is a 409 with both revisions and nothing is recorded.
+    #[tokio::test]
+    async fn intervention_binds_the_callers_revision_and_reports_typed_errors() {
+        let (port, listener) = reserve_listener();
+        let state_inspector = Arc::new(TestStateInspector::default());
+        let inspector = Inspector::new(Schematic::new("intervention-contract"), port)
+            .with_mode("dev")
+            .with_state_inspector(state_inspector.clone());
+        let handle = tokio::spawn(async move {
+            let _ = inspector.serve_with_listener(listener).await;
+        });
+        wait_ready(port).await;
+
+        async fn resume(
+            port: u16,
+            trace_id: &str,
+            expected: Value,
+        ) -> (reqwest::StatusCode, Value) {
+            let response = reqwest::Client::new()
+                .post(format!(
+                    "http://127.0.0.1:{port}/api/v1/state/{trace_id}/resume"
+                ))
+                .json(&serde_json::json!({
+                    "target_node": "after",
+                    "force": true,
+                    "payload_override": null,
+                    "expected_revision": expected
+                }))
+                .send()
+                .await
+                .expect("resume request");
+            let status = response.status();
+            let body = response.text().await.expect("resume body");
+            assert!(!body.contains("fixture-secret"), "reason leaked: {body}");
+            (status, serde_json::from_str(&body).expect("resume json"))
+        }
+
+        let (status, body) = resume(port, "t-1", serde_json::json!(3)).await;
+        assert_eq!(status, reqwest::StatusCode::OK);
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "kind": "inspector.intervention.v1",
+                "trace_id": "t-1",
+                "target_node": "after",
+                "expected_event_sequence": 3
+            })
+        );
+
+        let (status, body) = resume(port, "t-1", serde_json::json!(2)).await;
+        assert_eq!(status, reqwest::StatusCode::CONFLICT);
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "kind": "inspector.intervention.error.v1",
+                "error": "stale_revision",
+                "trace_id": "t-1",
+                "expected_revision": 2,
+                "revision": 3
+            })
+        );
+        assert_eq!(
+            state_inspector.resume_calls.lock().expect("calls").len(),
+            1,
+            "the stale request recorded nothing"
+        );
+
+        for (trace_id, status, code) in [
+            ("missing", reqwest::StatusCode::NOT_FOUND, "trace_not_found"),
+            (
+                "store-down",
+                reqwest::StatusCode::SERVICE_UNAVAILABLE,
+                "state_store_unavailable",
+            ),
+        ] {
+            let (actual, body) = resume(port, trace_id, Value::Null).await;
+            assert_eq!(actual, status, "{trace_id}");
+            assert_eq!(body["error"], code);
+        }
         handle.abort();
     }
 

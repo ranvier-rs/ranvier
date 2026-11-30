@@ -109,11 +109,23 @@ impl DebugControl {
 
     /// Explicitly transition to Paused state and wait for a resume signal.
     pub async fn wait(&self) {
+        // Register as a waiter before publishing `Paused`. `resume()` and
+        // `step()` use `notify_waiters`, which wakes only registered waiters:
+        // a resume between publishing `Paused` and registering was lost,
+        // leaving the execution paused while the state said `Running`.
+        let notified = self.inner.notify.notified();
+        let mut notified = std::pin::pin!(notified);
+        notified.as_mut().enable();
         self.inner
             .state
             .store(DebugState::Paused.as_u8(), Ordering::Release);
-        // Wait for resume() or step() to notify
-        self.inner.notify.notified().await;
+        notified.await;
+    }
+
+    /// Whether a pause has been requested (by `pause()` or `step()`) and not
+    /// yet taken at a node.
+    pub fn pause_requested(&self) -> bool {
+        self.inner.pause_next.load(Ordering::Acquire)
     }
 
     /// Check if the current node requires a pause and wait if so.
