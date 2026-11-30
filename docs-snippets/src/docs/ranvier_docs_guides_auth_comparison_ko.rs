@@ -69,7 +69,7 @@ fn validate_jwt(token: &str, secret: &str) -> Result<AuthContext, AppError> {
 }
 #[transition]
 async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { todo!(); }
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_authorize_missing_role() {
     let mut bus = Bus::new();
     bus.insert(AuthContext::new(
@@ -559,7 +559,7 @@ fn validate_jwt(token: &str, secret: &str) -> Result<AuthContext, AppError> {
 async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { todo!(); }
 #[transition]
 async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { todo!(); }
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_authenticate_valid_token() {
     let mut bus = Bus::new();
     let req = Request { authorization: Some("Bearer valid-token".to_string()) };
@@ -571,7 +571,7 @@ async fn test_authenticate_valid_token() {
     assert_eq!(auth.subject, "alice");
 }
 
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_authorize_missing_role() {
     let mut bus = Bus::new();
     bus.insert(AuthContext::new(
@@ -607,7 +607,7 @@ impl tower::Service<Request<String>> for test_handler {
         std::future::ready(Ok(http::Response::new(String::new())))
     }
 }
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_auth_middleware() {
     let app = ServiceBuilder::new()
         .layer(jwt_auth_layer("test-secret"))

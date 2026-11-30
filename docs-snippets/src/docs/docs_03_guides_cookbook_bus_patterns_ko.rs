@@ -215,7 +215,7 @@ impl Transition<CreateOrder, EnrichedOrder> for EnrichOrder {
     type Resources = ();
     async fn run(&self, _input: CreateOrder, _resources: &(), _bus: &mut Bus) -> Outcome<EnrichedOrder, String> { todo!() }
 }
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_order_enrichment() {
     let mut bus = Bus::new();
     bus.insert(DbPool(test_pool().await));

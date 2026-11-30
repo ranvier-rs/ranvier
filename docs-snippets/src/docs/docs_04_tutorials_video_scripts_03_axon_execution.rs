@@ -6,7 +6,7 @@ mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 fn build_my_pipeline() -> Axon<(), (), String> { todo!() }
-#[test]
+#[test] #[ignore = "docs-snippets: compile-only"]
 fn schematic_has_expected_transitions() {
     let axon = build_my_pipeline();
     let schematic = axon.schematic();

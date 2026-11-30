@@ -308,7 +308,7 @@ fn sample_request() -> ChatRequest { todo!() }
 use ranvier_runtime::StreamInitializationReport;
 use ranvier_test::{TestBus, TestAxon, assert_stream_items};
 
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_streaming_pipeline() {
     let report = TestAxon::run_stream(
         streaming_pipeline(),

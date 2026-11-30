@@ -566,7 +566,7 @@ impl Transition<(), Vec<Order>> for ListOrders {
     async fn run(&self, _input: (), _r: &(), bus: &mut Bus) -> Outcome<Vec<Order>, String> { todo!() }
 }
 async fn test_pool() -> PgPool { todo!() }
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_tenant_isolation() {
     let mut bus_a = Bus::new();
     bus_a.insert(TenantContext::new("tenant-a", TenantPlan::Pro));
@@ -613,7 +613,7 @@ impl<T: Send + Sync + 'static> Transition<T, T> for TenantGuard<T> {
     type Resources = ();
     async fn run(&self, input: T, _r: &(), bus: &mut Bus) -> Outcome<T, String> { todo!() }
 }
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_missing_tenant_header() {
     let mut bus = Bus::new();
     // No headers injected — TenantGuard should reject
@@ -625,7 +625,7 @@ async fn test_missing_tenant_header() {
     assert!(matches!(result, Outcome::Fault(_)));
 }
 
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_valid_tenant_header() {
     let mut bus = Bus::new();
     bus.insert(vec![
@@ -664,7 +664,7 @@ impl<T: Send + Sync + 'static> Transition<T, T> for TenantRateLimitGuard<T> {
     type Resources = ();
     async fn run(&self, input: T, _r: &(), bus: &mut Bus) -> Outcome<T, String> { todo!() }
 }
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_free_tenant_rate_limit() {
     let guard = TenantRateLimitGuard::<String>::new();
 

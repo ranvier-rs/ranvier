@@ -293,7 +293,7 @@ async fn ProcessOrder(input: OrderRequest) -> Outcome<OrderRequest, String> {
     Outcome::Next(input)
 }
 fn valid_input() -> OrderRequest { OrderRequest { amount: 1, item: "Widget".into() } }
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_validate_rejects_negative() {
     let t = ValidateOrder;
     let mut bus = Bus::new();
@@ -304,7 +304,7 @@ async fn test_validate_rejects_negative() {
     assert!(result.is_fault());
 }
 
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_full_pipeline() {
     let axon = Axon::<OrderRequest, OrderRequest, String>::new("test")
         .then(ValidateOrder)

@@ -18,14 +18,14 @@ async fn greet(name: String) -> Outcome<String, String> {
 mod tests {
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn greet_success() {
         let mut bus = Bus::new();
         let result = greet.run("Alice".to_string(), &(), &mut bus).await;
         assert!(matches!(result, Outcome::Next(ref g) if g == "Hello, Alice!"));
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn greet_empty_name() {
         let mut bus = Bus::new();
         let result = greet.run(String::new(), &(), &mut bus).await;
@@ -54,7 +54,7 @@ mod tests {
     use super::*;
     use ranvier_test::{assert_outcome_err, assert_outcome_ok};
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn parses_and_rejects() {
         let mut bus = Bus::new();
         assert_outcome_ok!(parse_quantity.run("3".into(), &(), &mut bus).await, |n| {
@@ -112,13 +112,13 @@ mod tests {
         }
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn found() {
         let result = get_user.run(1, &resources(), &mut Bus::new()).await;
         assert!(matches!(result, Outcome::Next(ref name) if name == "Alice"));
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn not_found() {
         let result = get_user.run(999, &resources(), &mut Bus::new()).await;
         assert!(matches!(result, Outcome::Fault(_)));
@@ -148,14 +148,14 @@ mod tests {
     use super::*;
     use ranvier_test::TestBus;
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn uses_tenant_from_bus() {
         let mut bus = TestBus::new().with(TenantId("acme".into())).build();
         let result = scoped_key.run("orders".into(), &(), &mut bus).await;
         assert!(matches!(result, Outcome::Next(ref k) if k == "acme:orders"));
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn faults_without_tenant() {
         let result = scoped_key.run("orders".into(), &(), &mut Bus::new()).await;
         assert!(matches!(result, Outcome::Fault(_)));
@@ -205,7 +205,7 @@ async fn ship_order(mut order: Order) -> Outcome<Order, String> {
 mod tests {
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn pending_to_shipped() {
         let mut bus = Bus::new();
         let order = Order { id: 1, status: OrderStatus::Pending };
@@ -221,7 +221,7 @@ mod tests {
         assert_eq!(shipped.status, OrderStatus::Shipped);
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn cannot_ship_pending_order() {
         let order = Order { id: 1, status: OrderStatus::Pending };
         let result = ship_order.run(order, &(), &mut Bus::new()).await;
@@ -274,7 +274,7 @@ mod tests {
         }
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn full_pipeline() {
         let report = pipeline().execute("hello".to_string(), &(), &mut Bus::new()).await;
         assert_outcome_ok!(unpersisted(report), |out| {
@@ -282,7 +282,7 @@ mod tests {
         });
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn stops_at_first_fault() {
         let (report, _bus) = TestAxon::run(pipeline(), "hi".to_string(), &(), TestBus::new()).await;
         assert_outcome_err!(unpersisted(report), |e| assert_eq!(e, "Input too short"));
@@ -311,7 +311,7 @@ mod tests {
     use super::*;
     use ranvier::core::schematic::NodeKind;
 
-    #[test]
+    #[test] #[ignore = "docs-snippets: compile-only"]
     fn nodes_follow_builder_order() {
         let axon = Axon::<String, String, String>::new("two_steps")
             .then(step_one)
@@ -376,12 +376,12 @@ mod tests {
         }
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn premium_user_passes() {
         assert!(matches!(run("premium").await, Outcome::Next(ref s) if s == "Premium: important data"));
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn regular_user_is_rejected() {
         assert!(matches!(run("regular").await, Outcome::Fault(ref e) if e == "Access denied"));
     }
@@ -433,7 +433,7 @@ pub fn app() -> HttpIngress<()> {
 mod tests {
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn health_endpoint() {
         let app = TestApp::new(app(), ());
         let response = app.send(TestRequest::get("/health")).await.unwrap();
@@ -441,7 +441,7 @@ mod tests {
         assert_eq!(response.text().unwrap(), "ok");
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn create_user_returns_json() {
         let app = TestApp::new(app(), ());
         let body = CreateUserRequest {
@@ -459,7 +459,7 @@ mod tests {
         assert_eq!(user.email, "alice@example.com");
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn malformed_body_is_rejected_before_the_circuit() {
         let app = TestApp::new(app(), ());
         let response = app
@@ -499,7 +499,7 @@ pub fn protected_app() -> HttpIngress<()> {
 mod tests {
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn valid_key_passes() {
         let app = TestApp::new(protected_app(), ());
         let response = app
@@ -510,7 +510,7 @@ mod tests {
         assert_eq!(response.text().unwrap(), "Secret data");
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn missing_or_invalid_key_is_rejected() {
         let app = TestApp::new(protected_app(), ());
         for request in [
@@ -599,7 +599,7 @@ pub fn item_app() -> HttpIngress<ItemStore> {
 mod tests {
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn create_then_read() {
         let app = TestApp::new(item_app(), ItemStore::default());
 
@@ -666,7 +666,7 @@ mod tests {
     use super::*;
     use fixtures::*;
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn counts_each_call() {
         let res = counters();
         let mut bus = bus_with_request_id();
@@ -694,7 +694,7 @@ async fn slow_step(input: u32) -> Outcome<u32, String> {
 mod tests {
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn finishes_within_deadline() {
         let result = tokio::time::timeout(
             Duration::from_secs(5),
@@ -731,7 +731,7 @@ async fn validate_name(input: String) -> Outcome<String, String> {
 mod tests {
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn rejects_each_invalid_shape() {
         let cases = [
             (String::new(), "empty"),

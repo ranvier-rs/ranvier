@@ -263,7 +263,7 @@ async fn get_product_stock(pool: &sqlx::PgPool, product_id: &str) -> i64 { todo!
 use ranvier_runtime::ExecutionReport;
 use ranvier_test::{assert_outcome_err, TestAxon, TestBus};
 
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_saga_compensation_on_shipping_failure() {
     let pool = test_pool().await;
     let test_bus = TestBus::new().with(DbPool(pool.clone()));

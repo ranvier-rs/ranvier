@@ -502,14 +502,14 @@ fn seconds_until_next_month() -> u64 { todo!() }
 mod tests {
     use super::*;
 
-    #[test]
+    #[test] #[ignore = "docs-snippets: compile-only"]
     fn test_seconds_until_next_month() {
         let secs = seconds_until_next_month();
         assert!(secs > 0);
         assert!(secs <= 31 * 24 * 3600);
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn test_plan_limits_injection() {
         let mut bus = Bus::new();
         bus.insert(PlanLimits {
@@ -523,7 +523,7 @@ mod tests {
         assert!(limits.features.contains(&"advanced-analytics".into()));
     }
 
-    #[test]
+    #[test] #[ignore = "docs-snippets: compile-only"]
     fn test_usage_report_serialization() {
         let report = UsageReport {
             tenant_id: "tenant-123".into(),
@@ -540,7 +540,7 @@ mod tests {
         assert!(json.contains("5000"));
     }
 
-    #[test]
+    #[test] #[ignore = "docs-snippets: compile-only"]
     fn test_overage_calculation() {
         let usage = 12_000u64;
         let limit = 10_000u64;

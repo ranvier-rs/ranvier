@@ -659,14 +659,14 @@ mod tests {
         ]
     }
 
-    #[test]
+    #[test] #[ignore = "docs-snippets: compile-only"]
     fn test_exact_match() {
         let internal = &sample_internal()[0];
         let external = &sample_external()[0];
         assert_eq!(exact_match(internal, external), 1.0);
     }
 
-    #[test]
+    #[test] #[ignore = "docs-snippets: compile-only"]
     fn test_fuzzy_match() {
         let internal = &sample_internal()[1];
         let external = &sample_external()[1];
@@ -675,14 +675,14 @@ mod tests {
         assert!(score < 1.0);
     }
 
-    #[test]
+    #[test] #[ignore = "docs-snippets: compile-only"]
     fn test_amount_match_exact() {
         let internal = &sample_internal()[0];
         let external = &sample_external()[0];
         assert_eq!(amount_match(internal, external), 1.0);
     }
 
-    #[test]
+    #[test] #[ignore = "docs-snippets: compile-only"]
     fn test_composite_score() {
         let internal = &sample_internal()[0];
         let external = &sample_external()[0];
@@ -691,7 +691,7 @@ mod tests {
         assert!(score > 0.9);  // near-perfect match
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn test_reconciliation() {
         let input = ReconciliationInput {
             internal: sample_internal(),
@@ -714,7 +714,7 @@ mod tests {
         }
     }
 
-    #[test]
+    #[test] #[ignore = "docs-snippets: compile-only"]
     fn test_date_match() {
         let d1 = SourceRecord {
             date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),

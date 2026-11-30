@@ -135,7 +135,7 @@ use serde::{Deserialize, Serialize};
 #[transition] async fn step_c_fails(o: OrderRequest) -> Outcome<OrderRequest, String> { todo!(); }
 #[transition] async fn comp_c(o: OrderRequest) -> Outcome<(), String> { todo!(); }
 #[transition] async fn step_d(o: OrderRequest) -> Outcome<String, String> { todo!(); }
-#[tokio::test]
+#[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn compensation_runs_in_reverse() {
     let saga = Axon::typed::<OrderRequest, String>("test-saga")
         .with_saga_policy(SagaPolicy::Enabled)

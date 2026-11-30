@@ -504,7 +504,7 @@ mod tests {
     use super::*;
     use ranvier::prelude::*;
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn test_successful_payment() {
         let saga = build_payment_saga();
         let mut bus = Bus::new();
@@ -522,7 +522,7 @@ mod tests {
         }
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn test_validation_rejects_zero_amount() {
         let saga = build_payment_saga();
         let mut bus = Bus::new();
@@ -536,7 +536,7 @@ mod tests {
         assert!(matches!(result, Outcome::Fault(_)));
     }
 
-    #[tokio::test]
+    #[tokio::test] #[ignore = "docs-snippets: compile-only"]
     async fn test_compensation_on_failure() {
         let saga = Axon::typed::<OrderRequest, String>("compensation-test")
             .with_saga_policy(SagaPolicy::Enabled)
