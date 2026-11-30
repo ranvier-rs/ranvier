@@ -6,6 +6,14 @@ use tokio::sync::Semaphore;
 
 /// Initial response budget aligned with the workspace HTTP body limit.
 pub const MAX_RELAY_RESPONSE_BYTES: usize = 1024 * 1024;
+/// Header entries accepted per relayed request and response (D-M428-3).
+const MAX_RELAY_HEADERS: usize = 64;
+/// Total header name + value bytes accepted per relayed request and response (D-M428-3).
+const MAX_RELAY_HEADER_BYTES: usize = 8192;
+/// Default relay deadline in milliseconds (D-M428-3).
+const DEFAULT_RELAY_TIMEOUT_MS: u64 = 30_000;
+/// Default concurrent relay requests (D-M428-3).
+const DEFAULT_RELAY_CONCURRENCY: u64 = 10;
 
 /// Configuration for the Inspector relay proxy.
 #[derive(Clone)]
@@ -43,8 +51,8 @@ impl RelayConfig {
     ) -> Result<Self, RelayConfigError> {
         let config = Self {
             target_url,
-            timeout_ms: parse_budget(timeout, 30000)?,
-            max_concurrent: usize::try_from(parse_budget(concurrency, 10)?)
+            timeout_ms: parse_budget(timeout, DEFAULT_RELAY_TIMEOUT_MS)?,
+            max_concurrent: usize::try_from(parse_budget(concurrency, DEFAULT_RELAY_CONCURRENCY)?)
                 .map_err(|_| RelayConfigError::InvalidBudget)?,
         };
         config.validate()?;
@@ -249,7 +257,9 @@ pub async fn execute_relay(
                 .checked_add(key.len())
                 .and_then(|total| total.checked_add(value.len()))
         });
-        if headers.len() > 64 || bytes.is_none_or(|bytes| bytes > 8192) {
+        if headers.len() > MAX_RELAY_HEADERS
+            || bytes.is_none_or(|bytes| bytes > MAX_RELAY_HEADER_BYTES)
+        {
             return Err(invalid_header());
         }
         let mut names = std::collections::HashSet::new();
@@ -370,7 +380,7 @@ fn bounded_response_headers(
     headers: &reqwest::header::HeaderMap,
 ) -> Result<std::collections::HashMap<String, Vec<String>>, RelayError> {
     let mut bytes = 0usize;
-    if headers.len() > 64 {
+    if headers.len() > MAX_RELAY_HEADERS {
         return Err(response_too_large());
     }
     for (key, value) in headers {
@@ -378,7 +388,7 @@ fn bounded_response_headers(
             .checked_add(key.as_str().len())
             .and_then(|bytes| bytes.checked_add(value.as_bytes().len()))
             .ok_or_else(response_too_large)?;
-        if bytes > 8192 {
+        if bytes > MAX_RELAY_HEADER_BYTES {
             return Err(response_too_large());
         }
     }
@@ -405,6 +415,18 @@ fn append_response_chunk(bytes: &mut Vec<u8>, chunk: &[u8]) -> Result<(), RelayE
 
 #[cfg(test)]
 mod tests {
+    /// The relay budget is an owner decision (D-M428-3, 2026-12-01): 30 s
+    /// deadline, 1 MiB body, 10 in flight, 64 headers / 8192 bytes, no
+    /// automatic retry. Changing a value needs a new decision.
+    #[test]
+    fn relay_budget_matches_owner_decision_d_m428_3() {
+        assert_eq!(super::DEFAULT_RELAY_TIMEOUT_MS, 30_000);
+        assert_eq!(super::DEFAULT_RELAY_CONCURRENCY, 10);
+        assert_eq!(super::MAX_RELAY_RESPONSE_BYTES, 1024 * 1024);
+        assert_eq!(super::MAX_RELAY_HEADERS, 64);
+        assert_eq!(super::MAX_RELAY_HEADER_BYTES, 8192);
+    }
+
     use super::*;
 
     #[test]
