@@ -270,8 +270,8 @@ impl ActiveTraceRegistry {
         }
     }
 
-    fn register(&mut self, circuit: String) -> Option<String> {
-        self.storage.register(circuit)
+    fn register(&mut self, circuit: String, trace_id: Option<String>) -> Option<String> {
+        self.storage.register(circuit, trace_id)
     }
 
     fn complete(&mut self, trace_id: &str, outcome_type: Option<String>, duration_ms: Option<u64>) {
@@ -2064,11 +2064,14 @@ struct SpanFieldExtractor {
     circuit: Option<String>,
     outcome_kind: Option<String>,
     outcome_target: Option<String>,
+    /// `ranvier.trace_id` on a Circuit span: the application's trace id.
+    trace_id: Option<String>,
 }
 
 impl SpanFieldExtractor {
     fn new() -> Self {
         Self {
+            trace_id: None,
             node_id: None,
             resource_type: None,
             circuit: None,
@@ -2084,6 +2087,7 @@ impl tracing::field::Visit for SpanFieldExtractor {
             "ranvier.node" => self.node_id = Some(value.to_string()),
             "ranvier.resource_type" => self.resource_type = Some(value.to_string()),
             "ranvier.circuit" => self.circuit = Some(value.to_string()),
+            "ranvier.trace_id" if !value.is_empty() => self.trace_id = Some(value.to_string()),
             "ranvier.outcome_kind" => self.outcome_kind = Some(value.to_string()),
             "ranvier.outcome_target" => self.outcome_target = Some(value.to_string()),
             _ => {}
@@ -2097,6 +2101,7 @@ impl tracing::field::Visit for SpanFieldExtractor {
             "ranvier.node" => self.node_id = Some(s),
             "ranvier.resource_type" => self.resource_type = Some(s),
             "ranvier.circuit" => self.circuit = Some(s),
+            "ranvier.trace_id" if !s.is_empty() => self.trace_id = Some(s),
             "ranvier.outcome_kind" => self.outcome_kind = Some(s),
             "ranvier.outcome_target" => self.outcome_target = Some(s),
             _ => {}
@@ -2123,12 +2128,13 @@ where
             if name == "Node" || name == "Circuit" || name == "NodeRetry" {
                 let mut extractor = SpanFieldExtractor::new();
                 attrs.record(&mut extractor);
+                let requested = extractor.trace_id.take();
                 let mut data = SpanData::from_visitor(extractor);
                 if name == "Circuit"
                     && let Some(circuit) = data.circuit.clone()
                     && let Ok(mut registry) = get_trace_registry().lock()
                 {
-                    data.trace_id = registry.register(circuit);
+                    data.trace_id = registry.register(circuit, requested);
                 }
                 span.extensions_mut().insert(data);
             }
@@ -2148,7 +2154,7 @@ where
                         && let Some(circuit) = data.circuit.clone()
                         && let Ok(mut registry) = get_trace_registry().lock()
                     {
-                        data.trace_id = registry.register(circuit);
+                        data.trace_id = registry.register(circuit, None);
                     }
                 }
             }
@@ -4646,6 +4652,42 @@ expires_on = "2099-01-02"
         );
 
         new.abort();
+    }
+
+    /// M428 TRACE-ID-ALIGNMENT-01: a Circuit span with `ranvier.trace_id`
+    /// is listed under that id; without one (or with an empty one) the
+    /// registry generates an id.
+    #[test]
+    fn trace_list_uses_the_application_trace_id() {
+        use tracing_subscriber::prelude::*;
+        let subscriber = tracing_subscriber::registry().with(layer());
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!(
+                "Circuit",
+                ranvier.circuit = "AlignedCircuit",
+                ranvier.trace_id = "aligned-trace-1"
+            );
+            drop(span.enter());
+            let span = tracing::info_span!(
+                "Circuit",
+                ranvier.circuit = "AlignedCircuit",
+                ranvier.trace_id = ""
+            );
+            drop(span.enter());
+        });
+        let ids: Vec<String> = get_trace_registry()
+            .lock()
+            .expect("trace registry")
+            .list_all()
+            .into_iter()
+            .filter(|record| record.circuit == "AlignedCircuit")
+            .map(|record| record.trace_id)
+            .collect();
+        assert!(ids.contains(&"aligned-trace-1".to_string()), "{ids:?}");
+        assert!(
+            ids.iter().any(|id| id.starts_with("alignedcircuit-")),
+            "an empty id falls back to a generated one: {ids:?}"
+        );
     }
 
     #[tokio::test]

@@ -1119,12 +1119,21 @@ where
             });
         }
 
+        // A caller-fixed trace id is shared with observers: the Inspector's
+        // trace list, the state query and the live debugger all use it (M428
+        // TRACE-ID-ALIGNMENT-01). Without one the Inspector generates an id.
+        let stable_id = stable_trace_id(bus);
         let circuit_span = tracing::info_span!(
             "Circuit",
             ranvier.circuit = %label,
+            ranvier.trace_id = stable_id.as_deref().unwrap_or(""),
             ranvier.outcome_kind = tracing::field::Empty,
             ranvier.outcome_target = tracing::field::Empty
         );
+        #[cfg(feature = "inspector")]
+        let _debug_registration = stable_id
+            .as_deref()
+            .and_then(|id| DebugRegistration::attach(id, bus));
         let outcome = {
             use futures_util::FutureExt as _;
             let fut = (self.executor)(input, resources, bus).instrument(circuit_span.clone());

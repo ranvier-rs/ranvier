@@ -1333,12 +1333,16 @@ impl RoutePattern {
                 }
                 RouteSegment::Param(name) => {
                     let actual = path_segments.get(path_index)?;
-                    params.insert(name.clone(), (*actual).to_string());
+                    params.insert(name.clone(), percent_decode_path_segment(actual));
                     pattern_index += 1;
                     path_index += 1;
                 }
                 RouteSegment::Wildcard(name) => {
-                    let remaining = path_segments[path_index..].join("/");
+                    let remaining = path_segments[path_index..]
+                        .iter()
+                        .map(|segment| percent_decode_path_segment(segment))
+                        .collect::<Vec<_>>()
+                        .join("/");
                     params.insert(name.clone(), remaining);
                     pattern_index += 1;
                     path_index = path_segments.len();
@@ -5229,6 +5233,38 @@ fn strip_mount_prefix(path: &str, prefix: &str) -> Option<String> {
         .map(|stripped| format!("/{}", stripped))
 }
 
+/// Percent-decodes one matched path segment, as handlers expect (`a%3Ab`
+/// becomes `a:b`). Matching itself uses the raw segments, so an encoded `/`
+/// stays inside its parameter. A segment that is not valid percent-encoded
+/// UTF-8 is kept as it arrived.
+fn percent_decode_path_segment(segment: &str) -> String {
+    if !segment.contains('%') {
+        return segment.to_string();
+    }
+    let bytes = segment.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = bytes
+                .get(index + 1..index + 3)
+                .and_then(|pair| std::str::from_utf8(pair).ok())
+                .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+            match hex {
+                Some(byte) => {
+                    decoded.push(byte);
+                    index += 3;
+                    continue;
+                }
+                None => return segment.to_string(),
+            }
+        }
+        decoded.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8(decoded).unwrap_or_else(|_| segment.to_string())
+}
+
 fn looks_like_spa_request(path: &str) -> bool {
     let tail = path.rsplit('/').next().unwrap_or_default();
     !tail.contains('.')
@@ -6643,6 +6679,21 @@ mod tests {
                 .and_then(|value| value.to_str().ok()),
             Some("gzip")
         );
+    }
+
+    #[test]
+    fn path_parameters_are_percent_decoded() {
+        let pattern = RoutePattern::parse("/items/:id/*rest");
+        let params = pattern
+            .match_path("/items/run%3A42%20a/x%2Fy/z")
+            .expect("route matches");
+        assert_eq!(params.get("id"), Some("run:42 a"));
+        assert_eq!(params.get("rest"), Some("x/y/z"));
+        // Invalid encodings are kept as they arrived.
+        assert_eq!(percent_decode_path_segment("100%"), "100%");
+        assert_eq!(percent_decode_path_segment("%zz"), "%zz");
+        assert_eq!(percent_decode_path_segment("%ff"), "%ff");
+        assert_eq!(percent_decode_path_segment("plain"), "plain");
     }
 
     #[tokio::test]

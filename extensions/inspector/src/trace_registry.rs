@@ -25,7 +25,10 @@ impl TraceRegistryStorage {
         }
     }
 
-    pub(super) fn register(&mut self, circuit: String) -> Option<String> {
+    /// Registers an active trace. With `trace_id`, the record uses that id
+    /// (the application's trace id, so the list, the state query and the live
+    /// debugger agree); otherwise a new id is generated.
+    pub(super) fn register(&mut self, circuit: String, trace_id: Option<String>) -> Option<String> {
         self.prune_expired();
         if self.max_recent == 0 {
             return None;
@@ -42,11 +45,13 @@ impl TraceRegistryStorage {
             self.active.remove(&oldest);
             self.capacity_evicted = self.capacity_evicted.saturating_add(1);
         }
-        let trace_id = format!(
-            "{}-{}",
-            circuit.replace(' ', "_").to_lowercase(),
-            uuid::Uuid::new_v4()
-        );
+        let trace_id = trace_id.unwrap_or_else(|| {
+            format!(
+                "{}-{}",
+                circuit.replace(' ', "_").to_lowercase(),
+                uuid::Uuid::new_v4()
+            )
+        });
         let started_at = epoch_ms();
         if self.trace_ttl_ms > 0 {
             let expires_at = started_at
@@ -202,9 +207,9 @@ mod tests {
     #[test]
     fn active_registry_is_capacity_bounded() {
         let mut registry = TraceRegistryStorage::new(2, 60_000);
-        let _ = registry.register("one".to_string());
-        let _ = registry.register("two".to_string());
-        let _ = registry.register("three".to_string());
+        let _ = registry.register("one".to_string(), None);
+        let _ = registry.register("two".to_string(), None);
+        let _ = registry.register("three".to_string(), None);
 
         assert_eq!(registry.active_count(), 2);
         assert_eq!(registry.stats().capacity_evicted, 1);
@@ -213,13 +218,13 @@ mod tests {
     #[test]
     fn active_registry_prunes_expired_entries() {
         let mut registry = TraceRegistryStorage::new(10, 1_000);
-        let _ = registry.register("expired".to_string());
+        let _ = registry.register("expired".to_string(), None);
         for record in registry.active.values_mut() {
             record.started_at = epoch_ms().saturating_sub(2_000);
         }
         registry.next_expiry_at_ms = None;
 
-        let _ = registry.register("fresh".to_string());
+        let _ = registry.register("fresh".to_string(), None);
 
         assert_eq!(registry.active_count(), 1);
         assert_eq!(registry.stats().ttl_pruned, 1);
@@ -303,10 +308,10 @@ mod tests {
     fn concurrent_completions_are_correlated_by_trace_id() {
         let mut registry = TraceRegistryStorage::new(10, 60_000);
         let first = registry
-            .register("same-circuit".to_string())
+            .register("same-circuit".to_string(), None)
             .expect("first trace id");
         let second = registry
-            .register("same-circuit".to_string())
+            .register("same-circuit".to_string(), None)
             .expect("second trace id");
 
         registry.complete(&first, Some("Fault".to_string()), Some(7));
@@ -333,7 +338,7 @@ mod tests {
     fn cached_expiry_skips_scan_until_a_record_can_expire() {
         let mut registry = TraceRegistryStorage::new(10, 60_000);
         let trace_id = registry
-            .register("bounded-scan".to_string())
+            .register("bounded-scan".to_string(), None)
             .expect("trace id");
         let cached_expiry = registry.next_expiry_at_ms;
         if let Some(record) = registry.active.get_mut(&trace_id) {

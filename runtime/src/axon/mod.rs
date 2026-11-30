@@ -530,6 +530,44 @@ fn persistence_trace_id(bus: &Bus) -> String {
     }
 }
 
+/// The trace id when the caller fixed one ([`PersistenceTraceId`] or the
+/// invocation trace). `None` when [`persistence_trace_id`] would make up a new
+/// id on every call, so it could not be shared with observers.
+fn stable_trace_id(bus: &Bus) -> Option<String> {
+    bus.read::<PersistenceTraceId>()
+        .map(|explicit| explicit.0.clone())
+        .or_else(|| {
+            bus.read::<crate::execution_observation::InvocationTrace>()
+                .map(|invocation| invocation.0.clone())
+        })
+}
+
+/// Registers the Bus's `DebugControl` with the Inspector under the trace id
+/// for the duration of one execution, so debug commands sent for a trace in
+/// the Inspector's list reach this execution. A nested execution that finds
+/// the id already registered leaves the registration to the outer one.
+#[cfg(feature = "inspector")]
+struct DebugRegistration(String);
+
+#[cfg(feature = "inspector")]
+impl DebugRegistration {
+    fn attach(trace_id: &str, bus: &Bus) -> Option<Self> {
+        let control = bus.read::<ranvier_core::debug::DebugControl>()?;
+        if ranvier_inspector::get_debug_control_for_trace(trace_id).is_some() {
+            return None;
+        }
+        ranvier_inspector::register_debug_control(trace_id.to_string(), control.clone());
+        Some(Self(trace_id.to_string()))
+    }
+}
+
+#[cfg(feature = "inspector")]
+impl Drop for DebugRegistration {
+    fn drop(&mut self) {
+        ranvier_inspector::unregister_debug_control(&self.0);
+    }
+}
+
 fn persistence_auto_complete(bus: &Bus) -> bool {
     bus.read::<PersistenceAutoComplete>()
         .map(|v| v.0)
@@ -2849,6 +2887,54 @@ mod tests {
         assert_eq!(snapshot.revision, 1);
         assert_eq!(snapshot.reconciliation, StateReconciliation::Open);
         assert_eq!(snapshot.trace["trace_id"], "state-query");
+    }
+
+    /// M428 TRACE-ID-ALIGNMENT-01: with a caller-fixed trace id, the Bus's
+    /// DebugControl is reachable through the Inspector under that id while the
+    /// execution runs, and is removed when it ends.
+    #[cfg(feature = "inspector")]
+    #[tokio::test]
+    async fn debug_control_is_registered_under_the_trace_id_during_execution() {
+        use ranvier_core::debug::{DebugControl, DebugState};
+
+        let trace_id = "debug-registration-1";
+        let axon = Axon::<i32, i32, TestInfallible>::start("DebugRegistration").then(AddOne);
+        let control = DebugControl::new();
+        control.pause();
+        let mut bus = Bus::new();
+        bus.insert(PersistenceTraceId::new(trace_id));
+        bus.insert(control.clone());
+        let task = tokio::spawn(async move { axon.execute(1, &(), &mut bus).await });
+
+        for _ in 0..400 {
+            if control.state() == DebugState::Paused {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        assert_eq!(
+            control.state(),
+            DebugState::Paused,
+            "paused at the first node"
+        );
+        let registered = ranvier_inspector::get_debug_control_for_trace(trace_id)
+            .expect("the paused execution is reachable by its trace id");
+        registered.resume();
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(10), task)
+            .await
+            .expect("the resumed execution finishes")
+            .expect("execution task");
+        assert!(
+            ranvier_inspector::get_debug_control_for_trace(trace_id).is_none(),
+            "the registration ends with the execution"
+        );
+
+        // Without a caller-fixed id nothing is registered.
+        let axon = Axon::<i32, i32, TestInfallible>::start("DebugRegistration").then(AddOne);
+        let mut bus = Bus::new();
+        bus.insert(DebugControl::new());
+        let _ = axon.execute(1, &(), &mut bus).await;
+        assert!(ranvier_inspector::get_debug_control_for_trace(trace_id).is_none());
     }
 
     #[cfg(feature = "inspector")]

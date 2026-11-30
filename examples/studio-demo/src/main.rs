@@ -5,6 +5,8 @@
 //! ## Run
 //! ```bash
 //! cargo run -p studio-demo
+//! # pause every execution at its first node (resume from Studio Server/VSCode):
+//! RANVIER_DEMO_PAUSE=1 cargo run -p studio-demo
 //! ```
 //!
 //! ## Key Concepts
@@ -60,9 +62,20 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("Inspector dev page: http://localhost:9000/quick-view");
     tracing::info!("Raw endpoints: /schematic, /trace/public, /trace/internal (dev only)");
 
+    // RANVIER_DEMO_PAUSE=1: every execution pauses at its first node until a
+    // debug command resumes it. The runtime registers the Bus's DebugControl
+    // with the Inspector under the execution's trace id, so the trace listed
+    // by the Inspector can be resumed or stepped from Studio Server or VSCode.
+    let pause = std::env::var("RANVIER_DEMO_PAUSE").is_ok_and(|v| v == "1");
     loop {
         tracing::info!("Executing Axon...");
-        let _ = axon.execute(50, &(), &mut Bus::new()).await;
+        let mut bus = Bus::new();
+        if pause {
+            let control = DebugControl::new();
+            control.pause();
+            bus.insert(control);
+        }
+        let _ = axon.execute(50, &(), &mut bus).await;
         tokio::time::sleep(Duration::from_secs(5)).await;
     }
 }
