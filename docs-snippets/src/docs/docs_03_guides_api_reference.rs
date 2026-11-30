@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/api_reference.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/api_reference.md:19
+// docs/03_guides/api_reference.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -24,7 +24,7 @@ assert_eq!(value, 42);
 }
 }
 
-// docs/03_guides/api_reference.md:56
+// docs/03_guides/api_reference.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -50,7 +50,7 @@ let emit: Outcome<i32, String> = Outcome::Emit("order.created".into(), Some(json
 }
 }
 
-// docs/03_guides/api_reference.md:89
+// docs/03_guides/api_reference.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -72,7 +72,7 @@ async fn validate_input(
 }
 }
 
-// docs/03_guides/api_reference.md:132
+// docs/03_guides/api_reference.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -101,7 +101,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/api_reference.md:172
+// docs/03_guides/api_reference.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -127,7 +127,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/api_reference.md:209
+// docs/03_guides/api_reference.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -149,7 +149,7 @@ assert!(matches!(report, ExecutionReport::Unpersisted { result: Outcome::Next(20
 }
 }
 
-// docs/03_guides/api_reference.md:239
+// docs/03_guides/api_reference.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -168,7 +168,7 @@ async fn greet(name: String) -> Outcome<String, String> {
 // async fn greet(name: String, _: &(), bus: &mut Bus) -> Outcome<String, String>
 }
 
-// docs/03_guides/api_reference.md:266
+// docs/03_guides/api_reference.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -199,7 +199,7 @@ async fn login(req: LoginRequest) -> Outcome<LoginResponse, String> {
 }
 }
 
-// docs/03_guides/api_reference.md:312
+// docs/03_guides/api_reference.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -239,7 +239,7 @@ assert!(matches!(
 }
 }
 
-// docs/03_guides/api_reference.md:366
+// docs/03_guides/api_reference.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -266,7 +266,7 @@ let axon = Axon::new("api")
 }
 }
 
-// docs/03_guides/api_reference.md:400
+// docs/03_guides/api_reference.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -290,7 +290,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 }
 
-// docs/03_guides/api_reference.md:447
+// docs/03_guides/api_reference.md block 13
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -318,7 +318,7 @@ let problem = ProblemDetail {
 }
 }
 
-// docs/03_guides/api_reference.md:475
+// docs/03_guides/api_reference.md block 14
 #[rustfmt::skip]
 mod b14 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -344,7 +344,7 @@ impl IntoProblemDetail for AppError {
 }
 }
 
-// docs/03_guides/api_reference.md:511
+// docs/03_guides/api_reference.md block 15
 #[rustfmt::skip]
 mod b15 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -393,7 +393,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/api_reference.md:571
+// docs/03_guides/api_reference.md block 16
 #[rustfmt::skip]
 mod b16 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -421,7 +421,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/api_reference.md:605
+// docs/03_guides/api_reference.md block 17
 #[rustfmt::skip]
 mod b17 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -470,7 +470,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/api_reference.md:660
+// docs/03_guides/api_reference.md block 18
 #[rustfmt::skip]
 mod b18 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -497,7 +497,7 @@ assert!(matches!(
 }
 }
 
-// docs/03_guides/api_reference.md:714
+// docs/03_guides/api_reference.md block 19
 #[rustfmt::skip]
 mod b19 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -541,7 +541,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/api_reference.md:761
+// docs/03_guides/api_reference.md block 20
 #[rustfmt::skip]
 mod b20 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -576,7 +576,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/api_reference.md:808
+// docs/03_guides/api_reference.md block 21
 #[rustfmt::skip]
 mod b21 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -603,7 +603,7 @@ let request = ErasureRequest::new("req-1".into(), "user-42".into(), vec!["profil
 }
 }
 
-// docs/03_guides/api_reference.md:850
+// docs/03_guides/api_reference.md block 22
 #[rustfmt::skip]
 mod b22 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -630,7 +630,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 }
 
-// docs/03_guides/api_reference.md:889
+// docs/03_guides/api_reference.md block 23
 #[rustfmt::skip]
 mod b23 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

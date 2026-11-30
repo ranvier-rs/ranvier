@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_egress_patterns.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_egress_patterns.md:22
+// docs/03_guides/cookbook_egress_patterns.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -92,7 +92,7 @@ impl Transition<WebhookPayload, DeliveryResult> for WebhookDelivery {
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns.md:125
+// docs/03_guides/cookbook_egress_patterns.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -138,7 +138,7 @@ impl Transition<DeliveryResult, DeliveryOutcome> for ClassifyResponse {
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns.md:194
+// docs/03_guides/cookbook_egress_patterns.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -178,7 +178,7 @@ let webhook_pipeline = Axon::typed::<WebhookPayload, String>("webhook-deliver")
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns.md:240
+// docs/03_guides/cookbook_egress_patterns.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -215,7 +215,7 @@ let replay_pipeline = Axon::typed::<serde_json::Value, String>("dlq-replay")
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns.md:272
+// docs/03_guides/cookbook_egress_patterns.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -254,7 +254,7 @@ async fn send_sms(_notif: &Notification) -> Outcome<String, String> { todo!() }
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns.md:353
+// docs/03_guides/cookbook_egress_patterns.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -285,7 +285,7 @@ async fn send_slack(notif: &Notification) -> Outcome<String, String> {
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns.md:389
+// docs/03_guides/cookbook_egress_patterns.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -326,7 +326,7 @@ async fn send_sms(notif: &Notification) -> Outcome<String, String> {
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns.md:442
+// docs/03_guides/cookbook_egress_patterns.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -379,7 +379,7 @@ struct FailedChannel(NotificationChannel);
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns.md:494
+// docs/03_guides/cookbook_egress_patterns.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -439,7 +439,7 @@ impl<T: Send + Sync + 'static> Transition<T, T> for CircuitBreakerGuard<T> {
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns.md:575
+// docs/03_guides/cookbook_egress_patterns.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

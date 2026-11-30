@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/pattern_catalog.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/pattern_catalog.md:41
+// docs/03_guides/pattern_catalog.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -33,7 +33,7 @@ let result = axon.execute(input, &(), &mut bus).await;
 }
 }
 
-// docs/03_guides/pattern_catalog.md:79
+// docs/03_guides/pattern_catalog.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -70,7 +70,7 @@ let result = axon.execute(input, &pool, &mut bus).await;
 }
 }
 
-// docs/03_guides/pattern_catalog.md:119
+// docs/03_guides/pattern_catalog.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -97,7 +97,7 @@ async fn run(input: In, _res: &(), bus: &mut Bus) -> Outcome<Out, E> {
 }
 }
 
-// docs/03_guides/pattern_catalog.md:153
+// docs/03_guides/pattern_catalog.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -124,7 +124,7 @@ match result {
 }
 }
 
-// docs/03_guides/pattern_catalog.md:192
+// docs/03_guides/pattern_catalog.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -146,7 +146,7 @@ async fn run(&self, order: Order, _res: &(), _bus: &mut Bus) -> Outcome<Order, E
 }
 }
 
-// docs/03_guides/pattern_catalog.md:234
+// docs/03_guides/pattern_catalog.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -172,6 +172,7 @@ let axon = Axon::<Req, Req, String>::new("resilient")
         max_attempts: 3,
         backoff_ms: 100,
     })
+    // InMemoryDlqSink: your DlqSink implementation (see examples/retry-dlq-demo)
     .with_dlq_sink(InMemoryDlqSink::new());
 
 // After execution, check timeline for retry events
@@ -186,7 +187,7 @@ for event in &timeline.events {
 }
 }
 
-// docs/03_guides/pattern_catalog.md:274
+// docs/03_guides/pattern_catalog.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -215,7 +216,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/pattern_catalog.md:310
+// docs/03_guides/pattern_catalog.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -244,7 +245,7 @@ let mut bus = ranvier_core::ranvier_bus!(
 }
 }
 
-// docs/03_guides/pattern_catalog.md:355
+// docs/03_guides/pattern_catalog.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -276,7 +277,7 @@ async fn run(input: In, store: &TenantStore, bus: &mut Bus) -> Outcome<Out, E> {
 }
 }
 
-// docs/03_guides/pattern_catalog.md:398
+// docs/03_guides/pattern_catalog.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -315,7 +316,7 @@ async fn test_full_pipeline() {
 }
 }
 
-// docs/03_guides/pattern_catalog.md:440
+// docs/03_guides/pattern_catalog.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -360,7 +361,7 @@ impl Transition<Request, Response> for CircuitBreakerGateway {
 }
 }
 
-// docs/03_guides/pattern_catalog.md:495
+// docs/03_guides/pattern_catalog.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

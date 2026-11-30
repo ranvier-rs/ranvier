@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_egress_patterns_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_egress_patterns_ko.md:21
+// docs/03_guides/cookbook_egress_patterns_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -92,7 +92,7 @@ impl Transition<WebhookPayload, DeliveryResult> for WebhookDelivery {
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns_ko.md:124
+// docs/03_guides/cookbook_egress_patterns_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -138,9 +138,9 @@ impl Transition<DeliveryResult, DeliveryOutcome> for ClassifyResponse {
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns_ko.md:193: same code as docs/03_guides/cookbook_egress_patterns.md:194
+// docs/03_guides/cookbook_egress_patterns_ko.md block 03: same code as docs/03_guides/cookbook_egress_patterns.md block 03
 
-// docs/03_guides/cookbook_egress_patterns_ko.md:238
+// docs/03_guides/cookbook_egress_patterns_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -177,9 +177,9 @@ let replay_pipeline = Axon::typed::<serde_json::Value, String>("dlq-replay")
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns_ko.md:270: same code as docs/03_guides/cookbook_egress_patterns.md:272
+// docs/03_guides/cookbook_egress_patterns_ko.md block 05: same code as docs/03_guides/cookbook_egress_patterns.md block 05
 
-// docs/03_guides/cookbook_egress_patterns_ko.md:351
+// docs/03_guides/cookbook_egress_patterns_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -210,7 +210,7 @@ async fn send_slack(notif: &Notification) -> Outcome<String, String> {
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns_ko.md:387
+// docs/03_guides/cookbook_egress_patterns_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -251,9 +251,9 @@ async fn send_sms(notif: &Notification) -> Outcome<String, String> {
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns_ko.md:440: same code as docs/03_guides/cookbook_egress_patterns.md:442
+// docs/03_guides/cookbook_egress_patterns_ko.md block 09: same code as docs/03_guides/cookbook_egress_patterns.md block 09
 
-// docs/03_guides/cookbook_egress_patterns_ko.md:492
+// docs/03_guides/cookbook_egress_patterns_ko.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -313,4 +313,4 @@ impl<T: Send + Sync + 'static> Transition<T, T> for CircuitBreakerGuard<T> {
 }
 }
 
-// docs/03_guides/cookbook_egress_patterns_ko.md:573: same code as docs/03_guides/cookbook_egress_patterns.md:575
+// docs/03_guides/cookbook_egress_patterns_ko.md block 11: same code as docs/03_guides/cookbook_egress_patterns.md block 11

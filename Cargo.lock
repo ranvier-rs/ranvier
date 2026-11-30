@@ -4458,6 +4458,7 @@ dependencies = [
  "rust_decimal",
  "schemars",
  "sea-orm",
+ "sea-orm-migration",
  "serde",
  "serde_json",
  "sha2",

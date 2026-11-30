@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_saga_compensation_patterns.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_saga_compensation_patterns.md:57
+// docs/03_guides/cookbook_saga_compensation_patterns.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -30,7 +30,7 @@ let order_saga = Axon::typed::<CreateOrderRequest, String>("order-saga")
 }
 }
 
-// docs/03_guides/cookbook_saga_compensation_patterns.md:99
+// docs/03_guides/cookbook_saga_compensation_patterns.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -57,7 +57,7 @@ let claim_saga = Axon::typed::<ClaimRequest, String>("claim-saga")
 }
 }
 
-// docs/03_guides/cookbook_saga_compensation_patterns.md:136
+// docs/03_guides/cookbook_saga_compensation_patterns.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -81,7 +81,7 @@ let onboarding_saga = Axon::typed::<SignupRequest, String>("onboarding")
 }
 }
 
-// docs/03_guides/cookbook_saga_compensation_patterns.md:168
+// docs/03_guides/cookbook_saga_compensation_patterns.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -122,7 +122,7 @@ async fn refund_payment(
 }
 }
 
-// docs/03_guides/cookbook_saga_compensation_patterns.md:216
+// docs/03_guides/cookbook_saga_compensation_patterns.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

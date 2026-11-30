@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/persistence_ops_runbook.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/persistence_ops_runbook.md:51
+// docs/03_guides/persistence_ops_runbook.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -14,7 +14,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook.md:77
+// docs/03_guides/persistence_ops_runbook.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -27,7 +27,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook.md:240
+// docs/03_guides/persistence_ops_runbook.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -42,12 +42,13 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook.md:265
+// docs/03_guides/persistence_ops_runbook.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 fn now_ms() -> u64 { todo!() }
+// now_ms() is your application's clock helper (Unix epoch milliseconds).
 fn operator_event(
     trace: &PersistedTrace,
     event_type: PersistenceEventType,
@@ -73,7 +74,7 @@ fn operator_event(
 }
 }
 
-// docs/03_guides/persistence_ops_runbook.md:327
+// docs/03_guides/persistence_ops_runbook.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -112,7 +113,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook.md:372
+// docs/03_guides/persistence_ops_runbook.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -158,7 +159,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook.md:421
+// docs/03_guides/persistence_ops_runbook.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -200,7 +201,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook.md:473
+// docs/03_guides/persistence_ops_runbook.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -243,7 +244,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook.md:590
+// docs/03_guides/persistence_ops_runbook.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -257,7 +258,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook.md:628
+// docs/03_guides/persistence_ops_runbook.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

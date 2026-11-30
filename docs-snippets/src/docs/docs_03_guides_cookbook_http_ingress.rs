@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_http_ingress.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_http_ingress.md:38
+// docs/03_guides/cookbook_http_ingress.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -23,7 +23,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:68
+// docs/03_guides/cookbook_http_ingress.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -60,7 +60,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:126
+// docs/03_guides/cookbook_http_ingress.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -85,7 +85,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:159
+// docs/03_guides/cookbook_http_ingress.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -102,7 +102,7 @@ let uuid: Option<uuid::Uuid> = bus.get_cloned::<PathParams>().ok()
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:189
+// docs/03_guides/cookbook_http_ingress.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -137,7 +137,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:229
+// docs/03_guides/cookbook_http_ingress.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -156,7 +156,7 @@ let circuit = Axon::simple::<String>("data")
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:260
+// docs/03_guides/cookbook_http_ingress.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -194,7 +194,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:310
+// docs/03_guides/cookbook_http_ingress.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -215,7 +215,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:334
+// docs/03_guides/cookbook_http_ingress.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -240,7 +240,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:363
+// docs/03_guides/cookbook_http_ingress.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -270,7 +270,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:406
+// docs/03_guides/cookbook_http_ingress.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -286,7 +286,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:427
+// docs/03_guides/cookbook_http_ingress.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -308,7 +308,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:452
+// docs/03_guides/cookbook_http_ingress.md block 13
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -322,7 +322,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:470
+// docs/03_guides/cookbook_http_ingress.md block 14
 #[rustfmt::skip]
 mod b14 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -345,7 +345,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress.md:501
+// docs/03_guides/cookbook_http_ingress.md block 15
 #[rustfmt::skip]
 mod b15 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

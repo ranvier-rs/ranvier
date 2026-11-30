@@ -1,10 +1,10 @@
 // Generated from docs/03_guides/pattern_catalog_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/pattern_catalog_ko.md:41: same code as docs/03_guides/pattern_catalog.md:41
+// docs/03_guides/pattern_catalog_ko.md block 01: same code as docs/03_guides/pattern_catalog.md block 01
 
-// docs/03_guides/pattern_catalog_ko.md:79: same code as docs/03_guides/pattern_catalog.md:79
+// docs/03_guides/pattern_catalog_ko.md block 02: same code as docs/03_guides/pattern_catalog.md block 02
 
-// docs/03_guides/pattern_catalog_ko.md:119
+// docs/03_guides/pattern_catalog_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -31,7 +31,7 @@ async fn run(input: In, _res: &(), bus: &mut Bus) -> Outcome<Out, E> {
 }
 }
 
-// docs/03_guides/pattern_catalog_ko.md:153
+// docs/03_guides/pattern_catalog_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -58,9 +58,9 @@ match result {
 }
 }
 
-// docs/03_guides/pattern_catalog_ko.md:192: same code as docs/03_guides/pattern_catalog.md:192
+// docs/03_guides/pattern_catalog_ko.md block 05: same code as docs/03_guides/pattern_catalog.md block 05
 
-// docs/03_guides/pattern_catalog_ko.md:234
+// docs/03_guides/pattern_catalog_ko.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -86,6 +86,7 @@ let axon = Axon::<Req, Req, String>::new("resilient")
         max_attempts: 3,
         backoff_ms: 100,
     })
+    // InMemoryDlqSink: 애플리케이션이 구현한 DlqSink (examples/retry-dlq-demo 참고)
     .with_dlq_sink(InMemoryDlqSink::new());
 
 // 실행 후, 타임라인에서 재시도 이벤트 확인
@@ -100,7 +101,7 @@ for event in &timeline.events {
 }
 }
 
-// docs/03_guides/pattern_catalog_ko.md:274
+// docs/03_guides/pattern_catalog_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -129,9 +130,9 @@ Ok(())
 }
 }
 
-// docs/03_guides/pattern_catalog_ko.md:310: same code as docs/03_guides/pattern_catalog.md:310
+// docs/03_guides/pattern_catalog_ko.md block 08: same code as docs/03_guides/pattern_catalog.md block 08
 
-// docs/03_guides/pattern_catalog_ko.md:355
+// docs/03_guides/pattern_catalog_ko.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -163,8 +164,8 @@ async fn run(input: In, store: &TenantStore, bus: &mut Bus) -> Outcome<Out, E> {
 }
 }
 
-// docs/03_guides/pattern_catalog_ko.md:398: same code as docs/03_guides/pattern_catalog.md:398
+// docs/03_guides/pattern_catalog_ko.md block 10: same code as docs/03_guides/pattern_catalog.md block 10
 
-// docs/03_guides/pattern_catalog_ko.md:440: same code as docs/03_guides/pattern_catalog.md:440
+// docs/03_guides/pattern_catalog_ko.md block 11: same code as docs/03_guides/pattern_catalog.md block 11
 
-// docs/03_guides/pattern_catalog_ko.md:495: same code as docs/03_guides/pattern_catalog.md:495
+// docs/03_guides/pattern_catalog_ko.md block 12: same code as docs/03_guides/pattern_catalog.md block 12

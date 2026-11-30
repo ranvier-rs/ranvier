@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/tutorial_payment_pipeline.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/tutorial_payment_pipeline.md:47
+// docs/03_guides/tutorial_payment_pipeline.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -29,7 +29,7 @@ struct FraudScore(u32);
 struct RoutedProvider(String);
 }
 
-// docs/03_guides/tutorial_payment_pipeline.md:97
+// docs/03_guides/tutorial_payment_pipeline.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -71,7 +71,7 @@ async fn validate_order(
 }
 }
 
-// docs/03_guides/tutorial_payment_pipeline.md:140
+// docs/03_guides/tutorial_payment_pipeline.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -109,7 +109,7 @@ async fn detect_fraud(
 }
 }
 
-// docs/03_guides/tutorial_payment_pipeline.md:179
+// docs/03_guides/tutorial_payment_pipeline.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -149,7 +149,7 @@ async fn route_payment(
 }
 }
 
-// docs/03_guides/tutorial_payment_pipeline.md:220
+// docs/03_guides/tutorial_payment_pipeline.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -187,7 +187,7 @@ async fn settle_payment(
 }
 }
 
-// docs/03_guides/tutorial_payment_pipeline.md:263
+// docs/03_guides/tutorial_payment_pipeline.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -229,7 +229,7 @@ async fn route_payment_branching(
 }
 }
 
-// docs/03_guides/tutorial_payment_pipeline.md:315
+// docs/03_guides/tutorial_payment_pipeline.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -299,7 +299,7 @@ async fn refund_capture(
 }
 }
 
-// docs/03_guides/tutorial_payment_pipeline.md:414
+// docs/03_guides/tutorial_payment_pipeline.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -362,7 +362,7 @@ fn build_payment_saga() -> Axon<OrderRequest, PaymentResult, String> {
 }
 }
 
-// docs/03_guides/tutorial_payment_pipeline.md:511
+// docs/03_guides/tutorial_payment_pipeline.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -438,7 +438,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 }
 
-// docs/03_guides/tutorial_payment_pipeline.md:599
+// docs/03_guides/tutorial_payment_pipeline.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

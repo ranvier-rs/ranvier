@@ -1,13 +1,11 @@
 // Generated from ranvier/docs/guides/auth-comparison.ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/docs/guides/auth-comparison.ko.md:75
+// ranvier/docs/guides/auth-comparison.ko.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -53,14 +51,12 @@ let pipeline = Axon::typed::<Request, AppError>("auth-pipeline")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:141
+// ranvier/docs/guides/auth-comparison.ko.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -76,24 +72,23 @@ async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { 
 #[tokio::test]
 async fn test_authorize_missing_role() {
     let mut bus = Bus::new();
-    bus.insert(AuthContext {
-        user_id: "alice".into(),
-        roles: vec!["user".into()], // "admin" 누락
-    });
+    bus.insert(AuthContext::new(
+        "alice",
+        vec!["user".into()], // Missing "admin"
+        AuthScheme::Bearer,
+    ));
 
     let result = authorize.run(Request::default(), &(), &mut bus).await;
     assert!(matches!(result, Outcome::Fault(_)));
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:190
+// ranvier/docs/guides/auth-comparison.ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -124,14 +119,12 @@ let pipeline = Axon::typed::<Request, AppError>("auth-pipeline")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:229
+// ranvier/docs/guides/auth-comparison.ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -164,14 +157,12 @@ let pipeline = Axon::typed::<Request, AppError>("auth-pipeline")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:285
+// ranvier/docs/guides/auth-comparison.ko.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -214,6 +205,8 @@ impl<B> AsyncAuthorizeRequest<B> for JwtAuthorizer {
     }
 }
 
+// ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(AsyncRequireAuthorizationLayer::new(JwtAuthorizer { secret }))
@@ -226,19 +219,17 @@ async fn handler(_input: (), _res: &(), bus: &mut Bus) -> Outcome<String, AppErr
         return Outcome::Fault(AppError::Unauthorized);
     };
     // 비즈니스 로직...
-    Outcome::Next(format!("Hello, {}", auth.user_id))
+    Outcome::Next(format!("Hello, {}", auth.subject))
 }
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:361
+// ranvier/docs/guides/auth-comparison.ko.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -260,6 +251,9 @@ fn jwt_auth_layer(secret: &str) -> tower::layer::util::Identity {
     tower::layer::util::Identity::new()
 }
 fn _example(secret: &str) {
+// ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어 (examples/auth-tower-integration에 예시가 있음)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -270,14 +264,12 @@ let service = ServiceBuilder::new()
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:422
+// ranvier/docs/guides/auth-comparison.ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -297,14 +289,12 @@ if let Some(ctx) = auth_ctx {
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:498
+// ranvier/docs/guides/auth-comparison.ko.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -333,6 +323,8 @@ async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { 
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example() {
 // Tower가 범용 HTTP 관심사 처리
+// ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())          // Tower: CORS
     .layer(TraceLayer::new_for_http())       // Tower: 추적
@@ -347,14 +339,12 @@ let auth_pipeline = Axon::typed::<Request, AppError>("auth")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:554
+// ranvier/docs/guides/auth-comparison.ko.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -376,20 +366,21 @@ fn jwt_auth_layer(secret: &str) -> tower::layer::util::Identity {
     tower::layer::util::Identity::new()
 }
 fn _example(secret: &str) {
+// ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어 (examples/auth-tower-integration에 예시가 있음)
 let service = ServiceBuilder::new()
     .layer(jwt_auth_layer(secret))  // Tower: 인증 (유지)
     .service(ranvier_adapter);      // Ranvier: 비즈니스 로직만
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:595
+// ranvier/docs/guides/auth-comparison.ko.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -415,6 +406,8 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AppError>
 #[transition]
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example() {
+// ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive()) // Tower: CORS (유지)
     .service(ranvier_adapter);      // Ranvier: 인증 + 비즈니스 로직
@@ -425,14 +418,12 @@ let auth_pipeline = Axon::typed::<Request, AppError>("auth")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:632
+// ranvier/docs/guides/auth-comparison.ko.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -460,14 +451,12 @@ let http_ingress = Ranvier::http::<()>()
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:683
+// ranvier/docs/guides/auth-comparison.ko.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -494,6 +483,8 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AppError>
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example() {
 // CORS/Trace를 위해 Tower 추가, 인증은 Ranvier 유지
+// ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -505,14 +496,12 @@ let auth_pipeline = Axon::typed::<Request, AppError>("auth")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:728
+// ranvier/docs/guides/auth-comparison.ko.md block 13
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -536,6 +525,9 @@ fn jwt_auth_layer(secret: &str) -> tower::layer::util::Identity {
 #[transition]
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example(secret: &str) {
+// ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어 (examples/auth-tower-integration에 예시가 있음)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(jwt_auth_layer(secret))  // Tower: 인증
@@ -547,14 +539,12 @@ let auth_pipeline = Axon::typed::<Request, AppError>("business")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:789
+// ranvier/docs/guides/auth-comparison.ko.md block 14
 #[rustfmt::skip]
 mod b14 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -578,23 +568,24 @@ async fn test_authenticate_valid_token() {
     assert!(matches!(result, Outcome::Next(_)));
 
     let auth = bus.get_cloned::<AuthContext>().unwrap();
-    assert_eq!(auth.user_id, "alice");
+    assert_eq!(auth.subject, "alice");
 }
 
 #[tokio::test]
 async fn test_authorize_missing_role() {
     let mut bus = Bus::new();
-    bus.insert(AuthContext {
-        user_id: "bob".into(),
-        roles: vec!["user".into()], // "admin" 누락
-    });
+    bus.insert(AuthContext::new(
+        "bob",
+        vec!["user".into()], // Missing "admin"
+        AuthScheme::Bearer,
+    ));
 
     let result = authorize.run(Request::default(), &(), &mut bus).await;
     assert!(matches!(result, Outcome::Fault(_)));
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:843
+// ranvier/docs/guides/auth-comparison.ko.md block 15
 #[rustfmt::skip]
 mod b15 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -632,14 +623,12 @@ async fn test_auth_middleware() {
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:954
+// ranvier/docs/guides/auth-comparison.ko.md block 16
 #[rustfmt::skip]
 mod b16 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -670,14 +659,12 @@ let checkout_pipeline = Axon::typed::<Request, AppError>("checkout")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.ko.md:1016
+// ranvier/docs/guides/auth-comparison.ko.md block 17
 #[rustfmt::skip]
 mod b17 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -707,6 +694,9 @@ fn session_layer() -> tower::layer::util::Identity {
 #[transition]
 async fn workflow_handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example() {
+// ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// oidc_auth_layer(), session_layer(): 기존에 사용하던 Tower 레이어
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(oidc_auth_layer())       // 기존 Tower 인증

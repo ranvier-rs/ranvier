@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_billing_metering_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_billing_metering_ko.md:27
+// docs/03_guides/cookbook_billing_metering_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -105,7 +105,7 @@ fn seconds_until_next_month() -> u64 {
 }
 }
 
-// docs/03_guides/cookbook_billing_metering_ko.md:142
+// docs/03_guides/cookbook_billing_metering_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -169,7 +169,7 @@ impl Transition<(), ()> for PlanResolver {
 }
 }
 
-// docs/03_guides/cookbook_billing_metering_ko.md:217
+// docs/03_guides/cookbook_billing_metering_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -262,9 +262,9 @@ impl<T: Send + Sync + 'static> Transition<T, T> for OverageMeteringGuard<T> {
 }
 }
 
-// docs/03_guides/cookbook_billing_metering_ko.md:312: same code as docs/03_guides/cookbook_billing_metering.md:313
+// docs/03_guides/cookbook_billing_metering_ko.md block 04: same code as docs/03_guides/cookbook_billing_metering.md block 04
 
-// docs/03_guides/cookbook_billing_metering_ko.md:412
+// docs/03_guides/cookbook_billing_metering_ko.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -338,11 +338,11 @@ let metered_pipeline = Axon::simple::<String>("metered-api")
 }
 }
 
-// docs/03_guides/cookbook_billing_metering_ko.md:475: same code as docs/03_guides/cookbook_billing_metering.md:476
+// docs/03_guides/cookbook_billing_metering_ko.md block 06: same code as docs/03_guides/cookbook_billing_metering.md block 06
 
-// docs/03_guides/cookbook_billing_metering_ko.md:509: same code as docs/03_guides/cookbook_billing_metering.md:510
+// docs/03_guides/cookbook_billing_metering_ko.md block 07: same code as docs/03_guides/cookbook_billing_metering.md block 07
 
-// docs/03_guides/cookbook_billing_metering_ko.md:559
+// docs/03_guides/cookbook_billing_metering_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

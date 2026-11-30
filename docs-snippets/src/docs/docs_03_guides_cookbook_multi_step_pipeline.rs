@@ -1,31 +1,31 @@
 // Generated from docs/03_guides/cookbook_multi_step_pipeline.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_multi_step_pipeline.md:51
+// docs/03_guides/cookbook_multi_step_pipeline.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
-#[derive(Clone, Serialize, Deserialize)] struct Query;
+#[derive(Clone, Serialize, Deserialize)] struct UserQuery;
 #[derive(Clone, Serialize, Deserialize)] struct ClassifiedQuery;
 #[derive(Clone, Serialize, Deserialize)] struct ToolSelection;
 #[derive(Clone, Serialize, Deserialize)] struct ToolResult;
 #[derive(Clone, Serialize, Deserialize)] struct Response;
-#[transition] async fn classify_intent(q: Query) -> Outcome<ClassifiedQuery, String> { todo!(); }
+#[transition] async fn classify_intent(q: UserQuery) -> Outcome<ClassifiedQuery, String> { todo!(); }
 #[transition] async fn select_tool(q: ClassifiedQuery) -> Outcome<ToolSelection, String> { todo!(); }
 #[transition] async fn execute_tool(s: ToolSelection) -> Outcome<ToolResult, String> { todo!(); }
 #[transition] async fn format_response(r: ToolResult) -> Outcome<Response, String> { todo!(); }
 fn _example() {
-// Types: Query → ClassifiedQuery → ToolResult → Response
-let pipeline = Axon::typed::<Query, String>("agent-pipeline")
-    .then(classify_intent)    // Query → ClassifiedQuery
+// Types: UserQuery → ClassifiedQuery → ToolResult → Response
+let pipeline = Axon::typed::<UserQuery, String>("agent-pipeline")
+    .then(classify_intent)    // UserQuery → ClassifiedQuery
     .then(select_tool)        // ClassifiedQuery → ToolSelection
     .then(execute_tool)       // ToolSelection → ToolResult
     .then(format_response);   // ToolResult → Response
 }
 }
 
-// docs/03_guides/cookbook_multi_step_pipeline.md:87
+// docs/03_guides/cookbook_multi_step_pipeline.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -49,7 +49,7 @@ let etl = Axon::typed::<RawRecord, String>("etl-pipeline")
 }
 }
 
-// docs/03_guides/cookbook_multi_step_pipeline.md:117
+// docs/03_guides/cookbook_multi_step_pipeline.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -71,16 +71,16 @@ let iot_pipeline = Axon::typed::<SensorReading, String>("iot-analysis")
 }
 }
 
-// docs/03_guides/cookbook_multi_step_pipeline.md:145
+// docs/03_guides/cookbook_multi_step_pipeline.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
-#[derive(Clone, Serialize, Deserialize)] struct Query;
+#[derive(Clone, Serialize, Deserialize)] struct UserQuery;
 #[derive(Clone, Serialize, Deserialize)] struct ClassifiedQuery;
 struct TextChunk { text: String }
-#[transition] async fn classify_intent(q: Query) -> Outcome<ClassifiedQuery, String> { todo!(); }
+#[transition] async fn classify_intent(q: UserQuery) -> Outcome<ClassifiedQuery, String> { todo!(); }
 async fn llm_inference(input: ClassifiedQuery) -> Vec<String> { todo!() }
 fn sanitize(chunk: TextChunk) -> TextChunk { chunk }
 fn _example() {
@@ -98,20 +98,20 @@ async fn generate_tokens(
     Ok(stream)
 }
 
-let streaming = Axon::typed::<Query, String>("chat-stream")
+let streaming = Axon::typed::<UserQuery, String>("chat-stream")
     .then(classify_intent)
     .then_stream(generate_tokens)
     .map_items(|chunk| sanitize(chunk));
 }
 }
 
-// docs/03_guides/cookbook_multi_step_pipeline.md:189
+// docs/03_guides/cookbook_multi_step_pipeline.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
-#[derive(Clone, Serialize, Deserialize)] struct Query { text: String }
+#[derive(Clone, Serialize, Deserialize)] struct UserQuery { text: String }
 #[derive(Clone, Serialize, Deserialize)] struct ClassifiedQuery { text: String, intent: String, confidence: f64 }
 struct Intent { label: String, confidence: f64 }
 struct Classifier;
@@ -119,7 +119,7 @@ impl Classifier { async fn classify(&self, text: &str) -> Intent { todo!() } }
 #[allow(non_upper_case_globals)]
 static classifier: Classifier = Classifier;
 #[transition]
-async fn classify_intent(query: Query) -> Outcome<ClassifiedQuery, String> {
+async fn classify_intent(query: UserQuery) -> Outcome<ClassifiedQuery, String> {
     if query.text.is_empty() {
         return Outcome::Fault("Empty query cannot be classified".into());
     }
@@ -140,19 +140,19 @@ async fn classify_intent(query: Query) -> Outcome<ClassifiedQuery, String> {
 }
 }
 
-// docs/03_guides/cookbook_multi_step_pipeline.md:227
+// docs/03_guides/cookbook_multi_step_pipeline.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
-#[derive(Clone, Serialize, Deserialize)] struct Query { text: String }
+#[derive(Clone, Serialize, Deserialize)] struct UserQuery { text: String }
 #[derive(Clone, Serialize, Deserialize)] struct ClassifiedQuery { text: String, intent: String, confidence: f64 }
 #[derive(Clone, Serialize, Deserialize)] struct ToolResult { output: String }
 #[derive(Clone, Serialize, Deserialize)] struct Response { answer: String, confidence: f64 }
 #[transition]
 async fn classify_intent(
-    query: Query,
+    query: UserQuery,
     bus: &mut Bus,
 ) -> Outcome<ClassifiedQuery, String> {
     let confidence = 0.92;

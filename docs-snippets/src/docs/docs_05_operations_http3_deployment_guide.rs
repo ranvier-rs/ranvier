@@ -1,6 +1,6 @@
 // Generated from docs/05_operations/http3_deployment_guide.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/05_operations/http3_deployment_guide.md:29
+// docs/05_operations/http3_deployment_guide.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -40,7 +40,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 }
 
-// docs/05_operations/http3_deployment_guide.md:80
+// docs/05_operations/http3_deployment_guide.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

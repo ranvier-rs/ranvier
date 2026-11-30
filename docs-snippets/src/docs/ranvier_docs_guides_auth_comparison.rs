@@ -1,48 +1,15 @@
 // Generated from ranvier/docs/guides/auth-comparison.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/docs/guides/auth-comparison.md:75: same code as ranvier/docs/guides/auth-comparison.ko.md:75
+// ranvier/docs/guides/auth-comparison.md block 01: same code as ranvier/docs/guides/auth-comparison.ko.md block 01
 
-// ranvier/docs/guides/auth-comparison.md:141
-#[rustfmt::skip]
-mod b02 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
-use ranvier::prelude::*;
-use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-enum AppError { Unauthorized, InvalidToken }
-#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-struct Request { authorization: Option<String> }
-fn extract_token(req: &Request) -> Option<&str> {
-    req.authorization.as_deref()?.strip_prefix("Bearer ")
-}
-fn validate_jwt(token: &str, secret: &str) -> Result<AuthContext, AppError> {
-    todo!()
-}
-#[transition]
-async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { todo!(); }
-#[tokio::test]
-async fn test_authorize_missing_role() {
-    let mut bus = Bus::new();
-    bus.insert(AuthContext {
-        user_id: "alice".into(),
-        roles: vec!["user".into()], // Missing "admin"
-    });
+// ranvier/docs/guides/auth-comparison.md block 02: same code as ranvier/docs/guides/auth-comparison.ko.md block 02
 
-    let result = authorize.run(Request::default(), &(), &mut bus).await;
-    assert!(matches!(result, Outcome::Fault(_)));
-}
-}
-
-// ranvier/docs/guides/auth-comparison.md:190
+// ranvier/docs/guides/auth-comparison.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -73,16 +40,14 @@ let pipeline = Axon::typed::<Request, AppError>("auth-pipeline")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.md:229: same code as ranvier/docs/guides/auth-comparison.ko.md:229
+// ranvier/docs/guides/auth-comparison.md block 04: same code as ranvier/docs/guides/auth-comparison.ko.md block 04
 
-// ranvier/docs/guides/auth-comparison.md:285
+// ranvier/docs/guides/auth-comparison.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -125,6 +90,8 @@ impl<B> AsyncAuthorizeRequest<B> for JwtAuthorizer {
     }
 }
 
+// ranvier_adapter: your Tower service that runs a Ranvier Axon
+// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(AsyncRequireAuthorizationLayer::new(JwtAuthorizer { secret }))
@@ -137,21 +104,57 @@ async fn handler(_input: (), _res: &(), bus: &mut Bus) -> Outcome<String, AppErr
         return Outcome::Fault(AppError::Unauthorized);
     };
     // Business logic...
-    Outcome::Next(format!("Hello, {}", auth.user_id))
+    Outcome::Next(format!("Hello, {}", auth.subject))
 }
 }
 }
 
-// ranvier/docs/guides/auth-comparison.md:361: same code as ranvier/docs/guides/auth-comparison.ko.md:361
+// ranvier/docs/guides/auth-comparison.md block 06
+#[rustfmt::skip]
+mod b06 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use ranvier::prelude::*;
+use std::sync::Arc;
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+enum AppError { Unauthorized, InvalidToken }
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+struct Request { authorization: Option<String> }
+fn extract_token(req: &Request) -> Option<&str> {
+    req.authorization.as_deref()?.strip_prefix("Bearer ")
+}
+fn validate_jwt(token: &str, secret: &str) -> Result<AuthContext, AppError> {
+    todo!()
+}
+use std::time::Duration;
+use http::StatusCode;
+use tower::ServiceBuilder;
+use tower::limit::RateLimitLayer;
+use tower_http::{cors::CorsLayer, timeout::TimeoutLayer, trace::TraceLayer};
+#[derive(Clone)]
+struct ranvier_adapter;
+fn jwt_auth_layer(secret: &str) -> tower::layer::util::Identity {
+    tower::layer::util::Identity::new()
+}
+fn _example(secret: &str) {
+// ranvier_adapter: your Tower service that runs a Ranvier Axon
+// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// jwt_auth_layer(secret): your Tower JWT layer (one is in examples/auth-tower-integration)
+let service = ServiceBuilder::new()
+    .layer(CorsLayer::permissive())
+    .layer(TraceLayer::new_for_http())
+    .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
+    .layer(RateLimitLayer::new(100, Duration::from_secs(60)))
+    .layer(jwt_auth_layer(secret))
+    .service(ranvier_adapter);
+}
+}
 
-// ranvier/docs/guides/auth-comparison.md:422
+// ranvier/docs/guides/auth-comparison.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -171,14 +174,12 @@ if let Some(ctx) = auth_ctx {
 }
 }
 
-// ranvier/docs/guides/auth-comparison.md:498
+// ranvier/docs/guides/auth-comparison.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -207,6 +208,8 @@ async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { 
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example() {
 // Tower handles cross-cutting HTTP concerns
+// ranvier_adapter: your Tower service that runs a Ranvier Axon
+// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())          // Tower: CORS
     .layer(TraceLayer::new_for_http())       // Tower: Tracing
@@ -221,14 +224,12 @@ let auth_pipeline = Axon::typed::<Request, AppError>("auth")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.md:554
+// ranvier/docs/guides/auth-comparison.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -250,20 +251,21 @@ fn jwt_auth_layer(secret: &str) -> tower::layer::util::Identity {
     tower::layer::util::Identity::new()
 }
 fn _example(secret: &str) {
+// ranvier_adapter: your Tower service that runs a Ranvier Axon
+// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// jwt_auth_layer(secret): your Tower JWT layer (one is in examples/auth-tower-integration)
 let service = ServiceBuilder::new()
     .layer(jwt_auth_layer(secret))  // Tower: Auth (keep)
     .service(ranvier_adapter);      // Ranvier: Business logic only
 }
 }
 
-// ranvier/docs/guides/auth-comparison.md:595
+// ranvier/docs/guides/auth-comparison.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -289,6 +291,8 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AppError>
 #[transition]
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example() {
+// ranvier_adapter: your Tower service that runs a Ranvier Axon
+// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive()) // Tower: CORS (keep)
     .service(ranvier_adapter);      // Ranvier: Auth + business logic
@@ -299,14 +303,12 @@ let auth_pipeline = Axon::typed::<Request, AppError>("auth")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.md:632
+// ranvier/docs/guides/auth-comparison.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -334,14 +336,12 @@ let http_ingress = Ranvier::http::<()>()
 }
 }
 
-// ranvier/docs/guides/auth-comparison.md:683
+// ranvier/docs/guides/auth-comparison.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -368,6 +368,8 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AppError>
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example() {
 // Add Tower for CORS/Trace, keep Ranvier for auth
+// ranvier_adapter: your Tower service that runs a Ranvier Axon
+// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -379,14 +381,12 @@ let auth_pipeline = Axon::typed::<Request, AppError>("auth")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.md:728
+// ranvier/docs/guides/auth-comparison.md block 13
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -410,6 +410,9 @@ fn jwt_auth_layer(secret: &str) -> tower::layer::util::Identity {
 #[transition]
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example(secret: &str) {
+// ranvier_adapter: your Tower service that runs a Ranvier Axon
+// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// jwt_auth_layer(secret): your Tower JWT layer (one is in examples/auth-tower-integration)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(jwt_auth_layer(secret))  // Tower: Auth
@@ -421,63 +424,16 @@ let auth_pipeline = Axon::typed::<Request, AppError>("business")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.md:789
-#[rustfmt::skip]
-mod b14 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
-use ranvier::prelude::*;
-use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-enum AppError { Unauthorized, InvalidToken }
-#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-struct Request { authorization: Option<String> }
-fn extract_token(req: &Request) -> Option<&str> {
-    req.authorization.as_deref()?.strip_prefix("Bearer ")
-}
-fn validate_jwt(token: &str, secret: &str) -> Result<AuthContext, AppError> {
-    todo!()
-}
-#[transition]
-async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { todo!(); }
-#[transition]
-async fn authorize(req: Request, bus: &mut Bus) -> Outcome<Request, AppError> { todo!(); }
-#[tokio::test]
-async fn test_authenticate_valid_token() {
-    let mut bus = Bus::new();
-    let req = Request { authorization: Some("Bearer valid-token".to_string()) };
+// ranvier/docs/guides/auth-comparison.md block 14: same code as ranvier/docs/guides/auth-comparison.ko.md block 14
 
-    let result = authenticate.run(req, &(), &mut bus).await;
-    assert!(matches!(result, Outcome::Next(_)));
+// ranvier/docs/guides/auth-comparison.md block 15: same code as ranvier/docs/guides/auth-comparison.ko.md block 15
 
-    let auth = bus.get_cloned::<AuthContext>().unwrap();
-    assert_eq!(auth.user_id, "alice");
-}
-
-#[tokio::test]
-async fn test_authorize_missing_role() {
-    let mut bus = Bus::new();
-    bus.insert(AuthContext {
-        user_id: "bob".into(),
-        roles: vec!["user".into()], // Missing "admin"
-    });
-
-    let result = authorize.run(Request::default(), &(), &mut bus).await;
-    assert!(matches!(result, Outcome::Fault(_)));
-}
-}
-
-// ranvier/docs/guides/auth-comparison.md:843: same code as ranvier/docs/guides/auth-comparison.ko.md:843
-
-// ranvier/docs/guides/auth-comparison.md:954
+// ranvier/docs/guides/auth-comparison.md block 16
 #[rustfmt::skip]
 mod b16 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -508,14 +464,12 @@ let checkout_pipeline = Axon::typed::<Request, AppError>("checkout")
 }
 }
 
-// ranvier/docs/guides/auth-comparison.md:1016
+// ranvier/docs/guides/auth-comparison.md block 17
 #[rustfmt::skip]
 mod b17 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-struct AuthContext { user_id: String, roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized, InvalidToken }
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -545,6 +499,9 @@ fn session_layer() -> tower::layer::util::Identity {
 #[transition]
 async fn workflow_handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example() {
+// ranvier_adapter: your Tower service that runs a Ranvier Axon
+// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// oidc_auth_layer(), session_layer(): your existing Tower layers
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(oidc_auth_layer())       // Existing Tower auth

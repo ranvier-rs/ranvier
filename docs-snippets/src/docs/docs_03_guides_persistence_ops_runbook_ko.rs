@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/persistence_ops_runbook_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/persistence_ops_runbook_ko.md:51
+// docs/03_guides/persistence_ops_runbook_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -14,7 +14,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook_ko.md:74
+// docs/03_guides/persistence_ops_runbook_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -27,7 +27,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook_ko.md:195
+// docs/03_guides/persistence_ops_runbook_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -42,19 +42,49 @@ Ok(())
 }
 }
 
-// docs/03_guides/persistence_ops_runbook_ko.md:220: same code as docs/03_guides/persistence_ops_runbook.md:265
+// docs/03_guides/persistence_ops_runbook_ko.md block 04
+#[rustfmt::skip]
+mod b04 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use ranvier::prelude::*;
+fn now_ms() -> u64 { todo!() }
+// now_ms()는 애플리케이션의 시계 헬퍼입니다 (Unix epoch 밀리초).
+fn operator_event(
+    trace: &PersistedTrace,
+    event_type: PersistenceEventType,
+    step: u64,
+    node_id: Option<String>,
+    outcome_kind: &str,
+    payload: Option<serde_json::Value>,
+) -> PersistenceEnvelope {
+    let first = &trace.events[0];
+    PersistenceEnvelope {
+        trace_id: trace.trace_id.clone(),
+        circuit: first.circuit.clone(),
+        schematic_version: first.schematic_version.clone(),
+        event_sequence: trace.events.len() as u64,
+        event_type,
+        step,
+        node_id,
+        outcome_kind: outcome_kind.to_string(),
+        timestamp_ms: now_ms(),
+        payload_hash: None,
+        payload,
+    }
+}
+}
 
-// docs/03_guides/persistence_ops_runbook_ko.md:281: same code as docs/03_guides/persistence_ops_runbook.md:327
+// docs/03_guides/persistence_ops_runbook_ko.md block 05: same code as docs/03_guides/persistence_ops_runbook.md block 05
 
-// docs/03_guides/persistence_ops_runbook_ko.md:322: same code as docs/03_guides/persistence_ops_runbook.md:372
+// docs/03_guides/persistence_ops_runbook_ko.md block 06: same code as docs/03_guides/persistence_ops_runbook.md block 06
 
-// docs/03_guides/persistence_ops_runbook_ko.md:370: same code as docs/03_guides/persistence_ops_runbook.md:421
+// docs/03_guides/persistence_ops_runbook_ko.md block 07: same code as docs/03_guides/persistence_ops_runbook.md block 07
 
-// docs/03_guides/persistence_ops_runbook_ko.md:416: same code as docs/03_guides/persistence_ops_runbook.md:473
+// docs/03_guides/persistence_ops_runbook_ko.md block 08: same code as docs/03_guides/persistence_ops_runbook.md block 08
 
-// docs/03_guides/persistence_ops_runbook_ko.md:509: same code as docs/03_guides/persistence_ops_runbook.md:590
+// docs/03_guides/persistence_ops_runbook_ko.md block 09: same code as docs/03_guides/persistence_ops_runbook.md block 09
 
-// docs/03_guides/persistence_ops_runbook_ko.md:542
+// docs/03_guides/persistence_ops_runbook_ko.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

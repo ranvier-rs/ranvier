@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_multi_tenant.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_multi_tenant.md:22
+// docs/03_guides/cookbook_multi_tenant.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -28,7 +28,7 @@ impl TenantContext {
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:68
+// docs/03_guides/cookbook_multi_tenant.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -98,7 +98,7 @@ fn resolve_plan(tenant_id: &str) -> TenantPlan {
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:149
+// docs/03_guides/cookbook_multi_tenant.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -119,7 +119,7 @@ let tenant_id = identity.ok()
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:175
+// docs/03_guides/cookbook_multi_tenant.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -142,7 +142,7 @@ let tenant_id = host
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:201
+// docs/03_guides/cookbook_multi_tenant.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -169,7 +169,7 @@ if let Some(params) = parts.extensions.get::<PathParams>() {
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:236
+// docs/03_guides/cookbook_multi_tenant.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -221,7 +221,7 @@ let order_pipeline = Axon::typed::<CreateOrder, String>("create-order")
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:299
+// docs/03_guides/cookbook_multi_tenant.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -264,7 +264,7 @@ impl Transition<(), Vec<Order>> for ListOrders {
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:344
+// docs/03_guides/cookbook_multi_tenant.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -294,7 +294,7 @@ async fn set_tenant_schema(input: CreateOrder, bus: &mut Bus) -> Outcome<CreateO
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:382
+// docs/03_guides/cookbook_multi_tenant.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -324,7 +324,7 @@ if let Some(pool) = pool {
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:418
+// docs/03_guides/cookbook_multi_tenant.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -352,7 +352,7 @@ fn tenant_rate_guard() -> impl Fn(&Bus) -> Option<(u64, u64)> {
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:449
+// docs/03_guides/cookbook_multi_tenant.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -422,7 +422,7 @@ impl<T: Send + Sync + 'static> Transition<T, T> for TenantRateLimitGuard<T> {
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:549
+// docs/03_guides/cookbook_multi_tenant.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -511,7 +511,7 @@ fn list_orders_pipeline() -> Axon<(), Vec<Order>, String, ()> {
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:619
+// docs/03_guides/cookbook_multi_tenant.md block 13
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -545,7 +545,7 @@ async fn audit_order_created(result: String, bus: &mut Bus) -> Outcome<String, S
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:670
+// docs/03_guides/cookbook_multi_tenant.md block 14
 #[rustfmt::skip]
 mod b14 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -592,7 +592,7 @@ async fn test_tenant_isolation() {
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:719
+// docs/03_guides/cookbook_multi_tenant.md block 15
 #[rustfmt::skip]
 mod b15 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -643,7 +643,7 @@ async fn test_valid_tenant_header() {
 }
 }
 
-// docs/03_guides/cookbook_multi_tenant.md:772
+// docs/03_guides/cookbook_multi_tenant.md block 16
 #[rustfmt::skip]
 mod b16 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

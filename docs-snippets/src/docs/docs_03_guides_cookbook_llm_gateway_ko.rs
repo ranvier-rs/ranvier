@@ -1,10 +1,10 @@
 // Generated from docs/03_guides/cookbook_llm_gateway_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_llm_gateway_ko.md:23: same code as docs/03_guides/cookbook_llm_gateway.md:24
+// docs/03_guides/cookbook_llm_gateway_ko.md block 01: same code as docs/03_guides/cookbook_llm_gateway.md block 01
 
-// docs/03_guides/cookbook_llm_gateway_ko.md:141: same code as docs/03_guides/cookbook_llm_gateway.md:142
+// docs/03_guides/cookbook_llm_gateway_ko.md block 03: same code as docs/03_guides/cookbook_llm_gateway.md block 03
 
-// docs/03_guides/cookbook_llm_gateway_ko.md:262
+// docs/03_guides/cookbook_llm_gateway_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -95,7 +95,7 @@ let gateway_pipeline = Axon::typed::<LlmRequest, String>("llm-gateway")
 }
 }
 
-// docs/03_guides/cookbook_llm_gateway_ko.md:454
+// docs/03_guides/cookbook_llm_gateway_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -175,10 +175,10 @@ impl StreamingTransition<LlmRequest> for StreamingLlmProxy {
 }
 }
 
-// docs/03_guides/cookbook_llm_gateway_ko.md:542: same code as docs/03_guides/cookbook_llm_gateway.md:543
+// docs/03_guides/cookbook_llm_gateway_ko.md block 08: same code as docs/03_guides/cookbook_llm_gateway.md block 08
 
-// docs/03_guides/cookbook_llm_gateway_ko.md:599: same code as docs/03_guides/cookbook_llm_gateway.md:600
+// docs/03_guides/cookbook_llm_gateway_ko.md block 09: same code as docs/03_guides/cookbook_llm_gateway.md block 09
 
-// docs/03_guides/cookbook_llm_gateway_ko.md:692: same code as docs/03_guides/cookbook_llm_gateway.md:693
+// docs/03_guides/cookbook_llm_gateway_ko.md block 10: same code as docs/03_guides/cookbook_llm_gateway.md block 10
 
-// docs/03_guides/cookbook_llm_gateway_ko.md:770: same code as docs/03_guides/cookbook_llm_gateway.md:771
+// docs/03_guides/cookbook_llm_gateway_ko.md block 11: same code as docs/03_guides/cookbook_llm_gateway.md block 11

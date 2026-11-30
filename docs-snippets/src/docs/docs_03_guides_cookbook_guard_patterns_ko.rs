@@ -1,10 +1,10 @@
 // Generated from docs/03_guides/cookbook_guard_patterns_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_guard_patterns_ko.md:30: same code as docs/03_guides/cookbook_guard_patterns.md:30
+// docs/03_guides/cookbook_guard_patterns_ko.md block 01: same code as docs/03_guides/cookbook_guard_patterns.md block 01
 
-// docs/03_guides/cookbook_guard_patterns_ko.md:72: same code as docs/03_guides/cookbook_guard_patterns.md:72
+// docs/03_guides/cookbook_guard_patterns_ko.md block 02: same code as docs/03_guides/cookbook_guard_patterns.md block 02
 
-// docs/03_guides/cookbook_guard_patterns_ko.md:99
+// docs/03_guides/cookbook_guard_patterns_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -59,7 +59,7 @@ impl<T: Send + Sync + 'static> Transition<T, T> for ApiVersionGuard<T> {
 }
 }
 
-// docs/03_guides/cookbook_guard_patterns_ko.md:192
+// docs/03_guides/cookbook_guard_patterns_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -105,11 +105,11 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_guard_patterns_ko.md:244: same code as docs/03_guides/cookbook_guard_patterns.md:246
+// docs/03_guides/cookbook_guard_patterns_ko.md block 05: same code as docs/03_guides/cookbook_guard_patterns.md block 05
 
-// docs/03_guides/cookbook_guard_patterns_ko.md:270: same code as docs/03_guides/cookbook_guard_patterns.md:272
+// docs/03_guides/cookbook_guard_patterns_ko.md block 06: same code as docs/03_guides/cookbook_guard_patterns.md block 06
 
-// docs/03_guides/cookbook_guard_patterns_ko.md:293
+// docs/03_guides/cookbook_guard_patterns_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -130,7 +130,7 @@ let jwt_auth = AuthGuard::<()>::custom(|header_value| {
 }
 }
 
-// docs/03_guides/cookbook_guard_patterns_ko.md:325
+// docs/03_guides/cookbook_guard_patterns_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

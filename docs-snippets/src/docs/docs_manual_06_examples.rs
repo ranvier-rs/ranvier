@@ -1,6 +1,6 @@
 // Generated from docs/manual/06_EXAMPLES.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/manual/06_EXAMPLES.md:46
+// docs/manual/06_EXAMPLES.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -29,7 +29,7 @@ let axon = Axon::typed::<UserRequest, String>("Validation Flow")
 }
 }
 
-// docs/manual/06_EXAMPLES.md:70
+// docs/manual/06_EXAMPLES.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -41,7 +41,7 @@ let axon = Axon::typed::<String, String>("Data Processing")
 }
 }
 
-// docs/manual/06_EXAMPLES.md:100
+// docs/manual/06_EXAMPLES.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -71,7 +71,7 @@ async fn run(&self, input: T, _resources: &Self::Resources, _bus: &mut Bus) -> O
 }
 }
 
-// docs/manual/06_EXAMPLES.md:134
+// docs/manual/06_EXAMPLES.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

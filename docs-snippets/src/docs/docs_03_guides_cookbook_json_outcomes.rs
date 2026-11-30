@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_json_outcomes.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_json_outcomes.md:34
+// docs/03_guides/cookbook_json_outcomes.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -33,7 +33,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_json_outcomes.md:81
+// docs/03_guides/cookbook_json_outcomes.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -73,7 +73,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_json_outcomes.md:129
+// docs/03_guides/cookbook_json_outcomes.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -102,7 +102,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_json_outcomes.md:158
+// docs/03_guides/cookbook_json_outcomes.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -123,7 +123,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_json_outcomes.md:182
+// docs/03_guides/cookbook_json_outcomes.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -148,7 +148,7 @@ Outcome::next(())
 }
 }
 
-// docs/03_guides/cookbook_json_outcomes.md:212
+// docs/03_guides/cookbook_json_outcomes.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -162,7 +162,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_json_outcomes.md:227
+// docs/03_guides/cookbook_json_outcomes.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -178,7 +178,7 @@ Outcome::next(())
 }
 }
 
-// docs/03_guides/cookbook_json_outcomes.md:250
+// docs/03_guides/cookbook_json_outcomes.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -201,7 +201,7 @@ impl Transition<(), String> for BuildReport {
 }
 }
 
-// docs/03_guides/cookbook_json_outcomes.md:281
+// docs/03_guides/cookbook_json_outcomes.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

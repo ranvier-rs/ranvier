@@ -1,6 +1,6 @@
 // Generated from docs/04_tutorials/tutorial_todo_api.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/04_tutorials/tutorial_todo_api.md:41
+// docs/04_tutorials/tutorial_todo_api.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -43,7 +43,7 @@ impl TodoStore {
 }
 }
 
-// docs/04_tutorials/tutorial_todo_api.md:109
+// docs/04_tutorials/tutorial_todo_api.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -106,7 +106,7 @@ impl Transition<CreateTodo, String> for CreateTodoHandler {
 }
 }
 
-// docs/04_tutorials/tutorial_todo_api.md:198
+// docs/04_tutorials/tutorial_todo_api.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

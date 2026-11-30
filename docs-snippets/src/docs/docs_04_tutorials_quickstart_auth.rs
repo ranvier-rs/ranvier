@@ -1,6 +1,6 @@
 // Generated from docs/04_tutorials/quickstart_auth.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/04_tutorials/quickstart_auth.md:35
+// docs/04_tutorials/quickstart_auth.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -29,7 +29,7 @@ fn issue_token(subject: &str, roles: Vec<&str>) -> String {
 }
 }
 
-// docs/04_tutorials/quickstart_auth.md:68
+// docs/04_tutorials/quickstart_auth.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -82,7 +82,7 @@ fn verify_jwt(authorization: &str) -> Result<IamIdentity, String> {
 }
 }
 
-// docs/04_tutorials/quickstart_auth.md:130
+// docs/04_tutorials/quickstart_auth.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

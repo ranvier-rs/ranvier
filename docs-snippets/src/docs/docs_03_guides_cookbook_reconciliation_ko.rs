@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_reconciliation_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_reconciliation_ko.md:23
+// docs/03_guides/cookbook_reconciliation_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -44,9 +44,9 @@ pub struct ReconciliationReport {
 }
 }
 
-// docs/03_guides/cookbook_reconciliation_ko.md:75: same code as docs/03_guides/cookbook_reconciliation.md:76
+// docs/03_guides/cookbook_reconciliation_ko.md block 02: same code as docs/03_guides/cookbook_reconciliation.md block 02
 
-// docs/03_guides/cookbook_reconciliation_ko.md:92
+// docs/03_guides/cookbook_reconciliation_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -62,7 +62,7 @@ fn fuzzy_reference_match(internal: &SourceRecord, external: &SourceRecord) -> f6
 }
 }
 
-// docs/03_guides/cookbook_reconciliation_ko.md:110
+// docs/03_guides/cookbook_reconciliation_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -86,11 +86,11 @@ fn amount_match(internal: &SourceRecord, external: &SourceRecord) -> f64 {
 }
 }
 
-// docs/03_guides/cookbook_reconciliation_ko.md:136: same code as docs/03_guides/cookbook_reconciliation.md:137
+// docs/03_guides/cookbook_reconciliation_ko.md block 05: same code as docs/03_guides/cookbook_reconciliation.md block 05
 
-// docs/03_guides/cookbook_reconciliation_ko.md:163: same code as docs/03_guides/cookbook_reconciliation.md:164
+// docs/03_guides/cookbook_reconciliation_ko.md block 06: same code as docs/03_guides/cookbook_reconciliation.md block 06
 
-// docs/03_guides/cookbook_reconciliation_ko.md:220
+// docs/03_guides/cookbook_reconciliation_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -233,7 +233,7 @@ impl Transition<ReconciliationInput, ReconciliationReport> for ReconcileTransiti
 }
 }
 
-// docs/03_guides/cookbook_reconciliation_ko.md:381
+// docs/03_guides/cookbook_reconciliation_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -280,9 +280,9 @@ let recon_pipeline = Axon::typed::<ReconciliationInput, String>("reconcile")
 }
 }
 
-// docs/03_guides/cookbook_reconciliation_ko.md:423: same code as docs/03_guides/cookbook_reconciliation.md:424
+// docs/03_guides/cookbook_reconciliation_ko.md block 09: same code as docs/03_guides/cookbook_reconciliation.md block 09
 
-// docs/03_guides/cookbook_reconciliation_ko.md:519
+// docs/03_guides/cookbook_reconciliation_ko.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -362,9 +362,9 @@ let audited_recon = Axon::typed::<ReconciliationInput, String>("audited-recon")
 }
 }
 
-// docs/03_guides/cookbook_reconciliation_ko.md:614: same code as docs/03_guides/cookbook_reconciliation.md:615
+// docs/03_guides/cookbook_reconciliation_ko.md block 11: same code as docs/03_guides/cookbook_reconciliation.md block 11
 
-// docs/03_guides/cookbook_reconciliation_ko.md:682
+// docs/03_guides/cookbook_reconciliation_ko.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

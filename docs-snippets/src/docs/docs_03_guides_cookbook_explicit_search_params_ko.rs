@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_explicit_search_params_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_explicit_search_params_ko.md:26
+// docs/03_guides/cookbook_explicit_search_params_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -30,9 +30,9 @@ async fn list_items(_: (), _: &(), bus: &mut Bus) -> Outcome<Paginated<Item>, St
 }
 }
 
-// docs/03_guides/cookbook_explicit_search_params_ko.md:72: same code as docs/03_guides/cookbook_explicit_search_params.md:72
+// docs/03_guides/cookbook_explicit_search_params_ko.md block 02: same code as docs/03_guides/cookbook_explicit_search_params.md block 02
 
-// docs/03_guides/cookbook_explicit_search_params_ko.md:120
+// docs/03_guides/cookbook_explicit_search_params_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

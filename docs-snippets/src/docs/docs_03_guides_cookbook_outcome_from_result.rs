@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_outcome_from_result.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_outcome_from_result.md:23
+// docs/03_guides/cookbook_outcome_from_result.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -19,7 +19,7 @@ let outcome: Outcome<Vec<User>, String> = Outcome::from_result(result);
 }
 }
 
-// docs/03_guides/cookbook_outcome_from_result.md:48
+// docs/03_guides/cookbook_outcome_from_result.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -36,7 +36,7 @@ let outcome: Outcome<Vec<Department>, String> = Outcome::from_result_ctx(
 }
 }
 
-// docs/03_guides/cookbook_outcome_from_result.md:70
+// docs/03_guides/cookbook_outcome_from_result.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -63,7 +63,7 @@ async fn get_dept(_: (), _: &(), bus: &mut Bus) -> Outcome<Department, String> {
 }
 }
 
-// docs/03_guides/cookbook_outcome_from_result.md:115
+// docs/03_guides/cookbook_outcome_from_result.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

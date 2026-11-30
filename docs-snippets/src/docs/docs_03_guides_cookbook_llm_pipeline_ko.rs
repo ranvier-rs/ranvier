@@ -1,12 +1,12 @@
 // Generated from docs/03_guides/cookbook_llm_pipeline_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_llm_pipeline_ko.md:74: same code as docs/03_guides/cookbook_llm_pipeline.md:75
+// docs/03_guides/cookbook_llm_pipeline_ko.md block 01: same code as docs/03_guides/cookbook_llm_pipeline.md block 01
 
-// docs/03_guides/cookbook_llm_pipeline_ko.md:100: same code as docs/03_guides/cookbook_llm_pipeline.md:101
+// docs/03_guides/cookbook_llm_pipeline_ko.md block 02: same code as docs/03_guides/cookbook_llm_pipeline.md block 02
 
-// docs/03_guides/cookbook_llm_pipeline_ko.md:170: same code as docs/03_guides/cookbook_llm_pipeline.md:173
+// docs/03_guides/cookbook_llm_pipeline_ko.md block 03: same code as docs/03_guides/cookbook_llm_pipeline.md block 03
 
-// docs/03_guides/cookbook_llm_pipeline_ko.md:211
+// docs/03_guides/cookbook_llm_pipeline_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -28,18 +28,18 @@ fn message_text(message: &UserMessage) -> &str {
 }
 }
 
-// docs/03_guides/cookbook_llm_pipeline_ko.md:256: same code as docs/03_guides/cookbook_llm_pipeline.md:259
+// docs/03_guides/cookbook_llm_pipeline_ko.md block 05: same code as docs/03_guides/cookbook_llm_pipeline.md block 05
 
-// docs/03_guides/cookbook_llm_pipeline_ko.md:328: same code as docs/03_guides/cookbook_llm_pipeline.md:331
+// docs/03_guides/cookbook_llm_pipeline_ko.md block 06: same code as docs/03_guides/cookbook_llm_pipeline.md block 06
 
-// docs/03_guides/cookbook_llm_pipeline_ko.md:387
+// docs/03_guides/cookbook_llm_pipeline_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub enum LlmError { Provider(String) }
+pub enum PipelineError { Provider(String) }
 #[derive(Debug, Clone)]
 pub struct ChatRequest { pub message: String }
 #[derive(Debug, Clone)]
@@ -47,7 +47,7 @@ pub struct Intent { pub kind: String }
 pub struct Classification { pub raw: String, pub intent: Intent }
 pub struct LlmClient;
 impl LlmClient {
-    async fn classify(&self, _messages: &[Message]) -> Result<Classification, LlmError> { todo!() }
+    async fn classify(&self, _messages: &[Message]) -> Result<Classification, PipelineError> { todo!() }
 }
 pub struct AppResources { pub llm: LlmClient }
 pub struct ClassifyIntent;
@@ -62,7 +62,7 @@ struct Message {
 
 #[async_trait]
 impl Transition<ChatRequest, Intent> for ClassifyIntent {
-    type Error = LlmError;
+    type Error = PipelineError;
     type Resources = AppResources;
 
     async fn run(
@@ -98,14 +98,14 @@ impl Transition<ChatRequest, Intent> for ClassifyIntent {
 }
 }
 
-// docs/03_guides/cookbook_llm_pipeline_ko.md:493
+// docs/03_guides/cookbook_llm_pipeline_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub enum LlmError { InvalidInput(String), Timeout(String), Provider(String) }
+pub enum PipelineError { InvalidInput(String), Timeout(String), Provider(String) }
 #[derive(Clone, Default)]
 pub struct AppResources;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -125,9 +125,9 @@ macro_rules! stub_impl {
     ($name:ident: $from:ty => $to:ty) => {
         #[async_trait]
         impl Transition<$from, $to> for $name {
-            type Error = LlmError;
+            type Error = PipelineError;
             type Resources = AppResources;
-            async fn run(&self, _input: $from, _resources: &AppResources, _bus: &mut Bus) -> Outcome<$to, LlmError> {
+            async fn run(&self, _input: $from, _resources: &AppResources, _bus: &mut Bus) -> Outcome<$to, PipelineError> {
                 todo!()
             }
         }
@@ -152,7 +152,7 @@ async fn fetch_weather(_location: &str, _resources: &AppResources) -> ToolOutput
 async fn calculate(_expression: &str) -> ToolOutput { todo!() }
 #[async_trait]
 impl Transition<Intent, ToolResults> for ToolRouter {
-    type Error = LlmError;
+    type Error = PipelineError;
     type Resources = AppResources;
 
     async fn run(
@@ -183,14 +183,14 @@ impl Transition<Intent, ToolResults> for ToolRouter {
 }
 }
 
-// docs/03_guides/cookbook_llm_pipeline_ko.md:579
+// docs/03_guides/cookbook_llm_pipeline_ko.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use async_trait::async_trait;
 use ranvier_core::prelude::*;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub enum LlmError { InvalidInput(String), Timeout(String), Provider(String) }
+pub enum PipelineError { InvalidInput(String), Timeout(String), Provider(String) }
 #[derive(Clone, Default)]
 pub struct AppResources;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -210,9 +210,9 @@ macro_rules! stub_impl {
     ($name:ident: $from:ty => $to:ty) => {
         #[async_trait]
         impl Transition<$from, $to> for $name {
-            type Error = LlmError;
+            type Error = PipelineError;
             type Resources = AppResources;
-            async fn run(&self, _input: $from, _resources: &AppResources, _bus: &mut Bus) -> Outcome<$to, LlmError> {
+            async fn run(&self, _input: $from, _resources: &AppResources, _bus: &mut Bus) -> Outcome<$to, PipelineError> {
                 todo!()
             }
         }
@@ -236,12 +236,12 @@ use std::time::Duration;
 #[derive(Debug, Clone)]
 struct PiiFindings(Vec<PiiField>);
 
-fn agent_pipeline() -> Axon<ChatRequest, ChatResponse, LlmError, AppResources> {
-    Axon::<ChatRequest, ChatRequest, LlmError, AppResources>::new("llm-agent")
+fn agent_pipeline() -> Axon<ChatRequest, ChatResponse, PipelineError, AppResources> {
+    Axon::<ChatRequest, ChatRequest, PipelineError, AppResources>::new("llm-agent")
         // Stage 1: Input validation + PII field scan
         .then_fn("validate", |req: ChatRequest, bus: &mut Bus| {
             if req.message.is_empty() {
-                return Outcome::fault(LlmError::InvalidInput("빈 메시지".into()));
+                return Outcome::fault(PipelineError::InvalidInput("빈 메시지".into()));
             }
             let payload = serde_json::to_value(&req).unwrap_or_default();
             let pii = FieldNamePiiDetector::new().scan_value(&payload);
@@ -254,7 +254,7 @@ fn agent_pipeline() -> Axon<ChatRequest, ChatResponse, LlmError, AppResources> {
         .then_with_retry(ClassifyIntent, RetryPolicy::fixed(2, Duration::from_secs(1)))
         // Stage 3: Tool execution (with timeout)
         .then_with_timeout(ToolRouter, Duration::from_secs(30), || {
-            LlmError::Timeout("tool execution".into())
+            PipelineError::Timeout("tool execution".into())
         })
         // Stage 4: Response synthesis
         .then_with_retry(SynthesizeResponse, RetryPolicy::fixed(2, Duration::from_secs(1)))

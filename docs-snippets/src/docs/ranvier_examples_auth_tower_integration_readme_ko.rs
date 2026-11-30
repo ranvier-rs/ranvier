@@ -1,6 +1,6 @@
 // Generated from ranvier/examples/auth-tower-integration/README.ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/examples/auth-tower-integration/README.ko.md:39
+// ranvier/examples/auth-tower-integration/README.ko.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -16,6 +16,7 @@ fn _example(secret: String) {
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, trace::TraceLayer, timeout::TimeoutLayer};
 
+// ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -25,7 +26,7 @@ let service = ServiceBuilder::new()
 }
 }
 
-// ranvier/examples/auth-tower-integration/README.ko.md:107
+// ranvier/examples/auth-tower-integration/README.ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -42,7 +43,7 @@ let service = ServiceBuilder::new()
 }
 }
 
-// ranvier/examples/auth-tower-integration/README.ko.md:126
+// ranvier/examples/auth-tower-integration/README.ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -52,6 +53,7 @@ struct ranvier_adapter;
 #[derive(Clone)]
 struct existing_tower_app;
 fn _example(cors_layer: tower_http::cors::CorsLayer, jwt_auth_layer: tower::layer::util::Identity) {
+// ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
 let service = ServiceBuilder::new()
     .layer(cors_layer)
     .layer(jwt_auth_layer)
@@ -59,7 +61,7 @@ let service = ServiceBuilder::new()
 }
 }
 
-// ranvier/examples/auth-tower-integration/README.ko.md:397
+// ranvier/examples/auth-tower-integration/README.ko.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -74,6 +76,7 @@ fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
 fn _example(secret: String) {
 use tower_http::cors::CorsLayer;
 
+// ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(jwt_auth_layer(secret))
@@ -81,7 +84,7 @@ let service = ServiceBuilder::new()
 }
 }
 
-// ranvier/examples/auth-tower-integration/README.ko.md:421
+// ranvier/examples/auth-tower-integration/README.ko.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -96,6 +99,7 @@ fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
 fn _example(secret: String) {
 use tower_http::trace::TraceLayer;
 
+// ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
 let service = ServiceBuilder::new()
     .layer(TraceLayer::new_for_http())
     .layer(jwt_auth_layer(secret))
@@ -103,7 +107,7 @@ let service = ServiceBuilder::new()
 }
 }
 
-// ranvier/examples/auth-tower-integration/README.ko.md:444
+// ranvier/examples/auth-tower-integration/README.ko.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -118,6 +122,7 @@ fn _example(secret: String) {
 use tower::limit::RateLimitLayer;
 use std::time::Duration;
 
+// ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
 let service = ServiceBuilder::new()
     .layer(RateLimitLayer::new(100, Duration::from_secs(60)))
     .layer(jwt_auth_layer(secret))
@@ -125,7 +130,7 @@ let service = ServiceBuilder::new()
 }
 }
 
-// ranvier/examples/auth-tower-integration/README.ko.md:469
+// ranvier/examples/auth-tower-integration/README.ko.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -140,6 +145,7 @@ fn jwt_auth_layer(secret: String) -> tower::layer::util::Identity {
 fn _example(secret: String) {
 use tower_http::timeout::TimeoutLayer;
 
+// ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
 let service = ServiceBuilder::new()
     .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
     .layer(jwt_auth_layer(secret))

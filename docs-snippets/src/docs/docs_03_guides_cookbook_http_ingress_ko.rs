@@ -1,12 +1,12 @@
 // Generated from docs/03_guides/cookbook_http_ingress_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_http_ingress_ko.md:38: same code as docs/03_guides/cookbook_http_ingress.md:38
+// docs/03_guides/cookbook_http_ingress_ko.md block 01: same code as docs/03_guides/cookbook_http_ingress.md block 01
 
-// docs/03_guides/cookbook_http_ingress_ko.md:68: same code as docs/03_guides/cookbook_http_ingress.md:68
+// docs/03_guides/cookbook_http_ingress_ko.md block 02: same code as docs/03_guides/cookbook_http_ingress.md block 02
 
-// docs/03_guides/cookbook_http_ingress_ko.md:126: same code as docs/03_guides/cookbook_http_ingress.md:126
+// docs/03_guides/cookbook_http_ingress_ko.md block 03: same code as docs/03_guides/cookbook_http_ingress.md block 03
 
-// docs/03_guides/cookbook_http_ingress_ko.md:159
+// docs/03_guides/cookbook_http_ingress_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -23,11 +23,11 @@ let uuid: Option<uuid::Uuid> = bus.get_cloned::<PathParams>().ok()
 }
 }
 
-// docs/03_guides/cookbook_http_ingress_ko.md:188: same code as docs/03_guides/cookbook_http_ingress.md:189
+// docs/03_guides/cookbook_http_ingress_ko.md block 05: same code as docs/03_guides/cookbook_http_ingress.md block 05
 
-// docs/03_guides/cookbook_http_ingress_ko.md:228: same code as docs/03_guides/cookbook_http_ingress.md:229
+// docs/03_guides/cookbook_http_ingress_ko.md block 06: same code as docs/03_guides/cookbook_http_ingress.md block 06
 
-// docs/03_guides/cookbook_http_ingress_ko.md:259
+// docs/03_guides/cookbook_http_ingress_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -65,11 +65,11 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress_ko.md:309: same code as docs/03_guides/cookbook_http_ingress.md:310
+// docs/03_guides/cookbook_http_ingress_ko.md block 08: same code as docs/03_guides/cookbook_http_ingress.md block 08
 
-// docs/03_guides/cookbook_http_ingress_ko.md:333: same code as docs/03_guides/cookbook_http_ingress.md:334
+// docs/03_guides/cookbook_http_ingress_ko.md block 09: same code as docs/03_guides/cookbook_http_ingress.md block 09
 
-// docs/03_guides/cookbook_http_ingress_ko.md:362
+// docs/03_guides/cookbook_http_ingress_ko.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -99,7 +99,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress_ko.md:404
+// docs/03_guides/cookbook_http_ingress_ko.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -115,10 +115,10 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_http_ingress_ko.md:425: same code as docs/03_guides/cookbook_http_ingress.md:427
+// docs/03_guides/cookbook_http_ingress_ko.md block 12: same code as docs/03_guides/cookbook_http_ingress.md block 12
 
-// docs/03_guides/cookbook_http_ingress_ko.md:450: same code as docs/03_guides/cookbook_http_ingress.md:452
+// docs/03_guides/cookbook_http_ingress_ko.md block 13: same code as docs/03_guides/cookbook_http_ingress.md block 13
 
-// docs/03_guides/cookbook_http_ingress_ko.md:468: same code as docs/03_guides/cookbook_http_ingress.md:470
+// docs/03_guides/cookbook_http_ingress_ko.md block 14: same code as docs/03_guides/cookbook_http_ingress.md block 14
 
-// docs/03_guides/cookbook_http_ingress_ko.md:499: same code as docs/03_guides/cookbook_http_ingress.md:501
+// docs/03_guides/cookbook_http_ingress_ko.md block 15: same code as docs/03_guides/cookbook_http_ingress.md block 15

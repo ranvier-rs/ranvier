@@ -1,6 +1,6 @@
 // Generated from ranvier/extensions/openapi/README.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/extensions/openapi/README.md:26
+// ranvier/extensions/openapi/README.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -29,7 +29,7 @@ let openapi = OpenApiGenerator::from_ingress(&ingress)
 }
 }
 
-// ranvier/extensions/openapi/README.md:76
+// ranvier/extensions/openapi/README.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

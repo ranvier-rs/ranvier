@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook/auth.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook/auth.md:28
+// docs/03_guides/cookbook/auth.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -15,7 +15,7 @@ pub struct Claims {
 }
 }
 
-// docs/03_guides/cookbook/auth.md:46
+// docs/03_guides/cookbook/auth.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -45,7 +45,7 @@ pub fn create_jwt_token(user_id: &str, role: &str, secret: &str) -> Result<Strin
 }
 }
 
-// docs/03_guides/cookbook/auth.md:76
+// docs/03_guides/cookbook/auth.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -89,7 +89,7 @@ pub async fn login(
 }
 }
 
-// docs/03_guides/cookbook/auth.md:124
+// docs/03_guides/cookbook/auth.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -108,7 +108,7 @@ pub fn verify_jwt_token(token: &str, secret: &str) -> Result<Claims, String> {
 }
 }
 
-// docs/03_guides/cookbook/auth.md:147
+// docs/03_guides/cookbook/auth.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -124,7 +124,7 @@ pub fn inject_claims_to_bus(token: &str, secret: &str, bus: &mut Bus) -> Result<
 }
 }
 
-// docs/03_guides/cookbook/auth.md:168
+// docs/03_guides/cookbook/auth.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -153,7 +153,7 @@ async fn setup_auth_middleware() -> HttpIngress<()> {
 }
 }
 
-// docs/03_guides/cookbook/auth.md:201
+// docs/03_guides/cookbook/auth.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -188,7 +188,7 @@ pub async fn get_profile(
 }
 }
 
-// docs/03_guides/cookbook/auth.md:237
+// docs/03_guides/cookbook/auth.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -221,7 +221,7 @@ pub fn has_any_role(bus: &ranvier_core::Bus, allowed_roles: &[&str]) -> Result<C
 }
 }
 
-// docs/03_guides/cookbook/auth.md:275
+// docs/03_guides/cookbook/auth.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -256,7 +256,7 @@ pub async fn admin_dashboard(
 }
 }
 
-// docs/03_guides/cookbook/auth.md:311
+// docs/03_guides/cookbook/auth.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -291,7 +291,7 @@ pub async fn generate_report(
 }
 }
 
-// docs/03_guides/cookbook/auth.md:341
+// docs/03_guides/cookbook/auth.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -489,7 +489,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 }
 
-// docs/03_guides/cookbook/auth.md:619
+// docs/03_guides/cookbook/auth.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -505,7 +505,7 @@ let claims = Claims {
 }
 }
 
-// docs/03_guides/cookbook/auth.md:665
+// docs/03_guides/cookbook/auth.md block 14
 #[rustfmt::skip]
 mod b14 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

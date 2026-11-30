@@ -1,6 +1,6 @@
 // Generated from docs/manual/05_DATABASE_INTEGRATION.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/manual/05_DATABASE_INTEGRATION.md:20
+// docs/manual/05_DATABASE_INTEGRATION.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -23,7 +23,7 @@ async fn init_pool(database_url: &str) -> anyhow::Result<DbPool> {
 }
 }
 
-// docs/manual/05_DATABASE_INTEGRATION.md:58
+// docs/manual/05_DATABASE_INTEGRATION.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -52,7 +52,7 @@ async fn list_users(_: (), _: &(), bus: &mut Bus) -> Outcome<Vec<User>, String> 
 }
 }
 
-// docs/manual/05_DATABASE_INTEGRATION.md:158
+// docs/manual/05_DATABASE_INTEGRATION.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -134,7 +134,7 @@ for binding in query.bindings {
 }
 }
 
-// docs/manual/05_DATABASE_INTEGRATION.md:192
+// docs/manual/05_DATABASE_INTEGRATION.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

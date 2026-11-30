@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/use_cases.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/use_cases.md:40
+// docs/03_guides/use_cases.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -30,7 +30,7 @@ let order = Axon::typed::<OrderRequest, String>("order-saga")
 }
 }
 
-// docs/03_guides/use_cases.md:72
+// docs/03_guides/use_cases.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -53,22 +53,22 @@ let screening = Axon::typed::<CustomerApplication, String>("kyc-screening")
 }
 }
 
-// docs/03_guides/use_cases.md:104
+// docs/03_guides/use_cases.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
-struct Query;
+struct UserQuery;
 macro_rules! steps {
     ($($name:ident),*) => {$(
         #[transition]
-        async fn $name(input: Query) -> Outcome<Query, String> { Outcome::Next(input) }
+        async fn $name(input: UserQuery) -> Outcome<UserQuery, String> { Outcome::Next(input) }
     )*};
 }
 steps!(classify_intent, select_tool, execute_tool, format_response);
 fn build() {
-let pipeline = Axon::typed::<Query, String>("agent-pipeline")
+let pipeline = Axon::typed::<UserQuery, String>("agent-pipeline")
     .then(classify_intent)
     .then(select_tool)
     .then(execute_tool)
@@ -76,7 +76,7 @@ let pipeline = Axon::typed::<Query, String>("agent-pipeline")
 }
 }
 
-// docs/03_guides/use_cases.md:136
+// docs/03_guides/use_cases.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -98,7 +98,7 @@ let iot = Axon::typed::<SensorReading, String>("iot-decision")
 }
 }
 
-// docs/03_guides/use_cases.md:166
+// docs/03_guides/use_cases.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -121,7 +121,7 @@ let triage = Axon::typed::<PatientIntake, String>("triage")
 }
 }
 
-// docs/03_guides/use_cases.md:197
+// docs/03_guides/use_cases.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

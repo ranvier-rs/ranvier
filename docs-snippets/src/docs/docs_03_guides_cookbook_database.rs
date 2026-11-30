@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook/database.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook/database.md:20
+// docs/03_guides/cookbook/database.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -30,7 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 }
 
-// docs/03_guides/cookbook/database.md:66
+// docs/03_guides/cookbook/database.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -128,7 +128,7 @@ async fn create_user(
 }
 }
 
-// docs/03_guides/cookbook/database.md:168
+// docs/03_guides/cookbook/database.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -160,7 +160,7 @@ async fn my_transition(
 }
 }
 
-// docs/03_guides/cookbook/database.md:207
+// docs/03_guides/cookbook/database.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -233,7 +233,7 @@ async fn transfer_credits(
 }
 }
 
-// docs/03_guides/cookbook/database.md:282
+// docs/03_guides/cookbook/database.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -288,7 +288,7 @@ async fn complex_operation(
 }
 }
 
-// docs/03_guides/cookbook/database.md:377
+// docs/03_guides/cookbook/database.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -343,7 +343,61 @@ impl ActiveModelBehavior for ActiveModel {}
 }
 }
 
-// docs/03_guides/cookbook/database.md:462
+// docs/03_guides/cookbook/database.md block 07
+#[rustfmt::skip]
+mod b07 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
+use sea_orm_migration::prelude::*;
+
+#[derive(DeriveMigrationName)]
+pub struct Migration;
+
+#[async_trait::async_trait]
+impl MigrationTrait for Migration {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .create_table(
+                Table::create()
+                    .table(Users::Table)
+                    .if_not_exists()
+                    .col(
+                        ColumnDef::new(Users::Id)
+                            .integer()
+                            .not_null()
+                            .auto_increment()
+                            .primary_key(),
+                    )
+                    .col(ColumnDef::new(Users::Name).string().not_null())
+                    .col(ColumnDef::new(Users::Email).string().not_null().unique_key())
+                    .col(
+                        ColumnDef::new(Users::CreatedAt)
+                            .timestamp()
+                            .not_null()
+                            .default(Expr::current_timestamp()),
+                    )
+                    .to_owned(),
+            )
+            .await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(Users::Table).to_owned())
+            .await
+    }
+}
+
+#[derive(DeriveIden)]
+enum Users {
+    Table,
+    Id,
+    Name,
+    Email,
+    CreatedAt,
+}
+}
+
+// docs/03_guides/cookbook/database.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -435,7 +489,7 @@ async fn create_user_orm(
 }
 }
 
-// docs/03_guides/cookbook/database.md:559
+// docs/03_guides/cookbook/database.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -484,7 +538,7 @@ impl DbPool {
 }
 }
 
-// docs/03_guides/cookbook/database.md:674
+// docs/03_guides/cookbook/database.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -692,7 +746,7 @@ async fn delete_user(
 }
 }
 
-// docs/03_guides/cookbook/database.md:887
+// docs/03_guides/cookbook/database.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -775,7 +829,7 @@ async fn list_users_paginated(
 }
 }
 
-// docs/03_guides/cookbook/database.md:969
+// docs/03_guides/cookbook/database.md block 13
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -797,7 +851,7 @@ async fn pool_stats(
 }
 }
 
-// docs/03_guides/cookbook/database.md:1047
+// docs/03_guides/cookbook/database.md block 15
 #[rustfmt::skip]
 mod b15 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -853,7 +907,7 @@ async fn get_user_internal(bus: &ranvier_core::Bus) -> Result<User, AppError> {
 }
 }
 
-// docs/03_guides/cookbook/database.md:1107
+// docs/03_guides/cookbook/database.md block 16
 #[rustfmt::skip]
 mod b16 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -865,7 +919,7 @@ PgPoolOptions::new()
 }
 }
 
-// docs/03_guides/cookbook/database.md:1123
+// docs/03_guides/cookbook/database.md block 17
 #[rustfmt::skip]
 mod b17 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -884,7 +938,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook/database.md:1150
+// docs/03_guides/cookbook/database.md block 18
 #[rustfmt::skip]
 mod b18 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

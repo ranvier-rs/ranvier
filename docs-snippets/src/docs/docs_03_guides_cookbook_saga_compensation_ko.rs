@@ -1,8 +1,8 @@
 // Generated from docs/03_guides/cookbook_saga_compensation_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_saga_compensation_ko.md:51: same code as docs/03_guides/cookbook_saga_compensation.md:52
+// docs/03_guides/cookbook_saga_compensation_ko.md block 01: same code as docs/03_guides/cookbook_saga_compensation.md block 01
 
-// docs/03_guides/cookbook_saga_compensation_ko.md:113
+// docs/03_guides/cookbook_saga_compensation_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -83,7 +83,7 @@ impl Transition<OrderItems, ()> for ReleaseInventory {
 }
 }
 
-// docs/03_guides/cookbook_saga_compensation_ko.md:211
+// docs/03_guides/cookbook_saga_compensation_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -138,7 +138,7 @@ impl Transition<PaymentRequest, ()> for RefundPayment {
 }
 }
 
-// docs/03_guides/cookbook_saga_compensation_ko.md:289
+// docs/03_guides/cookbook_saga_compensation_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -178,7 +178,7 @@ let pipeline = Axon::simple::<String>("mixed-pipeline")
 }
 }
 
-// docs/03_guides/cookbook_saga_compensation_ko.md:327
+// docs/03_guides/cookbook_saga_compensation_ko.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -227,9 +227,9 @@ impl Transition<PaymentRequest, ()> for RefundPayment {
 }
 }
 
-// docs/03_guides/cookbook_saga_compensation_ko.md:398: same code as docs/03_guides/cookbook_saga_compensation.md:399
+// docs/03_guides/cookbook_saga_compensation_ko.md block 06: same code as docs/03_guides/cookbook_saga_compensation.md block 06
 
-// docs/03_guides/cookbook_saga_compensation_ko.md:450
+// docs/03_guides/cookbook_saga_compensation_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

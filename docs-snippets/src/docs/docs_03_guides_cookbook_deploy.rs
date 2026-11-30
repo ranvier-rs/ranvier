@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook/deploy.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook/deploy.md:77
+// docs/03_guides/cookbook/deploy.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -34,7 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 }
 
-// docs/03_guides/cookbook/deploy.md:428
+// docs/03_guides/cookbook/deploy.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -82,7 +82,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 }
 
-// docs/03_guides/cookbook/deploy.md:483
+// docs/03_guides/cookbook/deploy.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -138,7 +138,7 @@ async fn run_healthcheck() -> Result<()> {
 }
 }
 
-// docs/03_guides/cookbook/deploy.md:734
+// docs/03_guides/cookbook/deploy.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -190,14 +190,14 @@ fn validate_required_env_vars(profile: &str, config: &RanvierConfig) -> Result<(
 }
 }
 
-// docs/03_guides/cookbook/deploy.md:961
+// docs/03_guides/cookbook/deploy.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 mod config {
-    pub struct AppConfig { pub profile: String, pub server: ServerConfig, pub logging: LoggingConfig, pub database_url: String, pub redis_url: String }
-    pub struct ServerConfig { pub host: String, pub port: u16, pub shutdown_timeout_secs: u64 }
-    pub struct LoggingConfig { pub format: String, pub level: String }
+    pub struct AppConfig { pub profile: String, pub server: AppServerConfig, pub logging: AppLoggingConfig, pub database_url: String, pub redis_url: String }
+    pub struct AppServerConfig { pub host: String, pub port: u16, pub shutdown_timeout_secs: u64 }
+    pub struct AppLoggingConfig { pub format: String, pub level: String }
     impl AppConfig { pub fn load() -> anyhow::Result<Self> { todo!() } }
 }
 mod db {
@@ -384,7 +384,7 @@ fn init_logging(config: &AppConfig) {
 }
 }
 
-// docs/03_guides/cookbook/deploy.md:1112
+// docs/03_guides/cookbook/deploy.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -394,21 +394,21 @@ use std::env;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     pub profile: String,
-    pub server: ServerConfig,
-    pub logging: LoggingConfig,
+    pub server: AppServerConfig,
+    pub logging: AppLoggingConfig,
     pub database_url: String,
     pub redis_url: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ServerConfig {
+pub struct AppServerConfig {
     pub host: String,
     pub port: u16,
     pub shutdown_timeout_secs: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LoggingConfig {
+pub struct AppLoggingConfig {
     pub format: String,
     pub level: String,
 }
@@ -417,7 +417,7 @@ impl AppConfig {
     pub fn load() -> anyhow::Result<Self> {
         let profile = env::var("RANVIER_PROFILE").unwrap_or_else(|_| "dev".to_string());
 
-        let server = ServerConfig {
+        let server = AppServerConfig {
             host: env::var("RANVIER_SERVER_HOST").unwrap_or_else(|_| "0.0.0.0".to_string()),
             port: env::var("RANVIER_SERVER_PORT")
                 .ok()
@@ -426,7 +426,7 @@ impl AppConfig {
             shutdown_timeout_secs: 30,
         };
 
-        let logging = LoggingConfig {
+        let logging = AppLoggingConfig {
             format: env::var("RANVIER_LOGGING_FORMAT").unwrap_or_else(|_| "pretty".to_string()),
             level: env::var("RANVIER_LOGGING_LEVEL").unwrap_or_else(|_| "info".to_string()),
         };
@@ -448,7 +448,7 @@ impl AppConfig {
 }
 }
 
-// docs/03_guides/cookbook/deploy.md:1175
+// docs/03_guides/cookbook/deploy.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -545,7 +545,7 @@ pub async fn delete(bus: &mut Bus) -> Outcome<serde_json::Value, String> {
 }
 }
 
-// docs/03_guides/cookbook/deploy.md:1271
+// docs/03_guides/cookbook/deploy.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -566,7 +566,7 @@ pub async fn check_redis(client: RedisClient) -> Result<(), redis::RedisError> {
 }
 }
 
-// docs/03_guides/cookbook/deploy.md:1291
+// docs/03_guides/cookbook/deploy.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

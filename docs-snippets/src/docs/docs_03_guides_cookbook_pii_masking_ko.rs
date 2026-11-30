@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_pii_masking_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_pii_masking_ko.md:23
+// docs/03_guides/cookbook_pii_masking_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -55,7 +55,7 @@ pub fn pii_patterns() -> Vec<PiiPattern> {
 }
 }
 
-// docs/03_guides/cookbook_pii_masking_ko.md:81
+// docs/03_guides/cookbook_pii_masking_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -102,7 +102,7 @@ pub fn apply_mask(value: &str, strategy: MaskingStrategy) -> String {
 }
 }
 
-// docs/03_guides/cookbook_pii_masking_ko.md:139
+// docs/03_guides/cookbook_pii_masking_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -235,7 +235,7 @@ impl Transition<String, String> for PiiScanGuard {
 }
 }
 
-// docs/03_guides/cookbook_pii_masking_ko.md:285
+// docs/03_guides/cookbook_pii_masking_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -326,7 +326,7 @@ impl Transition<serde_json::Value, serde_json::Value> for JsonPiiScanGuard {
 }
 }
 
-// docs/03_guides/cookbook_pii_masking_ko.md:391
+// docs/03_guides/cookbook_pii_masking_ko.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -365,7 +365,7 @@ let pii_protected_pipeline = Axon::typed::<String, String>("pii-protected")
 }
 }
 
-// docs/03_guides/cookbook_pii_masking_ko.md:438
+// docs/03_guides/cookbook_pii_masking_ko.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -430,7 +430,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_pii_masking_ko.md:510
+// docs/03_guides/cookbook_pii_masking_ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -491,7 +491,7 @@ let audited_pii_pipeline = Axon::typed::<String, String>("audited-pii")
 }
 }
 
-// docs/03_guides/cookbook_pii_masking_ko.md:573
+// docs/03_guides/cookbook_pii_masking_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

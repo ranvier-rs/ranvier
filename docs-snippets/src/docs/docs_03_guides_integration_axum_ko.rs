@@ -1,8 +1,8 @@
 // Generated from docs/03_guides/integration_axum_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/integration_axum_ko.md:35: same code as docs/03_guides/integration_axum.md:37
+// docs/03_guides/integration_axum_ko.md block 01: same code as docs/03_guides/integration_axum.md block 01
 
-// docs/03_guides/integration_axum_ko.md:123
+// docs/03_guides/integration_axum_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -72,7 +72,7 @@ async fn process_order_saga(
 }
 }
 
-// docs/03_guides/integration_axum_ko.md:182
+// docs/03_guides/integration_axum_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

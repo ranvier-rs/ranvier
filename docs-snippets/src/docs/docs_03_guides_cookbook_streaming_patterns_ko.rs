@@ -1,8 +1,8 @@
 // Generated from docs/03_guides/cookbook_streaming_patterns_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_streaming_patterns_ko.md:31: same code as docs/03_guides/cookbook_streaming_patterns.md:29
+// docs/03_guides/cookbook_streaming_patterns_ko.md block 01: same code as docs/03_guides/cookbook_streaming_patterns.md block 01
 
-// docs/03_guides/cookbook_streaming_patterns_ko.md:106
+// docs/03_guides/cookbook_streaming_patterns_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -37,13 +37,13 @@ let pipeline = Axon::typed::<ChatRequest, String>("chat-stream")
 }
 }
 
-// docs/03_guides/cookbook_streaming_patterns_ko.md:147: same code as docs/03_guides/cookbook_streaming_patterns.md:145
+// docs/03_guides/cookbook_streaming_patterns_ko.md block 03: same code as docs/03_guides/cookbook_streaming_patterns.md block 03
 
-// docs/03_guides/cookbook_streaming_patterns_ko.md:220: same code as docs/03_guides/cookbook_streaming_patterns.md:221
+// docs/03_guides/cookbook_streaming_patterns_ko.md block 04: same code as docs/03_guides/cookbook_streaming_patterns.md block 04
 
-// docs/03_guides/cookbook_streaming_patterns_ko.md:271: same code as docs/03_guides/cookbook_streaming_patterns.md:272
+// docs/03_guides/cookbook_streaming_patterns_ko.md block 05: same code as docs/03_guides/cookbook_streaming_patterns.md block 05
 
-// docs/03_guides/cookbook_streaming_patterns_ko.md:336
+// docs/03_guides/cookbook_streaming_patterns_ko.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -78,9 +78,9 @@ Ranvier::http()
 }
 }
 
-// docs/03_guides/cookbook_streaming_patterns_ko.md:390: same code as docs/03_guides/cookbook_streaming_patterns.md:395
+// docs/03_guides/cookbook_streaming_patterns_ko.md block 07: same code as docs/03_guides/cookbook_streaming_patterns.md block 07
 
-// docs/03_guides/cookbook_streaming_patterns_ko.md:441
+// docs/03_guides/cookbook_streaming_patterns_ko.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -112,7 +112,7 @@ assert_eq!(collected.items.len(), 15);
 }
 }
 
-// docs/03_guides/cookbook_streaming_patterns_ko.md:480
+// docs/03_guides/cookbook_streaming_patterns_ko.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

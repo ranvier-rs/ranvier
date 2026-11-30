@@ -1,6 +1,6 @@
 // Generated from ranvier/docs/MIGRATION.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/docs/MIGRATION.md:58
+// ranvier/docs/MIGRATION.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -21,7 +21,7 @@ let axon: InfallibleAxon<String, String> = Axon::new("Demo");
 }
 }
 
-// ranvier/docs/MIGRATION.md:84
+// ranvier/docs/MIGRATION.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -44,7 +44,7 @@ impl Transition<Input, Output> for MyNode {
 }
 }
 
-// ranvier/docs/MIGRATION.md:114
+// ranvier/docs/MIGRATION.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -56,7 +56,7 @@ Outcome::Next(Html("<h1>Hello</h1>".to_string()))
 }
 }
 
-// ranvier/docs/MIGRATION.md:152
+// ranvier/docs/MIGRATION.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -72,7 +72,7 @@ ingress
 }
 }
 
-// ranvier/docs/MIGRATION.md:232
+// ranvier/docs/MIGRATION.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -95,7 +95,7 @@ impl StaticAxon for LandingPage {
 }
 }
 
-// ranvier/docs/MIGRATION.md:273
+// ranvier/docs/MIGRATION.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -109,7 +109,7 @@ Ok(())
 }
 }
 
-// ranvier/docs/MIGRATION.md:307
+// ranvier/docs/MIGRATION.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -120,7 +120,7 @@ Axon::<(), (), String, ()>::new("MyFlow")
 }
 }
 
-// ranvier/docs/MIGRATION.md:329
+// ranvier/docs/MIGRATION.md block 14
 #[rustfmt::skip]
 mod b14 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

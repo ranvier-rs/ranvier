@@ -1,6 +1,6 @@
 // Generated from ranvier/SECURITY.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/SECURITY.md:37
+// ranvier/SECURITY.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -16,6 +16,9 @@ impl ranvier_core::iam::IamVerifier for JwtVerifier {
 fn extract_bearer(request: &HttpRequest) -> &str { &request.authorization }
 use ranvier_core::iam::{AuthContext, AuthScheme, IamVerifier};
 use ranvier_core::prelude::*;
+
+// Your application types: HttpRequest, AuthError, extract_bearer(), and
+// JwtVerifier (your IamVerifier implementation, inserted into the Bus at startup).
 
 #[derive(Clone)]
 struct AuthTransition;
@@ -45,7 +48,7 @@ impl Transition<HttpRequest, AuthContext> for AuthTransition {
 }
 }
 
-// ranvier/SECURITY.md:95
+// ranvier/SECURITY.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -60,7 +63,7 @@ let ingress = ingress.guard(CorsGuard::<()>::new(CorsConfig {
 }
 }
 
-// ranvier/SECURITY.md:130
+// ranvier/SECURITY.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -75,7 +78,7 @@ let email = Sensitive::new("user@example.com".to_string());
 }
 }
 
-// ranvier/SECURITY.md:154
+// ranvier/SECURITY.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -87,18 +90,18 @@ Ok(())
 }
 }
 
-// ranvier/SECURITY.md:172
+// ranvier/SECURITY.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier_core::prelude::*;
+use ranvier_audit::{AuditLogger, InMemoryAuditSink};
 struct PaymentGateway;
-struct AuditLogger;
 fn _example(bus: &mut Bus) {
 bus.set_access_policy("PaymentTransition", Some(
     BusAccessPolicy::allow_only(vec![
         BusTypeRef::of::<PaymentGateway>(),
-        BusTypeRef::of::<AuditLogger>(),
+        BusTypeRef::of::<AuditLogger<InMemoryAuditSink>>(),
     ])
 ));
 }

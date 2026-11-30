@@ -1,8 +1,8 @@
 // Generated from ranvier/README.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/README.md:78: same code as docs/03_guides/quickstart.md:39
+// ranvier/README.md block 01: same code as docs/03_guides/quickstart.md block 01
 
-// ranvier/README.md:160
+// ranvier/README.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_bus_patterns.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_bus_patterns.md:50
+// docs/03_guides/cookbook_bus_patterns.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -12,7 +12,7 @@ bus.insert::<String>("order-456".into());    // OrderId? Overwrites UserId!
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:65
+// docs/03_guides/cookbook_bus_patterns.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -38,7 +38,7 @@ let order = bus.read::<OrderId>();  // Some(OrderId("order-456"))
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:110
+// docs/03_guides/cookbook_bus_patterns.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -69,7 +69,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:142
+// docs/03_guides/cookbook_bus_patterns.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -102,7 +102,7 @@ impl Transition<(), Vec<User>> for ListUsers {
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:184
+// docs/03_guides/cookbook_bus_patterns.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -162,7 +162,7 @@ let order_pipeline = Axon::typed::<CreateOrder, String>("order-pipeline")
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:254
+// docs/03_guides/cookbook_bus_patterns.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -196,7 +196,7 @@ let circuit = Axon::simple::<String>("user-info")
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:299
+// docs/03_guides/cookbook_bus_patterns.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -226,7 +226,7 @@ bus.clear_access_policy();
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:348
+// docs/03_guides/cookbook_bus_patterns.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -267,7 +267,7 @@ async fn test_order_enrichment() {
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:386
+// docs/03_guides/cookbook_bus_patterns.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -281,7 +281,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:401
+// docs/03_guides/cookbook_bus_patterns.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -298,7 +298,7 @@ Outcome::next(())
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:428
+// docs/03_guides/cookbook_bus_patterns.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -318,7 +318,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:452
+// docs/03_guides/cookbook_bus_patterns.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -336,7 +336,7 @@ Outcome::next(())
 }
 }
 
-// docs/03_guides/cookbook_bus_patterns.md:473
+// docs/03_guides/cookbook_bus_patterns.md block 13
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

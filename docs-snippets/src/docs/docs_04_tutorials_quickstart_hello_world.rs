@@ -1,6 +1,6 @@
 // Generated from docs/04_tutorials/quickstart_hello_world.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/04_tutorials/quickstart_hello_world.md:42
+// docs/04_tutorials/quickstart_hello_world.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

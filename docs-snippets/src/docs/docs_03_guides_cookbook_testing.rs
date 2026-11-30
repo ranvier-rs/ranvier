@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook/testing.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook/testing.md:57
+// docs/03_guides/cookbook/testing.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -34,7 +34,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:90
+// docs/03_guides/cookbook/testing.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -68,7 +68,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:125
+// docs/03_guides/cookbook/testing.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -126,7 +126,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:184
+// docs/03_guides/cookbook/testing.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -163,7 +163,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:220
+// docs/03_guides/cookbook/testing.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -230,7 +230,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:294
+// docs/03_guides/cookbook/testing.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -290,7 +290,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:355
+// docs/03_guides/cookbook/testing.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -329,7 +329,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:393
+// docs/03_guides/cookbook/testing.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -388,7 +388,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:465
+// docs/03_guides/cookbook/testing.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -475,7 +475,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:553
+// docs/03_guides/cookbook/testing.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -524,7 +524,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:609
+// docs/03_guides/cookbook/testing.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -624,7 +624,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:950
+// docs/03_guides/cookbook/testing.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -677,7 +677,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:1004
+// docs/03_guides/cookbook/testing.md block 13
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -707,7 +707,7 @@ mod tests {
 }
 }
 
-// docs/03_guides/cookbook/testing.md:1035
+// docs/03_guides/cookbook/testing.md block 14
 #[rustfmt::skip]
 mod b14 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

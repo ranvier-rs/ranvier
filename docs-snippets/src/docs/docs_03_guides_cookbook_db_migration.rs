@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_db_migration.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_db_migration.md:241
+// docs/03_guides/cookbook_db_migration.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

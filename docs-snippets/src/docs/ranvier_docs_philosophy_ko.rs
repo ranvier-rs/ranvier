@@ -1,6 +1,6 @@
 // Generated from ranvier/docs/PHILOSOPHY.ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/docs/PHILOSOPHY.ko.md:62
+// ranvier/docs/PHILOSOPHY.ko.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -48,7 +48,7 @@ let pipeline = Axon::typed::<Request, AppError>("request-pipeline")
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:124
+// ranvier/docs/PHILOSOPHY.ko.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -89,7 +89,7 @@ async fn enrich_user(user: User, db: &Database) -> Outcome<EnrichedUser, AppErro
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:182
+// ranvier/docs/PHILOSOPHY.ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -100,11 +100,6 @@ struct Request { authorization: Option<String>, path: String }
 struct Response { body: String }
 impl Response {
     fn new(body: String) -> Self { Self { body } }
-}
-#[derive(Clone)]
-struct AuthContext { user_id: String, roles: Vec<String> }
-impl AuthContext {
-    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
 }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AuthError { MissingToken, InvalidToken, Unauthorized }
@@ -139,11 +134,11 @@ async fn handle_request(req: Request, bus: &mut Bus) -> Outcome<Response, AuthEr
     let Ok(auth) = bus.get_cloned::<AuthContext>() else {
         return Outcome::fault(AuthError::Unauthorized);
     };
-    Outcome::next(Response::new(format!("Hello, {}", auth.user_id)))
+    Outcome::next(Response::new(format!("Hello, {}", auth.subject)))
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:261
+// ranvier/docs/PHILOSOPHY.ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -154,11 +149,6 @@ struct Request { authorization: Option<String>, path: String }
 struct Response { body: String }
 impl Response {
     fn new(body: String) -> Self { Self { body } }
-}
-#[derive(Clone)]
-struct AuthContext { user_id: String, roles: Vec<String> }
-impl AuthContext {
-    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
 }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AuthError { MissingToken, InvalidToken, Unauthorized }
@@ -186,7 +176,7 @@ Ok(())
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:333
+// ranvier/docs/PHILOSOPHY.ko.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -211,7 +201,7 @@ async fn my_logic(input: Input) -> Outcome<Output, Error> {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:417
+// ranvier/docs/PHILOSOPHY.ko.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -232,6 +222,8 @@ use tower_http::{cors::CorsLayer, timeout::TimeoutLayer, trace::TraceLayer};
 use ranvier::prelude::*;
 
 // Tower가 인프라를 처리합니다 (CORS, 추적, 타임아웃)
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -247,7 +239,7 @@ async fn business_logic(req: Request) -> Outcome<Response, AppError> {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:488
+// ranvier/docs/PHILOSOPHY.ko.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -258,8 +250,6 @@ struct Response { body: String }
 impl Response {
     fn new(body: String) -> Self { Self { body } }
 }
-#[derive(Clone)]
-struct AuthContext { user_id: String }
 #[derive(Debug)]
 enum Error { Unauthenticated }
 fn legacy_auth_check(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
@@ -278,17 +268,18 @@ async fn new_feature(_input: (), bus: &mut Bus) -> Outcome<Response, Error> {
     let Ok(auth) = bus.get_cloned::<AuthContext>() else {
         return Outcome::fault(Error::Unauthenticated);
     };
-    Outcome::next(Response::new(format!("Hello, {}", auth.user_id)))
+    Outcome::next(Response::new(format!("Hello, {}", auth.subject)))
 }
 
-// 결합
+// 결합 (ranvier_pipeline: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스,
+// examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(auth_layer)  // Tower (레거시)
     .service(ranvier_pipeline);  // Ranvier (새로운)
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:532
+// ranvier/docs/PHILOSOPHY.ko.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -308,7 +299,7 @@ async fn axum_handler(
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:557
+// ranvier/docs/PHILOSOPHY.ko.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -325,7 +316,7 @@ async fn fetch_user(id: UserId, pool: &PgPool) -> Outcome<User, String> {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:626
+// ranvier/docs/PHILOSOPHY.ko.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -376,11 +367,12 @@ let pipeline = Axon::typed::<Order, OrderError>("order")
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:666
+// ranvier/docs/PHILOSOPHY.ko.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use std::sync::Mutex;
+use ranvier::prelude::AuthContext;
 struct Input;
 struct Output;
 impl From<Input> for Output {
@@ -388,7 +380,6 @@ impl From<Input> for Output {
 }
 #[derive(Debug)]
 struct Error;
-struct AuthContext;
 // ❌ 하지 마세요: Transition 대신 일반 함수
 async fn my_logic(input: Input) -> Result<Output, Error> {
     // Schematic에 표시되지 않음, .then()로 조합할 수 없음
@@ -400,7 +391,7 @@ static AUTH: Mutex<Option<AuthContext>> = Mutex::new(None);
 // 암시적 의존성, 테스트할 수 없음, 시각화되지 않음
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:711
+// ranvier/docs/PHILOSOPHY.ko.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -415,6 +406,8 @@ fn _example() {
 use tower::ServiceBuilder;
 use tower_http::cors::CorsLayer;
 
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .service(ranvier_handler);
@@ -443,7 +436,7 @@ async fn get_cached(key: String, cache: &redis::Client) -> Outcome<String, Strin
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:777
+// ranvier/docs/PHILOSOPHY.ko.md block 13
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -451,7 +444,6 @@ use ranvier::prelude::*;
 use tower::ServiceBuilder;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
 struct Request;
-struct AuthContext;
 #[derive(Debug)]
 enum AuthError { Unauthorized }
 fn verify_bearer(req: &Request) -> Option<AuthContext> { todo!(); }
@@ -473,13 +465,15 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError
 }
 
 // 옵션 B: Tower (생태계 방식, 시각화되지 않음)
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(ValidateRequestHeaderLayer::custom(check_authorization))
     .service(ranvier_handler);
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:819
+// ranvier/docs/PHILOSOPHY.ko.md block 14
 #[rustfmt::skip]
 mod b14 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -487,17 +481,17 @@ use ranvier::prelude::*;
 use std::path::{Path, PathBuf};
 struct Config { text: String }
 #[derive(Debug)]
-struct ConfigError(std::io::Error);
-impl From<std::io::Error> for ConfigError {
-    fn from(error: std::io::Error) -> Self { ConfigError(error) }
+struct LoadError(std::io::Error);
+impl From<std::io::Error> for LoadError {
+    fn from(error: std::io::Error) -> Self { LoadError(error) }
 }
 #[derive(Debug)]
-struct AppError(ConfigError);
-impl From<ConfigError> for AppError {
-    fn from(error: ConfigError) -> Self { AppError(error) }
+struct AppError(LoadError);
+impl From<LoadError> for AppError {
+    fn from(error: LoadError) -> Self { AppError(error) }
 }
 // 헬퍼 함수 (Transition 외부) — Result OK
-fn parse_config(path: &Path) -> Result<Config, ConfigError> {
+fn parse_config(path: &Path) -> Result<Config, LoadError> {
     let text = std::fs::read_to_string(path)?;
     Ok(Config { text })
 }
@@ -513,7 +507,7 @@ async fn load_config(path: PathBuf) -> Outcome<Config, AppError> {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:866
+// ranvier/docs/PHILOSOPHY.ko.md block 15
 #[rustfmt::skip]
 mod b15 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -527,10 +521,6 @@ struct Response { body: String }
 impl Response {
     fn new(body: String) -> Self { Self { body } }
 }
-#[derive(Clone)]
-struct AuthContext { user_id: String }
-#[derive(Clone)]
-struct TenantId(String);
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized }
 #[derive(Clone)]
@@ -542,7 +532,7 @@ async fn handler(req: Request, bus: &mut Bus) -> Outcome<Response, AppError> {
     let (Ok(auth), Ok(tenant)) = (bus.get_cloned::<AuthContext>(), bus.get_cloned::<TenantId>()) else {
         return Outcome::fault(AppError::Unauthorized);
     };
-    Outcome::next(Response::new(format!("{} @ {}", auth.user_id, tenant.0)))
+    Outcome::next(Response::new(format!("{} @ {}", auth.subject, tenant.as_str())))
 }
 
 // 전역 공유: Axum State (모든 요청에 대해 동일)
@@ -553,7 +543,7 @@ async fn axum_route(State(state): State<AppState>) -> String {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:960
+// ranvier/docs/PHILOSOPHY.ko.md block 16
 #[rustfmt::skip]
 mod b16 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -564,11 +554,6 @@ use tower_http::validate_request::ValidateRequestHeaderLayer;
 struct Request;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Response;
-#[derive(Clone)]
-struct AuthContext { subscribed: bool, roles: Vec<String> }
-impl AuthContext {
-    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
-}
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AuthError { InvalidToken, NoSubscription, Forbidden }
 fn verify_token(req: &Request) -> Option<AuthContext> { todo!(); }
@@ -581,6 +566,8 @@ fn require_secret_token(request: &mut http::Request<hyper::body::Incoming>) -> R
 struct ranvier_handler;
 fn _example() {
 // 간단한 경우: Tower 미들웨어 (시각화되지 않음)
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(ValidateRequestHeaderLayer::custom(require_secret_token))
     .service(ranvier_handler);
@@ -598,7 +585,7 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError
 #[transition]
 async fn check_subscription(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
     match bus.get_cloned::<AuthContext>() {
-        Ok(auth) if auth.subscribed => Outcome::next(req),
+        Ok(auth) if auth.has_role("subscriber") => Outcome::next(req),
         _ => Outcome::fault(AuthError::NoSubscription),
     }
 }
@@ -619,7 +606,7 @@ let pipeline = Axon::typed::<Request, AuthError>("protected")
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1019
+// ranvier/docs/PHILOSOPHY.ko.md block 17
 #[rustfmt::skip]
 mod b17 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -629,6 +616,8 @@ fn _example() {
 use tower::ServiceBuilder;
 use tower_http::cors::{CorsLayer, Any};
 
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(
         CorsLayer::new()
@@ -639,7 +628,7 @@ let app = ServiceBuilder::new()
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1063
+// ranvier/docs/PHILOSOPHY.ko.md block 18
 #[rustfmt::skip]
 mod b18 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -676,7 +665,7 @@ async fn update_balance(user: User, pool: &PgPool, bus: &mut Bus) -> Outcome<Use
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1125
+// ranvier/docs/PHILOSOPHY.ko.md block 19
 #[rustfmt::skip]
 mod b19 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -695,6 +684,8 @@ struct ranvier_handler;
 fn _example() {
 use tower_http::trace::TraceLayer;
 
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(TraceLayer::new_for_http())  // 자동 추적
     .service(ranvier_handler);
@@ -709,7 +700,7 @@ async fn process(input: Input) -> Outcome<Output, Error> {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1161
+// ranvier/docs/PHILOSOPHY.ko.md block 20
 #[rustfmt::skip]
 mod b20 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -737,7 +728,7 @@ let ingress = Ranvier::http::<()>().ws("/ws", move |mut socket, _resources, _bus
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1316
+// ranvier/docs/PHILOSOPHY.ko.md block 21
 #[rustfmt::skip]
 mod b21 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -775,7 +766,7 @@ async fn new_feature(_input: ()) -> Outcome<Response, Error> {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1349
+// ranvier/docs/PHILOSOPHY.ko.md block 22
 #[rustfmt::skip]
 mod b22 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -809,7 +800,7 @@ async fn main() -> std::io::Result<()> {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1387
+// ranvier/docs/PHILOSOPHY.ko.md block 23
 #[rustfmt::skip]
 mod b23 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -841,7 +832,7 @@ async fn axum_handler(State(pipeline): State<Arc<Axon<String, String, String>>>,
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1464
+// ranvier/docs/PHILOSOPHY.ko.md block 24
 #[rustfmt::skip]
 mod b24 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -887,7 +878,7 @@ let order_pipeline = Axon::typed::<Order, String>("order")
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1512
+// ranvier/docs/PHILOSOPHY.ko.md block 25
 #[rustfmt::skip]
 mod b25 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -907,7 +898,7 @@ let app = ServiceBuilder::new()
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1593
+// ranvier/docs/PHILOSOPHY.ko.md block 27
 #[rustfmt::skip]
 mod b27 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -917,10 +908,10 @@ use ranvier::prelude::*;
 use jsonwebtoken::{decode, DecodingKey, Validation};
 use serde::{Deserialize, Serialize};
 
-// 도메인 타입
+// 도메인 타입 (JWT claims; Ranvier의 AuthContext는 Bus에 저장됩니다)
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct AuthContext {
-    user_id: String,
+struct Claims {
+    sub: String,
     roles: Vec<String>,
 }
 
@@ -948,13 +939,13 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError
     // JWT 검증
     let secret = std::env::var("JWT_SECRET").expect("JWT_SECRET not set");
     let key = DecodingKey::from_secret(secret.as_bytes());
-    let claims = match decode::<AuthContext>(token, &key, &Validation::default()) {
+    let claims = match decode::<Claims>(token, &key, &Validation::default()) {
         Ok(data) => data.claims,
         Err(e) => return Outcome::fault(AuthError::InvalidToken(e.to_string())),
     };
 
     // 다운스트림 transition을 위해 AuthContext를 Bus에 저장합니다
-    bus.insert(claims);
+    bus.insert(AuthContext::new(claims.sub, claims.roles, AuthScheme::Bearer));
     Outcome::next(req)
 }
 
@@ -973,7 +964,7 @@ async fn authorize_admin(req: Request, bus: &mut Bus) -> Outcome<Request, AuthEr
 async fn audit_log(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
     if let Ok(auth) = bus.get_cloned::<AuthContext>() {
         tracing::info!(
-            user_id = %auth.user_id,
+            user_id = %auth.subject,
             path = %req.path,
             "Authenticated request"
         );
@@ -987,7 +978,7 @@ async fn protected_handler(_req: Request, bus: &mut Bus) -> Outcome<String, Auth
     let Ok(auth) = bus.get_cloned::<AuthContext>() else {
         return Outcome::fault(AuthError::MissingHeader);
     };
-    Outcome::next(format!("Hello, {}! Roles: {:?}", auth.user_id, auth.roles))
+    Outcome::next(format!("Hello, {}! Roles: {:?}", auth.subject, auth.roles))
 }
 
 // 파이프라인 조합
@@ -1005,7 +996,7 @@ fn main() {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1704
+// ranvier/docs/PHILOSOPHY.ko.md block 28
 #[rustfmt::skip]
 mod b28 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -1041,6 +1032,8 @@ async fn business_logic(_req: ()) -> Outcome<String, String> {
 
 fn main() {
     // Tower가 인증을 처리 (Schematic에 없음)
+    // ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+    // (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
     let app = ServiceBuilder::new()
         .layer(ValidateRequestHeaderLayer::custom(validate_api_key))
         .service(ranvier_handler);
@@ -1049,7 +1042,7 @@ fn main() {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1773
+// ranvier/docs/PHILOSOPHY.ko.md block 29
 #[rustfmt::skip]
 mod b29 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -1066,6 +1059,8 @@ async fn authorize_admin(req: Request, bus: &mut Bus) -> Outcome<Request, AuthEr
 async fn audit_log(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
 #[transition]
 async fn protected_handler(req: Request, bus: &mut Bus) -> Outcome<String, AuthError> { todo!(); }
+#[derive(Clone)]
+struct ranvier_handler;
 fn _example() {
 use std::time::Duration;
 use tower::{ServiceBuilder, limit::RateLimitLayer};
@@ -1077,9 +1072,8 @@ let admin_pipeline = Axon::typed::<Request, AuthError>("admin")
     .then(authorize_admin)
     .then(audit_log)
     .then(protected_handler);
-let ranvier_handler = Ranvier::http::<()>()
-    .post_json("/admin", admin_pipeline)
-    .into_raw_service(());
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 
 // Tower가 인프라를 처리
 let app = ServiceBuilder::new()
@@ -1089,7 +1083,7 @@ let app = ServiceBuilder::new()
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md:1840
+// ranvier/docs/PHILOSOPHY.ko.md block 30
 #[rustfmt::skip]
 mod b30 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -1109,8 +1103,6 @@ impl Order {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct ShipmentId(String);
-#[derive(Clone)]
-struct AuthContext { roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Invalid }
 fn _example() {

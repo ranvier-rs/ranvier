@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/deprecation_workflow.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/deprecation_workflow.md:17
+// docs/03_guides/deprecation_workflow.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -15,7 +15,7 @@ pub trait LegacyAuth {
 }
 }
 
-// docs/03_guides/deprecation_workflow.md:37
+// docs/03_guides/deprecation_workflow.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -39,7 +39,7 @@ mod b02 {
 pub trait LegacyAuth { /* ... */ }
 }
 
-// docs/03_guides/deprecation_workflow.md:70
+// docs/03_guides/deprecation_workflow.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -57,7 +57,7 @@ pub fn new_function() -> i32 {
 // v0.24: Remove deprecated API (not shown in code)
 }
 
-// docs/03_guides/deprecation_workflow.md:234
+// docs/03_guides/deprecation_workflow.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -75,7 +75,7 @@ pub fn calculate_optimized(input: i32) -> i32 {
 // v0.24: Remove calculate() entirely
 }
 
-// docs/03_guides/deprecation_workflow.md:251
+// docs/03_guides/deprecation_workflow.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -97,7 +97,7 @@ impl Config {
 }
 }
 
-// docs/03_guides/deprecation_workflow.md:272
+// docs/03_guides/deprecation_workflow.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

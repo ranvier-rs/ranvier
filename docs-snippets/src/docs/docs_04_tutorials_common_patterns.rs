@@ -1,6 +1,6 @@
 // Generated from docs/04_tutorials/common_patterns.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/04_tutorials/common_patterns.md:13
+// docs/04_tutorials/common_patterns.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -38,7 +38,7 @@ async fn validate_create_user(
 // Axon::new("create-user").then(validate_create_user).then(create_user_in_db)
 }
 
-// docs/04_tutorials/common_patterns.md:61
+// docs/04_tutorials/common_patterns.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -70,7 +70,7 @@ async fn find_user(
 }
 }
 
-// docs/04_tutorials/common_patterns.md:98
+// docs/04_tutorials/common_patterns.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -100,7 +100,7 @@ async fn process_with_correlation(
 }
 }
 
-// docs/04_tutorials/common_patterns.md:132
+// docs/04_tutorials/common_patterns.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -127,7 +127,7 @@ async fn process_payment(
 // axon.branch("high_value", "manual review")
 }
 
-// docs/04_tutorials/common_patterns.md:171
+// docs/04_tutorials/common_patterns.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -160,7 +160,7 @@ async fn fetch_user_from_db(
 }
 }
 
-// docs/04_tutorials/common_patterns.md:216
+// docs/04_tutorials/common_patterns.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -186,7 +186,7 @@ Ok(())
 }
 }
 
-// docs/04_tutorials/common_patterns.md:242
+// docs/04_tutorials/common_patterns.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -235,7 +235,7 @@ async fn main() -> anyhow::Result<()> {
 }
 }
 
-// docs/04_tutorials/common_patterns.md:310
+// docs/04_tutorials/common_patterns.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

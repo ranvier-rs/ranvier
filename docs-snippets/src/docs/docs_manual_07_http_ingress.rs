@@ -1,6 +1,6 @@
 // Generated from docs/manual/07_HTTP_INGRESS.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/manual/07_HTTP_INGRESS.md:24
+// docs/manual/07_HTTP_INGRESS.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -20,7 +20,7 @@ Ok(())
 }
 }
 
-// docs/manual/07_HTTP_INGRESS.md:62
+// docs/manual/07_HTTP_INGRESS.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

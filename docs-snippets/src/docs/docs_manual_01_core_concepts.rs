@@ -1,6 +1,6 @@
 // Generated from docs/manual/01_CORE_CONCEPTS.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/manual/01_CORE_CONCEPTS.md:40
+// docs/manual/01_CORE_CONCEPTS.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -33,7 +33,7 @@ let axon = Axon::new("OrderProcess")
 }
 }
 
-// docs/manual/01_CORE_CONCEPTS.md:76
+// docs/manual/01_CORE_CONCEPTS.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -53,7 +53,7 @@ let mut bus = ranvier_core::ranvier_bus!(
 }
 }
 
-// docs/manual/01_CORE_CONCEPTS.md:103
+// docs/manual/01_CORE_CONCEPTS.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

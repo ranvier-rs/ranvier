@@ -148,6 +148,29 @@ Prefixes: `feat`, `fix`, `refactor`, `docs`, `test`, `ci`, `chore`
 - Include at least one usage example in module-level docs
 - Use `# Examples` and `# Errors` sections in doc comments where appropriate
 
+### Rust code blocks in Markdown
+
+Every Rust code block in the maintained documentation (`docs/`, every `*.md` in this repository, and the CLI/VSCode READMEs) is compiled by the workspace gates through the generated crate `docs-snippets/`. Write blocks that compile as shown. When a block needs context the reader does not need, put it in an HTML comment directly above the fence (invisible on GitHub and on the Web):
+
+````markdown
+<!-- docs-snippet
+use ranvier::prelude::*;
+struct Order;                      // hidden setup: only what the reader does not need
+async fn example(bus: &mut Bus) -> Result<(), Box<dyn std::error::Error>> {
+@@block@@
+Ok(())
+}
+-->
+```rust
+let order = bus.get_cloned::<Order>()?;
+```
+````
+
+- `<!-- docs-snippet excerpt ranvier/core/src/transition.rs -->` checks that the block's code lines are a contiguous run of that source file (blank and `//` lines ignored, `// ...` allows a gap).
+- `<!-- docs-snippet ignore <category>: <reason> -->` skips the block. Categories: `historical` (earlier releases, migration "before" code), `anti-pattern` (wrong on purpose and does not compile), `external` (a crate not in `Cargo.lock`, or another language), `pseudo` (not Rust syntax). A block that compiles must not be ignored.
+- A hidden setup must not declare a name that `ranvier::prelude` exports or define something a reader would assume Ranvier provides; show application types in the block or say so in the prose.
+- After editing, run `node scripts/docs-snippets.mjs --write` in the workspace root, commit the regenerated `docs-snippets/src` here together with the Markdown change, and let the gates compile it (`--check` in workspace CI fails when they drift). The full rules are in the header of `scripts/docs-snippets.mjs`.
+
 ---
 
 ## Testing

@@ -1,6 +1,6 @@
 // Generated from docs/02_api_spec/schematic_analysis.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/02_api_spec/schematic_analysis.md:33
+// docs/02_api_spec/schematic_analysis.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -17,7 +17,7 @@ pub struct Schematic {
 }
 }
 
-// docs/02_api_spec/schematic_analysis.md:51
+// docs/02_api_spec/schematic_analysis.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -38,7 +38,7 @@ pub struct Node {
 }
 }
 
-// docs/02_api_spec/schematic_analysis.md:130
+// docs/02_api_spec/schematic_analysis.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

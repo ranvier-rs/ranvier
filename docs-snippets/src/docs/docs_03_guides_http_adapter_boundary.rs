@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/http_adapter_boundary.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/http_adapter_boundary.md:126
+// docs/03_guides/http_adapter_boundary.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -22,6 +22,7 @@ async fn authenticate(
         Err(_) => return Outcome::Fault("Missing Authorization header".into()),
     };
 
+    // verify_jwt(): your JWT library call (application code)
     match verify_jwt(&token) {
         Ok(claims) => {
             let identity = IamIdentity::new(&claims.sub)
@@ -34,7 +35,7 @@ async fn authenticate(
 }
 }
 
-// docs/03_guides/http_adapter_boundary.md:161
+// docs/03_guides/http_adapter_boundary.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -54,7 +55,7 @@ async fn list_orders(
 }
 }
 
-// docs/03_guides/http_adapter_boundary.md:190
+// docs/03_guides/http_adapter_boundary.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -77,7 +78,7 @@ let protected = Axon::<(), (), String>::new("protected-endpoint")
 }
 }
 
-// docs/03_guides/http_adapter_boundary.md:209
+// docs/03_guides/http_adapter_boundary.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -96,7 +97,7 @@ Ranvier::http()
 }
 }
 
-// docs/03_guides/http_adapter_boundary.md:232
+// docs/03_guides/http_adapter_boundary.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -124,7 +125,7 @@ async fn validate_order(
 }
 }
 
-// docs/03_guides/http_adapter_boundary.md:271
+// docs/03_guides/http_adapter_boundary.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -141,7 +142,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/http_adapter_boundary.md:294
+// docs/03_guides/http_adapter_boundary.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -160,7 +161,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/http_adapter_boundary.md:315
+// docs/03_guides/http_adapter_boundary.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -182,7 +183,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/http_adapter_boundary.md:340
+// docs/03_guides/http_adapter_boundary.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -199,7 +200,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/http_adapter_boundary.md:362
+// docs/03_guides/http_adapter_boundary.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -227,7 +228,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/http_adapter_boundary.md:393
+// docs/03_guides/http_adapter_boundary.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

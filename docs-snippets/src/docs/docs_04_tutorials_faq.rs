@@ -1,13 +1,13 @@
 // Generated from docs/04_tutorials/faq.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/04_tutorials/faq.md:37
+// docs/04_tutorials/faq.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier_macros::transition;
 }
 
-// docs/04_tutorials/faq.md:72
+// docs/04_tutorials/faq.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -17,7 +17,7 @@ Ranvier::http().bind("127.0.0.1:3001")
 }
 }
 
-// docs/04_tutorials/faq.md:139
+// docs/04_tutorials/faq.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -36,7 +36,7 @@ Ok(())
 }
 }
 
-// docs/04_tutorials/faq.md:196
+// docs/04_tutorials/faq.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

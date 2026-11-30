@@ -38,6 +38,9 @@ fn extract_bearer(request: &HttpRequest) -> &str { &request.authorization }
 use ranvier_core::iam::{AuthContext, AuthScheme, IamVerifier};
 use ranvier_core::prelude::*;
 
+// Your application types: HttpRequest, AuthError, extract_bearer(), and
+// JwtVerifier (your IamVerifier implementation, inserted into the Bus at startup).
+
 #[derive(Clone)]
 struct AuthTransition;
 
@@ -162,8 +165,8 @@ Use `BusAccessPolicy` to restrict which resources a Transition can access:
 
 <!-- docs-snippet
 use ranvier_core::prelude::*;
+use ranvier_audit::{AuditLogger, InMemoryAuditSink};
 struct PaymentGateway;
-struct AuditLogger;
 fn _example(bus: &mut Bus) {
 @@block@@
 }
@@ -173,7 +176,7 @@ fn _example(bus: &mut Bus) {
 bus.set_access_policy("PaymentTransition", Some(
     BusAccessPolicy::allow_only(vec![
         BusTypeRef::of::<PaymentGateway>(),
-        BusTypeRef::of::<AuditLogger>(),
+        BusTypeRef::of::<AuditLogger<InMemoryAuditSink>>(),
     ])
 ));
 ```

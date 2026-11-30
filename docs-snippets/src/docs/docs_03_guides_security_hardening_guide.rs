@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/security_hardening_guide.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/security_hardening_guide.md:28
+// docs/03_guides/security_hardening_guide.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -23,7 +23,7 @@ async fn load_orders(_input: (), bus: &mut Bus) -> Outcome<Vec<Order>, String> {
 }
 }
 
-// docs/03_guides/security_hardening_guide.md:84
+// docs/03_guides/security_hardening_guide.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -38,7 +38,7 @@ let security = SecurityHeadersGuard::<()>::new(
 }
 }
 
-// docs/03_guides/security_hardening_guide.md:101
+// docs/03_guides/security_hardening_guide.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -60,7 +60,7 @@ let guard = SecurityHeadersGuard::<()>::new(policy);
 }
 }
 
-// docs/03_guides/security_hardening_guide.md:191
+// docs/03_guides/security_hardening_guide.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

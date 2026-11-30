@@ -1,8 +1,8 @@
 // Generated from docs/manual/ranvier/operations.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/manual/ranvier/operations.md:28: same code as docs/manual/ranvier/operations.ko.md:28
+// docs/manual/ranvier/operations.md block 01: same code as docs/manual/ranvier/operations.ko.md block 01
 
-// docs/manual/ranvier/operations.md:58
+// docs/manual/ranvier/operations.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -17,9 +17,9 @@ Ok(())
 }
 }
 
-// docs/manual/ranvier/operations.md:81: same code as docs/manual/ranvier/operations.ko.md:81
+// docs/manual/ranvier/operations.md block 03: same code as docs/manual/ranvier/operations.ko.md block 03
 
-// docs/manual/ranvier/operations.md:107
+// docs/manual/ranvier/operations.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -40,7 +40,7 @@ Ok(())
 }
 }
 
-// docs/manual/ranvier/operations.md:129
+// docs/manual/ranvier/operations.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -55,11 +55,11 @@ Ok(())
 }
 }
 
-// docs/manual/ranvier/operations.md:147: same code as docs/manual/ranvier/operations.ko.md:147
+// docs/manual/ranvier/operations.md block 06: same code as docs/manual/ranvier/operations.ko.md block 06
 
-// docs/manual/ranvier/operations.md:184: same code as docs/manual/ranvier/operations.ko.md:184
+// docs/manual/ranvier/operations.md block 07: same code as docs/manual/ranvier/operations.ko.md block 07
 
-// docs/manual/ranvier/operations.md:214
+// docs/manual/ranvier/operations.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -80,7 +80,7 @@ async fn run(&self, input: T, _res: &(), bus: &mut Bus) -> Outcome<T, String> {
 }
 }
 
-// docs/manual/ranvier/operations.md:246
+// docs/manual/ranvier/operations.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -97,7 +97,7 @@ Ok(())
 }
 }
 
-// docs/manual/ranvier/operations.md:355
+// docs/manual/ranvier/operations.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -111,9 +111,9 @@ Ok(())
 }
 }
 
-// docs/manual/ranvier/operations.md:385: same code as docs/manual/ranvier/operations.ko.md:385
+// docs/manual/ranvier/operations.md block 11: same code as docs/manual/ranvier/operations.ko.md block 11
 
-// docs/manual/ranvier/operations.md:433
+// docs/manual/ranvier/operations.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -131,9 +131,9 @@ Ok(())
 }
 }
 
-// docs/manual/ranvier/operations.md:453: same code as docs/manual/ranvier/operations.ko.md:453
+// docs/manual/ranvier/operations.md block 13: same code as docs/manual/ranvier/operations.ko.md block 13
 
-// docs/manual/ranvier/operations.md:602
+// docs/manual/ranvier/operations.md block 14
 #[rustfmt::skip]
 mod b14 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

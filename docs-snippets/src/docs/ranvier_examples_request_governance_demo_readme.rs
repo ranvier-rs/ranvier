@@ -1,6 +1,6 @@
 // Generated from ranvier/examples/request-governance-demo/README.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/examples/request-governance-demo/README.md:45
+// ranvier/examples/request-governance-demo/README.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

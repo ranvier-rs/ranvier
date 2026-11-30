@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_cascade_screening.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_cascade_screening.md:65
+// docs/03_guides/cookbook_cascade_screening.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -36,7 +36,7 @@ let screening = Axon::typed::<CustomerApplication, String>("kyc-screening")
 }
 }
 
-// docs/03_guides/cookbook_cascade_screening.md:86
+// docs/03_guides/cookbook_cascade_screening.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -58,7 +58,7 @@ async fn sanctions_check(
 }
 }
 
-// docs/03_guides/cookbook_cascade_screening.md:129
+// docs/03_guides/cookbook_cascade_screening.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -85,7 +85,7 @@ let moderation = Axon::typed::<ContentSubmission, String>("content-moderation")
 }
 }
 
-// docs/03_guides/cookbook_cascade_screening.md:171
+// docs/03_guides/cookbook_cascade_screening.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -117,7 +117,7 @@ let customs = Axon::typed::<ImportDeclaration, String>("customs-screening")
 }
 }
 
-// docs/03_guides/cookbook_cascade_screening.md:195
+// docs/03_guides/cookbook_cascade_screening.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

@@ -40,6 +40,7 @@ fn _example(secret: String) {
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, trace::TraceLayer, timeout::TimeoutLayer};
 
+// ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -124,6 +125,7 @@ fn _example(cors_layer: tower_http::cors::CorsLayer, jwt_auth_layer: tower::laye
 -->
 
 ```rust
+// ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
 let service = ServiceBuilder::new()
     .layer(cors_layer)
     .layer(jwt_auth_layer)
@@ -397,6 +399,7 @@ pub fn jwt_auth_layer(secret: String) -> AsyncRequireAuthorizationLayer<JwtAutho
    ```rust
    use tower_http::cors::CorsLayer;
 
+   // ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
    let service = ServiceBuilder::new()
        .layer(CorsLayer::permissive())
        .layer(jwt_auth_layer(secret))
@@ -421,6 +424,7 @@ pub fn jwt_auth_layer(secret: String) -> AsyncRequireAuthorizationLayer<JwtAutho
    ```rust
    use tower_http::trace::TraceLayer;
 
+   // ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
    let service = ServiceBuilder::new()
        .layer(TraceLayer::new_for_http())
        .layer(jwt_auth_layer(secret))
@@ -445,6 +449,7 @@ pub fn jwt_auth_layer(secret: String) -> AsyncRequireAuthorizationLayer<JwtAutho
    use tower::limit::RateLimitLayer;
    use std::time::Duration;
 
+   // ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
    let service = ServiceBuilder::new()
        .layer(RateLimitLayer::new(100, Duration::from_secs(60)))
        .layer(jwt_auth_layer(secret))
@@ -469,6 +474,7 @@ pub fn jwt_auth_layer(secret: String) -> AsyncRequireAuthorizationLayer<JwtAutho
    ```rust
    use tower_http::timeout::TimeoutLayer;
 
+   // ranvier_adapter: src/adapter.rs의 Axon 어댑터 서비스 (AxonService)
    let service = ServiceBuilder::new()
        .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
        .layer(jwt_auth_layer(secret))

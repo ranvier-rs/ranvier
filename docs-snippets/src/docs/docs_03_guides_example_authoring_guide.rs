@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/example_authoring_guide.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/example_authoring_guide.md:52
+// docs/03_guides/example_authoring_guide.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -25,7 +25,7 @@ mod b01 {
 //! - `another-example` — related pattern
 }
 
-// docs/03_guides/example_authoring_guide.md:88
+// docs/03_guides/example_authoring_guide.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -53,7 +53,7 @@ impl Transition<Input, Output> for MyStep {
 }
 }
 
-// docs/03_guides/example_authoring_guide.md:141
+// docs/03_guides/example_authoring_guide.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -92,7 +92,7 @@ let axon = Axon::<Input, Input, String>::new("label")
 }
 }
 
-// docs/03_guides/example_authoring_guide.md:165
+// docs/03_guides/example_authoring_guide.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -116,7 +116,7 @@ match result {
 }
 }
 
-// docs/03_guides/example_authoring_guide.md:192
+// docs/03_guides/example_authoring_guide.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

@@ -1,6 +1,6 @@
 // Generated from ranvier/macros/README.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/macros/README.md:28
+// ranvier/macros/README.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

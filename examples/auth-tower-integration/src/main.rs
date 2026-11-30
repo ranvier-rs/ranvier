@@ -39,7 +39,6 @@ mod adapter;
 mod auth;
 mod tower_auth;
 
-#[cfg(test)]
 use ranvier_core::Bus;
 use ranvier_core::Outcome;
 use ranvier_macros::transition;

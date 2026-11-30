@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/distributed_execution_guide.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/distributed_execution_guide.md:55
+// docs/03_guides/distributed_execution_guide.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -15,7 +15,7 @@ async fn process_singleton_job(lock: &impl DistributedLock) {
 }
 }
 
-// docs/03_guides/distributed_execution_guide.md:73
+// docs/03_guides/distributed_execution_guide.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/philosophy_code_examples.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/philosophy_code_examples.md:27
+// docs/03_guides/philosophy_code_examples.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -57,12 +57,11 @@ async fn protected_handler(claims: Claims) -> Outcome<String, AuthError> {
 }
 }
 
-// docs/03_guides/philosophy_code_examples.md:96
+// docs/03_guides/philosophy_code_examples.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
-type Body = http_body_util::Full<bytes::Bytes>;
 struct OrderRequest;
 struct OrderResponse;
 #[derive(Debug)]
@@ -71,6 +70,9 @@ fn build<S>(ranvier_handler: S) {
 use http::{Request, Response, StatusCode};
 use tower::ServiceBuilder;
 use tower_http::auth::AsyncRequireAuthorizationLayer;
+
+// Request body type of the wrapped service
+type Body = http_body_util::Full<bytes::Bytes>;
 
 // Tower authorization validator
 async fn validate_api_key(request: Request<Body>) -> Result<Request<Body>, Response<String>> {
@@ -102,7 +104,7 @@ async fn business_logic(req: OrderRequest) -> Outcome<OrderResponse, AppError> {
 }
 }
 
-// docs/03_guides/philosophy_code_examples.md:166
+// docs/03_guides/philosophy_code_examples.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -148,7 +150,7 @@ let app = ServiceBuilder::new()
 }
 }
 
-// docs/03_guides/philosophy_code_examples.md:213
+// docs/03_guides/philosophy_code_examples.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

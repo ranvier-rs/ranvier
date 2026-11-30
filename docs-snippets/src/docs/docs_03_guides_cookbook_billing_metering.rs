@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_billing_metering.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_billing_metering.md:28
+// docs/03_guides/cookbook_billing_metering.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -105,7 +105,7 @@ fn seconds_until_next_month() -> u64 {
 }
 }
 
-// docs/03_guides/cookbook_billing_metering.md:143
+// docs/03_guides/cookbook_billing_metering.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -169,7 +169,7 @@ impl Transition<(), ()> for PlanResolver {
 }
 }
 
-// docs/03_guides/cookbook_billing_metering.md:218
+// docs/03_guides/cookbook_billing_metering.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -262,7 +262,7 @@ impl<T: Send + Sync + 'static> Transition<T, T> for OverageMeteringGuard<T> {
 }
 }
 
-// docs/03_guides/cookbook_billing_metering.md:313
+// docs/03_guides/cookbook_billing_metering.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -333,7 +333,7 @@ impl Transition<String, UsageReport> for GenerateReport {
 }
 }
 
-// docs/03_guides/cookbook_billing_metering.md:413
+// docs/03_guides/cookbook_billing_metering.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -407,7 +407,7 @@ let metered_pipeline = Axon::simple::<String>("metered-api")
 }
 }
 
-// docs/03_guides/cookbook_billing_metering.md:476
+// docs/03_guides/cookbook_billing_metering.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -442,7 +442,7 @@ pipeline
 }
 }
 
-// docs/03_guides/cookbook_billing_metering.md:510
+// docs/03_guides/cookbook_billing_metering.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -488,7 +488,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 }
 
-// docs/03_guides/cookbook_billing_metering.md:560
+// docs/03_guides/cookbook_billing_metering.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

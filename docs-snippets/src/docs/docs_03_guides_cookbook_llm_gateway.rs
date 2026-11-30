@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/cookbook_llm_gateway.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/cookbook_llm_gateway.md:24
+// docs/03_guides/cookbook_llm_gateway.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -37,7 +37,7 @@ pub struct TokenUsage {
 }
 }
 
-// docs/03_guides/cookbook_llm_gateway.md:142
+// docs/03_guides/cookbook_llm_gateway.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -123,7 +123,7 @@ impl Transition<LlmRequest, LlmResponse> for AnthropicProvider {
 }
 }
 
-// docs/03_guides/cookbook_llm_gateway.md:263
+// docs/03_guides/cookbook_llm_gateway.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -214,7 +214,7 @@ let gateway_pipeline = Axon::typed::<LlmRequest, String>("llm-gateway")
 }
 }
 
-// docs/03_guides/cookbook_llm_gateway.md:455
+// docs/03_guides/cookbook_llm_gateway.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -294,7 +294,7 @@ impl StreamingTransition<LlmRequest> for StreamingLlmProxy {
 }
 }
 
-// docs/03_guides/cookbook_llm_gateway.md:543
+// docs/03_guides/cookbook_llm_gateway.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -319,7 +319,7 @@ Ok(())
 }
 }
 
-// docs/03_guides/cookbook_llm_gateway.md:600
+// docs/03_guides/cookbook_llm_gateway.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -401,7 +401,7 @@ let failover_pipeline = Axon::typed::<LlmRequest, String>("llm-failover")
 }
 }
 
-// docs/03_guides/cookbook_llm_gateway.md:693
+// docs/03_guides/cookbook_llm_gateway.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -479,7 +479,7 @@ let audited_gateway = Axon::typed::<LlmRequest, String>("audited-llm")
 }
 }
 
-// docs/03_guides/cookbook_llm_gateway.md:771
+// docs/03_guides/cookbook_llm_gateway.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

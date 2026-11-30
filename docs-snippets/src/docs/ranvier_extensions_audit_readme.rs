@@ -1,6 +1,6 @@
 // Generated from ranvier/extensions/audit/README.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/extensions/audit/README.md:28
+// ranvier/extensions/audit/README.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -15,7 +15,7 @@ Ok(())
 }
 }
 
-// ranvier/extensions/audit/README.md:59
+// ranvier/extensions/audit/README.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

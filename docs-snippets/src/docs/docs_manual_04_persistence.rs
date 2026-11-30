@@ -1,6 +1,6 @@
 // Generated from docs/manual/04_PERSISTENCE.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/manual/04_PERSISTENCE.md:112
+// docs/manual/04_PERSISTENCE.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -14,7 +14,7 @@ bus.insert(handle);
 }
 }
 
-// docs/manual/04_PERSISTENCE.md:132
+// docs/manual/04_PERSISTENCE.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -33,7 +33,7 @@ Ok(())
 }
 }
 
-// docs/manual/04_PERSISTENCE.md:153
+// docs/manual/04_PERSISTENCE.md block 06
 #[rustfmt::skip]
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -49,7 +49,7 @@ Ok(())
 }
 }
 
-// docs/manual/04_PERSISTENCE.md:173
+// docs/manual/04_PERSISTENCE.md block 07
 #[rustfmt::skip]
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -81,7 +81,7 @@ Ok(())
 }
 }
 
-// docs/manual/04_PERSISTENCE.md:209
+// docs/manual/04_PERSISTENCE.md block 08
 #[rustfmt::skip]
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -105,7 +105,7 @@ Ok(())
 }
 }
 
-// docs/manual/04_PERSISTENCE.md:239
+// docs/manual/04_PERSISTENCE.md block 09
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -135,7 +135,7 @@ impl CompensationHook for RefundPayment {
 }
 }
 
-// docs/manual/04_PERSISTENCE.md:279
+// docs/manual/04_PERSISTENCE.md block 10
 #[rustfmt::skip]
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -158,7 +158,7 @@ bus.insert(handle);
 }
 }
 
-// docs/manual/04_PERSISTENCE.md:294
+// docs/manual/04_PERSISTENCE.md block 11
 #[rustfmt::skip]
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -171,7 +171,7 @@ bus.insert(idempotency_handle);
 }
 }
 
-// docs/manual/04_PERSISTENCE.md:312
+// docs/manual/04_PERSISTENCE.md block 12
 #[rustfmt::skip]
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -182,7 +182,7 @@ let store = InMemoryPersistenceStore::new();
 }
 }
 
-// docs/manual/04_PERSISTENCE.md:332
+// docs/manual/04_PERSISTENCE.md block 13
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -196,7 +196,7 @@ Ok(())
 }
 }
 
-// docs/manual/04_PERSISTENCE.md:353
+// docs/manual/04_PERSISTENCE.md block 14
 #[rustfmt::skip]
 mod b14 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

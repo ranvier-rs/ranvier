@@ -168,11 +168,6 @@ struct Response { body: String }
 impl Response {
     fn new(body: String) -> Self { Self { body } }
 }
-#[derive(Clone)]
-struct AuthContext { user_id: String, roles: Vec<String> }
-impl AuthContext {
-    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
-}
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AuthError { MissingToken, InvalidToken, Unauthorized }
 fn extract_token(req: &Request) -> Option<&str> { req.authorization.as_deref() }
@@ -209,7 +204,7 @@ async fn handle_request(req: Request, bus: &mut Bus) -> Outcome<Response, AuthEr
     let Ok(auth) = bus.get_cloned::<AuthContext>() else {
         return Outcome::fault(AuthError::Unauthorized);
     };
-    Outcome::next(Response::new(format!("Hello, {}", auth.user_id)))
+    Outcome::next(Response::new(format!("Hello, {}", auth.subject)))
 }
 ```
 
@@ -238,11 +233,6 @@ struct Request { authorization: Option<String>, path: String }
 struct Response { body: String }
 impl Response {
     fn new(body: String) -> Self { Self { body } }
-}
-#[derive(Clone)]
-struct AuthContext { user_id: String, roles: Vec<String> }
-impl AuthContext {
-    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
 }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AuthError { MissingToken, InvalidToken, Unauthorized }
@@ -422,6 +412,8 @@ use tower_http::{cors::CorsLayer, timeout::TimeoutLayer, trace::TraceLayer};
 use ranvier::prelude::*;
 
 // Tower가 인프라를 처리합니다 (CORS, 추적, 타임아웃)
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -471,8 +463,6 @@ struct Response { body: String }
 impl Response {
     fn new(body: String) -> Self { Self { body } }
 }
-#[derive(Clone)]
-struct AuthContext { user_id: String }
 #[derive(Debug)]
 enum Error { Unauthenticated }
 fn legacy_auth_check(request: &mut http::Request<hyper::body::Incoming>) -> Result<(), http::Response<String>> {
@@ -496,10 +486,11 @@ async fn new_feature(_input: (), bus: &mut Bus) -> Outcome<Response, Error> {
     let Ok(auth) = bus.get_cloned::<AuthContext>() else {
         return Outcome::fault(Error::Unauthenticated);
     };
-    Outcome::next(Response::new(format!("Hello, {}", auth.user_id)))
+    Outcome::next(Response::new(format!("Hello, {}", auth.subject)))
 }
 
-// 결합
+// 결합 (ranvier_pipeline: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스,
+// examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(auth_layer)  // Tower (레거시)
     .service(ranvier_pipeline);  // Ranvier (새로운)
@@ -653,6 +644,7 @@ let pipeline = Axon::typed::<Order, OrderError>("order")
 **안티패턴** (핵심에서 외부 패턴 사용):
 <!-- docs-snippet
 use std::sync::Mutex;
+use ranvier::prelude::AuthContext;
 struct Input;
 struct Output;
 impl From<Input> for Output {
@@ -660,7 +652,6 @@ impl From<Input> for Output {
 }
 #[derive(Debug)]
 struct Error;
-struct AuthContext;
 -->
 
 ```rust
@@ -713,6 +704,8 @@ fn _example() {
 use tower::ServiceBuilder;
 use tower_http::cors::CorsLayer;
 
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .service(ranvier_handler);
@@ -760,7 +753,6 @@ use ranvier::prelude::*;
 use tower::ServiceBuilder;
 use tower_http::validate_request::ValidateRequestHeaderLayer;
 struct Request;
-struct AuthContext;
 #[derive(Debug)]
 enum AuthError { Unauthorized }
 fn verify_bearer(req: &Request) -> Option<AuthContext> { todo!(); }
@@ -787,6 +779,8 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError
 }
 
 // 옵션 B: Tower (생태계 방식, 시각화되지 않음)
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(ValidateRequestHeaderLayer::custom(check_authorization))
     .service(ranvier_handler);
@@ -805,20 +799,20 @@ use ranvier::prelude::*;
 use std::path::{Path, PathBuf};
 struct Config { text: String }
 #[derive(Debug)]
-struct ConfigError(std::io::Error);
-impl From<std::io::Error> for ConfigError {
-    fn from(error: std::io::Error) -> Self { ConfigError(error) }
+struct LoadError(std::io::Error);
+impl From<std::io::Error> for LoadError {
+    fn from(error: std::io::Error) -> Self { LoadError(error) }
 }
 #[derive(Debug)]
-struct AppError(ConfigError);
-impl From<ConfigError> for AppError {
-    fn from(error: ConfigError) -> Self { AppError(error) }
+struct AppError(LoadError);
+impl From<LoadError> for AppError {
+    fn from(error: LoadError) -> Self { AppError(error) }
 }
 -->
 
 ```rust
 // 헬퍼 함수 (Transition 외부) — Result OK
-fn parse_config(path: &Path) -> Result<Config, ConfigError> {
+fn parse_config(path: &Path) -> Result<Config, LoadError> {
     let text = std::fs::read_to_string(path)?;
     Ok(Config { text })
 }
@@ -853,10 +847,6 @@ struct Response { body: String }
 impl Response {
     fn new(body: String) -> Self { Self { body } }
 }
-#[derive(Clone)]
-struct AuthContext { user_id: String }
-#[derive(Clone)]
-struct TenantId(String);
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized }
 #[derive(Clone)]
@@ -871,7 +861,7 @@ async fn handler(req: Request, bus: &mut Bus) -> Outcome<Response, AppError> {
     let (Ok(auth), Ok(tenant)) = (bus.get_cloned::<AuthContext>(), bus.get_cloned::<TenantId>()) else {
         return Outcome::fault(AppError::Unauthorized);
     };
-    Outcome::next(Response::new(format!("{} @ {}", auth.user_id, tenant.0)))
+    Outcome::next(Response::new(format!("{} @ {}", auth.subject, tenant.as_str())))
 }
 
 // 전역 공유: Axum State (모든 요청에 대해 동일)
@@ -937,11 +927,6 @@ use tower_http::validate_request::ValidateRequestHeaderLayer;
 struct Request;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Response;
-#[derive(Clone)]
-struct AuthContext { subscribed: bool, roles: Vec<String> }
-impl AuthContext {
-    fn has_role(&self, role: &str) -> bool { self.roles.iter().any(|r| r == role) }
-}
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AuthError { InvalidToken, NoSubscription, Forbidden }
 fn verify_token(req: &Request) -> Option<AuthContext> { todo!(); }
@@ -959,6 +944,8 @@ fn _example() {
 
 ```rust
 // 간단한 경우: Tower 미들웨어 (시각화되지 않음)
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(ValidateRequestHeaderLayer::custom(require_secret_token))
     .service(ranvier_handler);
@@ -976,7 +963,7 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError
 #[transition]
 async fn check_subscription(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
     match bus.get_cloned::<AuthContext>() {
-        Ok(auth) if auth.subscribed => Outcome::next(req),
+        Ok(auth) if auth.has_role("subscriber") => Outcome::next(req),
         _ => Outcome::fault(AuthError::NoSubscription),
     }
 }
@@ -1020,6 +1007,8 @@ fn _example() {
 use tower::ServiceBuilder;
 use tower_http::cors::{CorsLayer, Any};
 
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(
         CorsLayer::new()
@@ -1125,6 +1114,8 @@ fn _example() {
 ```rust
 use tower_http::trace::TraceLayer;
 
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 let app = ServiceBuilder::new()
     .layer(TraceLayer::new_for_http())  // 자동 추적
     .service(ranvier_handler);
@@ -1595,10 +1586,10 @@ use ranvier::prelude::*;
 use jsonwebtoken::{decode, DecodingKey, Validation};
 use serde::{Deserialize, Serialize};
 
-// 도메인 타입
+// 도메인 타입 (JWT claims; Ranvier의 AuthContext는 Bus에 저장됩니다)
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct AuthContext {
-    user_id: String,
+struct Claims {
+    sub: String,
     roles: Vec<String>,
 }
 
@@ -1626,13 +1617,13 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError
     // JWT 검증
     let secret = std::env::var("JWT_SECRET").expect("JWT_SECRET not set");
     let key = DecodingKey::from_secret(secret.as_bytes());
-    let claims = match decode::<AuthContext>(token, &key, &Validation::default()) {
+    let claims = match decode::<Claims>(token, &key, &Validation::default()) {
         Ok(data) => data.claims,
         Err(e) => return Outcome::fault(AuthError::InvalidToken(e.to_string())),
     };
 
     // 다운스트림 transition을 위해 AuthContext를 Bus에 저장합니다
-    bus.insert(claims);
+    bus.insert(AuthContext::new(claims.sub, claims.roles, AuthScheme::Bearer));
     Outcome::next(req)
 }
 
@@ -1651,7 +1642,7 @@ async fn authorize_admin(req: Request, bus: &mut Bus) -> Outcome<Request, AuthEr
 async fn audit_log(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> {
     if let Ok(auth) = bus.get_cloned::<AuthContext>() {
         tracing::info!(
-            user_id = %auth.user_id,
+            user_id = %auth.subject,
             path = %req.path,
             "Authenticated request"
         );
@@ -1665,7 +1656,7 @@ async fn protected_handler(_req: Request, bus: &mut Bus) -> Outcome<String, Auth
     let Ok(auth) = bus.get_cloned::<AuthContext>() else {
         return Outcome::fault(AuthError::MissingHeader);
     };
-    Outcome::next(format!("Hello, {}! Roles: {:?}", auth.user_id, auth.roles))
+    Outcome::next(format!("Hello, {}! Roles: {:?}", auth.subject, auth.roles))
 }
 
 // 파이프라인 조합
@@ -1731,6 +1722,8 @@ async fn business_logic(_req: ()) -> Outcome<String, String> {
 
 fn main() {
     // Tower가 인증을 처리 (Schematic에 없음)
+    // ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+    // (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
     let app = ServiceBuilder::new()
         .layer(ValidateRequestHeaderLayer::custom(validate_api_key))
         .service(ranvier_handler);
@@ -1765,6 +1758,8 @@ async fn authorize_admin(req: Request, bus: &mut Bus) -> Outcome<Request, AuthEr
 async fn audit_log(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError> { todo!(); }
 #[transition]
 async fn protected_handler(req: Request, bus: &mut Bus) -> Outcome<String, AuthError> { todo!(); }
+#[derive(Clone)]
+struct ranvier_handler;
 fn _example() {
 @@block@@
 }
@@ -1781,9 +1776,8 @@ let admin_pipeline = Axon::typed::<Request, AuthError>("admin")
     .then(authorize_admin)
     .then(audit_log)
     .then(protected_handler);
-let ranvier_handler = Ranvier::http::<()>()
-    .post_json("/admin", admin_pipeline)
-    .into_raw_service(());
+// ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
+// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
 
 // Tower가 인프라를 처리
 let app = ServiceBuilder::new()
@@ -1828,8 +1822,6 @@ impl Order {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct ShipmentId(String);
-#[derive(Clone)]
-struct AuthContext { roles: Vec<String> }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Invalid }
 fn _example() {

@@ -1,6 +1,6 @@
 // Generated from ranvier/runtime/README.md by scripts/docs-snippets.mjs. Do not edit.
 
-// ranvier/runtime/README.md:40
+// ranvier/runtime/README.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -38,7 +38,7 @@ let pipeline = Axon::<Input, Input, String>::new("OrderPipeline")
 }
 }
 
-// ranvier/runtime/README.md:88
+// ranvier/runtime/README.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

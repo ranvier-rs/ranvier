@@ -1,6 +1,6 @@
 // Generated from docs/03_guides/bus_access_patterns_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/bus_access_patterns_ko.md:58
+// docs/03_guides/bus_access_patterns_ko.md block 01
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -8,8 +8,12 @@ use ranvier::prelude::*;
 struct Job;
 #[derive(Debug)]
 enum AppError {}
+// Clock은 애플리케이션 타입입니다 (Ranvier 제공 아님).
 struct Clock;
-impl Clock { fn record_start(&self) {} }
+impl Clock {
+    fn record_start(&self) {}
+}
+
 #[transition]
 async fn use_runtime_clock(
     state: Job,
@@ -24,15 +28,13 @@ async fn use_runtime_clock(
 }
 }
 
-// docs/03_guides/bus_access_patterns_ko.md:83
+// docs/03_guides/bus_access_patterns_ko.md block 02
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Debug)]
 enum AppError {}
-#[derive(Clone)]
-struct TenantId(String);
 struct Item { tenant_id: String }
 #[transition]
 async fn filter_by_tenant(
@@ -53,7 +55,7 @@ async fn filter_by_tenant(
 }
 }
 
-// docs/03_guides/bus_access_patterns_ko.md:112
+// docs/03_guides/bus_access_patterns_ko.md block 03
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -83,7 +85,7 @@ async fn load_config(
 }
 }
 
-// docs/03_guides/bus_access_patterns_ko.md:148
+// docs/03_guides/bus_access_patterns_ko.md block 04
 #[rustfmt::skip]
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -104,7 +106,7 @@ bus.insert(auth_context);
 }
 }
 
-// docs/03_guides/bus_access_patterns_ko.md:202
+// docs/03_guides/bus_access_patterns_ko.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]

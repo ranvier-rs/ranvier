@@ -1,14 +1,14 @@
 // Generated from docs/03_guides/use_cases_ko.md by scripts/docs-snippets.mjs. Do not edit.
 
-// docs/03_guides/use_cases_ko.md:39: same code as docs/03_guides/use_cases.md:40
+// docs/03_guides/use_cases_ko.md block 01: same code as docs/03_guides/use_cases.md block 01
 
-// docs/03_guides/use_cases_ko.md:71: same code as docs/03_guides/use_cases.md:72
+// docs/03_guides/use_cases_ko.md block 02: same code as docs/03_guides/use_cases.md block 02
 
-// docs/03_guides/use_cases_ko.md:103: same code as docs/03_guides/use_cases.md:104
+// docs/03_guides/use_cases_ko.md block 03: same code as docs/03_guides/use_cases.md block 03
 
-// docs/03_guides/use_cases_ko.md:135: same code as docs/03_guides/use_cases.md:136
+// docs/03_guides/use_cases_ko.md block 04: same code as docs/03_guides/use_cases.md block 04
 
-// docs/03_guides/use_cases_ko.md:165
+// docs/03_guides/use_cases_ko.md block 05
 #[rustfmt::skip]
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, clippy::all)]
@@ -31,4 +31,4 @@ let triage = Axon::typed::<PatientIntake, String>("triage")
 }
 }
 
-// docs/03_guides/use_cases_ko.md:196: same code as docs/03_guides/use_cases.md:197
+// docs/03_guides/use_cases_ko.md block 06: same code as docs/03_guides/use_cases.md block 06
