@@ -28,23 +28,27 @@ fn default_schema_version() -> String {
 }
 
 fn parse_schema_version(version: &str) -> Option<(u64, u64)> {
-    let trimmed = version.trim();
-    if trimmed.is_empty() {
-        return None;
+    // One rule for every consumer (the TypeScript mirrors in
+    // shared/circuit-core and Studio Server use the same): ASCII whitespace
+    // only, and each component is 1-9 ASCII digits (no sign, no overflow).
+    fn component(part: &str) -> Option<u64> {
+        let digits =
+            !part.is_empty() && part.len() <= 9 && part.bytes().all(|b| b.is_ascii_digit());
+        if digits { part.parse().ok() } else { None }
     }
-
+    let trimmed = version.trim_matches(|c: char| c.is_ascii_whitespace());
     let mut parts = trimmed.split('.');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next().unwrap_or("0").parse().ok()?;
+    let major = component(parts.next()?)?;
+    let minor = component(parts.next().unwrap_or("0"))?;
     Some((major, minor))
 }
 
 /// Returns true when the provided schematic schema version is supported by this crate.
 ///
-/// Compatibility is evaluated at major-version level: the text is trimmed, the
-/// first two dot-separated components are parsed as integers (a missing minor
-/// counts as `0`, later components are ignored), and only the major is compared
-/// with [`SCHEMA_VERSION`].
+/// Compatibility is evaluated at major-version level: ASCII whitespace is
+/// trimmed, the first two dot-separated components must each be 1-9 ASCII
+/// digits (a missing minor counts as `0`, later components are ignored), and
+/// only the major is compared with [`SCHEMA_VERSION`].
 pub fn is_supported_schema_version(version: &str) -> bool {
     let Some((major, _)) = parse_schema_version(version) else {
         return false;

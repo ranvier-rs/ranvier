@@ -16,7 +16,7 @@
     { "id": "valid-additive-minor", "file": "valid-additive-minor.json", "expect": "accept", "note": "2.1 with unknown top-level and node fields" },
     { "id": "valid-version-major-only", "file": "valid-version-major-only.json", "expect": "accept", "note": "schema_version \"2\" (missing minor counts as 0)" },
     { "id": "valid-definition-attachment-sources", "file": "valid-definition-attachment-sources.json", "expect": "accept", "note": "definition-only and attachment-only nodes, a column, a Windows path" },
-    { "id": "valid-subgraph", "file": "valid-subgraph.json", "expect": "accept", "note": "NodeKind::Subgraph wire shape {\"Subgraph\":{...}} with its own id scope" },
+    { "id": "valid-subgraph", "file": "valid-subgraph.json", "expect": "accept", "note": "NodeKind::Subgraph wire shape {\"Subgraph\": {...}} with its own id scope" },
     { "id": "valid-empty-graph", "file": "valid-empty-graph.json", "expect": "accept" },
     { "id": "valid-at-size-limit", "base": "valid-current.json", "pad_to_bytes": 1048576, "expect": "accept", "note": "exactly 1 MiB" },
     { "id": "too-large", "base": "valid-current.json", "pad_to_bytes": 1048577, "expect": "reject", "class": "too-large", "note": "1 MiB + 1 byte" },
@@ -40,6 +40,14 @@
     { "id": "malformed-truncated-json", "file": "malformed-truncated-json.json", "expect": "reject", "class": "malformed" },
     { "id": "malformed-root-not-object", "file": "malformed-root-not-object.json", "expect": "reject", "class": "malformed" },
     { "id": "malformed-edges-not-array", "file": "malformed-edges-not-array.json", "expect": "reject", "class": "malformed" },
-    { "id": "malformed-node-id-not-string", "file": "malformed-node-id-not-string.json", "expect": "reject", "class": "malformed" }
+    { "id": "malformed-node-id-not-string", "file": "malformed-node-id-not-string.json", "expect": "reject", "class": "malformed" },
+    { "id": "valid-version-ascii-whitespace", "file": "valid-version-ascii-whitespace.json", "expect": "accept", "note": "ASCII whitespace around schema_version is trimmed" },
+    { "id": "unsupported-version-bom-prefix", "file": "unsupported-version-bom-prefix.json", "expect": "reject", "class": "unsupported-version", "note": "U+FEFF is not ASCII whitespace" },
+    { "id": "unsupported-version-nel-suffix", "file": "unsupported-version-nel-suffix.json", "expect": "reject", "class": "unsupported-version", "note": "U+0085 is not ASCII whitespace" },
+    { "id": "unsupported-version-minor-overflow", "file": "unsupported-version-minor-overflow.json", "expect": "reject", "class": "unsupported-version", "note": "a component has at most 9 digits" },
+    { "id": "unsupported-version-plus-sign", "file": "unsupported-version-plus-sign.json", "expect": "reject", "class": "unsupported-version", "note": "digits only, no sign" },
+    { "id": "malformed-bom", "file": "malformed-bom.json", "expect": "reject", "class": "malformed", "note": "UTF-8 BOM before the document (consumers must validate bytes, not decoded text)" },
+    { "id": "malformed-unknown-node-kind", "file": "malformed-unknown-node-kind.json", "expect": "reject", "class": "malformed", "note": "a minor may add optional fields only; a new node kind needs a new major" },
+    { "id": "malformed-unknown-edge-kind", "file": "malformed-unknown-edge-kind.json", "expect": "reject", "class": "malformed", "note": "a new edge kind needs a new major" }
   ]
 }

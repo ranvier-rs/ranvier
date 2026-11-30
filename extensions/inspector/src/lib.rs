@@ -4313,13 +4313,15 @@ expires_on = "2099-01-02"
 
     /// M428 TOKEN-ROTATION-01 (D-M428-4): tokens rotate by a coordinated
     /// restart with no overlap window. After the restart the old token must be
-    /// rejected and only the new one accepted.
+    /// rejected and only the new one accepted. Runs with the Production
+    /// profile and a role header, as a deployed Inspector would.
     #[tokio::test]
     async fn restart_rotation_rejects_the_old_bearer_token() {
         async fn status(port: u16, token: &str) -> reqwest::StatusCode {
             reqwest::Client::new()
                 .get(format!("http://127.0.0.1:{port}/schematic"))
                 .header("Authorization", format!("Bearer {token}"))
+                .header("X-Ranvier-Role", "viewer")
                 .send()
                 .await
                 .expect("schematic request")
@@ -4328,7 +4330,7 @@ expires_on = "2099-01-02"
 
         let (old_port, listener) = reserve_listener();
         let before = Inspector::new(Schematic::new("rotation"), old_port)
-            .with_mode("dev")
+            .with_mode("prod")
             .with_bearer_token("fixture-token-old");
         let old = tokio::spawn(async move {
             let _ = before.serve_with_listener(listener).await;
@@ -4357,7 +4359,7 @@ expires_on = "2099-01-02"
 
         let (port, listener) = reserve_listener();
         let after = Inspector::new(Schematic::new("rotation"), port)
-            .with_mode("dev")
+            .with_mode("prod")
             .with_bearer_token("fixture-token-new");
         let new = tokio::spawn(async move {
             let _ = after.serve_with_listener(listener).await;

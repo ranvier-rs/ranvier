@@ -1,0 +1,114 @@
+﻿{
+  "schema_version": "2.0",
+  "id": "corpus-current",
+  "name": "CorpusCurrent",
+  "nodes": [
+    {
+      "id": "ingress",
+      "kind": "Ingress",
+      "label": "CorpusCurrent",
+      "input_type": "void",
+      "output_type": "()",
+      "resource_type": "()",
+      "metadata": {
+        "id": "00000000-0000-0000-0000-000000000001",
+        "label": "CorpusCurrent",
+        "description": null,
+        "inputs": [],
+        "outputs": []
+      },
+      "attachment_source": {
+        "file": "src/main.rs",
+        "line": 10
+      },
+      "position": {
+        "x": 0.0,
+        "y": 120.0
+      }
+    },
+    {
+      "id": "validate",
+      "kind": "Atom",
+      "label": "ValidateOrder",
+      "input_type": "()",
+      "output_type": "Order",
+      "resource_type": "()",
+      "metadata": {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "label": "ValidateOrder",
+        "description": null,
+        "inputs": [],
+        "outputs": []
+      },
+      "definition_source": {
+        "file": "src/steps.rs",
+        "line": 18
+      },
+      "attachment_source": {
+        "file": "src/main.rs",
+        "line": 11
+      },
+      "position": {
+        "x": 200.5,
+        "y": -40.25
+      }
+    },
+    {
+      "id": "rejected",
+      "kind": "Synapse",
+      "label": "Rejected",
+      "input_type": "Order",
+      "output_type": "Order",
+      "resource_type": "()",
+      "metadata": {
+        "id": "00000000-0000-0000-0000-000000000003",
+        "label": "Rejected",
+        "description": null,
+        "inputs": [],
+        "outputs": []
+      },
+      "attachment_source": {
+        "file": "src/main.rs",
+        "line": 12
+      }
+    },
+    {
+      "id": "respond",
+      "kind": "Egress",
+      "label": "Respond",
+      "input_type": "Order",
+      "output_type": "String",
+      "resource_type": "()",
+      "metadata": {
+        "id": "00000000-0000-0000-0000-000000000004",
+        "label": "Respond",
+        "description": null,
+        "inputs": [],
+        "outputs": []
+      },
+      "terminal": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "ingress",
+      "to": "validate",
+      "kind": "Linear",
+      "label": "Next"
+    },
+    {
+      "from": "validate",
+      "to": "rejected",
+      "kind": {
+        "Branch": "rejected"
+      },
+      "label": "Branch"
+    },
+    {
+      "from": "validate",
+      "to": "respond",
+      "kind": "Linear",
+      "label": null
+    }
+  ]
+}
