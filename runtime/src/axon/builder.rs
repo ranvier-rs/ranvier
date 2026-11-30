@@ -1331,8 +1331,9 @@ where
             .map(|n| n.id.clone())
             .unwrap_or_default();
 
+        let branch_node_id = uuid::Uuid::new_v4().to_string();
         let branch_node = Node {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: branch_node_id.clone(),
             kind: NodeKind::Synapse,
             label: label.to_string(),
             description: None,
@@ -1352,9 +1353,12 @@ where
         };
 
         self.schematic.nodes.push(branch_node);
+        // The edge targets the branch node; the branch id travels in the edge
+        // kind. Targeting the branch id itself left a dangling edge that the
+        // Schematic boundary validator rejects.
         self.schematic.edges.push(Edge {
             from: last_node_id,
-            to: branch_id_str.clone(),
+            to: branch_node_id,
             kind: EdgeType::Branch(branch_id_str),
             label: Some("Branch".to_string()),
         });

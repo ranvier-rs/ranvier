@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
 
+mod validation;
+
+pub use validation::{MAX_SCHEMATIC_BYTES, SchematicValidationError, validate_schematic_json};
+
 /// Schematic wire schema version written by this crate.
 ///
 /// Readers compare only the major component (see [`is_supported_schema_version`]).

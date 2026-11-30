@@ -9,3 +9,4 @@ scripts/*.mjs text eol=lf
 tests/compile/facade-only/Cargo.lock text eol=lf
 tests/compile/facade-only/Cargo.toml text eol=lf
 tests/compile/facade-only/src/*.rs text eol=lf
+core/tests/fixtures/schematic-corpus/*.json text eol=lf

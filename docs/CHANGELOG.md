@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `StreamRecoveryHandle` and `StreamReportHandle::recovery_handle`: the recovery operations of a supervised stream without its typed report (ranvier-runtime).
 - `StreamReportHandle::reconcile_next_local_compensation_until` also undoes compensation retained by an owned nested child, with that child's resources and handlers, in LIFO order (ranvier-runtime).
 - `HttpIngress::on_stream_retained` and `RetainedStream`: receive SSE streams held for recovery review (ranvier-http).
+- `validate_schematic_json`, `SchematicValidationError` (non-exhaustive; `class()` gives a stable string) and `MAX_SCHEMATIC_BYTES` (1 MiB): boundary validation for Schematic documents read from outside the process. Checks size, JSON shape, `schema_version` major, duplicate node ids, finite `f32` positions and dangling edges, including inside `Subgraph` nodes; there is no node or edge count limit. A shared corpus (`core/tests/fixtures/schematic-corpus/`) pins the same verdicts for the CLI, the VSCode extension and Studio Server (ranvier-core).
 
 ### Removed
 - **Breaking:** `PersistenceOperation::UnsupportedEffect`. Configured-store streaming no longer reports it.
@@ -67,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `StreamingAxonError` (ranvier-runtime). Streaming execution reports its outcome through `StreamInitializationReport` (see Changed).
 
 ### Fixed
+- **Branch edges point at the branch node (ranvier-runtime):** `Axon::branch` wrote an edge whose `to` was the branch id rather than the id of the Synapse node it adds, so every schematic with a branch had a dangling edge. The edge now targets the node; the branch id stays in `EdgeType::Branch`.
 - **Compensation nodes carry their metadata (ranvier-runtime):** the primary node added by `then_compensated` now records the transition's `input_schema`, and the compensation nodes added by `then_compensated` and `compensate_with` record the compensation transition's `input_schema` and Bus capability, like `then`, retries, timeouts and parallel branches already did. Compensation nodes can therefore appear in the Inspector's Bus capability view, and `ranvier schematic diff` reports the added fields once when comparing against a Schematic exported by 0.51.
 - **Actionable error for `#[transition(schema)]` without the feature (ranvier-core):** without the `schema` feature, the expansion now fails with one error that names the feature to enable (`ranvier/schema`, or `ranvier-core/schema` for a direct dependency) instead of an unresolved `schemars` path (`E0433`).
 

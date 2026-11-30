@@ -28,10 +28,10 @@
     "testing/Cargo.toml": "d67fa8409e5c25e7ead619c688b3d711c6ce5b130e200baca60eca6d472e4c4c"
   },
   "product_crate_count": 12,
-  "public_item_count": 2967,
+  "public_item_count": 2980,
   "counts_by_stability": {
     "Deprecated": 8,
-    "Experimental": 2771,
+    "Experimental": 2784,
     "Stable Candidate": 188
   },
   "crates": [
@@ -3573,23 +3573,23 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 703,
+      "public_item_count": 716,
       "counts_by_kind": {
         "assoc_type": 11,
-        "constant": 2,
-        "enum": 56,
-        "function": 210,
+        "constant": 4,
+        "enum": 58,
+        "function": 213,
         "macro": 3,
         "module": 24,
         "struct": 102,
         "struct_field": 148,
         "trait": 30,
         "type_alias": 5,
-        "variant": 112
+        "variant": 118
       },
       "counts_by_stability": {
         "Deprecated": 6,
-        "Experimental": 563,
+        "Experimental": 576,
         "Stable Candidate": 134
       },
       "facade_reexport_count": 0,
@@ -10512,6 +10512,20 @@
           }
         },
         {
+          "path": "ranvier_core::schematic::MAX_SCHEMATIC_BYTES",
+          "kind": "constant",
+          "origin": "reexport",
+          "target": "validation::MAX_SCHEMATIC_BYTES",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic.rs"
+          }
+        },
+        {
           "path": "ranvier_core::schematic::MigrationRegistry",
           "kind": "struct",
           "origin": "direct",
@@ -11310,6 +11324,20 @@
           }
         },
         {
+          "path": "ranvier_core::schematic::SchematicValidationError",
+          "kind": "enum",
+          "origin": "reexport",
+          "target": "validation::SchematicValidationError",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic.rs"
+          }
+        },
+        {
           "path": "ranvier_core::schematic::SnapshotMigration",
           "kind": "struct",
           "origin": "direct",
@@ -11489,6 +11517,160 @@
           "deprecation": null,
           "source": {
             "file": "core/src/schematic.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validate_schematic_json",
+          "kind": "function",
+          "origin": "reexport",
+          "target": "validation::validate_schematic_json",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validation::MAX_SCHEMATIC_BYTES",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic/validation.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validation::SchematicValidationError",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic/validation.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validation::SchematicValidationError::class",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic/validation.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validation::SchematicValidationError::DanglingEdge",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic/validation.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validation::SchematicValidationError::DuplicateNodeId",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic/validation.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validation::SchematicValidationError::InvalidCoordinate",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic/validation.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validation::SchematicValidationError::Malformed",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic/validation.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validation::SchematicValidationError::TooLarge",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic/validation.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validation::SchematicValidationError::UnsupportedVersion",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic/validation.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::validation::validate_schematic_json",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic/validation.rs"
           }
         },
         {
