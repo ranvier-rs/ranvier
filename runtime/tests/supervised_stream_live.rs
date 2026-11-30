@@ -1,15 +1,16 @@
 //! P4-6 live check: a supervised stream (the path HTTP SSE routes use) on a
-//! real PostgreSQL trace store. A normal end records StreamCompleted and is
-//! released; a consumer disconnect records StreamAbandoned, runs the prefix
-//! compensation and is released once its cleanup completed.
+//! real trace store. A normal end records StreamCompleted and is released; a
+//! consumer disconnect records StreamAbandoned, runs the prefix compensation and
+//! is released once its cleanup completed. The same scenario runs on every
+//! supported live adapter (PostgreSQL since P4-6, Redis since the M427 closeout).
 //!
-//! Run with `RANVIER_PERSISTENCE_POSTGRES_URL` and `--ignored`.
-#![cfg(all(feature = "streaming", feature = "persistence-postgres"))]
+//! Run with `RANVIER_PERSISTENCE_POSTGRES_URL` / `RANVIER_PERSISTENCE_REDIS_URL`
+//! and `--ignored`.
+#![cfg(feature = "streaming")]
 use ranvier_core::{Bus, CancellationToken, Outcome, Transition, streaming::StreamingTransition};
 use ranvier_runtime::Axon;
 use ranvier_runtime::persistence::{
     CompletionState, PersistenceEventType, PersistenceHandle, PersistenceStore, PersistenceTraceId,
-    PostgresPersistenceStore,
 };
 use ranvier_runtime::streaming_axon::OwnedStreamContext;
 use ranvier_runtime::streaming_supervisor::StreamSupervisor;
@@ -68,6 +69,7 @@ impl StreamingTransition<()> for Source {
     }
 }
 
+#[cfg(feature = "persistence-postgres")]
 #[tokio::test]
 #[ignore = "requires RANVIER_PERSISTENCE_POSTGRES_URL"]
 async fn supervised_stream_end_is_recorded_and_released_on_postgres() {
@@ -80,8 +82,31 @@ async fn supervised_stream_end_is_recorded_and_released_on_postgres() {
         .await
         .unwrap();
     let prefix = format!("sse_{}", uuid::Uuid::new_v4().simple());
-    let store = PostgresPersistenceStore::with_table_prefix(pool.clone(), &prefix);
+    let store =
+        ranvier_runtime::persistence::PostgresPersistenceStore::with_table_prefix(pool, &prefix);
     store.ensure_schema().await.unwrap();
+    supervised_stream_end_is_recorded_and_released(store, "POSTGRES").await;
+}
+
+#[cfg(feature = "persistence-redis")]
+#[tokio::test]
+#[ignore = "requires RANVIER_PERSISTENCE_REDIS_URL"]
+async fn supervised_stream_end_is_recorded_and_released_on_redis() {
+    let url =
+        std::env::var("RANVIER_PERSISTENCE_REDIS_URL").expect("RANVIER_PERSISTENCE_REDIS_URL");
+    let manager = redis::aio::ConnectionManager::new(redis::Client::open(url.as_str()).unwrap())
+        .await
+        .unwrap();
+    let prefix = format!("sse_{}", uuid::Uuid::new_v4().simple());
+    let store = ranvier_runtime::persistence::RedisPersistenceStore::with_prefix(manager, prefix);
+    store.ensure_schema().await.unwrap();
+    supervised_stream_end_is_recorded_and_released(store, "REDIS").await;
+}
+
+async fn supervised_stream_end_is_recorded_and_released<S>(store: S, backend: &str)
+where
+    S: PersistenceStore + Clone + 'static,
+{
     let mut summary = Vec::new();
     for finite in [true, false] {
         let trace = format!(
@@ -193,7 +218,7 @@ async fn supervised_stream_end_is_recorded_and_released_on_postgres() {
         }
     }
     println!(
-        "SUPERVISED_STREAM_POSTGRES {} released PASS",
+        "SUPERVISED_STREAM_{backend} {} released PASS",
         summary.join(" ")
     );
 }
