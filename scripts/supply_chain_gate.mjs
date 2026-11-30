@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const workspaceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const policyPath = path.join(workspaceRoot, '.ranvier-supply-chain-policy.json');
 const lockPath = path.join(workspaceRoot, 'Cargo.lock');
+const denyConfigPath = path.join(workspaceRoot, 'deny.toml');
 const allowedOutputRoot = path.join(workspaceRoot, 'target', 'supply-chain');
 
 function invariant(condition, message) {
@@ -285,7 +286,91 @@ function safeOutputPath(requested) {
   return output;
 }
 
+// cargo-deny enforces deny.toml, but nothing checked that deny.toml itself
+// still denies what the release policy relies on (M429 RQ4 4-7). Loosening it
+// must be a deliberate change to this function, not a silent config edit.
+const FORBIDDEN_LICENSE = /(^|[^A-Z])(A?GPL|LGPL|SSPL|EUPL|MPL|BUSL|CC-BY-SA|CC-BY-NC|OSL|CPAL)/i;
+const CRATES_IO_INDEX = 'https://github.com/rust-lang/crates.io-index';
+
+function tomlSections(text) {
+  const sections = new Map();
+  let current = '';
+  sections.set(current, []);
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, '').trim();
+    const header = /^\[{1,2}([^\]]+)\]{1,2}$/.exec(line);
+    if (header) {
+      current = header[1].trim();
+      sections.set(current, []);
+    } else if (line) {
+      sections.get(current).push(line);
+    }
+  }
+  return sections;
+}
+
+function tomlValue(lines, key) {
+  const start = lines.findIndex((line) => line.startsWith(`${key} `) || line.startsWith(`${key}=`));
+  if (start < 0) return null;
+  let value = lines[start].slice(lines[start].indexOf('=') + 1).trim();
+  for (let i = start + 1; value.startsWith('[') && !value.includes(']') && i < lines.length; i += 1) {
+    value += ` ${lines[i]}`;
+  }
+  return value;
+}
+
+function quotedStrings(value) {
+  return [...(value ?? '').matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+}
+
+export function validateDenyConfig(text) {
+  const issues = [];
+  const sections = tomlSections(text);
+  const sources = sections.get('sources') ?? [];
+  if (tomlValue(sources, 'unknown-registry') !== '"deny"') issues.push('deny.toml [sources] unknown-registry must be "deny"');
+  if (tomlValue(sources, 'unknown-git') !== '"deny"') issues.push('deny.toml [sources] unknown-git must be "deny"');
+  const registries = quotedStrings(tomlValue(sources, 'allow-registry'));
+  if (registries.length !== 1 || registries[0] !== CRATES_IO_INDEX) issues.push('deny.toml [sources] allow-registry must list crates.io only');
+  const allowGit = tomlValue(sources, 'allow-git');
+  if (allowGit !== null && quotedStrings(allowGit).length > 0) issues.push('deny.toml [sources] allow-git must be empty');
+  for (const org of ['github', 'gitlab', 'bitbucket']) {
+    if (quotedStrings(tomlValue(sections.get('sources.allow-org') ?? [], org)).length > 0) {
+      issues.push(`deny.toml [sources.allow-org] ${org} must be empty`);
+    }
+  }
+  const licenses = sections.get('licenses') ?? [];
+  const allowed = quotedStrings(tomlValue(licenses, 'allow'));
+  if (allowed.length === 0) issues.push('deny.toml [licenses] allow list is missing');
+  for (const license of allowed) {
+    if (FORBIDDEN_LICENSE.test(license)) issues.push(`deny.toml [licenses] allows a copyleft or restricted license: ${license}`);
+  }
+  const confidence = Number(tomlValue(licenses, 'confidence-threshold'));
+  if (!(confidence >= 0.8)) issues.push('deny.toml [licenses] confidence-threshold must be at least 0.8');
+  if (sections.has('licenses.exceptions') || /^\s*exceptions\s*=/m.test(text)) {
+    issues.push('deny.toml license exceptions need a reviewed change to validateDenyConfig');
+  }
+  return issues;
+}
+
 function runSelfTest(policy) {
+  const denyText = readFileSync(denyConfigPath, 'utf8');
+  invariant(validateDenyConfig(denyText).length === 0, `repository deny.toml failed its own check: ${validateDenyConfig(denyText).join('; ')}`);
+  const loosened = [
+    ['unknown-registry = "deny"', 'unknown-registry = "warn"', 'unknown registry allowed'],
+    ['unknown-git = "deny"', 'unknown-git = "allow"', 'unknown git source allowed'],
+    ['allow-git = []', 'allow-git = ["https://github.com/example/fork"]', 'git source allowlisted'],
+    ['github = []', 'github = ["example"]', 'GitHub organization allowlisted'],
+    ['    "MIT",', '    "MIT",\n    "GPL-3.0-only",', 'GPL license allowed'],
+    ['    "MIT",', '    "MIT",\n    "AGPL-3.0-or-later",', 'AGPL license allowed'],
+    ['    "MIT",', '    "MIT",\n    "MPL-2.0",', 'MPL license allowed'],
+    ['confidence-threshold = 0.8', 'confidence-threshold = 0.5', 'low license confidence allowed']
+  ];
+  for (const [from, to, label] of loosened) {
+    invariant(denyText.includes(from), `deny.toml self-test fixture is out of date: ${from}`);
+    invariant(validateDenyConfig(denyText.replace(from, to)).length > 0, `deny.toml check passed with ${label}`);
+  }
+  invariant(validateDenyConfig(`${denyText}\n[[licenses.exceptions]]\nallow = ["GPL-3.0"]\n`).length > 0, 'deny.toml check passed with a license exception');
+
   const now = new Date('2026-07-17T00:00:00Z');
   invariant(hasExactVersionToken(`rustc ${policy.tools.rust} (commit)`, policy.tools.rust), 'exact stable Rust version was rejected');
   invariant(!hasExactVersionToken(`rustc ${policy.tools.rust}-nightly (commit)`, policy.tools.rust), 'Rust prerelease passed exact version check');
@@ -461,6 +546,8 @@ try {
     evidence.errors.push(`cargo-deny advisory gate failed without a parseable finding (exit ${denyAdvisories.status})`);
   }
 
+  const denyConfigIssues = validateDenyConfig(readFileSync(denyConfigPath, 'utf8'));
+  evidence.errors.push(...denyConfigIssues);
   const deny = run('cargo', ['deny', '--all-features', '--exclude-unpublished', 'check', 'licenses', 'sources']);
   evidence.license_source = {
     command: deny.command,
