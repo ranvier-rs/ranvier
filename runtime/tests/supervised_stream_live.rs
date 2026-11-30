@@ -6,7 +6,12 @@
 //!
 //! Run with `RANVIER_PERSISTENCE_POSTGRES_URL` / `RANVIER_PERSISTENCE_REDIS_URL`
 //! and `--ignored`.
-#![cfg(feature = "streaming")]
+// The shared scenario is used only by the adapter tests, so without an
+// adapter feature it would be dead code under `-D warnings`.
+#![cfg(all(
+    feature = "streaming",
+    any(feature = "persistence-postgres", feature = "persistence-redis")
+))]
 use ranvier_core::{Bus, CancellationToken, Outcome, Transition, streaming::StreamingTransition};
 use ranvier_runtime::Axon;
 use ranvier_runtime::persistence::{
