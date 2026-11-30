@@ -152,7 +152,11 @@ impl Fixture {
                     calls: charges.clone(),
                     hangs,
                 },
-                Duration::from_millis(200),
+                // The timer also covers the write-ahead Intent append; a short
+                // budget lets a slow store write time out before the effect
+                // (BlockedBeforeEffect) instead of during it. 2 s keeps the
+                // intended "timed out while the charge ran" case deterministic.
+                Duration::from_secs(2),
                 || "charge timed out".to_string(),
             )
             .then(Ship(ships.clone()))
