@@ -1104,14 +1104,15 @@ impl Session {
         if self.nested {
             let child = bus.remove::<crate::saga_report::SagaRollbackJournal>();
             let _ = bus.remove::<crate::saga_report::SagaRollbackReport>();
-            let pending_child = child.and_then(|journal| {
-                if journal.has_unresolved_tasks() {
-                    Some(journal)
-                } else {
-                    #[cfg(feature = "streaming")]
+            // Keep the child journal only while it has unresolved tasks; a
+            // resolved one releases any held stream custody first.
+            let pending_child = child.filter(|journal| {
+                let unresolved = journal.has_unresolved_tasks();
+                #[cfg(feature = "streaming")]
+                if !unresolved {
                     journal.release_custody();
-                    None
                 }
+                unresolved
             });
             let mut parent = self.previous_cleanup;
             if let Some(child) = pending_child {
