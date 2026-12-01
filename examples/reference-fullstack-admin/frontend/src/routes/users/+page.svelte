@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fetchDepartments, fetchUsers, type Department, type UserPage } from '$lib/api';
+	import { fetchDepartments, fetchUsers, type Department, type UserPage } from '#lib/api.ts';
 
 	let token = '';
 	let users: UserPage | null = null;

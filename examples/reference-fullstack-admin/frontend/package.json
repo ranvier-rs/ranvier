@@ -1,31 +1,32 @@
 {
-  "name": "reference-fullstack-admin-frontend",
-  "private": true,
-  "version": "0.0.1",
-  "type": "module",
-  "packageManager": "npm@11.6.2",
-  "engines": {
-    "node": ">=24.0.0 <25.0.0",
-    "npm": ">=11.0.0 <12.0.0"
-  },
-  "scripts": {
-    "dev": "vite dev --port 5176",
-    "build": "vite build",
-    "preview": "vite preview --port 4176",
-    "prepare": "svelte-kit sync || echo ''",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
-  },
-  "overrides": {
-    "cookie": "0.7.2"
-  },
-  "devDependencies": {
-    "@sveltejs/adapter-auto": "^7.0.0",
-    "@sveltejs/kit": "^2.69.3",
-    "@sveltejs/vite-plugin-svelte": "^7.2.0",
-    "@types/node": "^24.13.3",
-    "svelte": "^5.56.6",
-    "svelte-check": "^4.7.3",
-    "typescript": "^6.0.3",
-    "vite": "^8.1.5"
-  }
+	"name": "reference-fullstack-admin-frontend",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"packageManager": "npm@11.6.2",
+	"engines": {
+		"node": ">=24.0.0 <25.0.0",
+		"npm": ">=11.0.0 <12.0.0"
+	},
+	"scripts": {
+		"dev": "vite dev --port 5176",
+		"build": "vite build",
+		"preview": "vite preview --port 4176",
+		"prepare": "svelte-kit sync || echo ''",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-auto": "^9.0.0",
+		"@sveltejs/kit": "^3.4.1",
+		"@sveltejs/vite-plugin-svelte": "^7.2.0",
+		"@types/node": "^24.13.3",
+		"svelte": "^5.59.2",
+		"svelte-check": "^4.7.5",
+		"typescript": "^6.0.3",
+		"vite": "^8.1.5"
+	},
+	"imports": {
+		"#lib": "./src/lib/index.js",
+		"#lib/*": "./src/lib/*"
+	}
 }

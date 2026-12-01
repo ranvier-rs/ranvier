@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fetchDashboard, type DashboardSummary } from '$lib/api';
+	import { fetchDashboard, type DashboardSummary } from '#lib/api.ts';
 
 	let token = '';
 	let summary: DashboardSummary | null = null;
