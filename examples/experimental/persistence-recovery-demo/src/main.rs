@@ -161,41 +161,50 @@ async fn main() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing trace after first run"))?;
     print_trace_summary("after first run", &first_trace);
 
-    // Resume from the latest successful checkpoint, not from the terminal fault event.
-    let resume_from = first_trace
-        .events
-        .iter()
-        .rev()
-        .find(|event| event.outcome_kind == "Next")
-        .or_else(|| first_trace.events.last())
-        .map(|event| event.step)
-        .unwrap_or(0);
-    let cursor = store_impl.resume(trace_id, resume_from).await?;
-    println!(
-        "\nresume cursor: trace_id={} next_step={}",
-        cursor.trace_id, cursor.next_step
-    );
-
-    // Second run (simulated process after restart): fix condition and complete.
+    // A business Fault is terminal. Running the same trace again with a
+    // corrected input does not rewrite it: the runtime compares the input with
+    // the recorded one and stops before any effect (ResumeInput). Resumption is
+    // for interrupted executions (crash, store outage), which continue with the
+    // same trace ID and the same input; see the persistence ops runbook,
+    // Scenario A. Never call `store.resume()` or pick a cursor by hand.
     let mut bus2 = ranvier_core::ranvier_bus!(
         handle.clone(),
         PersistenceTraceId::new(trace_id),
         PersistenceAutoComplete(true),
     );
-
-    let second_input = OrderFlowState {
+    let corrected_input = OrderFlowState {
         order_id: "1001".to_string(),
         validated: false,
         should_fail_payment: false,
     };
-    let second_outcome = axon.execute(second_input, &(), &mut bus2).await;
-    println!("second run outcome: {:?}", second_outcome);
-
-    let final_trace = store_impl
+    let refused = axon.execute(corrected_input.clone(), &(), &mut bus2).await;
+    println!("same trace, corrected input: {:?}", refused);
+    let unchanged = store_impl
         .load(trace_id)
         .await?
-        .ok_or_else(|| anyhow::anyhow!("missing trace after second run"))?;
-    print_trace_summary("after second run", &final_trace);
+        .ok_or_else(|| anyhow::anyhow!("missing trace after the refused run"))?;
+    println!(
+        "trace {} unchanged: {}",
+        trace_id,
+        unchanged.events.len() == first_trace.events.len()
+    );
+
+    // Forward recovery for a business fault: a new execution (new trace ID)
+    // with the corrected input.
+    let retry_trace_id = "order-1001-retry-1";
+    let mut bus_retry = ranvier_core::ranvier_bus!(
+        handle.clone(),
+        PersistenceTraceId::new(retry_trace_id),
+        PersistenceAutoComplete(true),
+    );
+    let second_outcome = axon.execute(corrected_input, &(), &mut bus_retry).await;
+    println!("new trace, corrected input: {:?}", second_outcome);
+
+    let final_trace = store_impl
+        .load(retry_trace_id)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("missing trace after the new execution"))?;
+    print_trace_summary("after the new execution", &final_trace);
 
     // Third run (compensation demo): fault with irreversible side-effect compensation hook.
     let compensation_trace_id = "order-2001";

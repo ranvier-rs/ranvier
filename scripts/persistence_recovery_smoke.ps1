@@ -25,11 +25,13 @@ try {
 }
 
 $requiredPatterns = @(
-    'first run outcome: Fault("payment_declined")',
-    'resume cursor: trace_id=order-1001 next_step=2',
-    'second run outcome: Next("tracking-1001")',
+    'first run outcome: Recorded { result: Fault("payment_declined")',
+    'same trace, corrected input: BlockedBeforeEffect { operation: ResumeInput, effect: NotInvoked',
+    'trace order-1001 unchanged: true',
+    'new trace, corrected input: Recorded { result: Next("tracking-1001"), completion: Confirmed',
+    'completion: Some(Success)',
     '[compensate] trace=order-2001 transient failure, retry pending',
-    'third run (compensation) outcome: Fault("payment_declined")',
+    'third run (compensation) outcome: Recorded { result: Fault("payment_declined")',
     'completion: Some(Compensated)'
 )
 
