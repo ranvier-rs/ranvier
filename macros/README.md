@@ -2,8 +2,8 @@
 
 Procedural macros for defining Ranvier transitions.
 
-This README describes the current source candidate. Its release version/channel
-is pending; published `0.51.0` artifacts are a separate contract.
+This README describes `ranvier-macros` 0.52.0. Facade users get the macros
+through `ranvier::prelude::*`.
 
 `#[transition]` accepts free async functions with owned input, borrowed resources,
 and mutable Bus parameters, in that order. Each role is optional. Resources use

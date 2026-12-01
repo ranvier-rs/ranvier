@@ -41,7 +41,7 @@
     "weekly_cron_utc": "17 3 * * 1",
     "monthly_review_due_day": 7,
     "support_review_cadence_days": 92,
-    "supported_release_line": "0.51.x"
+    "supported_release_line": "0.52.x"
   },
   "provenance": {
     "output_root": "target/release-provenance",

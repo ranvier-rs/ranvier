@@ -6,11 +6,11 @@ This crate is the facade entry point that re-exports the core, runtime, and HTTP
 ## Install
 
 ```bash
-cargo add ranvier@0.51.0
+cargo add ranvier@0.52.0
 cargo add tokio@1 --features macros,rt-multi-thread
 ```
 
-## Quick Start (crates.io 0.51.0)
+## Quick Start (crates.io 0.52.0)
 
 ```rust
 use ranvier::prelude::*;
@@ -44,35 +44,38 @@ Default features include the HTTP ingress adapter, std nodes, and Guard.
 To slim down dependencies:
 
 ```toml
-ranvier = { version = "0.51.0", default-features = false }
+ranvier = { version = "0.52.0", default-features = false }
 ```
 
 You can enable features explicitly:
 
 ```toml
-ranvier = { version = "0.51.0", features = ["http", "std"] }
+ranvier = { version = "0.52.0", features = ["http", "std"] }
 ```
 
-The published `ranvier@0.51.0` facade does not expose a `schema` feature;
-`ranvier-runtime` does. For registry macro schema metadata, use the explicit
-`ranvier::macros::transition` import and declare these dependencies directly:
+Since 0.52 the facade re-exports `#[transition]` and `#[streaming_transition]`
+through `ranvier::prelude::*` and has a `schema` feature, so macro schema
+metadata needs no direct Ranvier subcrate dependency:
 
 ```toml
-ranvier-core = "0.51.0"
-ranvier-runtime = { version = "0.51.0", features = ["schema"] }
-async-trait = "0.1"
-schemars = { version = "1", features = ["derive"] }
-serde_json = "1"
+ranvier = { version = "0.52.0", features = ["http", "std", "schema"] }
+```
+
+```rust
+use ranvier::prelude::*;
+
+#[transition(schema)]
+async fn echo(input: String, _resources: &(), _bus: &mut Bus) -> Outcome<String, String> {
+    Outcome::next(input)
+}
 ```
 
 Each transition input whose schema is derived must implement
-`schemars::JsonSchema`.
+`schemars::JsonSchema` (add `schemars = { version = "1", features = ["derive"] }`
+for your own input types). The `tests/compile/facade-only` and
+`tests/compile/facade-schema-attribute` contracts verify this facade-only use.
 
-The 0.51.0 macro expansion refers to those crate names from the consumer crate.
-This differs from the current root-gitlink source candidate, so a local facade
-macro compile does not prove the registry dependency contract.
-
-## Crates (12 publishable product crates, v0.51.0)
+## Crates (12 publishable product crates, v0.52.0)
 
 | Tier | Crate | Purpose |
 |------|-------|---------|

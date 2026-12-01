@@ -10,8 +10,9 @@ extract Schematics for CI diff, and keep every Outcome explicit — no hidden mi
 
 > Ranvier is a single-maintainer project. Security response is best-effort; see [SECURITY.md](docs/SECURITY.md).
 
-**Current workspace: v0.52.0 (in development, not yet published)** — latest published: v0.51.0, 12 crates on [crates.io](https://crates.io/crates/ranvier)
+**Current release: v0.52.0** — 12 crates on [crates.io](https://crates.io/crates/ranvier)
 
+- **v0.52**: durable execution with a versioned store format, typed resume from stored checkpoints, revision-bound interventions, Schematic 2.0 source metadata, and the Inspector state query and authenticated relay (see [CHANGELOG](docs/CHANGELOG.md))
 - **v0.51**: production readiness hardening, runtime failure semantics, release gates, example/auth reference alignment, and the v0.50 validation surface
 - **v0.50 candidate**: opt-in DTO validation for typed JSON ingress, `ValidatedJson<T>`, validated route helpers, and OpenAPI/Orval/Zod constraint guidance
 - **v0.44**: route/guard introspection, guard-aware OpenAPI metadata, canonical WS/SSE reference apps, static asset boundary defer-by-evidence
@@ -71,7 +72,7 @@ See all 71 published examples: [Examples Explorer](https://ranvier.studio/docs/e
 ## Quickstart
 
 ```bash
-cargo add ranvier@0.51.0
+cargo add ranvier@0.52.0
 cargo add tokio@1 --features macros,rt-multi-thread
 ```
 

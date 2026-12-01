@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased] — 0.52.0 (not yet published)
+## [0.52.0] — 2026-12-01
 
 ### Changed
 - **Example frontends on SvelteKit 3 (examples only, no crate change):** `examples/reference-fullstack-admin/frontend` and `examples/experimental/fullstack-demo/frontend` move to `@sveltejs/kit` 3.4 and `adapter-auto` 9: configuration lives in `vite.config.ts` (no `svelte.config.js`), `$lib` imports become `#lib` subpath imports, and the `cookie@0.7.2` override is gone (kit 3 uses cookie 2). This clears the four SvelteKit 2 advisories that had no 2.x fix; `npm audit` reports 0 for both.

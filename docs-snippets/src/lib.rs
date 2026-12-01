@@ -372,6 +372,9 @@ mod ranvier_guard_readme;
 #[path = "docs/ranvier_http_readme.rs"]
 mod ranvier_http_readme;
 #[rustfmt::skip]
+#[path = "docs/ranvier_kit_readme.rs"]
+mod ranvier_kit_readme;
+#[rustfmt::skip]
 #[path = "docs/ranvier_macros_readme.rs"]
 mod ranvier_macros_readme;
 #[rustfmt::skip]
