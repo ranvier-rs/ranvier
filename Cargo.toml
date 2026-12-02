@@ -10,6 +10,7 @@ members = [
     "macros",
     "testing",
     "kit",
+    "web-fixtures",
     "examples/hello-world",
     "examples/basic-schematic",
     "examples/order-processing-demo",

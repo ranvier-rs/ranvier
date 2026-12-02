@@ -12,7 +12,7 @@
 > and ensure all secrets are loaded from environment variables, not hardcoded.
 > Authentication examples require: `JWT_SECRET=your-secret-here cargo run`
 
-**Inventory:** 11 published examples + 1 experimental example = 12 workspace example packages (reduced from 75 in the 0.53 example reduction; see section 2).
+**Inventory:** 11 published examples + 1 experimental example = 12 workspace example packages. Reduced from 75 in the 0.53 example reduction (section 2).
 
 ---
 

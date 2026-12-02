@@ -13,8 +13,8 @@
   ],
   "input_sha256": {
     ".ranvier-observe-api-policy.json": "c36287492ccbfa841880247d7317ed0de0a264700def10020c18ebc673aaba2c",
-    "Cargo.lock": "e9e349f6b5e16017f6b44a06b47a46893d18e7f9b3615fc079d7de787006cd7b",
-    "Cargo.toml": "1d4c4a79937c5c7e5e9d16014be1fb0c3be1d82cd30ac0228668c1a2740cfb12",
+    "Cargo.lock": "eea420a95947bc3046fd86c223cbfafceafc6ffcfd6abfb32c4234cee51605e0",
+    "Cargo.toml": "542471a39a6a0fa560cdc5b211b8c35a434eca2f93029e5ef016c6e8e1754b8b",
     "extensions/observe/Cargo.toml": "5be29ff3c2746e7471db5fff964c8297a152eeb59628d43429b95806f3b9716f",
     "extensions/observe/src/lib.rs": "87a149cbbb6d190cb0f61342487424d23655216e878f160908cebbd45547b2c5",
     "extensions/observe/src/metrics.rs": "7840f34d80570d1b75820eec11c2822ac2e90f58202ae63936ad25bb6a035c4f",
