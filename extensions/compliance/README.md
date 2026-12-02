@@ -1,5 +1,7 @@
 # Ranvier Compliance (`ranvier-compliance`)
 
+> **Deprecated since 0.53.0.** This crate is no longer developed and will be removed after the deprecation window (two minor releases and at least 90 days after 0.53.0). Use a dedicated data-protection library and your own redaction types.
+
 Compliance helpers and policy enforcement primitives for Ranvier.
 
 ## Key Components

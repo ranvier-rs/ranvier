@@ -1,5 +1,8 @@
 //! # Compliance Demo
 //!
+//! `ranvier-compliance` is deprecated since 0.53.0; this example is removed with it.
+#![allow(deprecated)]
+//!
 //! Demonstrates Ranvier's data compliance utilities for handling PII (Personally
 //! Identifiable Information) in GDPR/HIPAA-regulated environments.
 //!

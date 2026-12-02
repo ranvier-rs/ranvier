@@ -106,6 +106,7 @@ pub mod prelude {
 
 pub use bus::{Bus, BusAccessError, BusAccessPolicy, BusTypeRef};
 pub use cancellation::{CancellationContext, CancellationReason, CancellationToken};
+#[allow(deprecated)]
 pub use cluster::{ClusterBus, ClusterError, DistributedLock};
 pub use never::Never;
 pub use outcome::Outcome;

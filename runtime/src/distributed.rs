@@ -1,8 +1,14 @@
+//! **Deprecated since 0.53.0.** The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.
+#![allow(deprecated)]
 use async_trait::async_trait;
 use std::fmt;
 
 /// Errors that can occur during distributed state operations.
 #[derive(Debug)]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG."
+)]
 pub enum DistributedError {
     StoreError(String),
     LockError(String),
@@ -23,6 +29,10 @@ impl std::error::Error for DistributedError {}
 
 /// An abstraction for a distributed key-value store.
 #[async_trait]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG."
+)]
 pub trait DistributedStore: Send + Sync {
     /// Retrieve a value from the store.
     async fn get(&self, domain: &str, key: &str) -> Result<Option<Vec<u8>>, DistributedError>;
@@ -42,6 +52,10 @@ pub trait DistributedStore: Send + Sync {
 
 /// Options to attempt to acquire a distributed lock.
 #[derive(Debug, Clone)]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG."
+)]
 pub struct LockOptions {
     /// Time-to-live for the lock in milliseconds.
     pub ttl_ms: u64,
@@ -63,6 +77,10 @@ impl Default for LockOptions {
 
 /// Representation of an acquired lock.
 #[derive(Debug, Clone)]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG."
+)]
 pub struct Guard {
     /// The unique resource identifier for this lock.
     pub resource_key: String,
@@ -72,6 +90,10 @@ pub struct Guard {
 
 /// An abstraction for acquiring and releasing distributed locks.
 #[async_trait]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG."
+)]
 pub trait DistributedLock: Send + Sync {
     /// Attempt to acquire a distributed lock on a resource.
     async fn acquire(

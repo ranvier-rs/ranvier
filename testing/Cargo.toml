@@ -2,7 +2,7 @@
 name = "ranvier-test"
 version = "0.52.0"
 edition = "2024"
-description = "Test utilities for Ranvier pipelines ??TestBus, TestAxon, assertion macros"
+description = "Deprecated since 0.53.0: test utilities for Ranvier pipelines (TestBus, TestAxon, assertion macros); use ranvier-runtime AxonTestKit"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ranvier-rs/ranvier"
 keywords = ["ranvier", "testing", "pipeline"]

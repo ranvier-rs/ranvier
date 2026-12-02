@@ -9,7 +9,7 @@ rust-version.workspace = true
 version.workspace = true
 keywords.workspace = true
 categories.workspace = true
-description = "Compliance helpers (GDPR, HIPAA) for Ranvier"
+description = "Deprecated since 0.53.0: compliance helpers (GDPR, HIPAA) for Ranvier"
 
 [features]
 default = []

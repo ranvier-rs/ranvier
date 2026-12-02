@@ -1,3 +1,5 @@
+//! **Deprecated since 0.53.0.** The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's leader election or a lock service directly. See the 0.53.0 CHANGELOG.
+#![allow(deprecated)]
 use async_trait::async_trait;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,6 +14,10 @@ use crate::distributed::{DistributedError, DistributedLock, LockOptions};
 
 /// Interface for components participating in cluster leader election.
 #[async_trait]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's leader election or a lock service directly. See the 0.53.0 CHANGELOG."
+)]
 pub trait LeaderElection: Send + Sync {
     /// Attempt to become the leader or renew leadership if already the leader.
     async fn try_become_leader(&self) -> Result<bool, DistributedError>;
@@ -24,6 +30,10 @@ pub trait LeaderElection: Send + Sync {
 }
 
 /// A standard implementation of leader election using a distributed lock.
+#[deprecated(
+    since = "0.53.0",
+    note = "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's leader election or a lock service directly. See the 0.53.0 CHANGELOG."
+)]
 pub struct LockBasedElection<L: DistributedLock> {
     lock: Arc<L>,
     node_id: String,
@@ -88,6 +98,10 @@ impl<L: DistributedLock> LeaderElection for LockBasedElection<L> {
 }
 
 /// Manages the background task that periodically attempts to renew leadership.
+#[deprecated(
+    since = "0.53.0",
+    note = "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's leader election or a lock service directly. See the 0.53.0 CHANGELOG."
+)]
 pub struct ClusterManager {
     // Hidden internal structures for background task handle
 }

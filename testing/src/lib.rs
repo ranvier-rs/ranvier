@@ -20,6 +20,9 @@
 //!     assert_outcome_ok!(outcome, |val| assert_eq!(val, expected));
 //! }
 //! ```
+//!
+//! **Deprecated since 0.53.0.** `ranvier-test` is deprecated since 0.53.0 and will be removed after the deprecation window; use `ranvier_runtime` `AxonTestKit` and ordinary `#[tokio::test]` tests. See the 0.53.0 CHANGELOG.
+#![allow(deprecated)]
 
 pub use ranvier_core::prelude::*;
 
@@ -36,6 +39,10 @@ pub use ranvier_core::prelude::*;
 ///     .build();
 /// assert_eq!(*bus.read::<i32>().unwrap(), 42);
 /// ```
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-test` is deprecated since 0.53.0 and will be removed after the deprecation window; use `ranvier_runtime` `AxonTestKit` and ordinary `#[tokio::test]` tests. See the 0.53.0 CHANGELOG."
+)]
 pub struct TestBus {
     bus: Bus,
 }
@@ -67,6 +74,10 @@ impl Default for TestBus {
 /// Convenience wrapper for executing an Axon in tests.
 ///
 /// Handles Bus construction and provides a single-call entry point.
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-test` is deprecated since 0.53.0 and will be removed after the deprecation window; use `ranvier_runtime` `AxonTestKit` and ordinary `#[tokio::test]` tests. See the 0.53.0 CHANGELOG."
+)]
 pub struct TestAxon;
 
 impl TestAxon {
@@ -254,6 +265,10 @@ impl TestAxon {
 
 /// Internal helper — returns a variant name for panic messages.
 #[doc(hidden)]
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-test` is deprecated since 0.53.0 and will be removed after the deprecation window; use `ranvier_runtime` `AxonTestKit` and ordinary `#[tokio::test]` tests. See the 0.53.0 CHANGELOG."
+)]
 pub fn __outcome_variant_name<T, E: std::fmt::Debug>(outcome: &Outcome<T, E>) -> &'static str {
     match outcome {
         Outcome::Next(_) => "Next",

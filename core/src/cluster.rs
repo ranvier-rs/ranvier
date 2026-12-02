@@ -1,8 +1,14 @@
+//! **Deprecated since 0.53.0.** The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.
+#![allow(deprecated)]
 use async_trait::async_trait;
 use thiserror::Error;
 
 /// Error type for distributed cluster operations
 #[derive(Debug, Error)]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG."
+)]
 pub enum ClusterError {
     #[error("Failed to acquire lock: {0}")]
     LockAcquisitionFailed(String),
@@ -21,6 +27,10 @@ pub enum ClusterError {
 /// Interface for distributed locking mechanisms.
 /// Ensures that scheduled tasks or singleton operations run exactly once across the cluster.
 #[async_trait]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG."
+)]
 pub trait DistributedLock: Send + Sync {
     /// Attempts to acquire a distributed lock.
     ///
@@ -51,6 +61,10 @@ pub trait DistributedLock: Send + Sync {
 /// Interface for distributed key-value storage.
 /// Supports basic get/put/delete operations with optional TTL.
 #[async_trait]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG."
+)]
 pub trait DistributedStore: Send + Sync {
     /// Retrieves a value by key.
     async fn get(&self, key: &str) -> Result<Option<Vec<u8>>, ClusterError>;
@@ -65,6 +79,10 @@ pub trait DistributedStore: Send + Sync {
 /// Interface for a distributed message bus.
 /// Facilitates inter-node coordination, such as state synchronization or cluster-wide events.
 #[async_trait]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG."
+)]
 pub trait ClusterBus: Send + Sync {
     /// Publishes a message to a specific cluster topic.
     async fn publish(&self, topic: &str, payload: &[u8]) -> Result<(), ClusterError>;

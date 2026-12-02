@@ -696,6 +696,7 @@ where
         };
         #[cfg(not(feature = "streaming"))]
         let defer_stream_terminal = false;
+        #[allow(deprecated)]
         if let ExecutionMode::Singleton {
             lock_key,
             ttl_ms,

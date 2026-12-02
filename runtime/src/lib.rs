@@ -32,13 +32,16 @@ pub mod prelude {
         Axon, BoxFuture, ExecutionMode, ExecutionTerminal, ParallelBusPolicy, ParallelStrategy,
         SchematicExportRequest,
     };
+    #[allow(deprecated)]
     pub use crate::cluster::{ClusterManager, LeaderElection, LockBasedElection};
+    #[allow(deprecated)]
     pub use crate::distributed::{
         DistributedError, DistributedLock, DistributedStore, Guard, LockOptions,
     };
     pub use crate::execution_report::{
         CompletionConfirmation, EffectBoundary, ExecutionReport, PersistenceOperation,
     };
+    #[allow(deprecated)]
     pub use crate::llm::{LlmError, LlmProvider, LlmTemplateVars, LlmTransition, MockLlmConfig};
     pub use crate::persistence::{
         CleanupBudget, CompensationAutoTrigger, CompensationContext, CompensationHandle,
@@ -85,11 +88,14 @@ pub use axon::{
     Axon, ExecutionTerminal, ParallelBusPolicy, ParallelStrategy, SchematicExportRequest,
 };
 pub use closure_transition::ClosureTransition;
+#[allow(deprecated)]
 pub use cluster::{ClusterManager, LeaderElection, LockBasedElection};
+#[allow(deprecated)]
 pub use distributed::{DistributedError, DistributedLock, DistributedStore, Guard, LockOptions};
 pub use execution_report::{
     CompletionConfirmation, EffectBoundary, ExecutionReport, PersistenceOperation,
 };
+#[allow(deprecated)]
 pub use llm::{LlmError, LlmProvider, LlmTemplateVars, LlmTransition, MockLlmConfig};
 pub use persistence::{
     CleanupBudget, CompensationAutoTrigger, CompensationContext, CompensationHandle,

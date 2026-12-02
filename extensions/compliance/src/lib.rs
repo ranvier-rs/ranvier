@@ -1,3 +1,5 @@
+//! **Deprecated since 0.53.0.** `ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.
+#![allow(deprecated)]
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
@@ -10,6 +12,10 @@ use std::fmt;
 ///
 /// Higher levels require more stringent access controls and handling procedures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub enum ClassificationLevel {
     /// Freely shareable data.
     Public,
@@ -37,6 +43,10 @@ impl fmt::Display for ClassificationLevel {
 // ---------------------------------------------------------------------------
 
 /// Defines types that contain sensitive PII or PHI data and should be redacted in logs or regular outputs.
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub trait Redact {
     fn redact(&self) -> String;
 }
@@ -48,6 +58,10 @@ pub trait Redact {
 /// A wrapper for sensitive data indicating it falls under GDPR or HIPAA compliance scope.
 /// The inner data is strictly prevented from being debug-printed or logged by default.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub struct Sensitive<T> {
     value: T,
     /// Data classification level. Defaults to `Restricted`.
@@ -130,6 +144,10 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Sensitive<T> {
 // ---------------------------------------------------------------------------
 
 /// Hook for field-level encryption/decryption of sensitive data.
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub trait EncryptionHook: Send + Sync {
     /// Encrypt the given plaintext bytes.
     fn encrypt(&self, data: &[u8]) -> Vec<u8>;
@@ -139,6 +157,10 @@ pub trait EncryptionHook: Send + Sync {
 }
 
 /// No-op encryption hook that passes data through unchanged.
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub struct NoOpEncryption;
 
 impl EncryptionHook for NoOpEncryption {
@@ -197,6 +219,10 @@ impl EncryptionHook for XorEncryption {
 
 /// A detected PII field with its classification.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub struct PiiField {
     /// The JSON path or field name that was flagged.
     pub field_name: String,
@@ -207,6 +233,10 @@ pub struct PiiField {
 }
 
 /// Detects PII in field names using pattern matching.
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub struct FieldNamePiiDetector {
     patterns: Vec<(Vec<&'static str>, &'static str, ClassificationLevel)>,
 }
@@ -384,6 +414,10 @@ impl FieldNamePiiDetector {
 }
 
 /// Trait for PII detection on text content.
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub trait PiiDetector {
     /// Detects if the given text likely contains Personally Identifiable Information
     fn contains_pii(&self, text: &str) -> bool;
@@ -401,6 +435,10 @@ impl PiiDetector for FieldNamePiiDetector {
 
 /// A request to erase personal data for a specific subject.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub struct ErasureRequest {
     /// Unique identifier for this erasure request.
     pub id: String,
@@ -433,6 +471,10 @@ impl ErasureRequest {
 
 /// Result of processing an erasure request.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub struct ErasureResult {
     /// The original request ID.
     pub request_id: String,
@@ -447,12 +489,20 @@ pub struct ErasureResult {
 }
 
 /// Sink for processing data erasure requests.
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub trait ErasureSink: Send + Sync {
     /// Process a data erasure request.
     fn erase(&self, request: &ErasureRequest) -> ErasureResult;
 }
 
 /// In-memory erasure sink for testing.
+#[deprecated(
+    since = "0.53.0",
+    note = "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG."
+)]
 pub struct InMemoryErasureSink {
     records: std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>,
 }

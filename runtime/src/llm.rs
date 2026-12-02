@@ -24,6 +24,9 @@
 //! The mock provider returns a configurable response, making it ideal for CI and
 //! unit tests. Real providers (`Claude`, `OpenAI`) are behind feature gates
 //! `llm-claude` and `llm-openai` respectively.
+//!
+//! **Deprecated since 0.53.0.** The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.
+#![allow(deprecated)]
 
 use async_trait::async_trait;
 use ranvier_core::bus::Bus;
@@ -41,6 +44,10 @@ use std::fmt;
 /// Concrete HTTP calls are behind feature gates; the default build only
 /// includes [`Mock`](LlmProvider::Mock).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG."
+)]
 pub enum LlmProvider {
     /// A deterministic mock provider for testing and CI.
     Mock,
@@ -69,6 +76,10 @@ impl fmt::Display for LlmProvider {
 
 /// Errors produced by an LLM transition.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG."
+)]
 pub enum LlmError {
     /// The selected provider is not available (feature not enabled or
     /// unsupported [`LlmProvider::Custom`] variant).
@@ -155,6 +166,10 @@ impl std::error::Error for LlmError {}
 /// });
 /// ```
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG."
+)]
 pub struct MockLlmConfig {
     /// The raw text response the mock provider should return.
     pub response: String,
@@ -209,6 +224,10 @@ impl Default for MockLlmConfig {
 /// - **Error** ([`LlmError`]): typed fault for template, network, or
 ///   validation failures.
 #[derive(Clone)]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG."
+)]
 pub struct LlmTransition {
     provider: LlmProvider,
     model: Option<String>,
@@ -457,6 +476,10 @@ impl LlmTransition {
 /// bus.provide(vars);
 /// ```
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[deprecated(
+    since = "0.53.0",
+    note = "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG."
+)]
 pub struct LlmTemplateVars {
     inner: serde_json::Map<String, serde_json::Value>,
 }

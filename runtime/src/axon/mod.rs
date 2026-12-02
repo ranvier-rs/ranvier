@@ -20,6 +20,7 @@ use crate::persistence::{
 use async_trait::async_trait;
 use ranvier_core::bus::Bus;
 use ranvier_core::cancellation::CancellationContext;
+#[allow(deprecated)]
 use ranvier_core::cluster::DistributedLock;
 use ranvier_core::event::{DlqPolicy, DlqSink};
 use ranvier_core::outcome::Outcome;
@@ -49,10 +50,15 @@ use tracing::Instrument;
 
 /// Configuration for Execution Mode.
 #[derive(Clone)]
+#[allow(deprecated)]
 pub enum ExecutionMode {
     /// Normal, unpartitioned local execution.
     Local,
     /// Singleton execution, ensures only one instance runs across the entire cluster.
+    #[deprecated(
+        since = "0.53.0",
+        note = "Singleton execution is deprecated since 0.53.0 with the `cluster` module and will be removed after the deprecation window. See the 0.53.0 CHANGELOG."
+    )]
     Singleton {
         lock_key: String,
         ttl_ms: u64,

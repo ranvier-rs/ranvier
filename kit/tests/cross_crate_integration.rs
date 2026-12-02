@@ -4,6 +4,9 @@
 //! combined in realistic pipelines. Each test crosses at least two crate
 //! boundaries to prove integration integrity.
 
+// `ranvier-compliance` is deprecated since 0.53.0; this test keeps covering it until removal.
+#![allow(deprecated)]
+
 use async_trait::async_trait;
 use ranvier_audit::{AuditChain, AuditEvent, AuditLogger, InMemoryAuditSink};
 use ranvier_compliance::Sensitive;

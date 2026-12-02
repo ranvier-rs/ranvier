@@ -12,26 +12,26 @@
     57
   ],
   "input_sha256": {
-    ".ranvier-api-policy.json": "9dc645f5b2831343bfd19342d5984f4552a5ba281aef25131409f23d72104f1a",
+    ".ranvier-api-policy.json": "4ee0316ff5443e41024cb901f708de70ee8e6e03b76d12c1e51c4f842bfc1f2f",
     "Cargo.toml": "cbe9f6dd256a3aa5de16056b5e5e5279b7539fde9576d052f339ced2e05ecf33",
     "core/Cargo.toml": "4d84b4b6d2a3d5b159ca761860b88cfbbf08951ab4300c673898996a14cb6103",
     "extensions/audit/Cargo.toml": "6e09af66c9c4a531dc07b2ec8ff91254b668df48148f961e13b801f3a04a8cb4",
-    "extensions/compliance/Cargo.toml": "f573800e854ed9ceb5c4a8b36e7047d9d6cdaed13e87f80bdf8fe7298a87f5da",
+    "extensions/compliance/Cargo.toml": "5025bda54a8f191654967fa304692db1f4afd8a6cb10bf74c3e7e297c8e97be6",
     "extensions/inspector/Cargo.toml": "572eaf1cee37b8af22e201addf0c3c517d2efabb4a7a47abe8f7b4de52573b08",
     "extensions/openapi/Cargo.toml": "ea7ef84621076edbf7d28987186e7a799b77fed57744a86059ca350a751c5c6c",
     "guard/Cargo.toml": "ef7800a506abbb9c6415f5a6f56e25cac68c3065965deb774f7d51b07b593e34",
     "http/Cargo.toml": "045783166f2e788271d057a648e6f61c7b37a9eb901a1b1d28a1aa8956912821",
-    "kit/Cargo.toml": "45da8cf9b47f04d0b8e47620df42e724139d065f692383b0cd6b45a359c4c1e1",
+    "kit/Cargo.toml": "a2bf3d9988bd8975bce8b625db23b51be6973e0cf3004ef4cb749a35f84a30be",
     "macros/Cargo.toml": "1b947a14aab9f0e1d8d20a012c9d3b1421211a5e36662a4880dcc38eed54340d",
     "runtime/Cargo.toml": "7b8a8027f7ebd3c93cef74e35f6794374c188073cf52c927807926315b7128c2",
     "std/Cargo.toml": "593d63ae77471e9e7a1af5dcc57f387c89a7347040008c18c038edf3f9deceaf",
-    "testing/Cargo.toml": "d67fa8409e5c25e7ead619c688b3d711c6ce5b130e200baca60eca6d472e4c4c"
+    "testing/Cargo.toml": "766be999d0769a8e03a57176d51105ca0d4145f846670bcbdb8acdbba4b8dff3"
   },
   "product_crate_count": 12,
   "public_item_count": 3016,
   "counts_by_stability": {
-    "Deprecated": 8,
-    "Experimental": 2820,
+    "Deprecated": 150,
+    "Experimental": 2678,
     "Stable Candidate": 188
   },
   "crates": [
@@ -48,6 +48,8 @@
         "http",
         "inspector",
         "openapi",
+        "persistence-postgres",
+        "persistence-redis",
         "schema",
         "std",
         "streaming",
@@ -2855,8 +2857,7 @@
         "variant": 4
       },
       "counts_by_stability": {
-        "Deprecated": 2,
-        "Experimental": 47
+        "Deprecated": 49
       },
       "facade_reexport_count": 0,
       "boundary_item_count": 0,
@@ -2866,11 +2867,17 @@
           "kind": "module",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -2880,11 +2887,17 @@
           "kind": "enum",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -2894,11 +2907,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -2908,11 +2927,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -2922,11 +2947,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -2936,11 +2967,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -2950,11 +2987,17 @@
           "kind": "trait",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -2964,11 +3007,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -2978,11 +3027,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -2992,11 +3047,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3006,11 +3067,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3020,11 +3087,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3034,11 +3107,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3048,11 +3127,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3062,11 +3147,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3076,11 +3167,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3090,11 +3187,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3104,11 +3207,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3118,11 +3227,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3132,11 +3247,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3146,11 +3267,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3160,11 +3287,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3174,11 +3307,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3188,11 +3327,17 @@
           "kind": "trait",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3202,11 +3347,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3216,11 +3367,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3230,11 +3387,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3244,11 +3407,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3258,11 +3427,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3272,11 +3447,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3286,11 +3467,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3300,11 +3487,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3314,11 +3507,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3328,11 +3527,17 @@
           "kind": "trait",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3342,11 +3547,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3356,11 +3567,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3370,11 +3587,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3384,11 +3607,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3398,11 +3627,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3412,11 +3647,17 @@
           "kind": "trait",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3426,11 +3667,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3440,11 +3687,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3454,11 +3707,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.",
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3468,11 +3727,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3482,11 +3747,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3496,11 +3767,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3510,11 +3787,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "security-ops",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a dedicated data-protection library and application-owned redaction types",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "extensions/compliance/src/lib.rs"
           }
@@ -3588,8 +3871,8 @@
         "variant": 118
       },
       "counts_by_stability": {
-        "Deprecated": 6,
-        "Experimental": 578,
+        "Deprecated": 25,
+        "Experimental": 559,
         "Stable Candidate": 134
       },
       "facade_reexport_count": 0,
@@ -4692,11 +4975,17 @@
           "kind": "module",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4706,11 +4995,17 @@
           "kind": "trait",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4720,11 +5015,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4734,11 +5035,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4748,11 +5055,17 @@
           "kind": "enum",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4762,11 +5075,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4776,11 +5095,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4790,11 +5115,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4804,11 +5135,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4818,11 +5155,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4832,11 +5175,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4846,11 +5195,17 @@
           "kind": "trait",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4860,11 +5215,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4874,11 +5235,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4888,11 +5255,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4902,11 +5275,17 @@
           "kind": "trait",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4916,11 +5295,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4930,11 +5315,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -4944,11 +5335,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's coordination service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's coordination service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "core/src/cluster.rs"
           }
@@ -30854,7 +31251,8 @@
         "variant": 177
       },
       "counts_by_stability": {
-        "Experimental": 717,
+        "Deprecated": 65,
+        "Experimental": 652,
         "Stable Candidate": 17
       },
       "facade_reexport_count": 0,
@@ -31579,11 +31977,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "Singleton execution is deprecated since 0.53.0 with the `cluster` module and will be removed after the deprecation window. See the 0.53.0 CHANGELOG.",
+            "replacement": "none; `Local` is the only remaining mode",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/axon/builder.rs"
           }
@@ -31747,11 +32151,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "Singleton execution is deprecated since 0.53.0 with the `cluster` module and will be removed after the deprecation window. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's singleton scheduling or a lock service around the call",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/axon/mod.rs"
           }
@@ -32083,11 +32493,17 @@
           "kind": "module",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "the platform's leader-election or lock service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/cluster.rs"
           }
@@ -32097,11 +32513,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's leader election or a lock service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's leader-election or lock service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/cluster.rs"
           }
@@ -32111,11 +32533,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "the platform's leader-election or lock service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/cluster.rs"
           }
@@ -32125,11 +32553,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "the platform's leader-election or lock service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/cluster.rs"
           }
@@ -32139,11 +32573,17 @@
           "kind": "trait",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's leader election or a lock service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's leader-election or lock service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/cluster.rs"
           }
@@ -32153,11 +32593,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's leader election or a lock service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's leader-election or lock service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/cluster.rs"
           }
@@ -32167,11 +32613,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's leader election or a lock service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's leader-election or lock service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/cluster.rs"
           }
@@ -32181,11 +32633,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's leader election or a lock service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's leader-election or lock service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/cluster.rs"
           }
@@ -32195,11 +32653,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `cluster` module is deprecated since 0.53.0 and will be removed after the deprecation window; use your platform's leader election or a lock service directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "the platform's leader-election or lock service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/cluster.rs"
           }
@@ -32209,11 +32673,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "the platform's leader-election or lock service used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/cluster.rs"
           }
@@ -32377,11 +32847,17 @@
           "kind": "module",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32391,11 +32867,17 @@
           "kind": "enum",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32405,11 +32887,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32419,11 +32907,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32433,11 +32927,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32447,11 +32947,17 @@
           "kind": "trait",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32461,11 +32967,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32475,11 +32987,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32489,11 +33007,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32503,11 +33027,17 @@
           "kind": "trait",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32517,11 +33047,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32531,11 +33067,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32545,11 +33087,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32559,11 +33107,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32573,11 +33127,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32587,11 +33147,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32601,11 +33167,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32615,11 +33187,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32629,11 +33207,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -32643,11 +33227,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `distributed` module is deprecated since 0.53.0 and will be removed after the deprecation window; use a lock service client directly. See the 0.53.0 CHANGELOG.",
+            "replacement": "a lock service client used directly",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/distributed.rs"
           }
@@ -33245,11 +33835,17 @@
           "kind": "module",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33259,11 +33855,17 @@
           "kind": "enum",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33273,11 +33875,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33287,11 +33895,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33301,11 +33915,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33315,11 +33935,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33329,11 +33955,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33343,11 +33975,17 @@
           "kind": "enum",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33357,11 +33995,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33371,11 +34015,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33385,11 +34035,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33399,11 +34055,17 @@
           "kind": "variant",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33413,11 +34075,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33427,11 +34095,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33441,11 +34115,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33455,11 +34135,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33469,11 +34155,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33483,11 +34175,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33497,11 +34195,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33511,11 +34215,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33525,11 +34235,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33539,11 +34255,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33553,11 +34275,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33567,11 +34295,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33581,11 +34315,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33595,11 +34335,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33609,11 +34355,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33623,11 +34375,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33637,11 +34395,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33651,11 +34415,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33665,11 +34435,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33679,11 +34455,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -33693,11 +34475,17 @@
           "kind": "struct_field",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "runtime-core",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "The `llm` module is deprecated since 0.53.0 and will be removed after the deprecation window; call your LLM client from an ordinary `Transition`. See the 0.53.0 CHANGELOG.",
+            "replacement": "an LLM client called from an ordinary `Transition`",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "runtime/src/llm.rs"
           }
@@ -42512,7 +43300,7 @@
         "struct": 2
       },
       "counts_by_stability": {
-        "Experimental": 11
+        "Deprecated": 11
       },
       "facade_reexport_count": 0,
       "boundary_item_count": 0,
@@ -42522,11 +43310,17 @@
           "kind": "module",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }
@@ -42536,11 +43330,17 @@
           "kind": "macro",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }
@@ -42550,11 +43350,17 @@
           "kind": "macro",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }
@@ -42564,11 +43370,17 @@
           "kind": "macro",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }
@@ -42578,11 +43390,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-test` is deprecated since 0.53.0 and will be removed after the deprecation window; use `ranvier_runtime` `AxonTestKit` and ordinary `#[tokio::test]` tests. See the 0.53.0 CHANGELOG.",
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }
@@ -42592,11 +43410,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }
@@ -42606,11 +43430,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }
@@ -42620,11 +43450,17 @@
           "kind": "struct",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": "0.53.0",
+            "note": "`ranvier-test` is deprecated since 0.53.0 and will be removed after the deprecation window; use `ranvier_runtime` `AxonTestKit` and ordinary `#[tokio::test]` tests. See the 0.53.0 CHANGELOG.",
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }
@@ -42634,11 +43470,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }
@@ -42648,11 +43490,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }
@@ -42662,11 +43510,17 @@
           "kind": "function",
           "origin": "direct",
           "target": null,
-          "stability": "Experimental",
+          "stability": "Deprecated",
           "owner": "developer-tooling",
           "boundary": null,
-          "deprecated": false,
-          "deprecation": null,
+          "deprecated": true,
+          "deprecation": {
+            "since": null,
+            "note": null,
+            "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+            "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+            "earliest_removal": "0.55.0"
+          },
           "source": {
             "file": "testing/src/lib.rs"
           }

@@ -188,6 +188,54 @@
       "replacement": "an application-supplied authenticated-encryption hook such as AES-GCM or ChaCha20Poly1305",
       "removal_condition": "The xor-demo feature has no supported consumer and security migration guidance is published.",
       "earliest_removal": "0.53.0"
+    },
+    {
+      "prefix": "ranvier_test",
+      "replacement": "`ranvier_runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests",
+      "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+      "earliest_removal": "0.55.0"
+    },
+    {
+      "prefix": "ranvier_compliance",
+      "replacement": "a dedicated data-protection library and application-owned redaction types",
+      "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+      "earliest_removal": "0.55.0"
+    },
+    {
+      "prefix": "ranvier_runtime::llm",
+      "replacement": "an LLM client called from an ordinary `Transition`",
+      "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+      "earliest_removal": "0.55.0"
+    },
+    {
+      "prefix": "ranvier_runtime::cluster",
+      "replacement": "the platform's leader-election or lock service used directly",
+      "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+      "earliest_removal": "0.55.0"
+    },
+    {
+      "prefix": "ranvier_runtime::distributed",
+      "replacement": "a lock service client used directly",
+      "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+      "earliest_removal": "0.55.0"
+    },
+    {
+      "prefix": "ranvier_core::cluster",
+      "replacement": "the platform's coordination service used directly",
+      "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+      "earliest_removal": "0.55.0"
+    },
+    {
+      "prefix": "ranvier_runtime::axon::ExecutionMode::Singleton",
+      "replacement": "the platform's singleton scheduling or a lock service around the call",
+      "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+      "earliest_removal": "0.55.0"
+    },
+    {
+      "prefix": "ranvier_runtime::axon::Axon::with_execution_mode",
+      "replacement": "none; `Local` is the only remaining mode",
+      "removal_condition": "The 0.53.0 deprecation notice has shipped and the deprecation window (two minor releases and at least 90 days) has passed.",
+      "earliest_removal": "0.55.0"
     }
   ]
 }
