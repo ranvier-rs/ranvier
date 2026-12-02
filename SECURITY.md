@@ -71,7 +71,7 @@ impl Transition<HttpRequest, AuthContext> for AuthTransition {
 
 ### Hyper Service Integration
 
-For applications using Tower/Hyper middleware, inject `AuthContext` into the Bus via a middleware layer. See `examples/auth-tower-integration` for a complete example.
+For applications using Tower/Hyper middleware, inject `AuthContext` into the Bus via a middleware layer that runs before the Axon is executed.
 
 ## Secret Management Checklist
 

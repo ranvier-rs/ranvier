@@ -28,7 +28,7 @@
 ## Examples
 
 - [`hello-world`](../examples/hello-world/) — HTTP ingress baseline
-- [`typed-state-tree`](../examples/typed-state-tree/) — Typed state progression
+- [`outcome-variants-demo`](../examples/outcome-variants-demo/) — Outcome variants and typed progression
 - [`basic-schematic`](../examples/basic-schematic/) — Schematic export + runtime
 
 ## MSRV

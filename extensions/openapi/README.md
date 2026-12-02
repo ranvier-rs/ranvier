@@ -94,8 +94,7 @@ for clients.
 
 ## Examples
 
-- [`openapi-demo`](../../examples/openapi-demo/) — primary generator/spec parity example
-- [`admin-crud-demo`](../../examples/admin-crud-demo/) — authenticated OpenAPI/docs sanity reference
+- No maintained example covers this crate since the 0.53 example reduction; see the crate documentation.
 
 ## MSRV
 

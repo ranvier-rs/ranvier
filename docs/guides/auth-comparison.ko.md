@@ -2,8 +2,8 @@
 
 이 가이드에서는 Ranvier의 **두 가지 인증 접근법**을 비교합니다:
 
-1. **Transition 기반 인증** (`examples/auth-transition/`) — 순수 Ranvier 접근법 (권장)
-2. **Tower 통합** (`examples/auth-tower-integration/`) — 생태계 호환성 접근법
+1. **Transition 기반 인증** — 순수 Ranvier 접근법 (권장)
+2. **Tower 통합** — 생태계 호환성 접근법
 
 ---
 
@@ -301,7 +301,7 @@ impl<B> AsyncAuthorizeRequest<B> for JwtAuthorizer {
 }
 
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(AsyncRequireAuthorizationLayer::new(JwtAuthorizer { secret }))
@@ -351,8 +351,8 @@ async fn handler(_input: (), _res: &(), bus: &mut Bus) -> Outcome<String, AppErr
 
    ```rust
    // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-   // (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
-   // jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어 (examples/auth-tower-integration에 예시가 있음)
+   // (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
+   // jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어
    let service = ServiceBuilder::new()
        .layer(CorsLayer::permissive())
        .layer(TraceLayer::new_for_http())
@@ -488,7 +488,7 @@ fn _example() {
 ```rust
 // Tower가 범용 HTTP 관심사 처리
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())          // Tower: CORS
     .layer(TraceLayer::new_for_http())       // Tower: 추적
@@ -543,8 +543,8 @@ fn _example(secret: &str) {
 
 ```rust
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
-// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어 (examples/auth-tower-integration에 예시가 있음)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
+// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어
 let service = ServiceBuilder::new()
     .layer(jwt_auth_layer(secret))  // Tower: 인증 (유지)
     .service(ranvier_adapter);      // Ranvier: 비즈니스 로직만
@@ -585,7 +585,7 @@ fn _example() {
 
 ```rust
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive()) // Tower: CORS (유지)
     .service(ranvier_adapter);      // Ranvier: 인증 + 비즈니스 로직
@@ -672,7 +672,7 @@ fn _example() {
 ```rust
 // CORS/Trace를 위해 Tower 추가, 인증은 Ranvier 유지
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -716,8 +716,8 @@ fn _example(secret: &str) {
 
 ```rust
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
-// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어 (examples/auth-tower-integration에 예시가 있음)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
+// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(jwt_auth_layer(secret))  // Tower: 인증
@@ -1002,7 +1002,7 @@ fn _example() {
 
 ```rust
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 // oidc_auth_layer(), session_layer(): 기존에 사용하던 Tower 레이어
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
@@ -1040,7 +1040,6 @@ let workflow_pipeline = Axon::typed::<Request, AppError>("workflow")
 
 ## 추가 자료
 
-- [examples/auth-transition/](../../examples/auth-transition/) — 전체 Transition 기반 예제
-- [examples/auth-tower-integration/](../../examples/auth-tower-integration/) — 전체 Tower 통합 예제
+- 전체 인증 예제는 0.53 예제 축소 때 삭제됐습니다. 위의 snippet은 문서 gate가 compile합니다.
 - [PHILOSOPHY.md](../../PHILOSOPHY.md) — "Opinionated Core, Flexible Edges" 원칙
 - [DESIGN_PRINCIPLES.md](../../DESIGN_PRINCIPLES.md) — Tower 분리 이유 (DP-2)

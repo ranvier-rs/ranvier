@@ -413,7 +413,7 @@ use ranvier::prelude::*;
 
 // Tower가 인프라를 처리합니다 (CORS, 추적, 타임아웃)
 // ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -490,7 +490,7 @@ async fn new_feature(_input: (), bus: &mut Bus) -> Outcome<Response, Error> {
 }
 
 // 결합 (ranvier_pipeline: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스,
-// examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let app = ServiceBuilder::new()
     .layer(auth_layer)  // Tower (레거시)
     .service(ranvier_pipeline);  // Ranvier (새로운)
@@ -705,7 +705,7 @@ use tower::ServiceBuilder;
 use tower_http::cors::CorsLayer;
 
 // ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .service(ranvier_handler);
@@ -780,7 +780,7 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError
 
 // 옵션 B: Tower (생태계 방식, 시각화되지 않음)
 // ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let app = ServiceBuilder::new()
     .layer(ValidateRequestHeaderLayer::custom(check_authorization))
     .service(ranvier_handler);
@@ -945,7 +945,7 @@ fn _example() {
 ```rust
 // 간단한 경우: Tower 미들웨어 (시각화되지 않음)
 // ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let app = ServiceBuilder::new()
     .layer(ValidateRequestHeaderLayer::custom(require_secret_token))
     .service(ranvier_handler);
@@ -1008,7 +1008,7 @@ use tower::ServiceBuilder;
 use tower_http::cors::{CorsLayer, Any};
 
 // ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let app = ServiceBuilder::new()
     .layer(
         CorsLayer::new()
@@ -1115,7 +1115,7 @@ fn _example() {
 use tower_http::trace::TraceLayer;
 
 // ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let app = ServiceBuilder::new()
     .layer(TraceLayer::new_for_http())  // 자동 추적
     .service(ranvier_handler);
@@ -1265,7 +1265,7 @@ EOF
 
 **다음 단계**:
 1. Ranvier 시작 가이드 읽기
-2. `examples/auth-transition`의 예제 따르기
+2. 인증을 Transition으로 구현하기(인증 비교 가이드 참고)
 3. Schematic을 점진적으로 구축
 4. VSCode Circuit 뷰에서 시각화
 
@@ -1723,7 +1723,7 @@ async fn business_logic(_req: ()) -> Outcome<String, String> {
 fn main() {
     // Tower가 인증을 처리 (Schematic에 없음)
     // ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-    // (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+    // (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
     let app = ServiceBuilder::new()
         .layer(ValidateRequestHeaderLayer::custom(validate_api_key))
         .service(ranvier_handler);
@@ -1777,7 +1777,7 @@ let admin_pipeline = Axon::typed::<Request, AuthError>("admin")
     .then(audit_log)
     .then(protected_handler);
 // ranvier_handler: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 
 // Tower가 인프라를 처리
 let app = ServiceBuilder::new()

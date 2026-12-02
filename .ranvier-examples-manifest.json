@@ -1,7 +1,7 @@
 {
   "$schema": "https://ranvier.dev/schemas/examples-manifest-v1.json",
   "version": "0.52.0",
-  "generated": "2026-07-16",
+  "generated": "2026-12-02",
   "description": "Machine-parseable manifest of all Ranvier examples. Used by AI agents, CI pipelines, and documentation tooling.",
   "portfolioPolicy": {
     "decisionDate": "2026-07-16",
@@ -58,14 +58,6 @@
       "label": "Core Concepts"
     },
     {
-      "id": "http",
-      "label": "HTTP & Routing"
-    },
-    {
-      "id": "auth",
-      "label": "Auth & Security"
-    },
-    {
       "id": "data",
       "label": "Data & Persistence"
     },
@@ -74,28 +66,12 @@
       "label": "Observability"
     },
     {
-      "id": "enterprise",
-      "label": "Enterprise"
-    },
-    {
-      "id": "protocol",
-      "label": "Protocol Adapters"
-    },
-    {
       "id": "testing",
       "label": "Testing"
     },
     {
-      "id": "error-handling",
-      "label": "Error Handling"
-    },
-    {
       "id": "resilience",
       "label": "Resilience"
-    },
-    {
-      "id": "reference",
-      "label": "Reference Apps"
     }
   ],
   "learningPaths": [
@@ -105,21 +81,9 @@
       "difficulty": "beginner",
       "steps": [
         "hello-world",
-        "typed-state-tree",
         "basic-schematic",
         "outcome-variants",
         "testing-patterns"
-      ]
-    },
-    {
-      "id": "http-services",
-      "title": "HTTP Services",
-      "difficulty": "intermediate",
-      "steps": [
-        "typed-json-api",
-        "reference-todo-api",
-        "admin-crud",
-        "reference-chat-server"
       ]
     },
     {
@@ -128,19 +92,8 @@
       "difficulty": "advanced",
       "steps": [
         "order-processing",
-        "bus-capability",
         "persistence",
-        "retry-dlq",
-        "reference-ecommerce-order"
-      ]
-    },
-    {
-      "id": "governance",
-      "title": "Governance and Full Stack",
-      "difficulty": "advanced",
-      "steps": [
-        "request-governance-demo",
-        "reference-fullstack-admin"
+        "retry-dlq"
       ]
     }
   ],
@@ -161,23 +114,6 @@
       "supportRationale": "First-run native HTTP and Axon baseline."
     },
     {
-      "id": "typed-state-tree",
-      "package": "typed-state-tree",
-      "tier": "core",
-      "difficulty": "beginner",
-      "category": "core",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 10,
-      "runtimeRequirements": [],
-      "supportTier": "canonical",
-      "owner": "runtime-core",
-      "ciGate": "developer",
-      "manualLink": "https://ranvier.dev/docs/examples-interactive#example-typed-state-tree",
-      "supportRationale": "First-run typed state progression baseline."
-    },
-    {
       "id": "basic-schematic",
       "package": "basic-schematic",
       "tier": "core",
@@ -195,29 +131,12 @@
       "supportRationale": "First-run Schematic export and runtime baseline."
     },
     {
-      "id": "routing-demo",
-      "package": "routing-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "core",
-      "prerequisites": [
-        "typed-state-tree"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-core",
-      "ciGate": "scheduled-lab"
-    },
-    {
       "id": "order-processing",
       "package": "order-processing-demo",
       "tier": "core",
       "difficulty": "intermediate",
       "category": "core",
-      "prerequisites": [
-        "routing-demo"
-      ],
+      "prerequisites": [],
       "estimatedMinutes": 20,
       "runtimeRequirements": [],
       "supportTier": "supported",
@@ -229,54 +148,6 @@
     {
       "id": "saga-compensation",
       "package": "saga-compensation",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "core",
-      "prerequisites": [
-        "basic-schematic",
-        "outcome-variants"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-core",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "cascade-screening",
-      "package": "cascade-screening",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "core",
-      "prerequisites": [
-        "basic-schematic",
-        "outcome-variants"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-core",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "llm-agent-pipeline",
-      "package": "llm-agent-pipeline",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "core",
-      "prerequisites": [
-        "basic-schematic",
-        "outcome-variants"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-core",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "sensor-decision-loop",
-      "package": "sensor-decision-loop",
       "tier": "lab",
       "difficulty": "intermediate",
       "category": "core",
@@ -307,63 +178,13 @@
       "ciGate": "scheduled-lab"
     },
     {
-      "id": "eligibility-rule-chain",
-      "package": "eligibility-rule-chain",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "core",
-      "prerequisites": [
-        "basic-schematic",
-        "outcome-variants"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-core",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "bus-capability",
-      "package": "bus-capability-demo",
-      "tier": "core",
-      "difficulty": "intermediate",
-      "category": "core",
-      "prerequisites": [
-        "typed-state-tree"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "supported",
-      "owner": "runtime-core",
-      "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/bus-access-patterns",
-      "supportRationale": "Candidate Bus access-policy and request-context contract."
-    },
-    {
-      "id": "complex-schematic",
-      "package": "complex-schematic",
-      "tier": "lab",
-      "difficulty": "advanced",
-      "category": "core",
-      "prerequisites": [
-        "basic-schematic",
-        "routing-demo"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-core",
-      "ciGate": "scheduled-lab"
-    },
-    {
       "id": "outcome-variants",
       "package": "outcome-variants-demo",
       "tier": "core",
       "difficulty": "beginner",
       "category": "core",
       "prerequisites": [
-        "hello-world",
-        "typed-state-tree"
+        "hello-world"
       ],
       "estimatedMinutes": 15,
       "runtimeRequirements": [],
@@ -372,278 +193,6 @@
       "ciGate": "developer",
       "manualLink": "https://ranvier.dev/docs/examples-interactive#example-outcome-variants",
       "supportRationale": "First-run Outcome control-flow baseline."
-    },
-    {
-      "id": "closure-transition",
-      "package": "closure-transition-demo",
-      "tier": "lab",
-      "difficulty": "beginner",
-      "category": "core",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 10,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-core",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "routing-params",
-      "package": "routing-params-demo",
-      "tier": "lab",
-      "difficulty": "beginner",
-      "category": "http",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 10,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "http-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "flat-api",
-      "package": "flat-api-demo",
-      "tier": "lab",
-      "difficulty": "beginner",
-      "category": "http",
-      "prerequisites": [
-        "routing-params"
-      ],
-      "estimatedMinutes": 10,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "http-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "session-pattern",
-      "package": "session-pattern",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "auth",
-      "prerequisites": [
-        "flat-api"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "security-ops",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "multipart-upload",
-      "package": "multipart-upload-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "http",
-      "prerequisites": [
-        "routing-params"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "http-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "websocket",
-      "package": "websocket-ingress-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "http",
-      "prerequisites": [
-        "routing-params"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "http-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "websocket-loop",
-      "package": "websocket-loop",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "http",
-      "prerequisites": [
-        "websocket"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "http-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "sse-streaming",
-      "package": "sse-streaming-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "http",
-      "prerequisites": [
-        "routing-params"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "http-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "openapi",
-      "package": "openapi-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "http",
-      "prerequisites": [
-        "flat-api"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "http-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "static-build",
-      "package": "static-build-demo",
-      "tier": "lab",
-      "difficulty": "beginner",
-      "category": "http",
-      "prerequisites": [],
-      "estimatedMinutes": 10,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "http-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "static-spa",
-      "package": "static-spa-demo",
-      "tier": "lab",
-      "difficulty": "beginner",
-      "category": "http",
-      "prerequisites": [
-        "static-build"
-      ],
-      "estimatedMinutes": 10,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "http-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "typed-json-api",
-      "package": "typed-json-api",
-      "tier": "core",
-      "difficulty": "intermediate",
-      "category": "http",
-      "prerequisites": [
-        "flat-api",
-        "routing-params"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "supported",
-      "owner": "http-adapters",
-      "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/cookbook-http-ingress",
-      "supportRationale": "Candidate typed JSON native HTTP boundary."
-    },
-    {
-      "id": "streaming-demo",
-      "package": "streaming-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "http",
-      "prerequisites": [
-        "sse-streaming"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "http-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "guard-demo",
-      "package": "guard-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "auth",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "security-ops",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "auth-jwt-role",
-      "package": "auth-jwt-role-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "auth",
-      "prerequisites": [
-        "guard-demo"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "security-ops",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "guard-integration",
-      "package": "guard-integration-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "auth",
-      "prerequisites": [
-        "guard-demo"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "security-ops",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "auth-transition",
-      "package": "auth-transition",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "auth",
-      "prerequisites": [
-        "guard-demo",
-        "auth-jwt-role"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "security-ops",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "auth-tower-integration",
-      "package": "auth-tower-integration",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "auth",
-      "prerequisites": [
-        "auth-transition"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "security-ops",
-      "ciGate": "scheduled-lab"
     },
     {
       "id": "persistence",
@@ -663,149 +212,17 @@
       "supportRationale": "Maintained production persistence configuration path."
     },
     {
-      "id": "ecosystem-redis",
-      "package": "ecosystem-redis-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "data",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [
-        "redis"
-      ],
-      "supportTier": "lab",
-      "owner": "data-integrations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "ecosystem-seaorm",
-      "package": "ecosystem-seaorm-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "data",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "data-integrations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "ecosystem-diesel",
-      "package": "ecosystem-diesel-demo",
-      "tier": "lab",
-      "difficulty": "advanced",
-      "category": "data",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 30,
-      "runtimeRequirements": [
-        "postgresql"
-      ],
-      "supportTier": "lab",
-      "owner": "data-integrations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "ecosystem-meilisearch",
-      "package": "ecosystem-meilisearch-demo",
-      "tier": "lab",
-      "difficulty": "advanced",
-      "category": "data",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [
-        "meilisearch"
-      ],
-      "supportTier": "lab",
-      "owner": "data-integrations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "ecosystem-nats",
-      "package": "ecosystem-nats-demo",
-      "tier": "lab",
-      "difficulty": "advanced",
-      "category": "data",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [
-        "nats-server"
-      ],
-      "supportTier": "lab",
-      "owner": "data-integrations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "db-sqlx",
-      "package": "db-sqlx-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "data",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "data-integrations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "otel-concept",
-      "package": "otel-concept",
-      "tier": "core",
-      "difficulty": "intermediate",
-      "category": "observe",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "canonical",
-      "owner": "observability",
-      "ciGate": "developer",
-      "manualLink": "https://ranvier.dev/docs/examples-interactive#example-otel-concept",
-      "supportRationale": "First-run observability concept baseline."
-    },
-    {
       "id": "otel-ops",
       "package": "otel-ops-demo",
       "tier": "lab",
       "difficulty": "advanced",
       "category": "observe",
-      "prerequisites": [
-        "otel-concept"
-      ],
+      "prerequisites": [],
       "estimatedMinutes": 30,
       "runtimeRequirements": [
         "jaeger",
         "prometheus"
       ],
-      "supportTier": "lab",
-      "owner": "observability",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "telemetry-otel",
-      "package": "telemetry-otel-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "observe",
-      "prerequisites": [
-        "otel-concept"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
       "supportTier": "lab",
       "owner": "observability",
       "ciGate": "scheduled-lab"
@@ -826,247 +243,6 @@
       "ciGate": "scheduled-lab"
     },
     {
-      "id": "synapse",
-      "package": "synapse-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "production-config",
-      "package": "production-config-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "std-lib",
-      "package": "std-lib-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "typed-state-tree"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "multitenancy",
-      "package": "multitenancy-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "studio-demo",
-      "package": "studio-demo",
-      "tier": "lab",
-      "difficulty": "advanced",
-      "category": "enterprise",
-      "prerequisites": [
-        "basic-schematic"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "background-jobs",
-      "package": "background-jobs-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "distributed-lock",
-      "package": "distributed-lock-demo",
-      "tier": "lab",
-      "difficulty": "advanced",
-      "category": "enterprise",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "typescript-codegen",
-      "package": "typescript-codegen-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 10,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "production-operations",
-      "package": "production-operations-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "production-config"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "service-call",
-      "package": "service-call-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "llm-content-moderation",
-      "package": "llm-content-moderation",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "hello-world",
-        "flat-api"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "audit",
-      "package": "audit-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "compliance",
-      "package": "compliance-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "enterprise",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "operations",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "macros",
-      "package": "macros-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "core",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-core",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "graphql-async-graphql",
-      "package": "graphql-async-graphql-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "protocol",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "protocol-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "grpc-tonic",
-      "package": "grpc-tonic-demo",
-      "tier": "lab",
-      "difficulty": "advanced",
-      "category": "protocol",
-      "prerequisites": [
-        "hello-world"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "protocol-adapters",
-      "ciGate": "scheduled-lab"
-    },
-    {
       "id": "testing-patterns",
       "package": "testing-patterns",
       "tier": "core",
@@ -1084,45 +260,12 @@
       "supportRationale": "Maintained Axon and transition testing contract."
     },
     {
-      "id": "custom-error-types",
-      "package": "custom-error-types",
-      "tier": "lab",
-      "difficulty": "beginner",
-      "category": "error-handling",
-      "prerequisites": [
-        "hello-world",
-        "testing-patterns"
-      ],
-      "estimatedMinutes": 15,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-core",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "outcome-patterns",
-      "package": "outcome-patterns",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "error-handling",
-      "prerequisites": [
-        "custom-error-types"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-core",
-      "ciGate": "scheduled-lab"
-    },
-    {
       "id": "retry-dlq",
       "package": "retry-dlq-demo",
       "tier": "core",
       "difficulty": "intermediate",
       "category": "resilience",
-      "prerequisites": [
-        "custom-error-types"
-      ],
+      "prerequisites": [],
       "estimatedMinutes": 25,
       "runtimeRequirements": [],
       "supportTier": "supported",
@@ -1132,205 +275,13 @@
       "supportRationale": "Maintained retry and dead-letter failure-path contract."
     },
     {
-      "id": "state-persistence",
-      "package": "state-persistence-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "resilience",
-      "prerequisites": [
-        "retry-dlq"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-resilience",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "resilience-patterns",
-      "package": "resilience-patterns-demo",
-      "tier": "lab",
-      "difficulty": "intermediate",
-      "category": "resilience",
-      "prerequisites": [
-        "retry-dlq"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "lab",
-      "owner": "runtime-resilience",
-      "ciGate": "scheduled-lab"
-    },
-    {
-      "id": "reference-todo-api",
-      "package": "reference-todo-api",
-      "tier": "core",
-      "difficulty": "intermediate",
-      "category": "reference",
-      "prerequisites": [
-        "flat-api",
-        "routing-params"
-      ],
-      "estimatedMinutes": 30,
-      "runtimeRequirements": [],
-      "supportTier": "supported",
-      "owner": "reference-apps",
-      "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/tutorial-todo-api",
-      "supportRationale": "Official native HTTP CRUD and authentication workflow."
-    },
-    {
-      "id": "admin-crud",
-      "package": "admin-crud-demo",
-      "tier": "core",
-      "difficulty": "intermediate",
-      "category": "http",
-      "prerequisites": [
-        "reference-todo-api",
-        "openapi"
-      ],
-      "estimatedMinutes": 35,
-      "runtimeRequirements": [],
-      "supportTier": "supported",
-      "owner": "http-adapters",
-      "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/samples-ranvier",
-      "supportRationale": "Bridge workflow for CRUD, authentication, and OpenAPI."
-    },
-    {
-      "id": "reference-fullstack-admin",
-      "package": "reference-fullstack-admin",
-      "tier": "core",
-      "difficulty": "advanced",
-      "category": "reference",
-      "prerequisites": [
-        "admin-crud",
-        "openapi"
-      ],
-      "estimatedMinutes": 40,
-      "runtimeRequirements": [
-        "nodejs"
-      ],
-      "supportTier": "supported",
-      "owner": "reference-apps",
-      "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/samples-ranvier",
-      "supportRationale": "Maintained backend/frontend reference with an explicit Node.js requirement."
-    },
-    {
-      "id": "request-governance-demo",
-      "package": "request-governance-demo",
-      "tier": "core",
-      "difficulty": "advanced",
-      "category": "enterprise",
-      "prerequisites": [
-        "admin-crud"
-      ],
-      "estimatedMinutes": 30,
-      "runtimeRequirements": [],
-      "supportTier": "supported",
-      "owner": "operations",
-      "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/samples-ranvier",
-      "supportRationale": "Governance workflow for Guard, audit, and error semantics."
-    },
-    {
-      "id": "reference-ecommerce-order",
-      "package": "reference-ecommerce-order",
-      "tier": "core",
-      "difficulty": "advanced",
-      "category": "reference",
-      "prerequisites": [
-        "order-processing",
-        "audit",
-        "multitenancy"
-      ],
-      "estimatedMinutes": 40,
-      "runtimeRequirements": [],
-      "supportTier": "supported",
-      "owner": "reference-apps",
-      "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/samples-ranvier",
-      "supportRationale": "Reference Saga compensation and order workflow."
-    },
-    {
-      "id": "reference-chat-server",
-      "package": "reference-chat-server",
-      "tier": "core",
-      "difficulty": "advanced",
-      "category": "reference",
-      "prerequisites": [
-        "websocket",
-        "session-pattern"
-      ],
-      "estimatedMinutes": 35,
-      "runtimeRequirements": [],
-      "supportTier": "supported",
-      "owner": "reference-apps",
-      "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/samples-ranvier",
-      "supportRationale": "Reference native HTTP and WebSocket realtime workflow."
-    },
-    {
-      "id": "experimental-fullstack-demo",
-      "package": "fullstack-demo",
-      "path": "examples/experimental/fullstack-demo",
-      "tier": "repo",
-      "difficulty": "advanced",
-      "category": "reference",
-      "prerequisites": [
-        "reference-fullstack-admin"
-      ],
-      "estimatedMinutes": 40,
-      "runtimeRequirements": [
-        "nodejs"
-      ],
-      "supportTier": "archive",
-      "owner": "reference-apps",
-      "ciGate": "excluded"
-    },
-    {
-      "id": "experimental-replay-demo",
-      "package": "replay-demo",
-      "path": "examples/experimental/replay-demo",
-      "tier": "repo",
-      "difficulty": "advanced",
-      "category": "observe",
-      "prerequisites": [
-        "basic-schematic"
-      ],
-      "estimatedMinutes": 25,
-      "runtimeRequirements": [],
-      "supportTier": "archive",
-      "owner": "observability",
-      "ciGate": "excluded"
-    },
-    {
-      "id": "experimental-state-tree-demo",
-      "package": "state-tree-demo",
-      "path": "examples/experimental/state-tree-demo",
-      "tier": "repo",
-      "difficulty": "intermediate",
-      "category": "core",
-      "prerequisites": [
-        "typed-state-tree"
-      ],
-      "estimatedMinutes": 20,
-      "runtimeRequirements": [],
-      "supportTier": "archive",
-      "owner": "runtime-core",
-      "ciGate": "excluded"
-    },
-    {
       "id": "experimental-persistence-recovery-demo",
       "package": "persistence-recovery-demo",
       "path": "examples/experimental/persistence-recovery-demo",
       "tier": "repo",
       "difficulty": "advanced",
       "category": "resilience",
-      "prerequisites": [
-        "state-persistence"
-      ],
+      "prerequisites": [],
       "estimatedMinutes": 30,
       "runtimeRequirements": [],
       "supportTier": "archive",

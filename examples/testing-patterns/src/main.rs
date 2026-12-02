@@ -20,7 +20,7 @@
 //! - `hello-world` — basic Transition + Axon usage
 //!
 //! ## Next Steps
-//! - `custom-error-types` — domain-specific error handling
+//! - `outcome-variants-demo` — typed outcomes in tests
 //! - `retry-dlq-demo` — retry, timeout, and DLQ patterns
 
 use async_trait::async_trait;

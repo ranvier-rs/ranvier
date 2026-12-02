@@ -36,7 +36,7 @@ let found = detector.scan_value(&serde_json::json!({ "email": "a@example.com", "
 
 ## Examples
 
-- [`compliance-demo`](../../examples/compliance-demo/) — PII handling with Sensitive<T>, custom Redact, and PiiDetector
+- The `compliance-demo` example was removed with the 0.53 example reduction (this crate is deprecated).
 
 ## MSRV
 

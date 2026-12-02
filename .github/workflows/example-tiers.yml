@@ -45,8 +45,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: examples/reference-fullstack-admin/frontend/package-lock.json
       - run: node scripts/list_manifest_examples.mjs --verify-portfolio --verify-workspace-members
       - run: node scripts/tiered_example_gate.mjs --lane release --phase all
       - name: Upload release gate evidence

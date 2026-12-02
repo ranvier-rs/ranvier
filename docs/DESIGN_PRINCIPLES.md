@@ -106,7 +106,7 @@ We applied the **Paradigm Test**:
 
 - Consolidation PR: [ranvier#210](https://github.com/ranvier-rs/ranvier/pull/210)
 - Migration guide: `CHANGELOG.md` v0.21.0 section
-- Example updates: `examples/db-sqlx-demo`, `examples/graphql-async-graphql-demo`, `examples/grpc-tonic-demo`
+- Example updates: the database, GraphQL and gRPC integration examples (removed in the 0.53 example reduction)
 
 ---
 
@@ -178,7 +178,7 @@ let app = ServiceBuilder::new()
 - ⚠️ **Loss of Tower ecosystem**: Can't use `tower-http` layers directly (but can integrate at boundary)
 
 **Migration support**:
-- Examples showing Tower integration (`examples/auth-tower-integration`)
+- Examples showing Tower integration (the auth Tower example, removed in the 0.53 example reduction)
 - PHILOSOPHY.md Section 3.1 explaining ecosystem integration
 - Comparison guide (`docs/guides/auth-comparison.md`)
 
@@ -199,7 +199,7 @@ let app = ServiceBuilder::new()
 
 - Tower removal PR: [ranvier#210](https://github.com/ranvier-rs/ranvier/pull/210)
 - Hyper 1.0 migration: [ranvier#195](https://github.com/ranvier-rs/ranvier/pull/195)
-- Integration examples: `examples/auth-tower-integration`, `examples/http-hyper-native`
+- Integration examples: the auth Tower and Hyper-native examples (removed in the 0.53 example reduction)
 - Philosophy: [PHILOSOPHY](https://ranvier.studio/docs/philosophy)
 
 ---
@@ -364,7 +364,7 @@ Specifically:
 - `docs/discussion/250_static_asset_serving_boundary.md`
 - `docs/03_guides/cookbook_http_ingress.md`
 - `docs/03_guides/use_cases.md`
-- `examples/static-spa-demo`
+- the static SPA example (removed in the 0.53 example reduction)
 - `examples/experimental/fullstack-demo`
 
 ---

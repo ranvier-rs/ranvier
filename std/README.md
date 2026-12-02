@@ -40,8 +40,7 @@ let pipeline = Axon::<Request, Request, String>::new("Guarded API")
 
 ## Examples
 
-- [`std-lib-demo`](../examples/std-lib-demo/) — Standard library node usage (Filter, Switch, Math, String)
-- [`guard-demo`](../examples/guard-demo/) — Guard pipeline with CORS, rate limit, security headers, IP filter
+- No maintained example covers this crate since the 0.53 example reduction; see the crate documentation.
 
 ## MSRV
 

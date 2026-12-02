@@ -345,15 +345,6 @@ mod ranvier_docs_guides_auth_comparison_ko;
 #[path = "docs/ranvier_docs_guides_auth_comparison.rs"]
 mod ranvier_docs_guides_auth_comparison;
 #[rustfmt::skip]
-#[path = "docs/ranvier_examples_auth_tower_integration_readme_ko.rs"]
-mod ranvier_examples_auth_tower_integration_readme_ko;
-#[rustfmt::skip]
-#[path = "docs/ranvier_examples_auth_tower_integration_readme.rs"]
-mod ranvier_examples_auth_tower_integration_readme;
-#[rustfmt::skip]
-#[path = "docs/ranvier_examples_request_governance_demo_readme.rs"]
-mod ranvier_examples_request_governance_demo_readme;
-#[rustfmt::skip]
 #[path = "docs/ranvier_extensions_audit_readme.rs"]
 mod ranvier_extensions_audit_readme;
 #[rustfmt::skip]

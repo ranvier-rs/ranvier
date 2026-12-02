@@ -18,10 +18,10 @@
 //!
 //! ## Prerequisites
 //! - `hello-world` — basic Transition + Axon usage
-//! - `custom-error-types` — typed error handling
+//! - `outcome-variants-demo` — typed outcomes
 //!
 //! ## Next Steps
-//! - `state-persistence-demo` — durable workflow with fault recovery
+//! - `persistence-recovery-demo` — durable workflow with crash recovery
 //! - `observe-http-demo` — observability and tracing integration
 
 use async_trait::async_trait;

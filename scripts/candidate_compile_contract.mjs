@@ -138,11 +138,11 @@ expectCompileFailure([
 run([
   'check',
   '-p',
-  'typed-state-tree',
+  'order-processing-demo',
   '-p',
-  'typed-json-api',
+  'persistence-production-demo',
   '-p',
-  'bus-capability-demo',
+  'retry-dlq-demo',
   '--locked'
 ]);
 console.log('candidate compile contract: pass');

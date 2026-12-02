@@ -54,7 +54,7 @@ they require separate trait/Schematic contracts before support is added.
 
 ## Examples
 
-- [`macros-demo`](../examples/macros-demo/) — `#[transition]` plus compile-time policy-declaration checks and runtime Bus enforcement
+- [`hello-world`](../examples/hello-world/) — `#[transition]` in the smallest service
 
 ## MSRV
 

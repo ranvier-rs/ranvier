@@ -78,7 +78,7 @@ visible in the pipeline structure.
 
 ## Examples
 
-- [`audit-demo`](../../examples/audit-demo/) — Tamper-evident audit logging with HMAC-signed file sink and Bus injection
+- No maintained example covers this crate since the 0.53 example reduction; see the crate documentation.
 
 ## MSRV
 

@@ -114,10 +114,7 @@ as JSON Schema constraints.
 ## Examples
 
 - [`hello-world`](../examples/hello-world/) — HTTP ingress baseline
-- [`flat-api-demo`](../examples/flat-api-demo/) — Flat API routing
-- [`routing-demo`](../examples/routing-demo/) — Route branching patterns
-- [`routing-params-demo`](../examples/routing-params-demo/) — Route parameter extraction
-- [`static-spa-demo`](../examples/static-spa-demo/) — explicit file-backed static assets + SPA shell
+- [`hello-world`](../examples/hello-world/) — HTTP ingress baseline
 - [`large_api_demo`](examples/large_api_demo.rs) — grouped-route guard visibility + `route_descriptors()` proof
 
 ## Route / Guard Introspection

@@ -206,7 +206,7 @@ impl<B> AsyncAuthorizeRequest<B> for JwtAuthorizer {
 }
 
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(AsyncRequireAuthorizationLayer::new(JwtAuthorizer { secret }))
@@ -252,8 +252,8 @@ fn jwt_auth_layer(secret: &str) -> tower::layer::util::Identity {
 }
 fn _example(secret: &str) {
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
-// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어 (examples/auth-tower-integration에 예시가 있음)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
+// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -324,7 +324,7 @@ async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { tod
 fn _example() {
 // Tower가 범용 HTTP 관심사 처리
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())          // Tower: CORS
     .layer(TraceLayer::new_for_http())       // Tower: 추적
@@ -367,8 +367,8 @@ fn jwt_auth_layer(secret: &str) -> tower::layer::util::Identity {
 }
 fn _example(secret: &str) {
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
-// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어 (examples/auth-tower-integration에 예시가 있음)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
+// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어
 let service = ServiceBuilder::new()
     .layer(jwt_auth_layer(secret))  // Tower: 인증 (유지)
     .service(ranvier_adapter);      // Ranvier: 비즈니스 로직만
@@ -407,7 +407,7 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AppError>
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example() {
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive()) // Tower: CORS (유지)
     .service(ranvier_adapter);      // Ranvier: 인증 + 비즈니스 로직
@@ -484,7 +484,7 @@ async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { tod
 fn _example() {
 // CORS/Trace를 위해 Tower 추가, 인증은 Ranvier 유지
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -526,8 +526,8 @@ fn jwt_auth_layer(secret: &str) -> tower::layer::util::Identity {
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example(secret: &str) {
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
-// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어 (examples/auth-tower-integration에 예시가 있음)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
+// jwt_auth_layer(secret): 직접 작성한 Tower JWT 레이어
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(jwt_auth_layer(secret))  // Tower: 인증
@@ -695,7 +695,7 @@ fn session_layer() -> tower::layer::util::Identity {
 async fn workflow_handler(req: Request, bus: &mut Bus) -> Outcome<String, AppError> { todo!(); }
 fn _example() {
 // ranvier_adapter: Ranvier Axon을 실행하는 직접 작성한 Tower 서비스
-// (examples/auth-tower-integration/src/adapter.rs의 AxonService 참고)
+// (Axon을 실행하는 `AxonService` 형태의 Tower adapter)
 // oidc_auth_layer(), session_layer(): 기존에 사용하던 Tower 레이어
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())

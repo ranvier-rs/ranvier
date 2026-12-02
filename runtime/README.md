@@ -107,9 +107,10 @@ let mut bus = ranvier_core::ranvier_bus!(
 
 - [`hello-world`](../examples/hello-world/) — HTTP ingress baseline
 - [`order-processing-demo`](../examples/order-processing-demo/) — Multi-step order processing pipeline
-- [`state-persistence-demo`](../examples/state-persistence-demo/) — Persistence, recovery, and compensation
-- [`resilience-patterns-demo`](../examples/resilience-patterns-demo/) — Retry and timeout patterns
-- [`service-call-demo`](../examples/service-call-demo/) — HTTP client as Transition
+- [`persistence-production-demo`](../examples/persistence-production-demo/) — Persistence and compensation hooks
+- [`persistence-recovery-demo`](../examples/experimental/persistence-recovery-demo/) — Crash recovery from the stored trace
+- [`retry-dlq-demo`](../examples/retry-dlq-demo/) — Retry and dead-letter handling
+- [`saga-compensation`](../examples/saga-compensation/) — Reverse compensation on failure
 
 ## MSRV
 

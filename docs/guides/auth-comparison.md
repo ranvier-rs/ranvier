@@ -2,8 +2,8 @@
 
 This guide compares **two authentication approaches** in Ranvier:
 
-1. **Transition-based auth** (`examples/auth-transition/`) — Pure Ranvier approach (recommended)
-2. **Tower integration** (`examples/auth-tower-integration/`) — Ecosystem compatibility approach
+1. **Transition-based auth** — Pure Ranvier approach (recommended)
+2. **Tower integration** — Ecosystem compatibility approach
 
 ---
 
@@ -301,7 +301,7 @@ impl<B> AsyncAuthorizeRequest<B> for JwtAuthorizer {
 }
 
 // ranvier_adapter: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(AsyncRequireAuthorizationLayer::new(JwtAuthorizer { secret }))
@@ -351,8 +351,8 @@ async fn handler(_input: (), _res: &(), bus: &mut Bus) -> Outcome<String, AppErr
 
    ```rust
    // ranvier_adapter: your Tower service that runs a Ranvier Axon
-   // (like AxonService in examples/auth-tower-integration/src/adapter.rs)
-   // jwt_auth_layer(secret): your Tower JWT layer (one is in examples/auth-tower-integration)
+   // (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
+   // jwt_auth_layer(secret): your Tower JWT layer
    let service = ServiceBuilder::new()
        .layer(CorsLayer::permissive())
        .layer(TraceLayer::new_for_http())
@@ -488,7 +488,7 @@ fn _example() {
 ```rust
 // Tower handles cross-cutting HTTP concerns
 // ranvier_adapter: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())          // Tower: CORS
     .layer(TraceLayer::new_for_http())       // Tower: Tracing
@@ -543,8 +543,8 @@ fn _example(secret: &str) {
 
 ```rust
 // ranvier_adapter: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
-// jwt_auth_layer(secret): your Tower JWT layer (one is in examples/auth-tower-integration)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
+// jwt_auth_layer(secret): your Tower JWT layer
 let service = ServiceBuilder::new()
     .layer(jwt_auth_layer(secret))  // Tower: Auth (keep)
     .service(ranvier_adapter);      // Ranvier: Business logic only
@@ -585,7 +585,7 @@ fn _example() {
 
 ```rust
 // ranvier_adapter: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive()) // Tower: CORS (keep)
     .service(ranvier_adapter);      // Ranvier: Auth + business logic
@@ -672,7 +672,7 @@ fn _example() {
 ```rust
 // Add Tower for CORS/Trace, keep Ranvier for auth
 // ranvier_adapter: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -716,8 +716,8 @@ fn _example(secret: &str) {
 
 ```rust
 // ranvier_adapter: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
-// jwt_auth_layer(secret): your Tower JWT layer (one is in examples/auth-tower-integration)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
+// jwt_auth_layer(secret): your Tower JWT layer
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(jwt_auth_layer(secret))  // Tower: Auth
@@ -1002,7 +1002,7 @@ fn _example() {
 
 ```rust
 // ranvier_adapter: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 // oidc_auth_layer(), session_layer(): your existing Tower layers
 let service = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
@@ -1040,7 +1040,6 @@ let workflow_pipeline = Axon::typed::<Request, AppError>("workflow")
 
 ## Further Reading
 
-- [examples/auth-transition/](../../examples/auth-transition/) — Full Transition-based example
-- [examples/auth-tower-integration/](../../examples/auth-tower-integration/) — Full Tower integration example
+- The full auth examples were removed with the 0.53 example reduction; the snippets above are compiled by the documentation gate.
 - [PHILOSOPHY.md](../../PHILOSOPHY.md) — "Opinionated Core, Flexible Edges" principle
 - [DESIGN_PRINCIPLES.md](../../DESIGN_PRINCIPLES.md) — Why we separated from Tower (DP-2)

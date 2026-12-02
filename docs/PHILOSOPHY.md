@@ -415,7 +415,7 @@ use ranvier::prelude::*;
 
 // Tower handles infrastructure (CORS, tracing, timeouts)
 // ranvier_handler: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .layer(TraceLayer::new_for_http())
@@ -492,7 +492,7 @@ async fn new_feature(_input: (), bus: &mut Bus) -> Outcome<Response, Error> {
 }
 
 // Combine (ranvier_pipeline: your Tower service that runs a Ranvier Axon,
-// like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let app = ServiceBuilder::new()
     .layer(auth_layer)  // Tower (legacy)
     .service(ranvier_pipeline);  // Ranvier (new)
@@ -707,7 +707,7 @@ use tower::ServiceBuilder;
 use tower_http::cors::CorsLayer;
 
 // ranvier_handler: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let app = ServiceBuilder::new()
     .layer(CorsLayer::permissive())
     .service(ranvier_handler);
@@ -782,7 +782,7 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError
 
 // Option B: Tower (ecosystem way, not visualized)
 // ranvier_handler: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let app = ServiceBuilder::new()
     .layer(ValidateRequestHeaderLayer::custom(check_authorization))
     .service(ranvier_handler);
@@ -947,7 +947,7 @@ fn _example() {
 ```rust
 // Simple case: Tower middleware (not visualized)
 // ranvier_handler: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let app = ServiceBuilder::new()
     .layer(ValidateRequestHeaderLayer::custom(require_secret_token))
     .service(ranvier_handler);
@@ -1010,7 +1010,7 @@ use tower::ServiceBuilder;
 use tower_http::cors::{CorsLayer, Any};
 
 // ranvier_handler: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let app = ServiceBuilder::new()
     .layer(
         CorsLayer::new()
@@ -1117,7 +1117,7 @@ fn _example() {
 use tower_http::trace::TraceLayer;
 
 // ranvier_handler: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 let app = ServiceBuilder::new()
     .layer(TraceLayer::new_for_http())  // Automatic tracing
     .service(ranvier_handler);
@@ -1267,7 +1267,7 @@ EOF
 
 **Next steps**:
 1. Read Ranvier Getting Started guide
-2. Follow examples in `examples/auth-transition`
+2. Implement authentication as a Transition (see the auth comparison guide)
 3. Build schematic incrementally
 4. Visualize in VSCode Circuit view
 
@@ -1725,7 +1725,7 @@ async fn business_logic(_req: ()) -> Outcome<String, String> {
 fn main() {
     // Tower handles auth (not in Schematic)
     // ranvier_handler: your Tower service that runs a Ranvier Axon
-    // (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+    // (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
     let app = ServiceBuilder::new()
         .layer(ValidateRequestHeaderLayer::custom(validate_api_key))
         .service(ranvier_handler);
@@ -1779,7 +1779,7 @@ let admin_pipeline = Axon::typed::<Request, AuthError>("admin")
     .then(audit_log)
     .then(protected_handler);
 // ranvier_handler: your Tower service that runs a Ranvier Axon
-// (like AxonService in examples/auth-tower-integration/src/adapter.rs)
+// (your Tower adapter (an `AxonService`-style wrapper that runs the Axon))
 
 // Tower handles infrastructure
 let app = ServiceBuilder::new()

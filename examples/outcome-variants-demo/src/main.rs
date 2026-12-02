@@ -21,7 +21,7 @@ cargo run -p outcome-variants-demo
 
 ## Prerequisites
 - `hello-world` — basic Ranvier concepts
-- `typed-state-tree` — typed state progression
+- `triage-branching` — branching on typed outcomes
 
 ## Import Note
 This example uses workspace crate imports (`ranvier_core`, `ranvier_runtime`, etc.)

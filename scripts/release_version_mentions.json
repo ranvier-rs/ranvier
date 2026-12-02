@@ -26,8 +26,7 @@
         "docs/DESIGN_PRINCIPLES.md",
         "docs/PHILOSOPHY.md",
         "docs/PHILOSOPHY.ko.md",
-        "guard/src/distributed.rs",
-        "examples/outcome-patterns/src/main.rs"
+        "guard/src/distributed.rs"
       ]
     },
     {

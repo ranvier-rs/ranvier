@@ -55,17 +55,14 @@ extract Schematics for CI diff, and keep every Outcome explicit — no hidden mi
 # Saga: reserve → charge → ship, with reverse compensation on failure
 cargo run -p saga-compensation
 
-# Screening: sanctions → PEP → risk → documents, fail-fast
-cargo run -p cascade-screening
+# Triage: branch a decision on typed outcomes
+cargo run -p triage-branching
 
-# Pipeline: classify → select tool → execute → format, typed progression
-cargo run -p llm-agent-pipeline
-
-# IoT: sensor reading → normalize → detect anomaly → decide action
-cargo run -p sensor-decision-loop
+# Durable workflow: checkpoint, crash, resume from the stored trace
+cargo run -p persistence-recovery-demo
 ```
 
-See all 71 published examples: [Examples Explorer](https://ranvier.studio/docs/examples-interactive)
+See the 12 maintained examples: [Examples Explorer](https://ranvier.studio/docs/examples-interactive)
 
 ---
 
@@ -97,8 +94,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 ```
 
-Continue with the maintained `typed-state-tree`, `typed-json-api`, and
-`bus-capability-demo` workflows documented in the
+Continue with the maintained `outcome-variants-demo`, `order-processing-demo`, and
+`persistence-production-demo` workflows documented in the
 [Quickstart](https://ranvier.studio/docs/quickstart). Then choose either native
 `Ranvier::http()` ingress for a new workflow service or the
 [Axum hybrid](https://ranvier.studio/docs/integration-axum) for an existing

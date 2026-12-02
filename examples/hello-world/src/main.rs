@@ -16,8 +16,8 @@ cargo run --bin hello-world
 None — this is the first example to run.
 
 ## Next Steps
-- `typed-state-tree` — typed state progression with enums
-- `macros-demo` — `#[transition]` macro before/after comparison
+- `outcome-variants-demo` — typed outcomes and branching
+- `order-processing-demo` — a multi-step workflow
 - `basic-schematic` — Schematic export and runtime execution
 
 ## Import Note
