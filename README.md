@@ -101,13 +101,14 @@ Continue with the maintained `outcome-variants-demo`, `order-processing-demo`, a
 [Axum hybrid](https://ranvier.studio/docs/integration-axum) for an existing
 Axum application.
 
-After that stable path, the CLI can scaffold an optional pattern template:
+After that stable path, the CLI can scaffold a new project from one of three
+templates:
 
 ```bash
 cargo install ranvier-cli
-ranvier new my-orders --template saga        # Saga compensation
-ranvier new my-kyc    --template screening   # Cascade screening
-ranvier new my-chat   --template pipeline    # Multi-step pipeline
+ranvier new my-app    --template minimal        # One route, one transition
+ranvier new my-orders --template saga           # Saga compensation hooks
+ranvier new my-svc    --template observability  # Structured tracing
 ```
 
 ---
