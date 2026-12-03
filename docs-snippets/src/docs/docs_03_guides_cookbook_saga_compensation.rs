@@ -273,6 +273,33 @@ mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
+#[derive(Clone, Serialize, Deserialize)] struct ClaimRequest;
+#[derive(Clone, Serialize, Deserialize)] struct Claim;
+#[transition] async fn validate_policy(r: ClaimRequest) -> Outcome<Claim, String> { todo!(); }
+#[transition] async fn assess_damage(c: Claim) -> Outcome<Claim, String> { todo!(); }
+#[transition] async fn void_assessment(c: Claim) -> Outcome<(), String> { todo!(); }
+#[transition] async fn approve_payout(c: Claim) -> Outcome<Claim, String> { todo!(); }
+#[transition] async fn revoke_approval(c: Claim) -> Outcome<(), String> { todo!(); }
+#[transition] async fn schedule_disbursement(c: Claim) -> Outcome<Claim, String> { todo!(); }
+#[transition] async fn cancel_disbursement(c: Claim) -> Outcome<(), String> { todo!(); }
+#[transition] async fn close_claim(c: Claim) -> Outcome<String, String> { todo!(); }
+fn _example() {
+let claim_saga = Axon::typed::<ClaimRequest, String>("claim-saga")
+    .with_saga_policy(SagaPolicy::Enabled)
+    .then(validate_policy)
+    .then_compensated(assess_damage, void_assessment)
+    .then_compensated(approve_payout, revoke_approval)
+    .then_compensated(schedule_disbursement, cancel_disbursement)
+    .then(close_claim);
+}
+}
+
+// docs/03_guides/cookbook_saga_compensation.md block 07
+#[rustfmt::skip]
+mod b07 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
+use ranvier::prelude::*;
+use serde::{Deserialize, Serialize};
 macro_rules! stub {
     ($n:ident: $i:ty => $o:ty) => { stub!($n: $i => $o, ()); };
     ($n:ident: $i:ty => $o:ty, $r:ty) => {
@@ -310,9 +337,9 @@ let saga = Axon::simple::<String>("durable-order")
 }
 }
 
-// docs/03_guides/cookbook_saga_compensation.md block 07
+// docs/03_guides/cookbook_saga_compensation.md block 08
 #[rustfmt::skip]
-mod b07 {
+mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -342,25 +369,25 @@ async fn test_pool() -> sqlx::PgPool { todo!() }
 fn sample_items() -> OrderItems { todo!() }
 async fn get_product_stock(pool: &sqlx::PgPool, product_id: &str) -> i64 { todo!() }
 use ranvier_runtime::ExecutionReport;
-use ranvier_test::{assert_outcome_err, TestAxon, TestBus};
 
 #[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_saga_compensation_on_shipping_failure() {
     let pool = test_pool().await;
-    let test_bus = TestBus::new().with(DbPool(pool.clone()));
+    let mut bus = Bus::new();
+    bus.insert(DbPool(pool.clone()));
 
-    // ArrangeShipping is mocked to fail
+    // FailingShipment returns a fault, so the completed steps are compensated.
     let saga = Axon::typed::<OrderItems, String>("test-saga")
         .with_saga_policy(SagaPolicy::Enabled)
         .then_compensated(ReserveInventory, ReleaseInventory)
         .then_compensated(AuthorizePayment, RefundPayment)
         .then_compensated(FailingShipment, CancelShipment);
 
-    let (report, _bus) = TestAxon::run(saga, sample_items(), &(), test_bus).await;
+    let report = saga.execute(sample_items(), &(), &mut bus).await;
     let ExecutionReport::Unpersisted { result, .. } = report else {
         panic!("expected an execution without persistence");
     };
-    assert_outcome_err!(result);
+    assert!(result.is_fault());
 
     // Verify compensations ran: inventory should be released
     let stock = get_product_stock(&pool, "prod-1").await;

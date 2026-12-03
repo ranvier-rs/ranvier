@@ -229,9 +229,11 @@ impl Transition<PaymentRequest, ()> for RefundPayment {
 
 // docs/03_guides/cookbook_saga_compensation_ko.md block 06: same code as docs/03_guides/cookbook_saga_compensation.md block 06
 
-// docs/03_guides/cookbook_saga_compensation_ko.md block 07
+// docs/03_guides/cookbook_saga_compensation_ko.md block 07: same code as docs/03_guides/cookbook_saga_compensation.md block 07
+
+// docs/03_guides/cookbook_saga_compensation_ko.md block 08
 #[rustfmt::skip]
-mod b07 {
+mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -261,25 +263,25 @@ async fn test_pool() -> sqlx::PgPool { todo!() }
 fn sample_items() -> OrderItems { todo!() }
 async fn get_product_stock(pool: &sqlx::PgPool, product_id: &str) -> i64 { todo!() }
 use ranvier_runtime::ExecutionReport;
-use ranvier_test::{assert_outcome_err, TestAxon, TestBus};
 
 #[tokio::test] #[ignore = "docs-snippets: compile-only"]
 async fn test_saga_compensation_on_shipping_failure() {
     let pool = test_pool().await;
-    let test_bus = TestBus::new().with(DbPool(pool.clone()));
+    let mut bus = Bus::new();
+    bus.insert(DbPool(pool.clone()));
 
-    // ArrangeShipping이 실패하도록 모킹
+    // FailingShipment가 fault를 반환하므로 완료된 단계가 보상된다.
     let saga = Axon::typed::<OrderItems, String>("test-saga")
         .with_saga_policy(SagaPolicy::Enabled)
         .then_compensated(ReserveInventory, ReleaseInventory)
         .then_compensated(AuthorizePayment, RefundPayment)
         .then_compensated(FailingShipment, CancelShipment);
 
-    let (report, _bus) = TestAxon::run(saga, sample_items(), &(), test_bus).await;
+    let report = saga.execute(sample_items(), &(), &mut bus).await;
     let ExecutionReport::Unpersisted { result, .. } = report else {
         panic!("expected an execution without persistence");
     };
-    assert_outcome_err!(result);
+    assert!(result.is_fault());
 
     // 보상 실행 검증: 재고가 해제되어야 함
     let stock = get_product_stock(&pool, "prod-1").await;

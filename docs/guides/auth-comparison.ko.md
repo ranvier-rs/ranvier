@@ -1041,5 +1041,5 @@ let workflow_pipeline = Axon::typed::<Request, AppError>("workflow")
 ## 추가 자료
 
 - 전체 인증 예제는 0.53 예제 축소 때 삭제됐습니다. 위의 snippet은 문서 gate가 compile합니다.
-- [PHILOSOPHY.md](../../PHILOSOPHY.md) — "Opinionated Core, Flexible Edges" 원칙
-- [DESIGN_PRINCIPLES.md](../../DESIGN_PRINCIPLES.md) — Tower 분리 이유 (DP-2)
+- [PHILOSOPHY.md](../PHILOSOPHY.md) — "Opinionated Core, Flexible Edges" 원칙
+- [DESIGN_PRINCIPLES.md](../DESIGN_PRINCIPLES.md) — Tower 분리 이유 (DP-2)

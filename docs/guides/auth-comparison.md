@@ -1041,5 +1041,5 @@ let workflow_pipeline = Axon::typed::<Request, AppError>("workflow")
 ## Further Reading
 
 - The full auth examples were removed with the 0.53 example reduction; the snippets above are compiled by the documentation gate.
-- [PHILOSOPHY.md](../../PHILOSOPHY.md) — "Opinionated Core, Flexible Edges" principle
-- [DESIGN_PRINCIPLES.md](../../DESIGN_PRINCIPLES.md) — Why we separated from Tower (DP-2)
+- [PHILOSOPHY.md](../PHILOSOPHY.md) — "Opinionated Core, Flexible Edges" principle
+- [DESIGN_PRINCIPLES.md](../DESIGN_PRINCIPLES.md) — Why we separated from Tower (DP-2)

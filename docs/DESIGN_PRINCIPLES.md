@@ -409,9 +409,9 @@ When adding new design decisions:
 ## Related Documents
 
 - [PHILOSOPHY](https://ranvier.studio/docs/philosophy) — Design philosophy (why Ranvier exists, when to use it)
-- [README.md](README.md) — Project overview and quickstart
+- [README.md](../README.md) — Project overview and quickstart
 - [CHANGELOG.md](CHANGELOG.md) — Version history and migration guides
-- [examples/README.md](examples/README.md) — 66 reference implementations
+- [examples/README.md](../examples/README.md) — maintained examples
 
 ---
 

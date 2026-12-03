@@ -168,7 +168,7 @@ ingress
 
 ## Full Change Log
 
-See [Breaking Changes v0.17](../docs/05_dev_plans/breaking_changes_v0_17.md) for the complete list.
+See the 0.17 entries in [CHANGELOG](CHANGELOG.md) for the complete list.
 
 ---
 
@@ -405,4 +405,3 @@ All extension crates are version-synchronized. When upgrading, update all `ranvi
 
 - [GitHub Issues](https://github.com/ranvier-rs/ranvier/issues) — Bug reports and feature requests
 - [CONTRIBUTING.md](./CONTRIBUTING.md) — How to contribute
-- [Plugin Architecture](../docs/05_dev_plans/plugin_architecture_m177.md) — Extension development guide
