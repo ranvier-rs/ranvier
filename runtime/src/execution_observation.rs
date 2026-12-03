@@ -17,6 +17,9 @@ pub(crate) struct Observation {
     blocked: AtomicBool,
     unconfirmed_result_write: AtomicBool,
     encoding_failed: AtomicBool,
+    /// Label of the latest effectful node; names the node in the
+    /// `ranvier.effect.unconfirmed` metric event.
+    effect_node: Mutex<Option<String>>,
     cleanup_budget: Mutex<Option<CleanupWindow>>,
     #[cfg(feature = "streaming")]
     cleanup_observer:
@@ -693,6 +696,20 @@ impl Observation {
     pub(crate) fn effect(&self) {
         self.effect.store(true, Ordering::SeqCst);
     }
+    /// Like [`Self::effect`], and remembers which node ran the effect.
+    pub(crate) fn effect_at(&self, node: &str) {
+        self.effect();
+        *self
+            .effect_node
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(node.to_owned());
+    }
+    fn effect_node(&self) -> Option<String> {
+        self.effect_node
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
     /// An effect whose intent was acknowledged stopped before its result
     /// write started: the effect may have run and its result is unrecorded.
     pub(crate) fn effect_interrupted(&self) {
@@ -1159,6 +1176,15 @@ impl ControlScope {
     }
 }
 
+/// The `Circuit` span of the invocation that owns the Bus. The executor
+/// inserts it; the owner records the execution report on it and drops it, so
+/// the span closes only after the report is known.
+#[derive(Clone)]
+pub(crate) struct CircuitSpan {
+    pub(crate) span: tracing::Span,
+    pub(crate) circuit: String,
+}
+
 /// Owns the Bus borrow until the executor future and its child borrows are dropped.
 pub(crate) struct InvocationOwner<'a> {
     bus: &'a mut Bus,
@@ -1168,6 +1194,68 @@ pub(crate) struct InvocationOwner<'a> {
     start_step: Option<crate::axon::StartStep>,
     resumption: Option<crate::axon::ResumptionState>,
     manual_jump: Option<crate::axon::ManualJump>,
+    /// A parent invocation's span, restored when this invocation ends.
+    parent_span: Option<CircuitSpan>,
+}
+
+/// Value of the `ranvier.persistence.report` span attribute.
+fn report_name<T>(report: &ExecutionReport<T>) -> &'static str {
+    match report {
+        ExecutionReport::Unpersisted { .. } => "unpersisted",
+        ExecutionReport::NotRequested { .. } => "not_requested",
+        ExecutionReport::Recorded { .. } => "recorded",
+        ExecutionReport::Unconfirmed { .. } => "unconfirmed",
+        ExecutionReport::BlockedBeforeEffect { .. } => "blocked_before_effect",
+    }
+}
+
+fn label_of<V: serde::Serialize>(value: &V) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(name)) => name,
+        _ => "unknown".to_owned(),
+    }
+}
+
+/// Records the report on the span and emits the metric events that a
+/// tracing-to-metrics layer (`ranvier-observe`) counts. Trace ids are never
+/// metric attributes.
+fn observe_report<T>(
+    span: Option<&CircuitSpan>,
+    observation: &Observation,
+    report: &ExecutionReport<T>,
+) {
+    use crate::trace_context::{
+        EFFECT_UNCONFIRMED, METRIC_EVENT_TARGET, PERSISTENCE_WRITE_UNCONFIRMED,
+    };
+    if let Some(span) = span {
+        span.span
+            .record("ranvier.persistence.report", report_name(report));
+    }
+    let (operation, effect) = match report {
+        ExecutionReport::Unconfirmed {
+            operation, effect, ..
+        }
+        | ExecutionReport::BlockedBeforeEffect {
+            operation, effect, ..
+        } => (operation, effect),
+        _ => return,
+    };
+    if observation.has_unconfirmed_result_write() {
+        tracing::warn!(
+            target: METRIC_EVENT_TARGET,
+            metric = EFFECT_UNCONFIRMED,
+            circuit = %span.map_or("unknown", |span| span.circuit.as_str()),
+            node = %observation.effect_node().unwrap_or_else(|| "unknown".to_owned()),
+            "effect result write unconfirmed"
+        );
+    }
+    tracing::warn!(
+        target: METRIC_EVENT_TARGET,
+        metric = PERSISTENCE_WRITE_UNCONFIRMED,
+        operation = %label_of(operation),
+        boundary = %label_of(effect),
+        "persistence write unconfirmed"
+    );
 }
 
 impl<'a> InvocationOwner<'a> {
@@ -1181,6 +1269,7 @@ impl<'a> InvocationOwner<'a> {
         // ManualJump is also a public caller input. Keep it visible during this
         // invocation, but restore it if persisted intervention replaces it.
         let manual_jump = bus.read::<crate::axon::ManualJump>().cloned();
+        let parent_span = bus.remove::<CircuitSpan>();
         let session = Session::begin(bus);
         Self {
             bus,
@@ -1190,6 +1279,7 @@ impl<'a> InvocationOwner<'a> {
             start_step,
             resumption,
             manual_jump,
+            parent_span,
         }
     }
     pub(crate) fn bus(&mut self) -> &mut Bus {
@@ -1209,6 +1299,11 @@ impl<'a> InvocationOwner<'a> {
             Some(session) => session.build_report(self.bus, result),
             None => unreachable!("invocation session is consumed only by finish"),
         };
+        let span = self.bus.remove::<CircuitSpan>();
+        if let Some(session) = self.session.as_ref() {
+            observe_report(span.as_ref(), &session.observation, &report);
+        }
+        drop(span);
         if let Some(session) = self.session.take() {
             session.restore(self.bus);
         }
@@ -1238,6 +1333,11 @@ impl Drop for InvocationOwner<'_> {
         }
         if let Some(control) = self.control.take() {
             control.restore(self.bus);
+        }
+        // A dropped (not finished) invocation closes its span without a report.
+        let _ = self.bus.remove::<CircuitSpan>();
+        if let Some(parent) = self.parent_span.take() {
+            self.bus.insert(parent);
         }
     }
 }

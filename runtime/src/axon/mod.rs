@@ -689,6 +689,8 @@ pub(crate) struct ResumeOrigin {
     pub(crate) recorded_input: Option<serde_json::Value>,
     /// The trace holds an event other than `Enter`.
     pub(crate) has_progress: bool,
+    /// W3C traceparents recorded by earlier runs' `Enter` events, oldest first.
+    pub(crate) previous_traceparents: Vec<String>,
 }
 
 impl ResumeOrigin {
@@ -708,9 +710,19 @@ impl ResumeOrigin {
             .events
             .iter()
             .any(|event| event.event_type != crate::persistence::PersistenceEventType::Enter);
+        let previous_traceparents = trace
+            .events
+            .iter()
+            .filter(|event| event.event_type == crate::persistence::PersistenceEventType::Enter)
+            .filter_map(|event| event.payload.as_ref())
+            .filter_map(|payload| payload.get("traceparent"))
+            .filter_map(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .collect();
         Self {
             recorded_input,
             has_progress,
+            previous_traceparents,
         }
     }
 
@@ -731,6 +743,25 @@ pub(crate) fn caller_input_json<In: serde::Serialize>(input: &In) -> Option<serd
 /// Payload of a step-0 `Enter` event.
 pub(crate) fn enter_input_payload(caller_input: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({ "input": caller_input })
+}
+
+/// Payload of a run's `Enter` event: the caller input (step-0 runs only) and
+/// the run's W3C traceparent when a trace context provider supplied one.
+/// Readers look keys up by name (`input`, `traceparent`), so 0.52 binaries
+/// continue traces written with the extra key.
+pub(crate) fn enter_payload(
+    caller_input: Option<&serde_json::Value>,
+    traceparent: Option<String>,
+) -> Option<serde_json::Value> {
+    let mut payload = match caller_input {
+        Some(input) => enter_input_payload(input),
+        None if traceparent.is_some() => serde_json::json!({}),
+        None => return None,
+    };
+    if let (Some(traceparent), Some(object)) = (traceparent, payload.as_object_mut()) {
+        object.insert("traceparent".into(), serde_json::Value::String(traceparent));
+    }
+    Some(payload)
 }
 
 async fn load_persistence_version(
@@ -1066,6 +1097,8 @@ where
         "Node",
         ranvier.node = %label,
         ranvier.resource_type = %res_type,
+        ranvier.step = step_idx,
+        ranvier.compensation = false,
         ranvier.outcome_kind = tracing::field::Empty,
         ranvier.outcome_target = tracing::field::Empty
     );
@@ -1075,7 +1108,7 @@ where
     }
     let mut effect_guard = EffectResultGuard::arm(bus);
     if let Some(observation) = bus.read::<crate::execution_observation::ActiveObservation>() {
-        observation.0.effect();
+        observation.0.effect_at(&label);
     }
     bus.set_access_policy(label.clone(), bus_policy.clone());
     let result = trans
@@ -1389,9 +1422,14 @@ where
     }
     let mut effect_guard = EffectResultGuard::arm(bus);
     if let Some(observation) = bus.read::<crate::execution_observation::ActiveObservation>() {
-        observation.0.effect();
+        observation.0.effect_at(&label);
     }
-    let node_span = tracing::info_span!("Node", ranvier.node = %label);
+    let node_span = tracing::info_span!(
+        "Node",
+        ranvier.node = %label,
+        ranvier.step = step_idx,
+        ranvier.compensation = false
+    );
     bus.set_access_policy(label.clone(), bus_policy.clone());
     let result = trans
         .run(state.clone(), res, bus)

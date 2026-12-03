@@ -8,14 +8,9 @@ on:
       - '**/Cargo.toml'
       - 'Cargo.lock'
       - '.ranvier-api-policy.json'
-      - '.ranvier-observe-api-policy.json'
-      - 'observe-api-surface-inventory.json'
       - 'api-surface-inventory.json'
       - 'api-stable-candidate-baseline.json'
       - 'scripts/api_surface_inventory.mjs'
-      - 'scripts/optional_api_contract.mjs'
-      - 'scripts/tests/optional_api_contract.test.mjs'
-      - 'scripts/tests/optional_observe_api_workflow.test.mjs'
       - 'scripts/candidate_api_*.mjs'
       - 'scripts/candidate_compile_contract.mjs'
       - '.github/workflows/api-compat.yml'
@@ -26,14 +21,9 @@ on:
       - '**/Cargo.toml'
       - 'Cargo.lock'
       - '.ranvier-api-policy.json'
-      - '.ranvier-observe-api-policy.json'
-      - 'observe-api-surface-inventory.json'
       - 'api-surface-inventory.json'
       - 'api-stable-candidate-baseline.json'
       - 'scripts/api_surface_inventory.mjs'
-      - 'scripts/optional_api_contract.mjs'
-      - 'scripts/tests/optional_api_contract.test.mjs'
-      - 'scripts/tests/optional_observe_api_workflow.test.mjs'
       - 'scripts/candidate_api_*.mjs'
       - 'scripts/candidate_compile_contract.mjs'
       - '.github/workflows/api-compat.yml'
@@ -46,22 +36,6 @@ permissions:
   contents: read
 
 jobs:
-  optional-observe-api:
-    name: Optional observe API inventory
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - uses: dtolnay/rust-toolchain@1.95.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: optional-observe-api-1.95.0
-      - run: node --test scripts/tests/optional_observe_api_workflow.test.mjs scripts/tests/optional_api_contract.test.mjs
-      - run: node scripts/api_surface_inventory.mjs --check --optional-observe
-
   candidate-api:
     name: Candidate API baseline and SemVer
     runs-on: ubuntu-latest

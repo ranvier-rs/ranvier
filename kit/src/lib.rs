@@ -14,6 +14,10 @@ pub use ranvier_http as http;
 #[cfg(feature = "inspector")]
 pub use ranvier_inspector as inspector;
 pub use ranvier_macros as macros;
+/// OTLP export and workflow signals (`otlp` feature): trace context hook,
+/// metric layer, redaction-aware providers.
+#[cfg(feature = "otlp")]
+pub use ranvier_observe as observe;
 #[cfg(feature = "openapi")]
 pub use ranvier_openapi as openapi;
 pub use ranvier_runtime as runtime;

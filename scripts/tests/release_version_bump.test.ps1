@@ -37,8 +37,7 @@ try {
     Write-Fixture 'alpha/src/lib.rs' "pub fn alpha() {}`n"
     Write-Fixture 'beta/Cargo.toml' "[package]`nname = `"ranvier-beta`"`nversion = `"1.4.0`"`nedition = `"2021`"`n`n[dependencies]`nranvier-alpha = { path = `"../alpha`", version = `"1.4.0`" }`n"
     Write-Fixture 'beta/src/lib.rs' "pub fn beta() {}`n"
-    Write-Fixture '.ranvier-api-policy.json' "{`n  `"schema_version`": `"1.0.0`",`n  `"product_version`": `"1.4.0`",`n  `"crates`": []`n}`n"
-    Write-Fixture '.ranvier-observe-api-policy.json' "{`r`n  `"crates`": [],`r`n  `"product_version`": `"1.4.0`"`r`n}`r`n"
+    Write-Fixture '.ranvier-api-policy.json' "{`r`n  `"schema_version`": `"1.0.0`",`r`n  `"product_version`": `"1.4.0`",`r`n  `"crates`": []`r`n}`r`n"
     Write-Fixture '.ranvier-examples-manifest.json' "{`n  `"version`": `"1.4.0`",`n  `"examples`": [`n    { `"name`": `"x`", `"version`": `"1.4.0`" }`n  ]`n}`n"
     Write-Fixture 'examples/catalog.json' "{`n  `"workspace_version`": `"1.3.0`"`n}`n"
     Write-Fixture 'README.md' "Current release v1.4.0. Older: 11.4.0 and 1.40.`n"
@@ -59,7 +58,6 @@ try {
     Assert-That ($plan.previous_version -eq '1.4.0') 'previous_version is read from workspace.package'
     $fields = @{}; foreach ($f in $plan.version_fields) { $fields[$f.path] = $f.status }
     Assert-That ($fields['.ranvier-api-policy.json'] -eq 'updated') 'api policy product_version planned'
-    Assert-That ($fields['.ranvier-observe-api-policy.json'] -eq 'updated') 'observe policy product_version planned'
     Assert-That ($fields['.ranvier-examples-manifest.json'] -eq 'updated') 'examples manifest version planned'
     Assert-That ($fields['examples/catalog.json'] -eq 'unexpected-value') 'catalog with another version is reported, not changed'
     Assert-That (@($plan.warnings | Where-Object { $_ -like '*catalog.json*unexpected-value*' }).Count -eq 1) 'unexpected value appears in warnings'
@@ -75,13 +73,13 @@ try {
     Assert-That (@($mentions.next_steps).Count -ge 3) 'next steps are listed'
 
     # 2. Apply: manifests and the planned fields change; formatting is kept.
-    $observeBefore = Read-Fixture '.ranvier-observe-api-policy.json'
+    $policyBefore = Read-Fixture '.ranvier-api-policy.json'
     $applied = Invoke-Bump -Target '1.5.0' -Apply
     Assert-That ((Read-Fixture 'Cargo.toml') -match 'version = "1\.5\.0"' -and (Read-Fixture 'Cargo.toml') -notmatch '1\.4\.0') 'workspace manifest bumped'
     Assert-That ((Read-Fixture 'beta/Cargo.toml') -notmatch '1\.4\.0') 'member manifest and dependency bumped'
     Assert-That ((Read-Fixture '.ranvier-api-policy.json') -match '"product_version": "1\.5\.0"') 'api policy updated'
-    $observeAfter = Read-Fixture '.ranvier-observe-api-policy.json'
-    Assert-That ($observeAfter -eq $observeBefore.Replace('"1.4.0"', '"1.5.0"')) 'observe policy keeps CRLF and changes only the version'
+    $policyAfter = Read-Fixture '.ranvier-api-policy.json'
+    Assert-That ($policyAfter -eq $policyBefore.Replace('"1.4.0"', '"1.5.0"')) 'api policy keeps CRLF and changes only the version'
     $manifest = Read-Fixture '.ranvier-examples-manifest.json'
     Assert-That ($manifest -match '(?m)^  "version": "1\.5\.0"' -and $manifest -match '"name": "x", "version": "1\.4\.0"') 'only the top-level manifest version changes'
     Assert-That ((Read-Fixture 'examples/catalog.json') -match '1\.3\.0') 'unexpected catalog value left alone'

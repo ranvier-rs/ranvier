@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 const workspaceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const policy = JSON.parse(readFileSync(path.join(workspaceRoot, '.ranvier-supply-chain-policy.json'), 'utf8'));
 invariant(Array.isArray(policy.provenance?.publishable_crates), 'policy publishable crate list is required');
-invariant(policy.provenance.publishable_crates.length === 12, 'policy must name exactly 12 publishable crates');
-invariant(new Set(policy.provenance.publishable_crates).size === 12, 'policy publishable crates must be unique');
+invariant(policy.provenance.publishable_crates.length === 13, 'policy must name exactly 13 publishable crates');
+invariant(new Set(policy.provenance.publishable_crates).size === 13, 'policy publishable crates must be unique');
 const expected = new Set(policy.provenance.publishable_crates);
 
 function invariant(condition, message) {

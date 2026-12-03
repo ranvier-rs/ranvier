@@ -261,7 +261,6 @@ foreach ($filePath in $manifestPaths) {
 # text, so the file keeps its formatting and line endings.
 $versionFieldSpecs = @(
     @{ path = ".ranvier-api-policy.json"; key = "product_version" },
-    @{ path = ".ranvier-observe-api-policy.json"; key = "product_version" },
     @{ path = ".ranvier-examples-manifest.json"; key = "version" },
     @{ path = "examples/catalog.json"; key = "workspace_version" }
 )

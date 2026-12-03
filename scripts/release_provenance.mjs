@@ -38,7 +38,7 @@ function normalizedRemote(value) {
 function validatePolicy(policy) {
   invariant(policy.schema_version === '2.0.0', 'unsupported policy schema');
   const crates = policy.provenance.publishable_crates;
-  invariant(Array.isArray(crates) && crates.length === 12, 'policy must name exactly 12 publishable crates');
+  invariant(Array.isArray(crates) && crates.length === 13, 'policy must name exactly 13 publishable crates');
   invariant(new Set(crates).size === crates.length, 'policy publishable crates must be unique');
   invariant([...crates].sort().join('\n') === crates.join('\n'), 'policy publishable crates must be sorted');
 }
@@ -277,7 +277,7 @@ try {
     .sort();
   invariant(
     cohortInternalPackages.join('\n') === policy.provenance.publishable_crates.join('\n'),
-    'cohort internal package set differs from the 12 publishable artifacts'
+    'cohort internal package set differs from the 13 publishable artifacts'
   );
 
   const verification = run(
@@ -291,7 +291,7 @@ try {
     publishable_crates: publishable.length,
     external_dependencies: 'offline lock derived from workspace Cargo.lock; no new name/version/source tuple',
     external_dependency_tuples: cohortExternalPackages.length,
-    internal_dependencies: '12 extracted .crate artifacts via local crates.io patch',
+    internal_dependencies: '13 extracted .crate artifacts via local crates.io patch',
     command: verification.command,
     manifest_sha256: sha256(Buffer.from(cohortManifest)),
     derived_lock_sha256: sha256(readFileSync(path.join(verificationRoot, 'Cargo.lock')))

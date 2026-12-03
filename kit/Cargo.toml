@@ -24,6 +24,7 @@ schema = ["ranvier-runtime/schema"]
 validation = ["http", "ranvier-http/validation"]
 persistence-postgres = ["ranvier-runtime/persistence-postgres"]
 persistence-redis = ["ranvier-runtime/persistence-redis"]
+otlp = ["dep:ranvier-observe", "ranvier-observe/otlp"]
 
 [dependencies]
 ranvier-core = { workspace = true }
@@ -34,6 +35,7 @@ ranvier-std = { workspace = true, optional = true }
 ranvier-guard = { workspace = true, optional = true }
 ranvier-inspector = { workspace = true, optional = true }
 ranvier-openapi = { workspace = true, optional = true }
+ranvier-observe = { workspace = true, optional = true }
 
 
 

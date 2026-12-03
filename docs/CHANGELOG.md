@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Facade persistence features (ranvier):** `persistence-postgres` and `persistence-redis` forward to `ranvier-runtime`, so the PostgreSQL and Redis stores are reachable through the `ranvier` dependency alone.
+- **`ranvier-observe` is published, facade feature `otlp` (ranvier, ranvier-observe):** the OTLP adapter is now a published crate, reachable as `ranvier::observe` with `features = ["otlp"]`. It adds `workflow::OtelTraceContext` and `workflow::WorkflowMetricsLayer` (below). Without the feature the facade's dependency graph is unchanged.
+- **Workflow span attributes (ranvier-runtime):** the `Circuit` span carries `ranvier.schematic.version`, `ranvier.resumed`, `ranvier.resume.from_step` and `ranvier.persistence.report` (`recorded`, `unconfirmed`, `blocked_before_effect`, `not_requested`, `unpersisted`); `Node` spans carry `ranvier.step` and `ranvier.compensation`, and saga rollback handlers now run inside a `Node` span with `ranvier.compensation = true`. Payload values are never attributes.
+- **Trace context across runs (ranvier-runtime):** `TraceContextProvider` and the Bus resource `TraceContextHandle`. With a handle on the Bus, each run records its W3C `traceparent` in its `Enter` event (`{"input": …, "traceparent": …}` for a step-0 run, `{"traceparent": …}` for a continued run), and a continued run passes the earlier runs' traceparents to `link_previous`. `ranvier-observe`'s `OtelTraceContext` turns them into span links. Without a handle nothing new is written. Readers look `Enter` payload keys up by name, so 0.52 continues traces written by 0.53; the store format version is unchanged.
+- **Metric events (ranvier-runtime, ranvier-observe):** the runtime emits `tracing` events with target `ranvier.metrics` (`trace_context::METRIC_EVENT_TARGET`) when an effect's result write is unconfirmed (`ranvier.effect.unconfirmed`: `circuit`, `node`) and when an execution ends with an unconfirmed or blocking persistence write (`ranvier.persistence.write.unconfirmed`: `operation`, `boundary`). `WorkflowMetricsLayer` counts them on any OpenTelemetry `Meter`. Trace ids are never metric attributes.
+
+### Changed
+- **`Circuit` span starts earlier (ranvier-runtime):** the span now opens before the trace is loaded and the `Enter` event is written, and closes after the `ExecutionReport` is decided. Executions blocked before any effect (lost acknowledgement, pending intent, input mismatch, completed trace) therefore produce a `Circuit` span; previously they produced none. Span names and existing attributes are unchanged.
 
 ---
 

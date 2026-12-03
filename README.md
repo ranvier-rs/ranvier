@@ -197,7 +197,7 @@ Read the full philosophy: [PHILOSOPHY.md](docs/PHILOSOPHY.md)
 
 ---
 
-## Workspace Structure (12 crates)
+## Workspace Structure (13 crates)
 
 1. `core/` — protocol-agnostic contracts (Transition, Outcome, Bus, Schematic)
 2. `runtime/` — Axon execution engine, saga compensation, persistence
@@ -211,7 +211,8 @@ Read the full philosophy: [PHILOSOPHY.md](docs/PHILOSOPHY.md)
 10. `extensions/audit/` — audit trail logging
 11. `extensions/compliance/` — PII detection, data classification
 12. `extensions/openapi/` — OpenAPI spec generation
-13. `examples/` — 71 published + 4 experimental reference apps
+13. `extensions/observe/` — OTLP traces and metrics adapter (`ranvier::observe` with the `otlp` feature)
+14. `examples/` — 71 published + 4 experimental reference apps
 
 ---
 

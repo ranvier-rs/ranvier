@@ -162,6 +162,13 @@
     "ranvier-compliance": {
       "default_tier": "Experimental",
       "owner": "security-ops"
+    },
+    "ranvier-observe": {
+      "default_tier": "Experimental",
+      "owner": "security-ops",
+      "boundaries": [
+        { "prefix": "ranvier_observe", "kind": "operational-telemetry-adapter" }
+      ]
     }
   },
   "deprecations": [

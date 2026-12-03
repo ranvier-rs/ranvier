@@ -26,6 +26,7 @@ pub mod streaming_report_handle;
 #[cfg(feature = "streaming")]
 pub mod streaming_supervisor;
 pub mod testkit;
+pub mod trace_context;
 
 pub mod prelude {
     pub use crate::axon::{
@@ -120,6 +121,7 @@ pub use streaming_axon::{CollectedStreamingAxon, StreamTimeoutKind, StreamingAxo
 #[cfg(feature = "streaming")]
 pub use streaming_initialization::{StreamInitializationError, StreamInitializationReport};
 pub use testkit::AxonTestKit;
+pub use trace_context::{TraceContextHandle, TraceContextProvider};
 
 #[cfg(feature = "streaming")]
 pub mod streaming_consumption;

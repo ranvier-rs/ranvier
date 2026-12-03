@@ -98,7 +98,7 @@ node scripts/release_provenance.mjs --self-test
 node scripts/release_provenance.mjs
 ```
 
-It verifies and hashes all 12 publishable `.crate` files plus a source archive.
+It verifies and hashes all 13 publishable `.crate` files plus a source archive.
 Local `provenance.json` is explicitly unsigned. Tag/manual CI bundles the
 evidence and applies a GitHub artifact attestation; consumers should verify that
 attestation and compare published registry bytes before relying on provenance.

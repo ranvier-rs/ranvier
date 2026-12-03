@@ -3336,6 +3336,7 @@ dependencies = [
  "ranvier-http",
  "ranvier-inspector",
  "ranvier-macros",
+ "ranvier-observe",
  "ranvier-openapi",
  "ranvier-runtime",
  "ranvier-std",
@@ -3576,12 +3577,14 @@ dependencies = [
 name = "ranvier-observe"
 version = "0.52.0"
 dependencies = [
+ "anyhow",
  "async-trait",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "ranvier-core",
  "ranvier-runtime",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-opentelemetry",

@@ -2,6 +2,8 @@
 pub mod metrics;
 #[cfg(feature = "otlp")]
 pub mod redaction;
+#[cfg(feature = "otlp")]
+pub mod workflow;
 // Optional OTLP adapter. Provider ownership stays with the caller.
 // The caller composes the layer and owns shutdown; no global installation occurs.
 

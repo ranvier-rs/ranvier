@@ -684,7 +684,43 @@ where
         owner.finish(outcome)
     }
 
+    /// Runs the graph inside its `Circuit` span. The span covers trace loading,
+    /// the `Enter` record and every path that is blocked before an effect, and
+    /// stays open until the owning invocation records the execution report
+    /// (`ranvier.persistence.report`) and drops the span.
     async fn execute_domain(&self, input: In, resources: &Res, bus: &mut Bus) -> Outcome<Out, E> {
+        // A caller-fixed trace id is shared with observers: the Inspector's
+        // trace list, the state query and the live debugger all use it (M428
+        // TRACE-ID-ALIGNMENT-01). Without one the Inspector generates an id.
+        let stable_id = stable_trace_id(bus);
+        let circuit_span = tracing::info_span!(
+            "Circuit",
+            ranvier.circuit = %self.schematic.name,
+            ranvier.trace_id = stable_id.as_deref().unwrap_or(""),
+            ranvier.schematic.version = %self.schematic.schema_version,
+            ranvier.resumed = false,
+            ranvier.resume.from_step = tracing::field::Empty,
+            ranvier.persistence.report = tracing::field::Empty,
+            ranvier.outcome_kind = tracing::field::Empty,
+            ranvier.outcome_target = tracing::field::Empty
+        );
+        bus.insert(crate::execution_observation::CircuitSpan {
+            span: circuit_span.clone(),
+            circuit: self.schematic.name.clone(),
+        });
+        self.execute_domain_in_span(input, resources, bus, stable_id, circuit_span.clone())
+            .instrument(circuit_span)
+            .await
+    }
+
+    async fn execute_domain_in_span(
+        &self,
+        input: In,
+        resources: &Res,
+        bus: &mut Bus,
+        #[cfg_attr(not(feature = "inspector"), allow(unused_variables))] stable_id: Option<String>,
+        circuit_span: tracing::Span,
+    ) -> Outcome<Out, E> {
         // Consume a stream initializer's deferral only when it names this graph.
         #[cfg(feature = "streaming")]
         let defer_stream_terminal = match bus.read::<super::DeferStreamTerminal>() {
@@ -1067,11 +1103,31 @@ where
             // match. An input that cannot be encoded is recorded as absent: the
             // first effect intent then fails closed on the same encoding, and a
             // later continuation is refused for want of a recorded input.
-            let entry_payload = if start_step == 0 {
-                caller_input.as_ref().map(super::enter_input_payload)
-            } else {
-                None
-            };
+            // Each run records its own W3C traceparent, so a resumed run can
+            // link the spans of earlier runs of the same trace.
+            let trace_context = bus.read::<crate::TraceContextHandle>().cloned();
+            if start_step > 0 {
+                circuit_span.record("ranvier.resumed", true);
+                circuit_span.record("ranvier.resume.from_step", start_step);
+            }
+            if let Some(context) = trace_context.as_ref()
+                && !origin.previous_traceparents.is_empty()
+            {
+                context
+                    .provider()
+                    .link_previous(&origin.previous_traceparents);
+            }
+            let traceparent = trace_context
+                .as_ref()
+                .and_then(|context| context.provider().current_traceparent());
+            let entry_payload = super::enter_payload(
+                if start_step == 0 {
+                    caller_input.as_ref()
+                } else {
+                    None
+                },
+                traceparent,
+            );
             let ingress_node_id = self.schematic.nodes.first().map(|n| n.id.clone());
             let confirmation = persist_execution_event(
                 handle,
@@ -1120,17 +1176,6 @@ where
             });
         }
 
-        // A caller-fixed trace id is shared with observers: the Inspector's
-        // trace list, the state query and the live debugger all use it (M428
-        // TRACE-ID-ALIGNMENT-01). Without one the Inspector generates an id.
-        let stable_id = stable_trace_id(bus);
-        let circuit_span = tracing::info_span!(
-            "Circuit",
-            ranvier.circuit = %label,
-            ranvier.trace_id = stable_id.as_deref().unwrap_or(""),
-            ranvier.outcome_kind = tracing::field::Empty,
-            ranvier.outcome_target = tracing::field::Empty
-        );
         #[cfg(feature = "inspector")]
         let _debug_registration = stable_id
             .as_deref()
@@ -1463,9 +1508,15 @@ where
                 bus.insert(journal.clone());
                 use futures_util::FutureExt as _;
                 // Factory invocation can unwind before returning its future.
+                let compensation_span = tracing::info_span!(
+                    "Node",
+                    ranvier.node = %task.node_label,
+                    ranvier.compensation = true
+                );
                 let result =
                     AssertUnwindSafe(async { handler(&task.input_snapshot, resources, bus).await })
                         .catch_unwind()
+                        .instrument(compensation_span)
                         .await;
                 // A panicked handler bypasses its normal guard removal. Journal
                 // writes and the next handler belong to the framework scope.

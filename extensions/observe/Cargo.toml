@@ -1,14 +1,18 @@
 [package]
 name = "ranvier-observe"
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
-publish = false
+description = "OTLP export and workflow signals (trace context links, unconfirmed-effect metrics) for Ranvier"
+readme = "README.md"
 
 [features]
 default = []
-otlp = ["dep:opentelemetry-otlp", "dep:opentelemetry_sdk", "dep:url", "dep:opentelemetry", "dep:tracing", "dep:tracing-subscriber", "dep:tracing-opentelemetry"]
+otlp = ["dep:opentelemetry-otlp", "dep:opentelemetry_sdk", "dep:url", "dep:opentelemetry", "dep:tracing", "dep:tracing-subscriber", "dep:tracing-opentelemetry", "dep:ranvier-runtime"]
 
 [dependencies]
 opentelemetry-otlp = { version = "=0.32.0", optional = true, default-features = false, features = ["trace", "metrics", "grpc-tonic", "http-proto", "reqwest-blocking-client"] }
@@ -16,7 +20,8 @@ opentelemetry_sdk = { version = "=0.32.0", optional = true, default-features = f
 
 url = { version = "2", optional = true }
 
-opentelemetry = { version = "=0.32.0", optional = true, default-features = false, features = ["trace"] }
+opentelemetry = { version = "=0.32.0", optional = true, default-features = false, features = ["trace", "metrics"] }
+ranvier-runtime = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 tracing-subscriber = { workspace = true, optional = true }
 tracing-opentelemetry = { version = "=0.33.0", optional = true, default-features = false }
@@ -27,7 +32,9 @@ workspace = true
 ranvier-core.workspace = true
 ranvier-runtime.workspace = true
 async-trait.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time"] }
+anyhow.workspace = true
+serde_json.workspace = true
+tokio ={ workspace = true, features = ["rt-multi-thread", "macros", "sync", "time"] }
 
 [[example]]
 name = "otlp_smoke"
@@ -35,4 +42,8 @@ required-features = ["otlp"]
 
 [[example]]
 name = "blocked_callback"
+required-features = ["otlp"]
+
+[[example]]
+name = "workflow_signals"
 required-features = ["otlp"]
