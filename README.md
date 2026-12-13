@@ -10,8 +10,9 @@ extract Schematics for CI diff, and keep every Outcome explicit — no hidden mi
 
 > Ranvier is a single-maintainer project. Security response is best-effort; see [SECURITY.md](docs/SECURITY.md).
 
-**Current workspace: v0.52.0 release** — latest published: v0.52.0, 12 crates on [crates.io](https://crates.io/crates/ranvier)
+**Current workspace: v0.53.0 release** — latest published: v0.53.0, 13 crates on [crates.io](https://crates.io/crates/ranvier)
 
+- **v0.53**: an operations layer for durable workflows — OTLP workflow signals (resume links, unconfirmed-effect and open-workflow metrics), the open-workflow list and read-only diagnosis (Inspector endpoints, `ranvier ops` with an MCP server), and `ranvier-observe` published; a smaller surface (12 examples, 24 guides, 3 CLI templates; `ranvier-test`, `ranvier-compliance` and the experimental modules deprecated).
 - **v0.52**: durable execution with a versioned store format, typed resume from stored checkpoints, revision-bound interventions, Schematic 2.0 source metadata, and the Inspector state query and authenticated relay (see [CHANGELOG](docs/CHANGELOG.md))
 - **v0.51**: production readiness hardening, runtime failure semantics, release gates, example/auth reference alignment, and the v0.50 validation surface
 - **v0.50 candidate**: opt-in DTO validation for typed JSON ingress, `ValidatedJson<T>`, validated route helpers, and OpenAPI/Orval/Zod constraint guidance
@@ -69,7 +70,7 @@ See the 12 maintained examples: [Examples Explorer](https://ranvier.studio/docs/
 ## Quickstart
 
 ```bash
-cargo add ranvier@0.52.0
+cargo add ranvier@0.53.0
 cargo add tokio@1 --features macros,rt-multi-thread
 ```
 

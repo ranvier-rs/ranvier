@@ -6,11 +6,11 @@ This crate is the facade entry point that re-exports the core, runtime, and HTTP
 ## Install
 
 ```bash
-cargo add ranvier@0.52.0
+cargo add ranvier@0.53.0
 cargo add tokio@1 --features macros,rt-multi-thread
 ```
 
-## Quick Start (crates.io 0.52.0)
+## Quick Start (crates.io 0.53.0)
 
 ```rust
 use ranvier::prelude::*;
@@ -44,13 +44,13 @@ Default features include the HTTP ingress adapter, std nodes, and Guard.
 To slim down dependencies:
 
 ```toml
-ranvier = { version = "0.52.0", default-features = false }
+ranvier = { version = "0.53.0", default-features = false }
 ```
 
 You can enable features explicitly:
 
 ```toml
-ranvier = { version = "0.52.0", features = ["http", "std"] }
+ranvier = { version = "0.53.0", features = ["http", "std"] }
 ```
 
 Since 0.52 the facade re-exports `#[transition]` and `#[streaming_transition]`
@@ -58,7 +58,7 @@ through `ranvier::prelude::*` and has a `schema` feature, so macro schema
 metadata needs no direct Ranvier subcrate dependency:
 
 ```toml
-ranvier = { version = "0.52.0", features = ["http", "std", "schema"] }
+ranvier = { version = "0.53.0", features = ["http", "std", "schema"] }
 ```
 
 ```rust
@@ -75,7 +75,7 @@ Each transition input whose schema is derived must implement
 for your own input types). The `tests/compile/facade-only` and
 `tests/compile/facade-schema-attribute` contracts verify this facade-only use.
 
-## Crates (12 publishable product crates, v0.52.0)
+## Crates (13 publishable product crates, v0.53.0)
 
 | Tier | Crate | Purpose |
 |------|-------|---------|
@@ -83,13 +83,14 @@ for your own input types). The `tests/compile/facade-only` and
 | T0 | `ranvier-macros` | Proc macros: `#[transition]` attribute |
 | T1 | `ranvier-guard` | Request and decision-boundary policy guards |
 | T1 | `ranvier-audit` | Audit trail persistence |
-| T1 | `ranvier-compliance` | Regulatory compliance checks |
+| T1 | `ranvier-compliance` | Regulatory compliance checks (deprecated in 0.53) |
 | T1 | `ranvier-inspector` | Schema registry + relay API |
 | T1 | `ranvier-std` | Standard library: Filter, Switch, Log, etc. |
 | T2 | `ranvier-runtime` | Async Axon execution engine |
 | T3 | `ranvier-http` | Hyper 1.0 native HTTP ingress adapter |
 | T4 | `ranvier-openapi` | OpenAPI spec generation |
-| T4 | `ranvier-test` | Axon and transition test support |
+| T3 | `ranvier-observe` | OTLP export and workflow signals (feature `otlp`) |
+| T4 | `ranvier-test` | Axon and transition test support (deprecated in 0.53) |
 | T5 | `ranvier` | Facade crate (this crate) |
 
 13 wrapper crates were removed in v0.28.0. Use external libraries directly

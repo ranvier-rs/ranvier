@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.53.0] — 2026-12-13
+
 ### Deprecated
 - **`ranvier-test` and `ranvier-compliance`:** no longer developed; removal follows the deprecation window (two minor releases and at least 90 days). Use `ranvier-runtime` `AxonTestKit` with ordinary `#[tokio::test]` tests, and a dedicated data-protection library.
 - **Experimental modules (ranvier-runtime, ranvier-core):** `llm`, `cluster` and `distributed` (runtime) and `cluster` (core), and the `ExecutionMode::Singleton` mode with `Axon::with_execution_mode` that depends on them. No provider for the cluster lock ships in the workspace. Call LLM clients from an ordinary `Transition`, and use your platform's lock or leader-election service directly. `ranvier-guard`'s distributed rate limiter is not affected.
