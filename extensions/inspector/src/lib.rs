@@ -1147,14 +1147,15 @@ impl Inspector {
             ));
         }
         if self.profile == RuntimeProfile::Production
-            && !self.bearer_auth.is_enabled()
+            && self.bearer_auth.principals.is_empty()
             && !self.allow_unauthenticated
         {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "Inspector prod mode requires RANVIER_INSPECTOR_TOKEN, \
-                 Inspector::with_bearer_token(), or explicit \
-                 Inspector::allow_unauthenticated() acknowledgement",
+                "Inspector prod mode requires principal credentials \
+                 (Inspector::with_principal_credential() or RANVIER_INSPECTOR_PRINCIPALS_FILE); \
+                 the shared bearer token is refused in production since 0.54. \
+                 Inspector::allow_unauthenticated() acknowledges running without authentication",
             ));
         }
 
@@ -1253,15 +1254,15 @@ impl Inspector {
         let profile = self.profile;
         let mut surface_policy = self.surface_policy;
         surface_policy.expose_ops |= self.ops_surface;
-        let bearer_auth = self.bearer_auth.clone();
+        let mut bearer_auth = self.bearer_auth.clone();
+        bearer_auth.refuse_shared_token = profile == RuntimeProfile::Production;
         let bearer_auth_enabled = bearer_auth.is_enabled();
 
-        if profile == RuntimeProfile::Production
-            && bearer_auth.token.is_some()
-            && bearer_auth.is_enabled()
-        {
+        if profile == RuntimeProfile::Production && bearer_auth.token.is_some() {
             tracing::warn!(
-                "Inspector accepts the shared bearer token in production: every holder can                  claim any X-Ranvier-Role and no principal is recorded. Move operators to                  Inspector::with_principal_credential() or RANVIER_INSPECTOR_PRINCIPALS_FILE;                  shared-token mode will be refused in production in a later release."
+                "Inspector is configured with the shared bearer token in production; it is refused \
+                 there since 0.54 (requests with it get 401 shared_token_refused). Use \
+                 Inspector::with_principal_credential() or RANVIER_INSPECTOR_PRINCIPALS_FILE."
             );
         }
 
@@ -1299,7 +1300,7 @@ impl Inspector {
             approvals: Arc::new(approval::ApprovalQueue::new(self.approval_ttl)),
             dlq_reader: self.dlq_reader,
             relay_state: self.relay_state,
-            bearer_auth: self.bearer_auth,
+            bearer_auth: bearer_auth.clone(),
             allow_unauthenticated: self.allow_unauthenticated,
             trace_store: self.trace_store,
             alert_dispatcher: self.alert_dispatcher,
@@ -1546,7 +1547,9 @@ impl StartupPolicyProvider for Inspector {
             .mode_for_surface(ProjectionSurface::Public);
         let trace_ttl_value = duration_millis_saturating(self.trace_registry_config.trace_ttl);
         if profile == RuntimeProfile::Production {
-            if !self.bearer_auth.is_enabled() {
+            // The shared token is refused in production (0.54); only
+            // principal credentials count as authentication here.
+            if self.bearer_auth.principals.is_empty() {
                 violations.push((StartupPolicyCode::InspectorAuthMissing, bearer_enabled));
             }
             if self.bind_address.is_none() {
@@ -4511,7 +4514,11 @@ mod tests {
         let inspector = Inspector::new(Schematic::new("safe-production"), 9090)
             .with_runtime_profile(RuntimeProfile::Production)
             .with_bind_address(IpAddr::V4(Ipv4Addr::LOCALHOST))
-            .with_bearer_token("sentinel-secret-token");
+            .with_principal_credential(
+                "tester",
+                auth::CredentialRole::Admin,
+                "sentinel-secret-token",
+            );
 
         assert!(runtime.validate_startup(&[&inspector]).is_ok());
     }
@@ -4577,7 +4584,7 @@ expires_on = "2099-01-02"
         let mut inspector = Inspector::new(Schematic::new("unsafe-retention"), 9090)
             .with_runtime_profile(RuntimeProfile::Production)
             .with_bind_address(IpAddr::V4(Ipv4Addr::LOCALHOST))
-            .with_bearer_token("token")
+            .with_principal_credential("tester", auth::CredentialRole::Admin, "token-0123456789ab")
             .with_trace_registry_config(TraceRegistryConfig {
                 max_traces: 0,
                 trace_ttl: Duration::ZERO,
@@ -4641,7 +4648,11 @@ expires_on = "2099-01-02"
         let inspector = Inspector::new(Schematic::new("sentinel-schematic"), 9090)
             .with_runtime_profile(RuntimeProfile::Production)
             .with_bind_address(IpAddr::V4(Ipv4Addr::LOCALHOST))
-            .with_bearer_token("sentinel-secret-token")
+            .with_principal_credential(
+                "tester",
+                auth::CredentialRole::Admin,
+                "sentinel-secret-token",
+            )
             .with_public_projection(serde_json::json!({
                 "payload": "sentinel-captured-payload"
             }));
@@ -4794,7 +4805,11 @@ expires_on = "2099-01-02"
         let (port, listener) = reserve_listener();
         let inspector = Inspector::new(Schematic::new("prod-test"), port)
             .with_mode("prod")
-            .with_bearer_token("prod-token");
+            .with_principal_credential(
+                "tester",
+                auth::CredentialRole::Admin,
+                "prod-principal-token",
+            );
         let handle = tokio::spawn(async move {
             let _ = inspector.serve_with_listener(listener).await;
         });
@@ -4803,43 +4818,43 @@ expires_on = "2099-01-02"
         let client = reqwest::Client::new();
         let quick = client
             .get(format!("http://127.0.0.1:{port}/quick-view"))
-            .header("Authorization", "Bearer prod-token")
+            .header("Authorization", "Bearer prod-principal-token")
             .send()
             .await
             .expect("quick-view request");
         let internal = client
             .get(format!("http://127.0.0.1:{port}/trace/internal"))
-            .header("Authorization", "Bearer prod-token")
+            .header("Authorization", "Bearer prod-principal-token")
             .send()
             .await
             .expect("internal request");
         let events = client
             .get(format!("http://127.0.0.1:{port}/events"))
-            .header("Authorization", "Bearer prod-token")
+            .header("Authorization", "Bearer prod-principal-token")
             .send()
             .await
             .expect("events request");
         let circuits = client
             .get(format!("http://127.0.0.1:{port}/inspector/circuits"))
-            .header("Authorization", "Bearer prod-token")
+            .header("Authorization", "Bearer prod-principal-token")
             .send()
             .await
             .expect("circuits request");
         let debug = client
             .get(format!("http://127.0.0.1:{port}/debug/pause/bootstrap"))
-            .header("Authorization", "Bearer prod-token")
+            .header("Authorization", "Bearer prod-principal-token")
             .send()
             .await
             .expect("debug request");
         let state = client
             .get(format!("http://127.0.0.1:{port}/api/v1/state/bootstrap"))
-            .header("Authorization", "Bearer prod-token")
+            .header("Authorization", "Bearer prod-principal-token")
             .send()
             .await
             .expect("state request");
         let public = client
             .get(format!("http://127.0.0.1:{port}/trace/public"))
-            .header("Authorization", "Bearer prod-token")
+            .header("Authorization", "Bearer prod-principal-token")
             .header("X-Ranvier-Role", "viewer")
             .send()
             .await
@@ -5278,7 +5293,7 @@ expires_on = "2099-01-02"
         let (old_port, listener) = reserve_listener();
         let before = Inspector::new(Schematic::new("rotation"), old_port)
             .with_mode("prod")
-            .with_bearer_token("fixture-token-old");
+            .with_principal_credential("tester", auth::CredentialRole::Admin, "fixture-token-old");
         let old = tokio::spawn(async move {
             let _ = before.serve_with_listener(listener).await;
         });
@@ -5307,7 +5322,7 @@ expires_on = "2099-01-02"
         let (port, listener) = reserve_listener();
         let after = Inspector::new(Schematic::new("rotation"), port)
             .with_mode("prod")
-            .with_bearer_token("fixture-token-new");
+            .with_principal_credential("tester", auth::CredentialRole::Admin, "fixture-token-new");
         let new = tokio::spawn(async move {
             let _ = after.serve_with_listener(listener).await;
         });
@@ -5391,7 +5406,11 @@ expires_on = "2099-01-02"
         let (port, listener) = reserve_listener();
         let inspector = Inspector::new(Schematic::new("prod-cors"), port)
             .with_mode("prod")
-            .with_bearer_token("prod-token");
+            .with_principal_credential(
+                "tester",
+                auth::CredentialRole::Admin,
+                "prod-principal-token",
+            );
         let handle = tokio::spawn(async move {
             let _ = inspector.serve_with_listener(listener).await;
         });
@@ -5401,7 +5420,7 @@ expires_on = "2099-01-02"
         let response = client
             .get(format!("http://127.0.0.1:{port}/schematic"))
             .header("Origin", "https://studio.local")
-            .header("Authorization", "Bearer prod-token")
+            .header("Authorization", "Bearer prod-principal-token")
             .header("X-Ranvier-Role", "viewer")
             .send()
             .await
@@ -5423,7 +5442,7 @@ expires_on = "2099-01-02"
         let (port, listener) = reserve_listener();
         let inspector = Inspector::new(Schematic::new("prod-redaction"), port)
             .with_mode("prod")
-            .with_bearer_token("sentinel-auth-token")
+            .with_principal_credential("tester", auth::CredentialRole::Admin, "sentinel-auth-token")
             .with_public_projection(serde_json::json!({
                 "token": "sentinel-captured-payload",
                 "summary": { "ok": true }
@@ -5452,11 +5471,16 @@ expires_on = "2099-01-02"
     /// D-M428-2: Production requires a valid role even when role enforcement
     /// was not configured, and explicitly turning it off has no effect there.
     #[tokio::test]
-    async fn production_requires_a_role_even_when_enforcement_is_off() {
+    async fn production_binds_the_role_to_the_principal_credential() {
         let (port, listener) = reserve_listener();
         let inspector = Inspector::new(Schematic::new("prod-role"), port)
             .with_mode("prod")
-            .with_bearer_token("prod-token")
+            .with_principal_credential(
+                "tester",
+                auth::CredentialRole::Viewer,
+                "prod-principal-token",
+            )
+            .with_bearer_token("shared-token-value")
             .with_auth_enforcement(false);
         let handle = tokio::spawn(async move {
             let _ = inspector.serve_with_listener(listener).await;
@@ -5467,24 +5491,41 @@ expires_on = "2099-01-02"
         let request = |role: Option<&'static str>| {
             let mut builder = client
                 .get(format!("http://127.0.0.1:{port}/schematic"))
-                .header("Authorization", "Bearer prod-token");
+                .header("Authorization", "Bearer prod-principal-token");
             if let Some(role) = role {
                 builder = builder.header("X-Ranvier-Role", role);
             }
             builder.send()
         };
+        // Without the header the request acts as the credential's role.
         let missing = request(None).await.expect("schematic without role");
         let invalid = request(Some("root"))
             .await
             .expect("schematic with unknown role");
         let viewer = request(Some("viewer")).await.expect("schematic as viewer");
-        assert_eq!(missing.status(), reqwest::StatusCode::UNAUTHORIZED);
+        let above = request(Some("operator"))
+            .await
+            .expect("schematic as operator");
+        assert_eq!(missing.status(), reqwest::StatusCode::OK);
         assert_eq!(invalid.status(), reqwest::StatusCode::UNAUTHORIZED);
         assert_eq!(viewer.status(), reqwest::StatusCode::OK);
+        assert_eq!(above.status(), reqwest::StatusCode::FORBIDDEN);
+
+        // The shared token is refused in production (0.54).
+        let shared = client
+            .get(format!("http://127.0.0.1:{port}/schematic"))
+            .header("Authorization", "Bearer shared-token-value")
+            .header("X-Ranvier-Role", "viewer")
+            .send()
+            .await
+            .expect("schematic with the shared token");
+        assert_eq!(shared.status(), reqwest::StatusCode::UNAUTHORIZED);
+        let body: Value = shared.json().await.expect("refusal json");
+        assert_eq!(body["error"], "shared_token_refused");
 
         let health: Value = client
             .get(format!("http://127.0.0.1:{port}/healthz"))
-            .header("Authorization", "Bearer prod-token")
+            .header("Authorization", "Bearer prod-principal-token")
             .send()
             .await
             .expect("healthz request")
@@ -5504,7 +5545,11 @@ expires_on = "2099-01-02"
         let (port, listener) = reserve_listener();
         let inspector = Inspector::new(Schematic::new("prod-health"), port)
             .with_mode("prod")
-            .with_bearer_token("prod-token");
+            .with_principal_credential(
+                "tester",
+                auth::CredentialRole::Admin,
+                "prod-principal-token",
+            );
         let handle = tokio::spawn(async move {
             let _ = inspector.serve_with_listener(listener).await;
         });
@@ -5513,7 +5558,7 @@ expires_on = "2099-01-02"
         let client = reqwest::Client::new();
         let response = client
             .get(format!("http://127.0.0.1:{port}/healthz"))
-            .header("Authorization", "Bearer prod-token")
+            .header("Authorization", "Bearer prod-principal-token")
             .send()
             .await
             .expect("healthz request");

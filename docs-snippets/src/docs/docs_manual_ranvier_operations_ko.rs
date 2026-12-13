@@ -169,7 +169,7 @@ fn _example(axon: Axon<(), String, String, ()>) {
 let schematic = axon.schematic().clone();
 let inspector = Inspector::new(schematic, 3001)
     .with_mode_from_env()          // RANVIER_MODE=dev|prod
-    .with_bearer_token_from_env(); // RANVIER_INSPECTOR_TOKEN
+    .with_bearer_token_from_env(); // RANVIER_INSPECTOR_PRINCIPALS_FILE (prod), RANVIER_INSPECTOR_TOKEN (dev)
 tokio::spawn(async move {
     if let Err(e) = inspector.serve().await {
         tracing::error!(error = %e, "inspector server error");

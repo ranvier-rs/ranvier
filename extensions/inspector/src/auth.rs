@@ -104,6 +104,9 @@ pub struct BearerAuth {
     /// binds the request to that principal, and its `X-Ranvier-Role` may not
     /// exceed the credential's role.
     pub principals: Vec<PrincipalCredential>,
+    /// Production (0.54): the shared token is refused; only principal
+    /// credentials authenticate. Set by the Inspector from its profile.
+    pub(crate) refuse_shared_token: bool,
 }
 
 impl BearerAuth {
@@ -130,6 +133,7 @@ impl BearerAuth {
         Self {
             token: normalize_token(std::env::var("RANVIER_INSPECTOR_TOKEN").ok()),
             principals,
+            refuse_shared_token: false,
         }
     }
 
@@ -174,6 +178,15 @@ impl BearerAuth {
         if let Some(expected) = self.expected_token() {
             let expected = expected.as_bytes();
             if token.len() == expected.len() && token.ct_eq(expected).into() {
+                if self.refuse_shared_token {
+                    return Err((
+                        StatusCode::UNAUTHORIZED,
+                        axum::Json(serde_json::json!({
+                            "error": "shared_token_refused",
+                            "message": "the shared bearer token is refused in production; use a principal credential"
+                        })),
+                    ));
+                }
                 return Ok(Authenticated::SharedToken);
             }
         }
@@ -209,7 +222,7 @@ impl BearerAuth {
     /// Validate the Authorization header against the configured token.
     /// Returns Ok(()) if auth passes, Err with status code and error body if not.
     pub fn validate(&self, headers: &HeaderMap) -> Result<(), (StatusCode, axum::Json<Value>)> {
-        if !self.principals.is_empty() {
+        if !self.principals.is_empty() || self.refuse_shared_token {
             return self.authenticate(headers).map(|_| ());
         }
         let Some(expected) = self.expected_token() else {

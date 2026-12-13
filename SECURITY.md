@@ -31,14 +31,12 @@ credential the request authenticated with.
   authenticated principal and removes any client-sent value. An unreadable or
   invalid credential file fails closed: authentication stays on and no token
   is accepted.
-- **Shared token (`with_bearer_token`, transition only).** The role is
+- **Shared token (`with_bearer_token`, development only).** The role is
   declared by the client and is not bound to the token: anyone holding it can
-  claim any role, including `admin`, and no principal is recorded. The
-  Inspector logs a warning when the shared token is accepted in production,
-  and a later release will refuse it there. If you must keep it, put the
-  Inspector behind a reverse proxy that authenticates each user, **removes
-  any client-supplied `X-Ranvier-Role`**, sets the role for that user, and
-  is the only holder of the token.
+  claim any role, including `admin`, and no principal is recorded. Since 0.54
+  production refuses it: the Inspector does not start in production without
+  principal credentials (unless `allow_unauthenticated()` is acknowledged),
+  and a request with the shared token gets 401 `shared_token_refused`.
 
 Operator actions (0.54) need a principal credential, and those that record
 a result or end a workflow wait for a second, non-agent principal to approve
