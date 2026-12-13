@@ -19,7 +19,8 @@
       "ranvier-openapi",
       "ranvier-inspector",
       "ranvier-audit",
-      "ranvier-compliance"
+      "ranvier-compliance",
+      "ranvier-observe"
     ],
     "all_features": true,
     "target_kinds": [
