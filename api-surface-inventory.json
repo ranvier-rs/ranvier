@@ -18,21 +18,21 @@
     "extensions/audit/Cargo.toml": "6e09af66c9c4a531dc07b2ec8ff91254b668df48148f961e13b801f3a04a8cb4",
     "extensions/compliance/Cargo.toml": "5025bda54a8f191654967fa304692db1f4afd8a6cb10bf74c3e7e297c8e97be6",
     "extensions/inspector/Cargo.toml": "572eaf1cee37b8af22e201addf0c3c517d2efabb4a7a47abe8f7b4de52573b08",
-    "extensions/observe/Cargo.toml": "3e515dfbf591f4ea31a74075ba91fb6cc9bdacd56583ce45b51ef7b26e4d8e5d",
+    "extensions/observe/Cargo.toml": "b1d1ee8c725e341bf992d39a6603afd0adbf37ab07734b2240d54e2554008a31",
     "extensions/openapi/Cargo.toml": "ea7ef84621076edbf7d28987186e7a799b77fed57744a86059ca350a751c5c6c",
     "guard/Cargo.toml": "ef7800a506abbb9c6415f5a6f56e25cac68c3065965deb774f7d51b07b593e34",
     "http/Cargo.toml": "045783166f2e788271d057a648e6f61c7b37a9eb901a1b1d28a1aa8956912821",
     "kit/Cargo.toml": "451f03305ce98ca89a703c4cadb3483da3d6cb0664765ed76de59a14350ff9cf",
     "macros/Cargo.toml": "1b947a14aab9f0e1d8d20a012c9d3b1421211a5e36662a4880dcc38eed54340d",
-    "runtime/Cargo.toml": "7b8a8027f7ebd3c93cef74e35f6794374c188073cf52c927807926315b7128c2",
+    "runtime/Cargo.toml": "c22776cfac6df758af77b982bb9483cd90f0ccd308b861d1f696e1d609582e41",
     "std/Cargo.toml": "593d63ae77471e9e7a1af5dcc57f387c89a7347040008c18c038edf3f9deceaf",
     "testing/Cargo.toml": "766be999d0769a8e03a57176d51105ca0d4145f846670bcbdb8acdbba4b8dff3"
   },
   "product_crate_count": 13,
-  "public_item_count": 3073,
+  "public_item_count": 3180,
   "counts_by_stability": {
     "Deprecated": 150,
-    "Experimental": 2735,
+    "Experimental": 2842,
     "Stable Candidate": 188
   },
   "crates": [
@@ -25419,19 +25419,19 @@
       "default_stability": "Experimental",
       "owner": "security-ops",
       "features": [],
-      "public_item_count": 337,
+      "public_item_count": 349,
       "counts_by_kind": {
         "constant": 2,
         "enum": 8,
-        "function": 108,
+        "function": 112,
         "module": 13,
-        "struct": 40,
-        "struct_field": 128,
+        "struct": 42,
+        "struct_field": 133,
         "trait": 3,
-        "variant": 35
+        "variant": 36
       },
       "counts_by_stability": {
-        "Experimental": 337
+        "Experimental": 349
       },
       "facade_reexport_count": 0,
       "boundary_item_count": 0,
@@ -26039,6 +26039,48 @@
           }
         },
         {
+          "path": "ranvier_inspector::DiagnoseRequest",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::DiagnoseRequest::include_fault",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::DiagnoseRequest::rerun_safe",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::get_debug_control_for_trace",
           "kind": "function",
           "origin": "direct",
@@ -26263,6 +26305,20 @@
           }
         },
         {
+          "path": "ranvier_inspector::Inspector::with_diagnosis_fault_payload",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::Inspector::with_dlq_reader",
           "kind": "function",
           "origin": "direct",
@@ -26390,6 +26446,20 @@
         },
         {
           "path": "ranvier_inspector::Inspector::with_require_tenant_for_internal",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::Inspector::with_rerun_safe_steps",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -27492,6 +27562,62 @@
           "deprecation": null,
           "source": {
             "file": "extensions/inspector/src/metrics.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::OpenTraceRequest",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::OpenTraceRequest::cursor",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::OpenTraceRequest::limit",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::OpenTraceRequest::older_than_ms",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
           }
         },
         {
@@ -29007,6 +29133,20 @@
           }
         },
         {
+          "path": "ranvier_inspector::StateInspector::diagnose",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::StateInspector::force_resume",
           "kind": "function",
           "origin": "direct",
@@ -29022,6 +29162,20 @@
         },
         {
           "path": "ranvier_inspector::StateInspector::get_state",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::StateInspector::list_open",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -29064,6 +29218,20 @@
         },
         {
           "path": "ranvier_inspector::StateQueryError::Invalid",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::StateQueryError::ListUnsupported",
           "kind": "variant",
           "origin": "direct",
           "target": null,
@@ -30233,21 +30401,21 @@
         "default",
         "otlp"
       ],
-      "public_item_count": 43,
+      "public_item_count": 51,
       "counts_by_kind": {
         "constant": 8,
         "enum": 3,
-        "function": 11,
+        "function": 15,
         "module": 5,
-        "struct": 7,
-        "struct_field": 2,
+        "struct": 9,
+        "struct_field": 4,
         "variant": 7
       },
       "counts_by_stability": {
-        "Experimental": 43
+        "Experimental": 51
       },
       "facade_reexport_count": 0,
-      "boundary_item_count": 43,
+      "boundary_item_count": 51,
       "items": [
         {
           "path": "ranvier_observe",
@@ -30783,6 +30951,118 @@
         },
         {
           "path": "ranvier_observe::workflow::format_traceparent",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::OpenTraceMonitor",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::OpenTraceMonitor::spawn",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::OpenTraceMonitorConfig",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::OpenTraceMonitorConfig::interval",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::OpenTraceMonitorConfig::max_traces",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::OpenTraceMonitorConfig::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::OpenTraceMonitorConfig::with_interval",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::OpenTraceMonitorConfig::with_max_traces",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -31885,21 +32165,22 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 747,
+      "public_item_count": 834,
       "counts_by_kind": {
-        "constant": 10,
-        "enum": 88,
-        "function": 192,
-        "module": 19,
-        "struct": 135,
-        "struct_field": 97,
+        "assoc_const": 2,
+        "constant": 11,
+        "enum": 93,
+        "function": 205,
+        "module": 20,
+        "struct": 143,
+        "struct_field": 134,
         "trait": 20,
         "type_alias": 9,
-        "variant": 177
+        "variant": 197
       },
       "counts_by_stability": {
         "Deprecated": 65,
-        "Experimental": 665,
+        "Experimental": 752,
         "Stable Candidate": 17
       },
       "facade_reexport_count": 0,
@@ -33487,6 +33768,762 @@
           "deprecation": null,
           "source": {
             "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::diagnose",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DIAGNOSIS_KIND",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::cause",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::circuit",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::completion",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::fault",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::kind",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::last_event_ms",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::next",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::reconciliation",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::revision",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::schematic_match",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::schematic_version",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::steps",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::Diagnosis::trace_id",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisOptions",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisOptions::include_fault",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisOptions::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisOptions::rerun_safe",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisOptions::with_fault_payload",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisOptions::with_rerun_safe",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisStep",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisStep::compensated",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisStep::effect",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisStep::label",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisStep::state",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::DiagnosisStep::step",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::EffectState",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::EffectState::Applied",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::EffectState::NotApplied",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::EffectState::Unknown",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextAction",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextAction::action",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextAction::reason",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextAction::rerun_safe",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextAction::step",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextActionKind",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextActionKind::Complete",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextActionKind::ConfirmExternal",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextActionKind::Investigate",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextActionKind::RerunTrace",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::NextActionKind::ReviewFault",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::StepState",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::StepState::Completed",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::StepState::Failed",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::StepState::Interrupted",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::StepState::NotStarted",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::StopCause",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::StopCause::Cancelled",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::StopCause::Fault",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::StopCause::Interrupted",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::diagnosis::StopCause::None",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/diagnosis.rs"
           }
         },
         {
@@ -35894,6 +36931,454 @@
           }
         },
         {
+          "path": "ranvier_runtime::persistence::ListOpenUnsupported",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenReason",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenReason::as_str",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenReason::Invalid",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenReason::Open",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenReason::PendingIntent",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenReason::TerminalWithoutCompletion",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTracePage",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTracePage::next_cursor",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTracePage::traces",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::circuit",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::cursor",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::DEFAULT_LIMIT",
+          "kind": "assoc_const",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::effective_limit",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::limit",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::MAX_LIMIT",
+          "kind": "assoc_const",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::older_than_ms",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::with_circuit",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::with_cursor",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::with_limit",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceQuery::with_older_than_ms",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceSummary",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceSummary::circuit",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceSummary::last_event_ms",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceSummary::of",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceSummary::pending_step",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceSummary::reason",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceSummary::revision",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceSummary::schematic_version",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OpenTraceSummary::trace_id",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
           "path": "ranvier_runtime::persistence::PersistedTrace",
           "kind": "struct",
           "origin": "direct",
@@ -36553,6 +38038,20 @@
         },
         {
           "path": "ranvier_runtime::persistence::PersistenceStore::complete",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::PersistenceStore::list_open",
           "kind": "function",
           "origin": "direct",
           "target": null,

@@ -145,8 +145,7 @@ fn diagnosis_matches_the_diag_cmp_01_key_for_all_six_incidents() {
         let last = diagnosis
             .steps
             .iter()
-            .filter(|s| matches!(s.state, StepState::Completed | StepState::Failed))
-            .next_back()
+            .rfind(|s| matches!(s.state, StepState::Completed | StepState::Failed))
             .and_then(|s| s.label.as_deref());
         assert_eq!(last, Some(label(key.last_step)), "{order} Q1");
 
