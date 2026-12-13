@@ -121,8 +121,8 @@ where
         } = self;
 
         // ── Schematic: FanOut node ─────────────────────────────────
-        let fanout_id = uuid::Uuid::new_v4().to_string();
-        let fanin_id = uuid::Uuid::new_v4().to_string();
+        let fanout_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "fanout");
+        let fanin_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "fanin");
 
         let last_node_id = schematic
             .nodes
@@ -166,7 +166,8 @@ where
         // ── Schematic: one Atom node per parallel branch ───────────
         let mut branch_node_ids = Vec::with_capacity(transitions.len());
         for (i, trans) in transitions.iter().enumerate() {
-            let branch_id = uuid::Uuid::new_v4().to_string();
+            let branch_id =
+                super::stable_node_id(&schematic.name, schematic.nodes.len(), "parallel");
             let branch_node = Node {
                 id: branch_id.clone(),
                 kind: NodeKind::Atom,
@@ -362,7 +363,10 @@ where
                         let (circuit, version) = bus
                             .read::<ranvier_core::schematic::Schematic>()
                             .map(|schematic| {
-                                (schematic.name.clone(), schematic.schema_version.clone())
+                                (
+                                    schematic.name.clone(),
+                                    schematic.effective_version().to_owned(),
+                                )
                             })
                             .unwrap_or_default();
                         for result in &results {
@@ -520,7 +524,7 @@ where
                             .unwrap_or_default();
                         let version = bus
                             .read::<ranvier_core::schematic::Schematic>()
-                            .map(|s| s.schema_version.clone())
+                            .map(|s| s.effective_version().to_owned())
                             .unwrap_or_default();
 
                         persist_encoded_execution_checkpoint_event(

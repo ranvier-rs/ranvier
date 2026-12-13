@@ -561,11 +561,16 @@ where
         // Same circuit identity as persist_effect_intent, which reads the Bus schematic.
         let (circuit, version) = bus
             .read::<ranvier_core::schematic::Schematic>()
-            .map(|schematic| (schematic.name.clone(), schematic.schema_version.clone()))
+            .map(|schematic| {
+                (
+                    schematic.name.clone(),
+                    schematic.effective_version().to_owned(),
+                )
+            })
             .unwrap_or_else(|| {
                 (
                     self.schematic.name.clone(),
-                    self.schematic.schema_version.clone(),
+                    self.schematic.effective_version().to_owned(),
                 )
             });
         let step = u64::try_from(self.schematic.nodes.len()).unwrap_or(u64::MAX);
@@ -697,7 +702,7 @@ where
             "Circuit",
             ranvier.circuit = %self.schematic.name,
             ranvier.trace_id = stable_id.as_deref().unwrap_or(""),
-            ranvier.schematic.version = %self.schematic.schema_version,
+            ranvier.schematic.version = %self.schematic.effective_version(),
             ranvier.resumed = false,
             ranvier.resume.from_step = tracing::field::Empty,
             ranvier.persistence.report = tracing::field::Empty,
@@ -813,7 +818,7 @@ where
         let compensation_handle = bus.read::<CompensationHandle>().cloned();
         let compensation_retry_policy = compensation_retry_policy(bus);
         let compensation_idempotency = bus.read::<CompensationIdempotencyHandle>().cloned();
-        let version = self.schematic.schema_version.clone();
+        let version = self.schematic.effective_version().to_owned();
         let migration_registry = bus
             .read::<ranvier_core::schematic::MigrationRegistry>()
             .cloned();
@@ -1067,13 +1072,17 @@ where
                             })),
                         );
                     }
-                    _ => {
-                        tracing::error!(trace_id = %trace_id, "Unsupported migration strategy: {:?}", strategy);
+                    ranvier_core::schematic::MigrationStrategy::CompleteOnOldVersion => {
+                        // This build cannot run the old graph. The trace stays
+                        // untouched for a deployment of the old version (drain),
+                        // and the refusal names both versions so routing can.
+                        tracing::info!(trace_id = %trace_id, old_version = %old_version, "Trace belongs to the old version; leaving it for the old deployment");
                         return Outcome::emit(
-                            "execution.resumption.unsupported_migration",
+                            "execution.resumption.complete_on_old_version",
                             Some(serde_json::json!({
                                 "trace_id": trace_id,
-                                "strategy": format!("{:?}", strategy)
+                                "old_version": old_version,
+                                "current_version": version
                             })),
                         );
                     }
@@ -1543,7 +1552,12 @@ where
                     let trace = persistence_trace_id(bus);
                     let (circuit, version) = bus
                         .read::<ranvier_core::schematic::Schematic>()
-                        .map(|schematic| (schematic.name.clone(), schematic.schema_version.clone()))
+                        .map(|schematic| {
+                            (
+                                schematic.name.clone(),
+                                schematic.effective_version().to_owned(),
+                            )
+                        })
                         .unwrap_or_default();
                     let event_payload = serde_json::json!({
                         "outcome": match outcome {
@@ -1624,7 +1638,7 @@ where
         bus.insert(self.schematic.clone());
         let trace_id = persistence_trace_id(bus);
         let label = self.schematic.name.clone();
-        let version = self.schematic.schema_version.clone();
+        let version = self.schematic.effective_version().to_owned();
         let persistence_handle = bus.read::<PersistenceHandle>().cloned();
         let compensation_handle = bus.read::<CompensationHandle>().cloned();
         let compensation_retry_policy = compensation_retry_policy(bus);

@@ -48,7 +48,7 @@ where
     }
 
     fn start_with_source(label: &str, caller: &'static Location<'static>) -> Self {
-        let node_id = uuid::Uuid::new_v4().to_string();
+        let node_id = super::stable_node_id(label, 0, "ingress");
         let node = Node {
             id: node_id,
             kind: NodeKind::Ingress,
@@ -224,9 +224,16 @@ where
         self
     }
 
-    /// Set the schematic version for this Axon.
+    /// Set the workflow version for this Axon.
+    ///
+    /// Persisted traces record it, and a trace written by another version is
+    /// continued only through a registered migration. It is stored as
+    /// `Schematic::workflow_version`; the Schematic document format
+    /// (`schema_version`) is not affected, so exported Schematics stay
+    /// readable by the CLI, the Inspector, Studio and the VSCode extension.
+    /// Without it, traces record the format version (`"2.0"`).
     pub fn with_version(mut self, version: impl Into<String>) -> Self {
-        self.schematic.schema_version = version.into();
+        self.schematic.workflow_version = Some(version.into());
         self
     }
 
@@ -401,7 +408,7 @@ where
         } = self;
 
         // Update Schematic
-        let next_node_id = uuid::Uuid::new_v4().to_string();
+        let next_node_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "step");
         let next_node = Node {
             id: next_node_id.clone(),
             kind: NodeKind::Atom,
@@ -665,7 +672,7 @@ where
             iam_handle,
         } = self;
 
-        let next_node_id = uuid::Uuid::new_v4().to_string();
+        let next_node_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "step");
         let next_node = Node {
             id: next_node_id.clone(),
             kind: NodeKind::Atom,
@@ -854,7 +861,7 @@ where
             iam_handle,
         } = self;
 
-        let next_node_id = uuid::Uuid::new_v4().to_string();
+        let next_node_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "step");
         let next_node = Node {
             id: next_node_id.clone(),
             kind: NodeKind::Atom,
@@ -1012,8 +1019,9 @@ where
         } = self;
 
         // 1. Add Primary Node
-        let next_node_id = uuid::Uuid::new_v4().to_string();
-        let comp_node_id = uuid::Uuid::new_v4().to_string();
+        let next_node_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "step");
+        let comp_node_id =
+            super::stable_node_id(&schematic.name, schematic.nodes.len(), "compensation");
 
         let next_node = Node {
             id: next_node_id.clone(),
@@ -1291,7 +1299,11 @@ where
         // The node still records the transition's metadata (schema, Bus
         // capability) so the Schematic describes compensations consistently.
         let caller = Location::caller();
-        let comp_node_id = uuid::Uuid::new_v4().to_string();
+        let comp_node_id = super::stable_node_id(
+            &self.schematic.name,
+            self.schematic.nodes.len(),
+            "compensation",
+        );
 
         let comp_node = Node {
             id: comp_node_id.clone(),
@@ -1335,7 +1347,8 @@ where
             .map(|n| n.id.clone())
             .unwrap_or_default();
 
-        let branch_node_id = uuid::Uuid::new_v4().to_string();
+        let branch_node_id =
+            super::stable_node_id(&self.schematic.name, self.schematic.nodes.len(), "branch");
         let branch_node = Node {
             id: branch_node_id.clone(),
             kind: NodeKind::Synapse,
@@ -1455,7 +1468,8 @@ where
         let prefix = self;
 
         // Add streaming node to schematic
-        let stream_node_id = uuid::Uuid::new_v4().to_string();
+        let stream_node_id =
+            super::stable_node_id(&schematic.name, schematic.nodes.len(), "stream");
         let stream_node = Node {
             id: stream_node_id.clone(),
             kind: NodeKind::StreamingTransition,

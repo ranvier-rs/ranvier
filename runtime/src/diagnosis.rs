@@ -183,7 +183,7 @@ pub fn diagnose(
     schematic: &Schematic,
     options: &DiagnosisOptions,
 ) -> Diagnosis {
-    let schematic_match = trace.schematic_version == schematic.schema_version;
+    let schematic_match = trace.schematic_version == schematic.effective_version();
     let mut records: BTreeMap<u64, StepRecord> = BTreeMap::new();
     let mut fault_payload = None;
     for event in &trace.events {

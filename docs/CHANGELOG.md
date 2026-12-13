@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Breaking — workflow version separate from the Schematic format (ranvier-core, ranvier-runtime):** `Axon::with_version` now sets the new field `Schematic::workflow_version` instead of overwriting `schema_version`, which stays the document format (`"2.0"`). Exported Schematics stay readable by the CLI, Inspector, Studio and the VSCode extension whatever version string is used. Traces and migrations use `Schematic::effective_version()` (the workflow version, or the format version when none is set), so traces recorded by earlier builds keep matching. Code that builds `Schematic` with a struct literal must add the field (or use `..Default::default()`).
+- **Stable node ids (ranvier-runtime):** node ids are derived from the circuit name, the node's position and its role (a version 8 UUID from FNV-1a 128) instead of a random UUID per builder call. The same graph built by another process or deployment has the same ids, so `MigrationStrategy` `node_mapping` keys and intervention targets written against an exported Schematic match stored traces.
+- **`CompleteOnOldVersion` is an explicit drain signal (ranvier-runtime):** the new version stops before any event with `execution.resumption.complete_on_old_version` (`old_version`, `current_version`) and leaves the trace for a deployment of the old version. Previously it was refused as `execution.resumption.unsupported_migration`.
+
+### Added
+- **Inspector principal credentials (ranvier-inspector):** `Inspector::with_principal_credential(principal, role, token)` and `RANVIER_INSPECTOR_PRINCIPALS_FILE` bind each bearer token to a principal and its highest `CredentialRole`. A request may claim `X-Ranvier-Role` up to that role (higher: 403 `role_exceeds_credential`; none: the credential's role), and the Inspector sets `X-Ranvier-Principal` after removing any client-sent value. An invalid credential file fails closed. `/healthz` reports `shared_token` and `principal_credentials`.
+
+### Deprecated
+- **Shared Inspector bearer token in production:** `with_bearer_token` / `RANVIER_INSPECTOR_TOKEN` still work, but any holder can claim any role and no principal is recorded; the Inspector warns when it accepts the shared token in production, and a later release will refuse it there.
+
+### Fixed
+- **`replay_and_recover` uses the executor's checkpoint (ranvier-runtime):** mappers receive the latest non-`Enter` event at or before an operator's resume step, with its `Next`/`Branch`/`Jump` wrapper removed, as `Axon::execute` passes it. Previously they received the last event's payload as stored, so a mapper could pass the replay check and fail on resume.
+
 ---
 
 ## [0.53.0] — 2026-12-13

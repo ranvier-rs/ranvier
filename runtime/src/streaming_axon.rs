@@ -460,7 +460,8 @@ where
                 })
             });
         let mut schematic = self.schematic;
-        let node_id = uuid::Uuid::new_v4().to_string();
+        let node_id =
+            crate::axon::stable_node_id(&schematic.name, schematic.nodes.len(), "map_items");
         let last = schematic.nodes.last().map(|node| node.id.clone());
         schematic.nodes.push(ranvier_core::schematic::Node {
             id: node_id.clone(),

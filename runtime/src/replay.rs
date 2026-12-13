@@ -137,17 +137,35 @@ pub async fn replay_and_recover(
         .ok_or_else(|| anyhow!("trace_id {} not found", trace_id))?;
 
     let original_version = trace.schematic_version.clone();
+    // Start from the checkpoint the executor resumes from, in the shape the
+    // executor hands to a mapper: the latest non-`Enter` event (at or before
+    // an operator's resume step, when one is set) with its `Next`/`Branch`/
+    // `Jump` wrapper removed. Mappers then see the same value here and in
+    // `Axon::execute`.
+    let anchor = trace.events.iter().rfind(|event| {
+        event.event_type != crate::persistence::PersistenceEventType::Enter
+            && trace
+                .resumed_from_step
+                .is_none_or(|resume_from| event.step <= resume_from && event.payload.is_some())
+    });
+    let mut current_payload =
+        crate::axon::unwrap_outcome_payload(anchor.and_then(|e| e.payload.as_ref()));
+    let last_node_id = anchor.and_then(|e| e.node_id.clone());
+    let resume_step = match trace.resumed_from_step {
+        Some(resume_from) => resume_from.saturating_add(1),
+        None => anchor.map(|e| e.step.saturating_add(1)).unwrap_or(0),
+    };
+
     if original_version == target_version {
-        // No migration needed — return current state as-is
-        let last_event = trace.events.last();
+        // No migration needed: the checkpoint as the executor would use it.
         return Ok(ReplayRecoveryResult {
             trace_id: trace_id.to_string(),
             original_version: original_version.clone(),
             target_version: target_version.to_string(),
             migration_hops: Vec::new(),
-            last_node_id: last_event.and_then(|e| e.node_id.clone()),
-            recovered_payload: last_event.and_then(|e| e.payload.clone()),
-            resume_from_step: last_event.map(|e| e.step.saturating_add(1)).unwrap_or(0),
+            last_node_id,
+            recovered_payload: current_payload,
+            resume_from_step: resume_step,
         });
     }
 
@@ -169,12 +187,6 @@ pub async fn replay_and_recover(
             target_version
         ));
     }
-
-    // Start with the last persisted payload
-    let last_event = trace.events.last();
-    let mut current_payload = last_event.and_then(|e| e.payload.clone());
-    let last_node_id = last_event.and_then(|e| e.node_id.clone());
-    let resume_step = last_event.map(|e| e.step.saturating_add(1)).unwrap_or(0);
 
     let mut hops = Vec::with_capacity(path.len());
 

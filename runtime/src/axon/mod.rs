@@ -684,7 +684,9 @@ fn is_checkpoint_candidate(event: &crate::persistence::PersistenceEnvelope) -> b
     event.event_type != crate::persistence::PersistenceEventType::Enter
 }
 
-fn unwrap_outcome_payload(payload: Option<&serde_json::Value>) -> Option<serde_json::Value> {
+pub(crate) fn unwrap_outcome_payload(
+    payload: Option<&serde_json::Value>,
+) -> Option<serde_json::Value> {
     payload.map(|p| {
         p.get("Next")
             .or_else(|| p.get("Branch"))
@@ -799,6 +801,33 @@ pub(crate) fn caller_input_json<In: serde::Serialize>(input: &In) -> Option<serd
 }
 
 /// Payload of a step-0 `Enter` event.
+/// Node id derived from the circuit name, the node's position in the
+/// Schematic and its role, so the same workflow built by another process (or
+/// another deployment) has the same node ids. Migrations (`node_mapping`),
+/// interventions and stored traces can then name nodes by id. FNV-1a 128 is
+/// used because it is stable across Rust versions and needs no dependency;
+/// the result is formatted as a version 8 (custom) UUID.
+pub(crate) fn stable_node_id(circuit: &str, position: usize, role: &str) -> String {
+    const OFFSET: u128 = 0x6c62272e07bb014262b821756295c58d;
+    const PRIME: u128 = 0x0000000001000000000000000000013B;
+    let mut hash = OFFSET;
+    for byte in circuit
+        .as_bytes()
+        .iter()
+        .chain(&[0u8])
+        .chain(position.to_string().as_bytes())
+        .chain(&[0u8])
+        .chain(role.as_bytes())
+    {
+        hash ^= u128::from(*byte);
+        hash = hash.wrapping_mul(PRIME);
+    }
+    // Version 8 (custom) and the RFC 4122 variant.
+    let hash = (hash & !(0xF << 76)) | (0x8 << 76);
+    let hash = (hash & !(0x3 << 62)) | (0x2 << 62);
+    uuid::Uuid::from_u128(hash).to_string()
+}
+
 pub(crate) fn enter_input_payload(caller_input: &serde_json::Value) -> serde_json::Value {
     serde_json::json!({ "input": caller_input })
 }
@@ -1030,7 +1059,12 @@ async fn persist_effect_intent_sequence<In: serde::Serialize>(
     };
     let (circuit, version) = bus
         .read::<ranvier_core::schematic::Schematic>()
-        .map(|schematic| (schematic.name.clone(), schematic.schema_version.clone()))
+        .map(|schematic| {
+            (
+                schematic.name.clone(),
+                schematic.effective_version().to_owned(),
+            )
+        })
         .unwrap_or_default();
     let trace_id = persistence_trace_id(bus);
     let event_type = crate::persistence::persistence_event_type_for("Intent", Some(node_id));
@@ -1304,7 +1338,7 @@ where
             .unwrap_or_default();
         let version = bus
             .read::<ranvier_core::schematic::Schematic>()
-            .map(|s| s.schema_version.clone())
+            .map(|s| s.effective_version().to_owned())
             .unwrap_or_default();
 
         effect_guard.disarm();
@@ -1523,7 +1557,7 @@ where
             .unwrap_or_default();
         let version = bus
             .read::<ranvier_core::schematic::Schematic>()
-            .map(|s| s.schema_version.clone())
+            .map(|s| s.effective_version().to_owned())
             .unwrap_or_default();
 
         effect_guard.disarm();
@@ -1664,7 +1698,7 @@ where
                     .unwrap_or_default();
                 let version = bus
                     .read::<ranvier_core::schematic::Schematic>()
-                    .map(|s| s.schema_version.clone())
+                    .map(|s| s.effective_version().to_owned())
                     .unwrap_or_default();
 
                 let confirmation = persist_encoded_execution_event(

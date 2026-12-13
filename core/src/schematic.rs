@@ -82,6 +82,11 @@ pub struct Schematic {
     pub nodes: Vec<Node>,
     /// 엣지 목록
     pub edges: Vec<Edge>,
+    /// Version of the workflow itself (set with `Axon::with_version`), used to
+    /// match persisted traces and migrations. Separate from `schema_version`,
+    /// which is the document format that readers check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow_version: Option<String>,
 }
 
 impl Default for Schematic {
@@ -94,7 +99,19 @@ impl Default for Schematic {
             generated_at: Some(Utc::now()),
             nodes: Vec::new(),
             edges: Vec::new(),
+            workflow_version: None,
         }
+    }
+}
+
+impl Schematic {
+    /// The version persisted traces and migrations use: the workflow version
+    /// when one is set, otherwise the document format version (the behaviour
+    /// of builds that never call `Axon::with_version`).
+    pub fn effective_version(&self) -> &str {
+        self.workflow_version
+            .as_deref()
+            .unwrap_or(&self.schema_version)
     }
 }
 
@@ -257,7 +274,12 @@ pub struct Edge {
 pub enum MigrationStrategy {
     /// Stop and fail the in-flight instance.
     Fail,
-    /// Wait for the instance to complete on the old version before migrating.
+    /// Leave the instance to a deployment of the old version (drain).
+    ///
+    /// The new version does not run it: execution stops before any event with
+    /// the signal `execution.resumption.complete_on_old_version`, carrying
+    /// `old_version` and `current_version`, so the caller can route the trace
+    /// to the old deployment. Find such traces with `PersistenceStore::list_open`.
     CompleteOnOldVersion,
     /// Migrate the active node from the old ID to the new ID.
     MigrateActiveNode {
