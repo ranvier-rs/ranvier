@@ -1526,6 +1526,7 @@ async fn postgres_recovery_worker() {
                         ),
                         timestamp_ms: 1100,
                         expected_event_sequence: 2,
+                        operator: None,
                     },
                 )
                 .await
@@ -1556,6 +1557,7 @@ async fn postgres_recovery_worker() {
                     payload_override: Some(serde_json::json!({"fixture": [1, true, "retained"]})),
                     timestamp_ms: 1100,
                     expected_event_sequence: 2,
+                    operator: None,
                 }]
             );
             let file = std::fs::OpenOptions::new()
@@ -2024,6 +2026,7 @@ async fn postgres_load_reads_one_snapshot_across_concurrent_append() {
         payload_override: Some(serde_json::json!({"case": "snapshot-review", "approved": false})),
         timestamp_ms: 1001,
         expected_event_sequence: 2,
+        operator: None,
     };
     let intervened = if appended.is_ok() {
         writer

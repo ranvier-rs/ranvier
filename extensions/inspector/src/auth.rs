@@ -40,6 +40,10 @@ impl CredentialRole {
 pub struct PrincipalCredential {
     pub principal: String,
     pub role: CredentialRole,
+    /// An agent's write actions always wait for a person's approval, and an
+    /// agent cannot approve (`"agent": true` in the credential file).
+    #[serde(default)]
+    pub agent: bool,
     token: String,
 }
 
@@ -52,7 +56,16 @@ impl PrincipalCredential {
         Self {
             principal: principal.into(),
             role,
+            agent: false,
             token: token.into(),
+        }
+    }
+
+    /// An agent credential with the `operator` role.
+    pub fn agent(principal: impl Into<String>, token: impl Into<String>) -> Self {
+        Self {
+            agent: true,
+            ..Self::new(principal, CredentialRole::Operator, token)
         }
     }
 }
@@ -62,6 +75,7 @@ impl std::fmt::Debug for PrincipalCredential {
         f.debug_struct("PrincipalCredential")
             .field("principal", &self.principal)
             .field("role", &self.role)
+            .field("agent", &self.agent)
             .finish_non_exhaustive()
     }
 }
@@ -73,10 +87,11 @@ pub enum Authenticated {
     Anonymous,
     /// The shared token (`with_bearer_token`): every holder can claim any role.
     SharedToken,
-    /// A principal credential; `role` is the role the request may use.
+    /// A principal credential; `role` is the highest role the request may use.
     Principal {
         principal: String,
         role: CredentialRole,
+        agent: bool,
     },
 }
 
@@ -153,6 +168,7 @@ impl BearerAuth {
             return Ok(Authenticated::Principal {
                 principal: credential.principal.clone(),
                 role: credential.role,
+                agent: credential.agent,
             });
         }
         if let Some(expected) = self.expected_token() {

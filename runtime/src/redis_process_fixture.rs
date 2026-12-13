@@ -190,6 +190,7 @@ async fn redis_independent_process_appends_preserve_acknowledged_write() {
                     payload_override: Some(json!({"prior": u64::MAX})),
                     timestamp_ms: u64::MAX,
                     expected_event_sequence: 1,
+                    operator: None,
                 },
             )
             .await
@@ -290,6 +291,7 @@ async fn redis_killed_pre_eval_process_preserves_seed_and_allows_fresh_writer() 
                 payload_override: Some(json!({"prior": u64::MAX})),
                 timestamp_ms: u64::MAX,
                 expected_event_sequence: 1,
+                operator: None,
             },
         )
         .await

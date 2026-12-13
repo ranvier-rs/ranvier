@@ -99,6 +99,7 @@ fn expected(trace: &str) -> PersistedTrace {
             payload_override: Some(serde_json::json!({"prior": u64::MAX, "retained": true})),
             timestamp_ms: u64::MAX,
             expected_event_sequence: 5,
+            operator: None,
         }],
         resumed_from_step: Some(1),
         completion: Some(CompletionState::Success),

@@ -6,7 +6,10 @@
 
 use ranvier_core::{Bus, Outcome, Transition};
 use ranvier_runtime::persistence::*;
-use ranvier_runtime::{Axon, ExecutionReport, PersistenceEventType, PersistenceOperation};
+use ranvier_runtime::{
+    Axon, ExecutionReport, OperatorAction, PersistenceEventType, PersistenceOperation,
+    plan_operator_action,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{
@@ -308,6 +311,7 @@ impl Fixture {
                     payload_override: Some(serde_json::json!(5)),
                     timestamp_ms: 0,
                     expected_event_sequence: trace.events.len() as u64,
+                    operator: None,
                 },
             )
             .await
@@ -572,6 +576,274 @@ impl Fixture {
         );
     }
 
+    /// Plan an action on the stored trace and write it with one
+    /// `apply_operator_batch` call, as the Inspector does.
+    async fn act(
+        &self,
+        store: &StoreRef,
+        trace_id: &str,
+        schematic: &ranvier_core::schematic::Schematic,
+        action: OperatorAction,
+        rerun_safe: &[&str],
+    ) -> ranvier_runtime::OperatorActionPlan {
+        let trace = store.load(trace_id).await.unwrap().unwrap();
+        let rerun_safe = rerun_safe.iter().map(|s| s.to_string()).collect();
+        let plan = plan_operator_action(&trace, schematic, &action, Some("alice"), &rerun_safe, 0)
+            .unwrap_or_else(|error| panic!("{}: {error}", self.label));
+        store
+            .apply_operator_batch(trace_id, plan.batch.clone())
+            .await
+            .unwrap();
+        plan
+    }
+
+    /// Procedure 1 as `record_ran`.
+    pub async fn action_record_ran(&self) {
+        let trace_id = self.trace_id("act-ran");
+        let charges = Arc::new(AtomicUsize::new(0));
+        let ships = Arc::new(AtomicUsize::new(0));
+        let (store, _) = self.interrupted_charge(&trace_id, &charges, &ships).await;
+        let schematic = Self::pipeline(&charges, 1, &ships).schematic;
+        let plan = self
+            .act(
+                &store,
+                &trace_id,
+                &schematic,
+                OperatorAction::RecordRan {
+                    result: serde_json::json!({ "Next": 15 }),
+                },
+                &[],
+            )
+            .await;
+        assert!(plan.needs_approval);
+        assert_eq!(plan.resulting_state, "open");
+        let report = self.rerun(&store, &trace_id, &charges, &ships).await;
+        assert!(
+            matches!(
+                &report,
+                ExecutionReport::Recorded {
+                    result: Outcome::Next(16),
+                    ..
+                }
+            ),
+            "{report:?}"
+        );
+        assert_eq!(charges.load(Ordering::SeqCst), 1, "charge is not repeated");
+        println!("RECONCILE store={} action=record_ran PASS", self.label);
+    }
+
+    /// Procedure 2 as `rerun_step`: the intent is closed and the jump is
+    /// bound in the same write, with the operator recorded.
+    pub async fn action_rerun_step(&self) {
+        let trace_id = self.trace_id("act-rerun");
+        let charges = Arc::new(AtomicUsize::new(0));
+        let ships = Arc::new(AtomicUsize::new(0));
+        let (store, before) = self.interrupted_charge(&trace_id, &charges, &ships).await;
+        let schematic = Self::pipeline(&charges, 1, &ships).schematic;
+        let (step, _) = Self::pending(&before);
+        let label = schematic.nodes[step as usize].label.clone();
+        let action = OperatorAction::RerunStep {
+            input: serde_json::json!(5),
+            fault: None,
+        };
+        let safe = plan_operator_action(
+            &before,
+            &schematic,
+            &action,
+            None,
+            &[label.clone()].into_iter().collect(),
+            0,
+        )
+        .unwrap();
+        assert!(!safe.needs_approval, "declared rerun-safe");
+        let plan = self.act(&store, &trace_id, &schematic, action, &[]).await;
+        assert!(plan.needs_approval);
+        let stored = store.load(&trace_id).await.unwrap().unwrap();
+        assert_eq!(stored.events.len(), before.events.len() + 1);
+        let intervention = stored.interventions.last().expect("jump stored");
+        assert_eq!(intervention.operator.as_deref(), Some("alice"));
+        assert_eq!(intervention.target_node, label);
+        let report = self.rerun(&store, &trace_id, &charges, &ships).await;
+        assert!(
+            matches!(
+                &report,
+                ExecutionReport::Recorded {
+                    result: Outcome::Next(16),
+                    ..
+                }
+            ),
+            "{report:?}"
+        );
+        assert_eq!(charges.load(Ordering::SeqCst), 2, "charge ran once more");
+        println!("RECONCILE store={} action=rerun_step PASS", self.label);
+    }
+
+    /// Procedure 3 as `give_up`: result, terminal and completion together.
+    pub async fn action_give_up(&self) {
+        let trace_id = self.trace_id("act-give-up");
+        let charges = Arc::new(AtomicUsize::new(0));
+        let ships = Arc::new(AtomicUsize::new(0));
+        let (store, _) = self.interrupted_charge(&trace_id, &charges, &ships).await;
+        let schematic = Self::pipeline(&charges, 1, &ships).schematic;
+        let plan = self
+            .act(
+                &store,
+                &trace_id,
+                &schematic,
+                OperatorAction::GiveUp {
+                    fault: serde_json::json!({ "Fault": "operator: abandoned" }),
+                },
+                &[],
+            )
+            .await;
+        assert_eq!(plan.batch.events.len(), 2);
+        assert_eq!(
+            store
+                .load(&trace_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .reconciliation(),
+            TraceReconciliation::Completed(CompletionState::Fault)
+        );
+        println!("RECONCILE store={} action=give_up PASS", self.label);
+    }
+
+    /// Procedure 4 as `complete`: no approval, state derived from the terminal.
+    pub async fn action_complete(&self) {
+        let trace_id = self.trace_id("act-complete");
+        let store = (self.connect)().await;
+        let ships = Arc::new(AtomicUsize::new(0));
+        let mut bus = Bus::new();
+        bus.insert(PersistenceTraceId::new(trace_id.clone()));
+        bus.insert(PersistenceHandle::from_store(LoseCompleteAck(
+            store.clone(),
+        )));
+        let axon =
+            Axon::<u32, u32, String, ()>::new("reconcile-complete").then(Ship(ships.clone()));
+        let _ = axon.execute(1, &(), &mut bus).await;
+        let plan = self
+            .act(
+                &store,
+                &trace_id,
+                &axon.schematic,
+                OperatorAction::Complete,
+                &[],
+            )
+            .await;
+        assert!(!plan.needs_approval);
+        assert_eq!(
+            store
+                .load(&trace_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .reconciliation(),
+            TraceReconciliation::Completed(CompletionState::Success)
+        );
+        println!("RECONCILE store={} action=complete PASS", self.label);
+    }
+
+    /// Procedure 5 as `record_compensation`.
+    pub async fn action_record_compensation(&self) {
+        let trace_id = self.trace_id("act-compensation");
+        let store = (self.connect)().await;
+        let mut bus = Bus::new();
+        bus.insert(PersistenceTraceId::new(trace_id.clone()));
+        bus.insert(PersistenceHandle::from_arc(store.clone()));
+        bus.insert(CompensationHandle::from_hook(HangCompensation));
+        bus.insert(CleanupBudget(Duration::from_millis(200)));
+        let axon = Axon::<u32, u32, String, ()>::new("reconcile-compensation").then(Reject);
+        let _ = axon.execute(1, &(), &mut bus).await;
+        let plan = self
+            .act(
+                &store,
+                &trace_id,
+                &axon.schematic,
+                OperatorAction::RecordCompensation,
+                &[],
+            )
+            .await;
+        assert!(plan.needs_approval);
+        assert_eq!(
+            store
+                .load(&trace_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .reconciliation(),
+            TraceReconciliation::Completed(CompletionState::Compensated)
+        );
+        println!(
+            "RECONCILE store={} action=record_compensation PASS",
+            self.label
+        );
+    }
+
+    /// A batch planned on an old revision, or one with an invalid later
+    /// event, changes nothing.
+    pub async fn action_batch_is_atomic(&self) {
+        let trace_id = self.trace_id("act-atomic");
+        let charges = Arc::new(AtomicUsize::new(0));
+        let ships = Arc::new(AtomicUsize::new(0));
+        let (store, trace) = self.interrupted_charge(&trace_id, &charges, &ships).await;
+        let schematic = Self::pipeline(&charges, 1, &ships).schematic;
+        let give_up = plan_operator_action(
+            &trace,
+            &schematic,
+            &OperatorAction::GiveUp {
+                fault: serde_json::json!({ "Fault": "x" }),
+            },
+            None,
+            &Default::default(),
+            0,
+        )
+        .unwrap();
+
+        // The second event claims a sequence that is already taken.
+        let mut broken = give_up.batch.clone();
+        broken.events[1].event_sequence = 0;
+        let error = store
+            .apply_operator_batch(&trace_id, broken)
+            .await
+            .unwrap_err();
+        assert!(
+            error.downcast_ref::<PersistenceConflict>().is_some(),
+            "{error:#}"
+        );
+        assert_eq!(store.load(&trace_id).await.unwrap().unwrap(), trace);
+
+        // Another operator records the result first; the planned batch loses.
+        self.act(
+            &store,
+            &trace_id,
+            &schematic,
+            OperatorAction::RecordRan {
+                result: serde_json::json!({ "Next": 15 }),
+            },
+            &[],
+        )
+        .await;
+        let moved = store.load(&trace_id).await.unwrap().unwrap();
+        let error = store
+            .apply_operator_batch(&trace_id, give_up.batch)
+            .await
+            .unwrap_err();
+        let conflict = error
+            .downcast_ref::<PersistenceConflict>()
+            .unwrap_or_else(|| panic!("expected a conflict, got {error:#}"));
+        assert!(
+            matches!(
+                conflict.kind,
+                PersistenceConflictKind::StaleRevision { .. }
+                    | PersistenceConflictKind::ConcurrentUpdate
+            ),
+            "{conflict:?}"
+        );
+        assert_eq!(store.load(&trace_id).await.unwrap().unwrap(), moved);
+        println!("RECONCILE store={} action=batch-atomic PASS", self.label);
+    }
+
     pub async fn run_all(&self) {
         self.effect_ran_record_result().await;
         self.effect_not_run_jump().await;
@@ -579,5 +851,11 @@ impl Fixture {
         self.terminal_without_completion().await;
         self.open_compensation().await;
         self.concurrent_operators_conflict().await;
+        self.action_record_ran().await;
+        self.action_rerun_step().await;
+        self.action_give_up().await;
+        self.action_complete().await;
+        self.action_record_compensation().await;
+        self.action_batch_is_atomic().await;
     }
 }

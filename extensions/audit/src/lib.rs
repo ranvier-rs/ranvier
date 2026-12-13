@@ -505,6 +505,32 @@ fn audit_event_from_intervention(event: InterventionEvent) -> AuditEvent {
             }
             audit
         }
+        InterventionEvent::OperatorAction {
+            workflow_id,
+            action,
+            revision,
+            timestamp,
+            operator,
+            approver,
+            reason,
+        } => {
+            let mut audit = AuditEvent::new(
+                uuid::Uuid::new_v4().to_string(),
+                operator,
+                "OperatorAction".to_string(),
+                workflow_id,
+            )
+            .with_metadata("action", action)
+            .with_metadata("revision", revision.to_string());
+            audit.timestamp = timestamp;
+            if let Some(approver) = approver {
+                audit = audit.with_metadata("approver", approver);
+            }
+            if let Some(reason) = reason {
+                audit = audit.with_metadata("reason", reason);
+            }
+            audit
+        }
         InterventionEvent::SnapshotMigration {
             workflow_id,
             from_version,

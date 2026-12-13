@@ -45,6 +45,43 @@ async fn postgres_reconciliation_procedures() {
     Fixture::new("postgres", connect).run_all().await;
 }
 
+/// 0.54 adds `interventions.operator`: a store created before it is refused
+/// with a clear message until `ensure_schema()` adds the column.
+#[cfg(feature = "persistence-postgres")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires an isolated PostgreSQL fixture URL"]
+async fn postgres_operator_column_is_added_by_ensure_schema() {
+    let url = std::env::var("RANVIER_PERSISTENCE_POSTGRES_URL")
+        .expect("explicit isolated PostgreSQL fixture URL required");
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&url)
+        .await
+        .unwrap();
+    let prefix = format!("rrm_{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
+    PostgresPersistenceStore::with_table_prefix(pool.clone(), prefix.clone())
+        .ensure_schema()
+        .await
+        .unwrap();
+    sqlx::query(&format!(
+        "ALTER TABLE {prefix}_v2_interventions DROP COLUMN operator"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let old = PostgresPersistenceStore::with_table_prefix(pool.clone(), prefix.clone());
+    let error = old.load("absent").await.unwrap_err();
+    assert!(
+        format!("{error:#}").contains("no operator column"),
+        "{error:#}"
+    );
+    old.ensure_schema().await.unwrap();
+    assert!(old.load("absent").await.unwrap().is_none());
+    // Idempotent.
+    old.ensure_schema().await.unwrap();
+}
+
 #[cfg(feature = "persistence-redis")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires an isolated Redis fixture URL"]

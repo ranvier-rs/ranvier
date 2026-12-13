@@ -331,6 +331,7 @@ async fn completed_trace_blocks_normal_and_cancellation_effects_for_all_terminal
                         payload_override: Some(serde_json::json!(100)),
                         timestamp_ms: 1,
                         expected_event_sequence: 1,
+                        operator: None,
                     },
                 )
                 .await

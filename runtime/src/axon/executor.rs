@@ -922,7 +922,10 @@ where
                             workflow_id: trace_id.clone(),
                             node_id: interv.target_node.clone(),
                             timestamp: chrono::Utc::now(),
-                            operator: "System".to_string(),
+                            operator: interv
+                                .operator
+                                .clone()
+                                .unwrap_or_else(|| "System".to_string()),
                             reason: Some(format!("target_step={target_idx}")),
                         };
 

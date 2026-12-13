@@ -347,6 +347,132 @@ where
         payload_override: Option<Value>,
         expected_revision: Option<u64>,
     ) -> Result<u64, ranvier_inspector::InterventionError> {
+        self.force_resume_as(
+            trace_id,
+            target_node,
+            payload_override,
+            expected_revision,
+            None,
+        )
+        .await
+    }
+
+    async fn act(
+        &self,
+        trace_id: &str,
+        request: &ranvier_inspector::ActionRequest,
+    ) -> Result<Value, ranvier_inspector::ActionError> {
+        use crate::persistence::{
+            OperatorBatchUnsupported, PersistenceConflict, PersistenceConflictKind,
+        };
+        use ranvier_inspector::ActionError;
+
+        let store = self
+            .persistence_store
+            .as_ref()
+            .ok_or(ActionError::NotConfigured)?;
+        let action: crate::operator_action::OperatorAction =
+            serde_json::from_value(request.action.clone()).map_err(|error| {
+                ActionError::InvalidAction {
+                    message: error.to_string(),
+                }
+            })?;
+        let trace = store
+            .load(trace_id)
+            .await
+            .map_err(|error| ActionError::StoreUnavailable {
+                reason: error.to_string(),
+            })?
+            .ok_or(ActionError::NotFound)?;
+        let actual = trace.events.len() as u64;
+        if request.expected_revision != actual {
+            return Err(ActionError::StaleRevision {
+                expected: request.expected_revision,
+                actual,
+            });
+        }
+        let rerun_safe = request.rerun_safe.iter().cloned().collect();
+        let plan = crate::operator_action::plan_operator_action(
+            &trace,
+            &self.schematic,
+            &action,
+            request.operator.as_deref(),
+            &rerun_safe,
+            now_ms(),
+        )
+        .map_err(|error| match error.code {
+            "invalid_action_input" => ActionError::InvalidAction {
+                message: error.message,
+            },
+            _ => ActionError::NotApplicable {
+                message: error.message,
+            },
+        })?;
+
+        if !request.dry_run {
+            if let Err(error) = store
+                .apply_operator_batch(trace_id, plan.batch.clone())
+                .await
+            {
+                return Err(
+                    if error.downcast_ref::<OperatorBatchUnsupported>().is_some() {
+                        ActionError::Unsupported
+                    } else {
+                        match error.downcast_ref::<PersistenceConflict>().map(|c| &c.kind) {
+                            Some(PersistenceConflictKind::StaleRevision { expected, actual }) => {
+                                ActionError::StaleRevision {
+                                    expected: *expected,
+                                    actual: *actual,
+                                }
+                            }
+                            Some(_) => ActionError::ConcurrentUpdate,
+                            None => ActionError::StoreUnavailable {
+                                reason: error.to_string(),
+                            },
+                        }
+                    },
+                );
+            }
+            if let Some(sink) = self.audit_sink.as_ref() {
+                let event = InterventionEvent::OperatorAction {
+                    workflow_id: trace_id.to_string(),
+                    action: plan.action.to_string(),
+                    revision: actual,
+                    timestamp: chrono::Utc::now(),
+                    operator: request
+                        .operator
+                        .clone()
+                        .unwrap_or_else(|| "Inspector".to_string()),
+                    approver: request.approver.clone(),
+                    reason: request.reason.clone(),
+                };
+                if let Err(error) = sink.log_intervention(event).await {
+                    tracing::warn!(trace_id = %trace_id, error = %error, "operator action audit failed");
+                }
+            }
+            tracing::info!(trace_id = %trace_id, action = plan.action, revision = actual, "Operator action written");
+        }
+
+        let mut value =
+            serde_json::to_value(&plan).map_err(|error| ActionError::InvalidAction {
+                message: error.to_string(),
+            })?;
+        value["kind"] = "inspector.action.v1".into();
+        value["applied"] = (!request.dry_run).into();
+        value["revision"] = plan.batch.resulting_revision().into();
+        value["requested_by"] = request.operator.clone().into();
+        value["approved_by"] = request.approver.clone().into();
+        Ok(value)
+    }
+
+    async fn force_resume_as(
+        &self,
+        trace_id: &str,
+        target_node: &str,
+        payload_override: Option<Value>,
+        expected_revision: Option<u64>,
+        operator: Option<&str>,
+    ) -> Result<u64, ranvier_inspector::InterventionError> {
         use crate::persistence::{PersistenceConflict, PersistenceConflictKind};
         use ranvier_inspector::InterventionError;
 
@@ -379,6 +505,7 @@ where
             payload_override,
             timestamp_ms: now_ms(),
             expected_event_sequence: revision,
+            operator: operator.map(str::to_owned),
         };
 
         if let Err(error) = store.save_intervention(trace_id, intervention).await {
@@ -411,7 +538,7 @@ where
                 workflow_id: trace_id.to_string(),
                 node_id: target_node.to_string(),
                 timestamp: chrono::Utc::now(),
-                operator: "Inspector".to_string(),
+                operator: operator.unwrap_or("Inspector").to_string(),
                 reason: None,
             };
 
@@ -2832,6 +2959,7 @@ mod tests {
                 },
                 timestamp_ms: 17,
                 expected_event_sequence: 1,
+                operator: None,
             };
             store
                 .save_intervention("stored-jump", intervention.clone())
@@ -3968,6 +4096,7 @@ mod tests {
                     payload_override: Some(serde_json::json!(100)),
                     timestamp_ms: 0,
                     expected_event_sequence: 1,
+                    operator: None,
                 },
             )
             .await

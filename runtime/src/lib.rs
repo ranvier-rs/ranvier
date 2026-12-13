@@ -10,6 +10,7 @@ pub mod execution_report;
 pub mod llm;
 #[cfg(feature = "streaming")]
 mod nested_custody;
+pub mod operator_action;
 pub mod persistence;
 pub mod replay;
 pub mod retry;
@@ -99,14 +100,17 @@ pub use execution_report::{
 };
 #[allow(deprecated)]
 pub use llm::{LlmError, LlmProvider, LlmTemplateVars, LlmTransition, MockLlmConfig};
+pub use operator_action::{
+    OperatorAction, OperatorActionError, OperatorActionPlan, plan_operator_action,
+};
 pub use persistence::{
     CleanupBudget, CompensationAutoTrigger, CompensationContext, CompensationHandle,
     CompensationHook, CompensationIdempotencyHandle, CompensationIdempotencyStore,
     CompensationRetryPolicy, CompletionState, InMemoryCompensationIdempotencyStore,
-    InMemoryPersistenceStore, PERSISTENCE_FORMAT_VERSION, PersistedTrace, PersistenceAutoComplete,
-    PersistenceConflict, PersistenceConflictKind, PersistenceEnvelope, PersistenceEventType,
-    PersistenceHandle, PersistenceStore, PersistenceTraceId, ResumeCursor, StoreFormatError,
-    TraceReconciliation,
+    InMemoryPersistenceStore, OperatorBatch, OperatorBatchUnsupported, PERSISTENCE_FORMAT_VERSION,
+    PersistedTrace, PersistenceAutoComplete, PersistenceConflict, PersistenceConflictKind,
+    PersistenceEnvelope, PersistenceEventType, PersistenceHandle, PersistenceStore,
+    PersistenceTraceId, ResumeCursor, StoreFormatError, TraceReconciliation,
 };
 #[cfg(feature = "persistence-postgres")]
 pub use persistence::{PostgresCompensationIdempotencyStore, PostgresPersistenceStore};

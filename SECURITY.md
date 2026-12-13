@@ -40,9 +40,17 @@ credential the request authenticated with.
   any client-supplied `X-Ranvier-Role`**, sets the role for that user, and
   is the only holder of the token.
 
+Operator actions (0.54) need a principal credential, and those that record
+a result or end a workflow wait for a second, non-agent principal to approve
+them (`/api/v1/approvals`). Give operations agents an agent credential
+(`Inspector::with_agent_credential`, or `"agent": true` in the credential
+file): they can read and request, never apply or approve. Each applied
+action is audited with requester and approver when the Axon has an
+`AuditLogger`. Production serves the operations routes only with
+`Inspector::with_ops_surface()`, which requires principal credentials.
+
 Keep `operator` and `admin` for people and tools you would let change
-workflow state; operations agents using `ranvier ops mcp` need `operator`
-for reads only.
+workflow state.
 
 See `docs/03_guides/inspector_production.md` in the documentation repository
 for the full production setup.

@@ -156,6 +156,21 @@ pub enum InterventionEvent {
         operator: String,
         reason: Option<String>,
     },
+    /// An operator action (O3) was written to a stored workflow.
+    OperatorAction {
+        workflow_id: String,
+        /// `record_ran`, `rerun_step`, `give_up`, `complete` or
+        /// `record_compensation`.
+        action: String,
+        /// Revision the action was decided on.
+        revision: u64,
+        timestamp: chrono::DateTime<chrono::Utc>,
+        /// Principal that requested the action.
+        operator: String,
+        /// Principal that approved it, when approval was required.
+        approver: Option<String>,
+        reason: Option<String>,
+    },
     /// A systematic snapshot migration was applied to a workflow.
     SnapshotMigration {
         workflow_id: String,

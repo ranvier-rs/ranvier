@@ -9,7 +9,7 @@
   "baseline_ref": "v0.51.0",
   "baseline_commit": "3578799759da5d2fb3ad5742b67b7c281b726754",
   "cargo_semver_feature_mode": "all-features",
-  "stable_candidate_item_count": 188,
+  "stable_candidate_item_count": 190,
   "candidate_bearing_packages": [
     "ranvier",
     "ranvier-core",
@@ -1023,6 +1023,14 @@
           "boundary": null
         },
         {
+          "path": "ranvier_core::schematic::Schematic::effective_version",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "owner": "runtime-core",
+          "boundary": null
+        },
+        {
           "path": "ranvier_core::schematic::Schematic::generated_at",
           "kind": "struct_field",
           "origin": "direct",
@@ -1081,6 +1089,14 @@
         {
           "path": "ranvier_core::schematic::Schematic::with_id",
           "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "owner": "runtime-core",
+          "boundary": null
+        },
+        {
+          "path": "ranvier_core::schematic::Schematic::workflow_version",
+          "kind": "struct_field",
           "origin": "direct",
           "target": null,
           "owner": "runtime-core",

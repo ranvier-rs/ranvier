@@ -3553,6 +3553,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sha2",
  "subtle",
  "tokio",
  "tower-http 0.5.2",

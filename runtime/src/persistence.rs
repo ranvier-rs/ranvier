@@ -419,6 +419,129 @@ pub struct Intervention {
     pub timestamp_ms: u64,
     /// Event count of the trace this intervention was decided on.
     pub expected_event_sequence: u64,
+    /// Principal that saved the intervention (the Inspector passes the
+    /// authenticated principal). The runtime audits the applied intervention
+    /// with it; `None` is audited as `"System"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operator: Option<String>,
+}
+
+/// Events, an intervention and a completion that an operator writes as one
+/// unit ([`PersistenceStore::apply_operator_batch`]).
+///
+/// The batch is applied only while the trace is at `expected_revision`
+/// (its event count): every event, the intervention and the completion are
+/// stored together, or none of them is. Events must carry the next event
+/// sequences (`expected_revision`, `expected_revision + 1`, ...), and an
+/// intervention binds to the revision after the events.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct OperatorBatch {
+    pub expected_revision: u64,
+    pub events: Vec<PersistenceEnvelope>,
+    pub intervention: Option<Intervention>,
+    pub completion: Option<CompletionState>,
+}
+
+impl OperatorBatch {
+    pub fn new(expected_revision: u64) -> Self {
+        Self {
+            expected_revision,
+            events: Vec::new(),
+            intervention: None,
+            completion: None,
+        }
+    }
+    pub fn with_event(mut self, event: PersistenceEnvelope) -> Self {
+        self.events.push(event);
+        self
+    }
+    pub fn with_intervention(mut self, intervention: Intervention) -> Self {
+        self.intervention = Some(intervention);
+        self
+    }
+    pub fn with_completion(mut self, completion: CompletionState) -> Self {
+        self.completion = Some(completion);
+        self
+    }
+    /// The revision the trace has after the batch is applied.
+    pub fn resulting_revision(&self) -> u64 {
+        self.expected_revision + self.events.len() as u64
+    }
+}
+
+/// Returned (inside [`anyhow::Error`]) by stores that do not implement
+/// [`PersistenceStore::apply_operator_batch`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OperatorBatchUnsupported;
+
+impl std::fmt::Display for OperatorBatchUnsupported {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("this persistence store does not support atomic operator batches")
+    }
+}
+
+impl std::error::Error for OperatorBatchUnsupported {}
+
+/// Apply `batch` to `trace` with the checks every store makes. On error the
+/// trace may be partly changed: callers apply it to a copy.
+pub fn apply_operator_batch_to(trace: &mut PersistedTrace, batch: &OperatorBatch) -> Result<()> {
+    if batch.events.is_empty() && batch.intervention.is_none() && batch.completion.is_none() {
+        return Err(anyhow!(
+            "operator batch for trace_id {} is empty",
+            trace.trace_id
+        ));
+    }
+    if trace.format_version != PERSISTENCE_FORMAT_VERSION {
+        return Err(anyhow!(
+            "trace_id {} has unsupported persistence format {}",
+            trace.trace_id,
+            trace.format_version
+        ));
+    }
+    if trace.completion.is_some() {
+        return Err(conflict(
+            &trace.trace_id,
+            PersistenceConflictKind::Completed,
+        ));
+    }
+    let actual = u64::try_from(trace.events.len())?;
+    if batch.expected_revision != actual {
+        return Err(stale_revision(
+            &trace.trace_id,
+            batch.expected_revision,
+            actual,
+        ));
+    }
+    for event in &batch.events {
+        if event.trace_id != trace.trace_id || event.circuit != trace.circuit {
+            return Err(anyhow!(
+                "operator batch event belongs to another trace or circuit than trace_id {}",
+                trace.trace_id
+            ));
+        }
+        let expected_sequence = u64::try_from(trace.events.len())?;
+        if event.event_sequence != expected_sequence {
+            return Err(stale_revision(
+                &trace.trace_id,
+                event.event_sequence,
+                expected_sequence,
+            ));
+        }
+        validate_persistence_append(&trace.events, event)?;
+        trace.schematic_version = event.schematic_version.clone();
+        trace.events.push(event.clone());
+    }
+    if let Some(intervention) = &batch.intervention {
+        ensure_intervention_accepted(trace, intervention)?;
+        trace.interventions.push(intervention.clone());
+    }
+    if let Some(completion) = &batch.completion {
+        ensure_trace_lifecycle_safe(trace, "complete")?;
+        ensure_completion_safe(trace, completion)?;
+        trace.completion = Some(completion.clone());
+    }
+    Ok(())
 }
 
 /// Final completion state tracked for a persisted trace.
@@ -1580,6 +1703,20 @@ pub trait PersistenceStore: Send + Sync {
         let _ = query;
         Err(ListOpenUnsupported.into())
     }
+
+    /// Write an operator's events, intervention and completion as one unit,
+    /// conditional on [`OperatorBatch::expected_revision`]. A losing or
+    /// invalid batch changes nothing ([`PersistenceConflict`] for a conflict).
+    ///
+    /// The default returns [`OperatorBatchUnsupported`], so stores written
+    /// before 0.54 keep compiling; operator actions then refuse to write.
+    /// The built-in stores implement it: in memory (one lock), PostgreSQL
+    /// (one transaction under the trace's state row lock) and Redis (one
+    /// compare-and-set of the trace value).
+    async fn apply_operator_batch(&self, trace_id: &str, batch: OperatorBatch) -> Result<()> {
+        let _ = (trace_id, batch);
+        Err(OperatorBatchUnsupported.into())
+    }
 }
 
 /// Bus-insertable persistence handle used by runtime execution hooks.
@@ -1775,6 +1912,17 @@ impl PersistenceStore for InMemoryPersistenceStore {
         let guard = self.inner.read().await;
         Ok(page_open_traces(guard.values(), &query))
     }
+
+    async fn apply_operator_batch(&self, trace_id: &str, batch: OperatorBatch) -> Result<()> {
+        let mut guard = self.inner.write().await;
+        let trace = guard
+            .get_mut(trace_id)
+            .ok_or_else(|| anyhow!("trace_id {} not found", trace_id))?;
+        let mut candidate = trace.clone();
+        apply_operator_batch_to(&mut candidate, &batch)?;
+        *trace = candidate;
+        Ok(())
+    }
 }
 
 #[cfg(feature = "persistence-postgres")]
@@ -1827,6 +1975,7 @@ struct PostgresInterventionRow {
     payload_override: Option<serde_json::Value>,
     timestamp_ms: i64,
     expected_event_sequence: i64,
+    operator: Option<String>,
 }
 
 #[cfg(feature = "persistence-postgres")]
@@ -1964,6 +2113,22 @@ impl PostgresPersistenceStore {
         }
     }
 
+    /// Refuse, with a clear message, an interventions table created before
+    /// 0.54 until `ensure_schema()` adds the `operator` column.
+    async fn check_operator_column(&self, conn: &mut sqlx::PgConnection) -> Result<()> {
+        let interventions_table = self.interventions_table.sql()?;
+        if !Self::relation_exists(conn, interventions_table).await? {
+            return Ok(());
+        }
+        let probe = format!("SELECT operator FROM {interventions_table} LIMIT 0");
+        sqlx::query(&probe).execute(&mut *conn).await.map_err(|error| {
+            anyhow!(
+                "interventions table {interventions_table} has no operator column; call ensure_schema() once with this build to add it: {error}"
+            )
+        })?;
+        Ok(())
+    }
+
     /// Run the format check once per store instance (shared by clones).
     async fn format_ready(&self) -> Result<()> {
         // Reject an invalid prefix before using the pool.
@@ -1971,7 +2136,8 @@ impl PostgresPersistenceStore {
         self.format_ready
             .get_or_try_init(|| async {
                 let mut conn = self.pool.acquire().await?;
-                self.check_format(&mut conn, false).await
+                self.check_format(&mut conn, false).await?;
+                self.check_operator_column(&mut conn).await
             })
             .await?;
         Ok(())
@@ -1983,8 +2149,9 @@ impl PostgresPersistenceStore {
     /// format marker names another version or whose version 1 tables hold
     /// rows ([`StoreFormatError`]); the version 1 tables are checked on every
     /// call. On a store without a marker it records this build's format. Concurrent calls are serialized with a
-    /// transaction-scoped advisory lock. Existing tables are not altered or
-    /// migrated.
+    /// transaction-scoped advisory lock. Existing tables keep their rows; the
+    /// only change made to them is adding the nullable
+    /// `interventions.operator` column (0.54).
     pub async fn ensure_schema(&self) -> Result<()> {
         let state_table = self.state_table.sql()?;
         let events_table = self.events_table.sql()?;
@@ -2035,6 +2202,7 @@ impl PostgresPersistenceStore {
                 payload_override JSONB NULL,
                 timestamp_ms BIGINT NOT NULL,
                 expected_event_sequence BIGINT NOT NULL,
+                operator TEXT NULL,
                 FOREIGN KEY (trace_id) REFERENCES {} (trace_id),
                 UNIQUE (trace_id, expected_event_sequence)
             )",
@@ -2053,10 +2221,123 @@ impl PostgresPersistenceStore {
                 "interventions table {interventions_table} predates revision-bound interventions; recreate the persistence tables: {error}"
             )
         })?;
+        // 0.54 records the principal of an intervention. The column is
+        // nullable, so adding it keeps every existing row valid.
+        let add_operator = format!(
+            "ALTER TABLE {} ADD COLUMN IF NOT EXISTS operator TEXT NULL",
+            interventions_table
+        );
+        sqlx::query(&add_operator).execute(&mut *tx).await?;
 
         tx.commit().await?;
         let _ = self.format_ready.set(());
         Ok(())
+    }
+}
+
+#[cfg(feature = "persistence-postgres")]
+impl PostgresPersistenceStore {
+    /// Read one trace on `conn` (inside the caller's transaction). With
+    /// `lock`, the state row is locked `FOR UPDATE`.
+    async fn load_in(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        trace_id: &str,
+        lock: bool,
+    ) -> Result<Option<PersistedTrace>> {
+        let state_table = self.state_table.sql()?;
+        let events_table = self.events_table.sql()?;
+        let interventions_table = self.interventions_table.sql()?;
+        let state_query = format!(
+            "SELECT trace_id, circuit, schematic_version, format_version, resumed_from_step, completion
+             FROM {}
+             WHERE trace_id = $1{}",
+            state_table,
+            if lock { " FOR UPDATE" } else { "" }
+        );
+        let Some(state): Option<PostgresStateRow> = sqlx::query_as(&state_query)
+            .bind(trace_id)
+            .fetch_optional(&mut *conn)
+            .await?
+        else {
+            return Ok(None);
+        };
+
+        if state.format_version != i32::from(PERSISTENCE_FORMAT_VERSION) {
+            return Err(anyhow!(
+                "trace_id {trace_id} has unsupported persistence format {}",
+                state.format_version
+            ));
+        }
+
+        let events_query = format!(
+            "SELECT trace_id, circuit, schematic_version, event_sequence, event_type, step, node_id, outcome_kind, timestamp_ms, payload_hash, payload
+             FROM {}
+             WHERE trace_id = $1
+             ORDER BY event_sequence ASC",
+            events_table
+        );
+        let rows: Vec<PostgresEventRow> = sqlx::query_as(&events_query)
+            .bind(trace_id)
+            .fetch_all(&mut *conn)
+            .await?;
+
+        let mut events = Vec::with_capacity(rows.len());
+        for row in rows {
+            events.push(PersistenceEnvelope {
+                trace_id: row.trace_id,
+                circuit: row.circuit,
+                schematic_version: row.schematic_version,
+                event_sequence: u64::try_from(row.event_sequence)?,
+                event_type: persistence_event_type_from_db(&row.event_type)?,
+                step: u64::try_from(row.step)?,
+                node_id: row.node_id,
+                outcome_kind: row.outcome_kind,
+                timestamp_ms: u64::try_from(row.timestamp_ms)?,
+                payload_hash: row.payload_hash,
+                payload: row.payload,
+            });
+        }
+
+        let completion = match state.completion {
+            Some(value) => Some(completion_state_from_wire(&value)?),
+            None => None,
+        };
+
+        let interventions_query = format!(
+            "SELECT trace_id, target_node, payload_override, timestamp_ms, expected_event_sequence, operator
+             FROM {}
+             WHERE trace_id = $1
+             ORDER BY expected_event_sequence ASC",
+            interventions_table
+        );
+        let intervention_rows: Vec<PostgresInterventionRow> = sqlx::query_as(&interventions_query)
+            .bind(trace_id)
+            .fetch_all(&mut *conn)
+            .await?;
+
+        let mut interventions = Vec::with_capacity(intervention_rows.len());
+        for row in intervention_rows {
+            interventions.push(Intervention {
+                target_node: row.target_node,
+                payload_override: row.payload_override,
+                timestamp_ms: u64::try_from(row.timestamp_ms)?,
+                expected_event_sequence: u64::try_from(row.expected_event_sequence)?,
+                operator: row.operator,
+            });
+        }
+
+        let trace = PersistedTrace {
+            trace_id: state.trace_id,
+            circuit: state.circuit,
+            format_version: u16::try_from(state.format_version)?,
+            schematic_version: state.schematic_version,
+            events,
+            interventions,
+            resumed_from_step: state.resumed_from_step.map(u64::try_from).transpose()?,
+            completion,
+        };
+        Ok(Some(trace))
     }
 }
 
@@ -2206,102 +2487,83 @@ impl PersistenceStore for PostgresPersistenceStore {
     async fn load(&self, trace_id: &str) -> Result<Option<PersistedTrace>> {
         self.format_ready().await?;
         // State, events and interventions must represent the same MVCC snapshot.
-        let state_table = self.state_table.sql()?;
-        let events_table = self.events_table.sql()?;
-        let interventions_table = self.interventions_table.sql()?;
         let mut transaction = self.pool.begin().await?;
         sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .execute(&mut *transaction)
             .await?;
-        let state_query = format!(
-            "SELECT trace_id, circuit, schematic_version, format_version, resumed_from_step, completion
-             FROM {}
-             WHERE trace_id = $1",
-            state_table
-        );
-        let Some(state): Option<PostgresStateRow> = sqlx::query_as(&state_query)
-            .bind(trace_id)
-            .fetch_optional(&mut *transaction)
-            .await?
-        else {
-            transaction.commit().await?;
-            return Ok(None);
-        };
-        if state.format_version != i32::from(PERSISTENCE_FORMAT_VERSION) {
-            return Err(anyhow!(
-                "trace_id {trace_id} has unsupported persistence format {}",
-                state.format_version
-            ));
-        }
+        let trace = self.load_in(&mut transaction, trace_id, false).await?;
+        transaction.commit().await?;
+        Ok(trace)
+    }
 
-        let events_query = format!(
-            "SELECT trace_id, circuit, schematic_version, event_sequence, event_type, step, node_id, outcome_kind, timestamp_ms, payload_hash, payload
-             FROM {}
-             WHERE trace_id = $1
-             ORDER BY event_sequence ASC",
+    async fn apply_operator_batch(&self, trace_id: &str, batch: OperatorBatch) -> Result<()> {
+        self.format_ready().await?;
+        let state_table = self.state_table.sql()?;
+        let events_table = self.events_table.sql()?;
+        let interventions_table = self.interventions_table.sql()?;
+        // The state row lock serializes the batch with appends, completion and
+        // interventions; everything below commits or rolls back together.
+        let mut transaction = self.pool.begin().await?;
+        let Some(mut trace) = self.load_in(&mut transaction, trace_id, true).await? else {
+            return Err(anyhow!("trace_id {} not found", trace_id));
+        };
+        apply_operator_batch_to(&mut trace, &batch)?;
+        let insert_event = format!(
+            "INSERT INTO {} (trace_id, circuit, schematic_version, event_sequence, event_type, step, node_id, outcome_kind, timestamp_ms, payload_hash, payload)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
             events_table
         );
-        let rows: Vec<PostgresEventRow> = sqlx::query_as(&events_query)
-            .bind(trace_id)
-            .fetch_all(&mut *transaction)
-            .await?;
-
-        let mut events = Vec::with_capacity(rows.len());
-        for row in rows {
-            events.push(PersistenceEnvelope {
-                trace_id: row.trace_id,
-                circuit: row.circuit,
-                schematic_version: row.schematic_version,
-                event_sequence: u64::try_from(row.event_sequence)?,
-                event_type: persistence_event_type_from_db(&row.event_type)?,
-                step: u64::try_from(row.step)?,
-                node_id: row.node_id,
-                outcome_kind: row.outcome_kind,
-                timestamp_ms: u64::try_from(row.timestamp_ms)?,
-                payload_hash: row.payload_hash,
-                payload: row.payload,
-            });
+        for event in &batch.events {
+            sqlx::query(&insert_event)
+                .bind(&event.trace_id)
+                .bind(&event.circuit)
+                .bind(&event.schematic_version)
+                .bind(i64::try_from(event.event_sequence)?)
+                .bind(persistence_event_type_to_db(event.event_type))
+                .bind(i64::try_from(event.step)?)
+                .bind(&event.node_id)
+                .bind(&event.outcome_kind)
+                .bind(i64::try_from(event.timestamp_ms)?)
+                .bind(&event.payload_hash)
+                .bind(&event.payload)
+                .execute(&mut *transaction)
+                .await?;
         }
-
-        let completion = match state.completion {
-            Some(value) => Some(completion_state_from_wire(&value)?),
-            None => None,
-        };
-
-        let interventions_query = format!(
-            "SELECT trace_id, target_node, payload_override, timestamp_ms, expected_event_sequence
-             FROM {}
-             WHERE trace_id = $1
-             ORDER BY expected_event_sequence ASC",
-            interventions_table
+        if let Some(intervention) = &batch.intervention {
+            let insert = format!(
+                "INSERT INTO {} (trace_id, target_node, payload_override, timestamp_ms, expected_event_sequence, operator)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+                interventions_table
+            );
+            sqlx::query(&insert)
+                .bind(trace_id)
+                .bind(&intervention.target_node)
+                .bind(&intervention.payload_override)
+                .bind(i64::try_from(intervention.timestamp_ms)?)
+                .bind(i64::try_from(intervention.expected_event_sequence)?)
+                .bind(&intervention.operator)
+                .execute(&mut *transaction)
+                .await?;
+        }
+        let update_state = format!(
+            "UPDATE {} SET schematic_version = $2, completion = $3 WHERE trace_id = $1 AND completion IS NULL",
+            state_table
         );
-        let intervention_rows: Vec<PostgresInterventionRow> = sqlx::query_as(&interventions_query)
+        let rows = sqlx::query(&update_state)
             .bind(trace_id)
-            .fetch_all(&mut *transaction)
-            .await?;
-
-        let mut interventions = Vec::with_capacity(intervention_rows.len());
-        for row in intervention_rows {
-            interventions.push(Intervention {
-                target_node: row.target_node,
-                payload_override: row.payload_override,
-                timestamp_ms: u64::try_from(row.timestamp_ms)?,
-                expected_event_sequence: u64::try_from(row.expected_event_sequence)?,
-            });
+            .bind(&trace.schematic_version)
+            .bind(trace.completion.as_ref().map(completion_state_to_wire))
+            .execute(&mut *transaction)
+            .await?
+            .rows_affected();
+        if rows != 1 {
+            return Err(conflict(
+                trace_id,
+                PersistenceConflictKind::ConcurrentUpdate,
+            ));
         }
-
-        let trace = PersistedTrace {
-            trace_id: state.trace_id,
-            circuit: state.circuit,
-            format_version: u16::try_from(state.format_version)?,
-            schematic_version: state.schematic_version,
-            events,
-            interventions,
-            resumed_from_step: state.resumed_from_step.map(u64::try_from).transpose()?,
-            completion,
-        };
         transaction.commit().await?;
-        Ok(Some(trace))
+        Ok(())
     }
 
     async fn resume(&self, trace_id: &str, resume_from_step: u64) -> Result<ResumeCursor> {
@@ -2516,8 +2778,8 @@ impl PersistenceStore for PostgresPersistenceStore {
             ));
         }
         let query = format!(
-            "INSERT INTO {} (trace_id, target_node, payload_override, timestamp_ms, expected_event_sequence)
-             VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO {} (trace_id, target_node, payload_override, timestamp_ms, expected_event_sequence, operator)
+             VALUES ($1, $2, $3, $4, $5, $6)",
             interventions_table
         );
         sqlx::query(&query)
@@ -2526,6 +2788,7 @@ impl PersistenceStore for PostgresPersistenceStore {
             .bind(&intervention.payload_override)
             .bind(ts_i64)
             .bind(revision_i64)
+            .bind(&intervention.operator)
             .execute(&mut *transaction)
             .await?;
         transaction.commit().await?;
@@ -2897,6 +3160,17 @@ impl PersistenceStore for RedisPersistenceStore {
         .await
     }
 
+    async fn apply_operator_batch(&self, trace_id: &str, batch: OperatorBatch) -> Result<()> {
+        redis_bounded("apply_operator_batch", async move {
+            let (previous, loaded) = self.read_trace(trace_id).await?;
+            let mut trace = loaded.ok_or_else(|| anyhow!("trace_id {} not found", trace_id))?;
+            apply_operator_batch_to(&mut trace, &batch)?;
+            self.write_trace(&trace, previous.as_deref()).await?;
+            Ok(())
+        })
+        .await
+    }
+
     /// Lists open traces by scanning `{prefix}:v2:*` and reading each trace.
     /// Cost grows with the number of keys; there is no index. Trace ids are
     /// sorted after the scan, so the cursor is stable while no trace is
@@ -3120,6 +3394,7 @@ mod tests {
                         payload_override: None,
                         timestamp_ms: 1,
                         expected_event_sequence: 0,
+                        operator: None,
                     },
                 )
                 .await
@@ -3729,6 +4004,7 @@ mod tests {
                             payload_override: Some(serde_json::json!({"case": "identifier"})),
                             timestamp_ms: 1,
                             expected_event_sequence: 1,
+                            operator: None,
                         },
                     )
                     .await?;
@@ -4220,6 +4496,7 @@ mod tests {
                 ),
                 timestamp_ms: u64::MAX,
                 expected_event_sequence: 2,
+                operator: None,
             };
             // Seed existing fields so a winner must preserve earlier caller data too.
             observer.resume(&trace_id, 2).await.unwrap();
@@ -4231,6 +4508,7 @@ mod tests {
                         payload_override: Some(serde_json::json!({"prior": true})),
                         timestamp_ms: 1,
                         expected_event_sequence: 1,
+                        operator: None,
                     },
                 )
                 .await

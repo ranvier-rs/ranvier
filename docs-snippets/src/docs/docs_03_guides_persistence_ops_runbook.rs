@@ -154,6 +154,7 @@ store.save_intervention(trace_id, Intervention {
     payload_override: Some(node_input),
     timestamp_ms: now_ms(),
     expected_event_sequence: trace.events.len() as u64,
+    operator: None,
 }).await?;
 Ok(())
 }

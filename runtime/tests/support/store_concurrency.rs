@@ -89,6 +89,7 @@ fn intervention(revision: u64, tag: impl std::fmt::Display) -> Intervention {
         payload_override: Some(serde_json::json!({ "tag": tag.to_string() })),
         timestamp_ms: 1,
         expected_event_sequence: revision,
+        operator: None,
     }
 }
 
@@ -592,6 +593,7 @@ impl Fixture {
                     payload_override: Some(serde_json::json!(100)),
                     timestamp_ms: 1,
                     expected_event_sequence: 3,
+                    operator: None,
                 },
             )
             .await

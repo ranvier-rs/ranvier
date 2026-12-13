@@ -1,4 +1,5 @@
 pub mod alert;
+pub mod approval;
 pub mod auth;
 pub use auth::CredentialRole;
 pub mod breakpoint;
@@ -83,6 +84,28 @@ pub trait StateInspector: Send + Sync {
     ) -> Result<Value, StateQueryError> {
         let _ = (trace_id, request);
         Err(StateQueryError::NotConfigured)
+    }
+    /// [`StateInspector::force_resume`] recorded on behalf of `operator`
+    /// (the authenticated principal). The default ignores the principal.
+    async fn force_resume_as(
+        &self,
+        trace_id: &str,
+        target_node: &str,
+        payload_override: Option<Value>,
+        expected_revision: Option<u64>,
+        operator: Option<&str>,
+    ) -> Result<u64, InterventionError> {
+        let _ = operator;
+        self.force_resume(trace_id, target_node, payload_override, expected_revision)
+            .await
+    }
+    /// Plan, and unless `request.dry_run` write, an operator action (O3) as
+    /// one atomic store call. Returns the plan as JSON with `applied`. The
+    /// Inspector decides approval before calling this with `dry_run: false`.
+    /// The default reports [`ActionError::NotConfigured`].
+    async fn act(&self, trace_id: &str, request: &ActionRequest) -> Result<Value, ActionError> {
+        let _ = (trace_id, request);
+        Err(ActionError::NotConfigured)
     }
 }
 
@@ -258,6 +281,120 @@ pub struct DiagnoseRequest {
     pub rerun_safe: Vec<String>,
 }
 
+/// An operator action (O3) passed to [`StateInspector::act`]: the body of
+/// `POST /api/v1/actions/:trace_id`, plus who asked and who approved.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ActionRequest {
+    /// The action as JSON, for example
+    /// `{"action": "record_ran", "result": {"Next": 15}}` (ranvier-runtime's
+    /// `OperatorAction`).
+    pub action: Value,
+    /// Revision (event count) the operator decided on. Nothing is written if
+    /// the trace has moved on.
+    pub expected_revision: u64,
+    /// Return the plan without writing.
+    #[serde(default)]
+    pub dry_run: bool,
+    /// Free-text reason, recorded in the audit event.
+    #[serde(default)]
+    pub reason: Option<String>,
+    /// Authenticated principal that requested the action (set by the
+    /// Inspector, never read from the body).
+    #[serde(skip_deserializing)]
+    pub operator: Option<String>,
+    /// Principal that approved the action (set by the Inspector).
+    #[serde(skip_deserializing)]
+    pub approver: Option<String>,
+    /// Step labels declared rerun-safe ([`Inspector::with_rerun_safe_steps`]).
+    #[serde(skip)]
+    pub rerun_safe: Vec<String>,
+}
+
+impl ActionRequest {
+    pub fn new(action: Value, expected_revision: u64) -> Self {
+        Self {
+            action,
+            expected_revision,
+            dry_run: false,
+            reason: None,
+            operator: None,
+            approver: None,
+            rerun_safe: Vec::new(),
+        }
+    }
+}
+
+/// Why [`StateInspector::act`] wrote nothing. Each variant has a stable wire
+/// code ([`ActionError::code`]); store `reason` texts are logged, not sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ActionError {
+    /// No state source is configured.
+    NotConfigured,
+    /// The store has no trace with this id.
+    NotFound,
+    /// The store does not support atomic operator batches.
+    Unsupported,
+    /// The action JSON is not a known action or has invalid input.
+    InvalidAction { message: String },
+    /// The action does not fit the trace's state.
+    NotApplicable { message: String },
+    /// The trace is at another revision than the caller expected.
+    StaleRevision { expected: u64, actual: u64 },
+    /// Another writer changed the trace during the write.
+    ConcurrentUpdate,
+    /// Reading or writing the store failed.
+    StoreUnavailable { reason: String },
+}
+
+impl ActionError {
+    /// Stable wire code.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotConfigured => "state_query_not_configured",
+            Self::NotFound => "trace_not_found",
+            Self::Unsupported => "operator_batch_unsupported",
+            Self::InvalidAction { .. } => "invalid_action_input",
+            Self::NotApplicable { .. } => "action_not_applicable",
+            Self::StaleRevision { .. } => "stale_revision",
+            Self::ConcurrentUpdate => "concurrent_update",
+            Self::StoreUnavailable { .. } => "state_store_unavailable",
+        }
+    }
+
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::NotConfigured | Self::StoreUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unsupported => StatusCode::NOT_IMPLEMENTED,
+            Self::InvalidAction { .. } => StatusCode::BAD_REQUEST,
+            Self::NotApplicable { .. } | Self::StaleRevision { .. } | Self::ConcurrentUpdate => {
+                StatusCode::CONFLICT
+            }
+        }
+    }
+
+    fn body(&self, trace_id: &str) -> Value {
+        let mut body = serde_json::json!({
+            "kind": "inspector.action.error.v1",
+            "error": self.code(),
+            "trace_id": trace_id,
+        });
+        match self {
+            Self::InvalidAction { message } | Self::NotApplicable { message } => {
+                body["message"] = message.clone().into();
+            }
+            Self::StaleRevision { expected, actual } => {
+                body["expected_revision"] = (*expected).into();
+                body["revision"] = (*actual).into();
+            }
+            _ => {}
+        }
+        body
+    }
+}
+
 use tokio::sync::broadcast;
 use tower_http::cors::CorsLayer;
 use tracing::{Event, Id, Subscriber};
@@ -409,6 +546,10 @@ struct SurfacePolicy {
     expose_internal: bool,
     expose_events: bool,
     expose_quick_view: bool,
+    /// The operations routes (open list, diagnosis, actions, approvals).
+    /// On in development; in production only with
+    /// [`Inspector::with_ops_surface`] and principal credentials.
+    expose_ops: bool,
 }
 
 impl SurfacePolicy {
@@ -418,11 +559,13 @@ impl SurfacePolicy {
                 expose_internal: true,
                 expose_events: true,
                 expose_quick_view: true,
+                expose_ops: true,
             },
             RuntimeProfile::Production => Self {
                 expose_internal: false,
                 expose_events: false,
                 expose_quick_view: false,
+                expose_ops: false,
             },
         }
     }
@@ -634,6 +777,8 @@ pub struct Inspector {
     payload_policy_valid: bool,
     relay_state: Option<relay::RelayState>,
     bearer_auth: auth::BearerAuth,
+    approval_ttl: std::time::Duration,
+    ops_surface: bool,
     allow_unauthenticated: bool,
     trace_registry_config: TraceRegistryConfig,
     trace_store: Option<Arc<dyn trace_store::TraceStore>>,
@@ -669,6 +814,8 @@ impl Inspector {
             payload_policy_valid,
             relay_state: None,
             bearer_auth: auth::BearerAuth::default(),
+            approval_ttl: approval::DEFAULT_APPROVAL_TTL,
+            ops_surface: false,
             allow_unauthenticated: false,
             trace_registry_config: TraceRegistryConfig::default(),
             trace_store: None,
@@ -908,6 +1055,43 @@ impl Inspector {
         self
     }
 
+    /// Register an agent credential (for example `ranvier ops mcp`). Agents
+    /// act with the `operator` role, but every write action they request
+    /// waits for a person's approval, and they cannot approve.
+    ///
+    /// # Panics
+    /// As [`Inspector::with_principal_credential`].
+    pub fn with_agent_credential(
+        mut self,
+        principal: impl Into<String>,
+        token: impl Into<String>,
+    ) -> Self {
+        self.bearer_auth
+            .principals
+            .push(auth::PrincipalCredential::agent(principal, token));
+        if let Err(reason) = auth::validate_principals(&self.bearer_auth.principals) {
+            panic!("invalid Inspector principal credential: {reason}");
+        }
+        self
+    }
+
+    /// Serve the operations routes (`/api/v1/open`, `/api/v1/diagnosis/:id`,
+    /// `/api/v1/actions/:id`, `/api/v1/approvals*`) in production as well.
+    /// Development always serves them. Production refuses to start with this
+    /// unless principal credentials are configured
+    /// ([`Inspector::with_principal_credential`]); the other internal routes
+    /// stay hidden.
+    pub fn with_ops_surface(mut self) -> Self {
+        self.ops_surface = true;
+        self
+    }
+
+    /// How long an action request waits for approval (default 15 minutes).
+    pub fn with_approval_ttl(mut self, ttl: std::time::Duration) -> Self {
+        self.approval_ttl = ttl;
+        self
+    }
+
     /// Explicitly allow running the Inspector without Bearer token authentication.
     ///
     /// In release builds, the Inspector will emit a warning at startup if no bearer
@@ -952,6 +1136,16 @@ impl Inspector {
     }
 
     fn validate_legacy_startup_policy(&self) -> Result<(), std::io::Error> {
+        if self.profile == RuntimeProfile::Production
+            && self.ops_surface
+            && self.bearer_auth.principals.is_empty()
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Inspector::with_ops_surface() in prod mode requires principal credentials \
+                 (Inspector::with_principal_credential() or RANVIER_INSPECTOR_PRINCIPALS_FILE)",
+            ));
+        }
         if self.profile == RuntimeProfile::Production
             && !self.bearer_auth.is_enabled()
             && !self.allow_unauthenticated
@@ -1057,7 +1251,8 @@ impl Inspector {
         cancellation: Option<CancellationToken>,
     ) -> Result<(), std::io::Error> {
         let profile = self.profile;
-        let surface_policy = self.surface_policy;
+        let mut surface_policy = self.surface_policy;
+        surface_policy.expose_ops |= self.ops_surface;
         let bearer_auth = self.bearer_auth.clone();
         let bearer_auth_enabled = bearer_auth.is_enabled();
 
@@ -1101,6 +1296,7 @@ impl Inspector {
             redaction_policy: self.redaction_policy.clone(),
             state_inspector: self.state_inspector,
             diagnosis_request: self.diagnosis_request,
+            approvals: Arc::new(approval::ApprovalQueue::new(self.approval_ttl)),
             dlq_reader: self.dlq_reader,
             relay_state: self.relay_state,
             bearer_auth: self.bearer_auth,
@@ -1121,8 +1317,6 @@ impl Inspector {
                 .route("/debug/step/:trace_id", axum::routing::post(debug_step))
                 .route("/debug/pause/:trace_id", axum::routing::post(debug_pause))
                 .route("/api/v1/state/:trace_id", get(api_get_state))
-                .route("/api/v1/open", get(api_get_open))
-                .route("/api/v1/diagnosis/:trace_id", get(api_get_diagnosis))
                 .route(
                     "/api/v1/state/:trace_id/resume",
                     axum::routing::post(api_post_resume),
@@ -1169,6 +1363,25 @@ impl Inspector {
                 .route("/api/v1/traces/stored", get(api_get_stored_traces))
                 .route("/api/v1/lineage/:trace_id", get(api_get_lineage))
                 .route("/api/v1/traces/diff", get(api_get_trace_diff));
+        }
+
+        if surface_policy.expose_ops || surface_policy.expose_internal {
+            app = app
+                .route("/api/v1/open", get(api_get_open))
+                .route("/api/v1/diagnosis/:trace_id", get(api_get_diagnosis))
+                .route(
+                    "/api/v1/actions/:trace_id",
+                    axum::routing::post(api_post_action),
+                )
+                .route("/api/v1/approvals", get(api_get_approvals))
+                .route(
+                    "/api/v1/approvals/:id/approve",
+                    axum::routing::post(api_post_approve),
+                )
+                .route(
+                    "/api/v1/approvals/:id/reject",
+                    axum::routing::post(api_post_reject),
+                );
         }
 
         if surface_policy.expose_events {
@@ -1508,7 +1721,10 @@ async fn require_bearer_auth(
     };
     let headers = request.headers_mut();
     headers.remove(PRINCIPAL_HEADER);
-    if let auth::Authenticated::Principal { principal, role } = &authenticated {
+    if let auth::Authenticated::Principal {
+        principal, role, ..
+    } = &authenticated
+    {
         let claimed = headers
             .get("x-ranvier-role")
             .map(|value| value.to_str().unwrap_or("invalid"));
@@ -1923,18 +2139,21 @@ impl FromRequestParts<InspectorState> for RequireInternalAccess {
 
 async fn api_post_resume(
     _access: RequireInternalAccess,
+    authenticated: Option<axum::Extension<auth::Authenticated>>,
     AxPath(trace_id): AxPath<String>,
     State(state): State<InspectorState>,
     Json(payload): Json<ResumePayload>,
 ) -> impl IntoResponse {
+    let principal = principal_of(authenticated.as_ref().map(|e| &e.0)).map(|(name, _)| name);
     let result = match state.state_inspector.as_ref() {
         Some(inspector) => {
             inspector
-                .force_resume(
+                .force_resume_as(
                     &trace_id,
                     &payload.target_node,
                     payload.payload_override,
                     payload.expected_revision,
+                    principal.as_deref(),
                 )
                 .await
         }
@@ -1970,6 +2189,199 @@ async fn api_post_resume(
             }
             (error.status(), Json(body)).into_response()
         }
+    }
+}
+
+fn principal_of(authenticated: Option<&auth::Authenticated>) -> Option<(String, bool)> {
+    match authenticated {
+        Some(auth::Authenticated::Principal {
+            principal, agent, ..
+        }) => Some((principal.clone(), *agent)),
+        _ => None,
+    }
+}
+
+fn require_principal(
+    authenticated: Option<&axum::Extension<auth::Authenticated>>,
+) -> Result<(String, bool), Response> {
+    principal_of(authenticated.map(|e| &e.0)).ok_or_else(|| {
+        (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "kind": "inspector.action.error.v1",
+                "error": "principal_required",
+                "message": "write actions need a principal credential (with_principal_credential)"
+            })),
+        )
+            .into_response()
+    })
+}
+
+fn action_error_response(trace_id: &str, error: ActionError) -> Response {
+    if matches!(error, ActionError::StoreUnavailable { .. }) {
+        tracing::warn!(trace_id = %trace_id, code = error.code(), "Inspector action failed");
+    }
+    (error.status(), Json(error.body(trace_id))).into_response()
+}
+
+/// `POST /api/v1/actions/:trace_id`: dry run, request approval, or apply.
+async fn api_post_action(
+    _access: RequireInternalAccess,
+    authenticated: Option<axum::Extension<auth::Authenticated>>,
+    AxPath(trace_id): AxPath<String>,
+    State(state): State<InspectorState>,
+    Json(mut request): Json<ActionRequest>,
+) -> Response {
+    let Some(inspector) = state.state_inspector.clone() else {
+        return action_error_response(&trace_id, ActionError::NotConfigured);
+    };
+    request.rerun_safe = state.diagnosis_request.rerun_safe.clone();
+    request.approver = None;
+    if request.dry_run {
+        request.operator = principal_of(authenticated.as_ref().map(|e| &e.0)).map(|(name, _)| name);
+        return match inspector.act(&trace_id, &request).await {
+            Ok(plan) => Json(plan).into_response(),
+            Err(error) => action_error_response(&trace_id, error),
+        };
+    }
+    let (principal, agent) = match require_principal(authenticated.as_ref()) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    request.operator = Some(principal.clone());
+    let mut planning = request.clone();
+    planning.dry_run = true;
+    let plan = match inspector.act(&trace_id, &planning).await {
+        Ok(plan) => plan,
+        Err(error) => return action_error_response(&trace_id, error),
+    };
+    let needs_approval = plan["needs_approval"].as_bool().unwrap_or(true);
+    if needs_approval || agent {
+        return match state.approvals.create(&trace_id, request, plan, epoch_ms()) {
+            Ok(pending) => {
+                tracing::info!(trace_id = %trace_id, approval_id = %pending.id, requested_by = %principal, "Inspector action waits for approval");
+                (
+                    StatusCode::ACCEPTED,
+                    Json(serde_json::json!({
+                        "kind": "inspector.approval.v1",
+                        "status": "pending_approval",
+                        "approval": pending,
+                    })),
+                )
+                    .into_response()
+            }
+            Err(error) => (
+                error.status(),
+                Json(serde_json::json!({
+                    "kind": "inspector.approval.error.v1",
+                    "error": error.code(),
+                })),
+            )
+                .into_response(),
+        };
+    }
+    match inspector.act(&trace_id, &request).await {
+        Ok(result) => {
+            tracing::info!(trace_id = %trace_id, operator = %principal, "Inspector action applied");
+            Json(result).into_response()
+        }
+        Err(error) => action_error_response(&trace_id, error),
+    }
+}
+
+/// `GET /api/v1/approvals`: pending action requests.
+async fn api_get_approvals(
+    _access: RequireInternalAccess,
+    State(state): State<InspectorState>,
+) -> Response {
+    Json(serde_json::json!({
+        "kind": "inspector.approvals.v1",
+        "approvals": state.approvals.list(epoch_ms()),
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct ApprovePayload {
+    hash: String,
+}
+
+/// `POST /api/v1/approvals/:id/approve`: a second person applies the action.
+async fn api_post_approve(
+    _access: RequireInternalAccess,
+    authenticated: Option<axum::Extension<auth::Authenticated>>,
+    AxPath(id): AxPath<String>,
+    State(state): State<InspectorState>,
+    Json(payload): Json<ApprovePayload>,
+) -> Response {
+    let (approver, agent) = match require_principal(authenticated.as_ref()) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    let pending = match state
+        .approvals
+        .take(&id, &approver, agent, &payload.hash, epoch_ms())
+    {
+        Ok(pending) => pending,
+        Err(error) => {
+            return (
+                error.status(),
+                Json(serde_json::json!({
+                    "kind": "inspector.approval.error.v1",
+                    "error": error.code(),
+                    "approval_id": id,
+                })),
+            )
+                .into_response();
+        }
+    };
+    let Some(inspector) = state.state_inspector.clone() else {
+        return action_error_response(&pending.trace_id, ActionError::NotConfigured);
+    };
+    let mut request = pending.request;
+    request.dry_run = false;
+    request.approver = Some(approver.clone());
+    match inspector.act(&pending.trace_id, &request).await {
+        Ok(mut result) => {
+            tracing::info!(trace_id = %pending.trace_id, approval_id = %id, approver = %approver, "Inspector action approved and applied");
+            result["approval_id"] = id.into();
+            Json(result).into_response()
+        }
+        Err(error) => action_error_response(&pending.trace_id, error),
+    }
+}
+
+/// `POST /api/v1/approvals/:id/reject`: withdraw or reject a request.
+async fn api_post_reject(
+    _access: RequireInternalAccess,
+    authenticated: Option<axum::Extension<auth::Authenticated>>,
+    AxPath(id): AxPath<String>,
+    State(state): State<InspectorState>,
+) -> Response {
+    let (principal, _) = match require_principal(authenticated.as_ref()) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    match state.approvals.reject(&id) {
+        Ok(pending) => {
+            tracing::info!(trace_id = %pending.trace_id, approval_id = %id, by = %principal, "Inspector action request rejected");
+            Json(serde_json::json!({
+                "kind": "inspector.approval.v1",
+                "status": "rejected",
+                "approval_id": id,
+                "rejected_by": principal,
+            }))
+            .into_response()
+        }
+        Err(error) => (
+            error.status(),
+            Json(serde_json::json!({
+                "kind": "inspector.approval.error.v1",
+                "error": error.code(),
+                "approval_id": id,
+            })),
+        )
+            .into_response(),
     }
 }
 
@@ -2244,6 +2656,7 @@ struct InspectorState {
     redaction_policy: TelemetryRedactionPolicy,
     state_inspector: Option<Arc<dyn StateInspector>>,
     diagnosis_request: DiagnoseRequest,
+    approvals: Arc<approval::ApprovalQueue>,
     dlq_reader: Option<Arc<dyn DlqReader>>,
     relay_state: Option<relay::RelayState>,
     bearer_auth: auth::BearerAuth,
@@ -2652,7 +3065,8 @@ async fn get_healthz(State(state): State<InspectorState>) -> Json<Value> {
                 "public": true,
                 "internal": state.surface_policy.expose_internal,
                 "events": state.surface_policy.expose_events,
-                "quick_view": state.surface_policy.expose_quick_view
+                "quick_view": state.surface_policy.expose_quick_view,
+                "ops": state.surface_policy.expose_ops || state.surface_policy.expose_internal
             },
             "relay": relay_policy
         }),
@@ -5993,5 +6407,263 @@ expires_on = "2099-01-02"
             auth::CredentialRole::Operator,
             "short",
         );
+    }
+    /// O3: actions, approval and principals.
+    #[derive(Default)]
+    struct ActionFixture {
+        calls: std::sync::Mutex<Vec<(String, bool, Option<String>, Option<String>)>>,
+    }
+    #[async_trait::async_trait]
+    impl StateInspector for ActionFixture {
+        async fn get_state(&self, _: &str) -> Result<StateSnapshot, StateQueryError> {
+            Err(StateQueryError::NotFound)
+        }
+        async fn force_resume(
+            &self,
+            _: &str,
+            _: &str,
+            _: Option<Value>,
+            _: Option<u64>,
+        ) -> Result<u64, InterventionError> {
+            Err(InterventionError::NotFound)
+        }
+        async fn act(&self, trace_id: &str, request: &ActionRequest) -> Result<Value, ActionError> {
+            let name = request.action["action"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            if request.expected_revision != 4 {
+                return Err(ActionError::StaleRevision {
+                    expected: request.expected_revision,
+                    actual: 4,
+                });
+            }
+            self.calls.lock().unwrap().push((
+                name.clone(),
+                request.dry_run,
+                request.operator.clone(),
+                request.approver.clone(),
+            ));
+            Ok(serde_json::json!({
+                "kind": "inspector.action.v1",
+                "trace_id": trace_id,
+                "action": name,
+                "needs_approval": name != "complete",
+                "applied": !request.dry_run,
+                "requested_by": request.operator,
+                "approved_by": request.approver,
+            }))
+        }
+    }
+
+    #[tokio::test]
+    async fn actions_need_principals_and_a_second_person_for_approval() {
+        const ALICE: &str = "alice-token-0123456789";
+        const BOB: &str = "bob-token-0123456789ab";
+        const BOT: &str = "bot-token-0123456789ab";
+        let (port, listener) = reserve_listener();
+        let fixture = Arc::new(ActionFixture::default());
+        let inspector = Inspector::new(Schematic::new("orders"), port)
+            .with_mode("dev")
+            .with_bearer_token("shared-token-value")
+            .with_principal_credential("alice", auth::CredentialRole::Operator, ALICE)
+            .with_principal_credential("bob", auth::CredentialRole::Operator, BOB)
+            .with_agent_credential("ops-bot", BOT)
+            .with_state_inspector(fixture.clone());
+        let server = tokio::spawn(async move {
+            let _ = inspector.serve_with_listener(listener).await;
+        });
+        let client = reqwest::Client::new();
+        for _ in 0..30 {
+            if client
+                .get(format!("http://127.0.0.1:{port}/schematic"))
+                .bearer_auth(ALICE)
+                .send()
+                .await
+                .is_ok()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let post = |token: &'static str, path: String, body: Value| {
+            let client = client.clone();
+            async move {
+                let response = client
+                    .post(format!("http://127.0.0.1:{port}{path}"))
+                    .bearer_auth(token)
+                    .header("x-ranvier-role", "operator")
+                    .json(&body)
+                    .send()
+                    .await
+                    .unwrap();
+                let status = response.status();
+                (status, response.json::<Value>().await.unwrap())
+            }
+        };
+        let give_up = serde_json::json!({
+            "action": {"action": "give_up", "fault": {"Fault": "x"}},
+            "expected_revision": 4
+        });
+        let complete = serde_json::json!({
+            "action": {"action": "complete"},
+            "expected_revision": 4
+        });
+
+        // A dry run needs no principal; a write does.
+        let mut dry = give_up.clone();
+        dry["dry_run"] = true.into();
+        let (status, body) = post("shared-token-value", "/api/v1/actions/t1".into(), dry).await;
+        assert_eq!(status, reqwest::StatusCode::OK);
+        assert_eq!(body["applied"], false);
+        let (status, body) = post(
+            "shared-token-value",
+            "/api/v1/actions/t1".into(),
+            complete.clone(),
+        )
+        .await;
+        assert_eq!(status, reqwest::StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "principal_required");
+
+        // No approval needed: applied at once, by alice.
+        let (status, body) = post(ALICE, "/api/v1/actions/t1".into(), complete.clone()).await;
+        assert_eq!(status, reqwest::StatusCode::OK, "{body}");
+        assert_eq!(body["applied"], true);
+        assert_eq!(body["requested_by"], "alice");
+
+        // Stale revision is reported as such.
+        let mut stale = complete.clone();
+        stale["expected_revision"] = 3.into();
+        let (status, body) = post(ALICE, "/api/v1/actions/t1".into(), stale).await;
+        assert_eq!(status, reqwest::StatusCode::CONFLICT);
+        assert_eq!(body["error"], "stale_revision");
+
+        // Approval needed: queued, not applied.
+        let (status, body) = post(ALICE, "/api/v1/actions/t1".into(), give_up.clone()).await;
+        assert_eq!(status, reqwest::StatusCode::ACCEPTED, "{body}");
+        let id = body["approval"]["id"].as_str().unwrap().to_owned();
+        let hash = body["approval"]["hash"].as_str().unwrap().to_owned();
+        assert_eq!(body["approval"]["requested_by"], "alice");
+        let listed = client
+            .get(format!("http://127.0.0.1:{port}/api/v1/approvals"))
+            .bearer_auth(BOB)
+            .send()
+            .await
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap();
+        assert_eq!(listed["approvals"][0]["id"], id.as_str());
+
+        let approve = |token: &'static str, hash: &str| {
+            post(
+                token,
+                format!("/api/v1/approvals/{id}/approve"),
+                serde_json::json!({ "hash": hash }),
+            )
+        };
+        let (status, body) = approve(ALICE, &hash).await;
+        assert_eq!(status, reqwest::StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "approver_is_requester");
+        let (status, body) = approve(BOT, &hash).await;
+        assert_eq!(status, reqwest::StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "agent_cannot_approve");
+        let (status, body) = approve(BOB, "0000").await;
+        assert_eq!(status, reqwest::StatusCode::CONFLICT);
+        assert_eq!(body["error"], "approval_hash_mismatch");
+        let (status, body) = approve(BOB, &hash).await;
+        assert_eq!(status, reqwest::StatusCode::OK, "{body}");
+        assert_eq!(body["requested_by"], "alice");
+        assert_eq!(body["approved_by"], "bob");
+        assert_eq!(body["approval_id"], id.as_str());
+        let (status, body) = approve(BOB, &hash).await;
+        assert_eq!(status, reqwest::StatusCode::NOT_FOUND, "single use: {body}");
+
+        // An agent's request always waits, even for an action that needs none.
+        let (status, body) = post(BOT, "/api/v1/actions/t1".into(), complete.clone()).await;
+        assert_eq!(status, reqwest::StatusCode::ACCEPTED, "{body}");
+        let bot_id = body["approval"]["id"].as_str().unwrap().to_owned();
+        let (status, _) = post(
+            BOB,
+            format!("/api/v1/approvals/{bot_id}/reject"),
+            Value::Null,
+        )
+        .await;
+        assert_eq!(status, reqwest::StatusCode::OK);
+
+        let applied: Vec<_> = fixture
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|call| !call.1)
+            .cloned()
+            .collect();
+        assert_eq!(
+            applied,
+            vec![
+                ("complete".into(), false, Some("alice".into()), None),
+                (
+                    "give_up".into(),
+                    false,
+                    Some("alice".into()),
+                    Some("bob".into())
+                ),
+            ]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn production_ops_surface_needs_principals_and_keeps_internal_routes_hidden() {
+        let refused = Inspector::new(Schematic::new("ops-prod"), 0)
+            .with_mode("prod")
+            .with_bearer_token("shared-token-value")
+            .with_ops_surface();
+        assert!(refused.validate_legacy_startup_policy().is_err());
+
+        const ALICE: &str = "alice-token-0123456789";
+        let (port, listener) = reserve_listener();
+        let inspector = Inspector::new(Schematic::new("ops-prod"), port)
+            .with_mode("prod")
+            .with_principal_credential("alice", auth::CredentialRole::Operator, ALICE)
+            .with_ops_surface()
+            .with_state_inspector(Arc::new(DiagnosisFixture));
+        let server = tokio::spawn(async move {
+            let _ = inspector.serve_with_listener(listener).await;
+        });
+        let client = reqwest::Client::new();
+        let get = |path: &'static str| {
+            let client = client.clone();
+            async move {
+                client
+                    .get(format!("http://127.0.0.1:{port}{path}"))
+                    .bearer_auth(ALICE)
+                    .send()
+                    .await
+                    .map(|r| r.status())
+            }
+        };
+        for _ in 0..30 {
+            if get("/healthz").await.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(get("/api/v1/open").await.unwrap(), reqwest::StatusCode::OK);
+        assert_eq!(
+            get("/api/v1/approvals").await.unwrap(),
+            reqwest::StatusCode::OK
+        );
+        // Other internal routes stay unmounted in production.
+        assert_eq!(
+            get("/api/v1/traces").await.unwrap(),
+            reqwest::StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            get("/api/v1/state/x").await.unwrap(),
+            reqwest::StatusCode::NOT_FOUND
+        );
+        server.abort();
     }
 }

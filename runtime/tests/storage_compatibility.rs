@@ -134,6 +134,7 @@ fn expected_trace(trace_id: &str) -> PersistedTrace {
             payload_override: Some(serde_json::json!({ "approved": true, "source": "fixture" })),
             timestamp_ms: 1_700_000_000_100,
             expected_event_sequence: 5,
+            operator: None,
         }],
         resumed_from_step: Some(2),
         completion: Some(CompletionState::Success),

@@ -17,7 +17,7 @@
     "core/Cargo.toml": "4d84b4b6d2a3d5b159ca761860b88cfbbf08951ab4300c673898996a14cb6103",
     "extensions/audit/Cargo.toml": "6e09af66c9c4a531dc07b2ec8ff91254b668df48148f961e13b801f3a04a8cb4",
     "extensions/compliance/Cargo.toml": "5025bda54a8f191654967fa304692db1f4afd8a6cb10bf74c3e7e297c8e97be6",
-    "extensions/inspector/Cargo.toml": "572eaf1cee37b8af22e201addf0c3c517d2efabb4a7a47abe8f7b4de52573b08",
+    "extensions/inspector/Cargo.toml": "335210c4f8a7873a28c697a6ab768789ab8e833228045e84adebf11fadb96c29",
     "extensions/observe/Cargo.toml": "b1d1ee8c725e341bf992d39a6603afd0adbf37ab07734b2240d54e2554008a31",
     "extensions/openapi/Cargo.toml": "ea7ef84621076edbf7d28987186e7a799b77fed57744a86059ca350a751c5c6c",
     "guard/Cargo.toml": "ef7800a506abbb9c6415f5a6f56e25cac68c3065965deb774f7d51b07b593e34",
@@ -29,11 +29,11 @@
     "testing/Cargo.toml": "a46fe360c6b832e29bf2036585966005a4e48d4dd9250adfa43968ee980c254c"
   },
   "product_crate_count": 13,
-  "public_item_count": 3180,
+  "public_item_count": 3300,
   "counts_by_stability": {
     "Deprecated": 150,
-    "Experimental": 2842,
-    "Stable Candidate": 188
+    "Experimental": 2960,
+    "Stable Candidate": 190
   },
   "crates": [
     {
@@ -3872,24 +3872,24 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 718,
+      "public_item_count": 721,
       "counts_by_kind": {
         "assoc_type": 11,
         "constant": 4,
         "enum": 58,
-        "function": 215,
+        "function": 216,
         "macro": 3,
         "module": 24,
         "struct": 102,
-        "struct_field": 148,
+        "struct_field": 149,
         "trait": 30,
         "type_alias": 5,
-        "variant": 118
+        "variant": 119
       },
       "counts_by_stability": {
         "Deprecated": 25,
-        "Experimental": 559,
-        "Stable Candidate": 134
+        "Experimental": 560,
+        "Stable Candidate": 136
       },
       "facade_reexport_count": 0,
       "boundary_item_count": 53,
@@ -11653,6 +11653,20 @@
           }
         },
         {
+          "path": "ranvier_core::schematic::Schematic::effective_version",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Stable Candidate",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic.rs"
+          }
+        },
+        {
           "path": "ranvier_core::schematic::Schematic::generated_at",
           "kind": "struct_field",
           "origin": "direct",
@@ -11753,6 +11767,20 @@
         {
           "path": "ranvier_core::schematic::Schematic::with_id",
           "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Stable Candidate",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/schematic.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::schematic::Schematic::workflow_version",
+          "kind": "struct_field",
           "origin": "direct",
           "target": null,
           "stability": "Stable Candidate",
@@ -13328,6 +13356,20 @@
         },
         {
           "path": "ranvier_core::telemetry::InterventionEvent::ForceResume",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/telemetry.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::telemetry::InterventionEvent::OperatorAction",
           "kind": "variant",
           "origin": "direct",
           "target": null,
@@ -25419,19 +25461,19 @@
       "default_stability": "Experimental",
       "owner": "security-ops",
       "features": [],
-      "public_item_count": 349,
+      "public_item_count": 424,
       "counts_by_kind": {
-        "constant": 2,
-        "enum": 8,
-        "function": 112,
-        "module": 13,
-        "struct": 42,
-        "struct_field": 133,
+        "constant": 5,
+        "enum": 13,
+        "function": 133,
+        "module": 14,
+        "struct": 46,
+        "struct_field": 154,
         "trait": 3,
-        "variant": 36
+        "variant": 56
       },
       "counts_by_stability": {
-        "Experimental": 349
+        "Experimental": 424
       },
       "facade_reexport_count": 0,
       "boundary_item_count": 0,
@@ -25439,6 +25481,272 @@
         {
           "path": "ranvier_inspector",
           "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionError",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionError::code",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionError::ConcurrentUpdate",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionError::InvalidAction",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionError::NotApplicable",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionError::NotConfigured",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionError::NotFound",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionError::StaleRevision",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionError::StoreUnavailable",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionError::Unsupported",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionRequest",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionRequest::action",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionRequest::approver",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionRequest::dry_run",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionRequest::expected_revision",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionRequest::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionRequest::operator",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionRequest::reason",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::ActionRequest::rerun_safe",
+          "kind": "struct_field",
           "origin": "direct",
           "target": null,
           "stability": "Experimental",
@@ -25717,6 +26025,426 @@
           }
         },
         {
+          "path": "ranvier_inspector::approval",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::action_hash",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalError",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalError::AgentCannotApprove",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalError::code",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalError::Expired",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalError::HashMismatch",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalError::NotFound",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalError::QueueFull",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalError::SelfApproval",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalError::status",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalQueue",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalQueue::create",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalQueue::list",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalQueue::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalQueue::reject",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalQueue::take",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::DEFAULT_APPROVAL_TTL",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::MAX_PENDING_APPROVALS",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::action",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::created_at_ms",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::expected_revision",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::expires_at_ms",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::hash",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::id",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::plan",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::reason",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::requested_by",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::trace_id",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::auth",
           "kind": "module",
           "origin": "direct",
@@ -25731,8 +26459,92 @@
           }
         },
         {
+          "path": "ranvier_inspector::auth::Authenticated",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::Authenticated::Anonymous",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::Authenticated::Principal",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::Authenticated::SharedToken",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::auth::BearerAuth",
           "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::BearerAuth::authenticate",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::BearerAuth::bound_role",
+          "kind": "function",
           "origin": "direct",
           "target": null,
           "stability": "Experimental",
@@ -25773,6 +26585,20 @@
           }
         },
         {
+          "path": "ranvier_inspector::auth::BearerAuth::principals",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::auth::BearerAuth::token",
           "kind": "struct_field",
           "origin": "direct",
@@ -25789,6 +26615,160 @@
         {
           "path": "ranvier_inspector::auth::BearerAuth::validate",
           "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::CredentialRole",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::CredentialRole::Admin",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::CredentialRole::as_str",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::CredentialRole::Operator",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::CredentialRole::Viewer",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::PrincipalCredential",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::PrincipalCredential::agent",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::PrincipalCredential::agent",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::PrincipalCredential::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::PrincipalCredential::principal",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/auth.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::auth::PrincipalCredential::role",
+          "kind": "struct_field",
           "origin": "direct",
           "target": null,
           "stability": "Experimental",
@@ -26039,6 +27019,20 @@
           }
         },
         {
+          "path": "ranvier_inspector::CredentialRole",
+          "kind": "enum",
+          "origin": "reexport",
+          "target": "auth::CredentialRole",
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::DiagnoseRequest",
           "kind": "struct",
           "origin": "direct",
@@ -26221,7 +27215,35 @@
           }
         },
         {
+          "path": "ranvier_inspector::Inspector::with_agent_credential",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::Inspector::with_alert_dispatcher",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::Inspector::with_approval_ttl",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -26375,7 +27397,35 @@
           }
         },
         {
+          "path": "ranvier_inspector::Inspector::with_ops_surface",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::Inspector::with_payload_capture",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::Inspector::with_principal_credential",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -27957,6 +29007,20 @@
           }
         },
         {
+          "path": "ranvier_inspector::PRINCIPAL_HEADER",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::prometheus",
           "kind": "module",
           "origin": "direct",
@@ -29133,6 +30197,20 @@
           }
         },
         {
+          "path": "ranvier_inspector::StateInspector::act",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::StateInspector::diagnose",
           "kind": "function",
           "origin": "direct",
@@ -29148,6 +30226,20 @@
         },
         {
           "path": "ranvier_inspector::StateInspector::force_resume",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::StateInspector::force_resume_as",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -32165,22 +33257,22 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 834,
+      "public_item_count": 876,
       "counts_by_kind": {
         "assoc_const": 2,
-        "constant": 11,
-        "enum": 93,
-        "function": 205,
-        "module": 20,
-        "struct": 143,
-        "struct_field": 134,
+        "constant": 12,
+        "enum": 95,
+        "function": 216,
+        "module": 21,
+        "struct": 151,
+        "struct_field": 148,
         "trait": 20,
         "type_alias": 9,
-        "variant": 197
+        "variant": 202
       },
       "counts_by_stability": {
         "Deprecated": 65,
-        "Experimental": 752,
+        "Experimental": 794,
         "Stable Candidate": 17
       },
       "facade_reexport_count": 0,
@@ -36287,6 +37379,384 @@
           }
         },
         {
+          "path": "ranvier_runtime::operator_action",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::EXTERNAL_COMPENSATION_NODE",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorAction",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorAction::Complete",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorAction::GiveUp",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorAction::name",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorAction::RecordCompensation",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorAction::RecordRan",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorAction::RerunStep",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionError",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionError::code",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionError::message",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionPlan",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionPlan::action",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionPlan::batch",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionPlan::label",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionPlan::needs_approval",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionPlan::resulting_state",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionPlan::step",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::OperatorActionPlan::trace_id",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::plan_operator_action",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::operator_action::state_name",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/operator_action.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::OperatorAction",
+          "kind": "enum",
+          "origin": "reexport",
+          "target": "operator_action::OperatorAction",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::OperatorActionError",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "operator_action::OperatorActionError",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::OperatorActionPlan",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "operator_action::OperatorActionPlan",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::OperatorBatch",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "persistence::OperatorBatch",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::OperatorBatchUnsupported",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "persistence::OperatorBatchUnsupported",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_runtime::ParallelBusPolicy",
           "kind": "enum",
           "origin": "reexport",
@@ -36354,6 +37824,20 @@
           "deprecation": null,
           "source": {
             "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::apply_operator_batch_to",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
           }
         },
         {
@@ -36889,6 +38373,20 @@
           }
         },
         {
+          "path": "ranvier_runtime::persistence::Intervention::operator",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
           "path": "ranvier_runtime::persistence::Intervention::payload_override",
           "kind": "struct_field",
           "origin": "direct",
@@ -37367,6 +38865,160 @@
         {
           "path": "ranvier_runtime::persistence::OpenTraceSummary::trace_id",
           "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatch",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatch::completion",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatch::events",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatch::expected_revision",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatch::intervention",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatch::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatch::resulting_revision",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatch::with_completion",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatch::with_event",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatch::with_intervention",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::OperatorBatchUnsupported",
+          "kind": "struct",
           "origin": "direct",
           "target": null,
           "stability": "Experimental",
@@ -38024,6 +39676,20 @@
         },
         {
           "path": "ranvier_runtime::persistence::PersistenceStore::append",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::PersistenceStore::apply_operator_batch",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -38769,6 +40435,20 @@
           "kind": "struct",
           "origin": "reexport",
           "target": "persistence::PersistenceTraceId",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::plan_operator_action",
+          "kind": "function",
+          "origin": "reexport",
+          "target": "operator_action::plan_operator_action",
           "stability": "Experimental",
           "owner": "runtime-core",
           "boundary": null,
