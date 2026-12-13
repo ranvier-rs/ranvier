@@ -1,0 +1,167 @@
+{
+  "trace_id": "ord-3",
+  "circuit": "fulfillment",
+  "format_version": 2,
+  "schematic_version": "2.0",
+  "events": [
+    {
+      "trace_id": "ord-3",
+      "circuit": "fulfillment",
+      "schematic_version": "2.0",
+      "event_sequence": 0,
+      "event_type": "enter",
+      "step": 0,
+      "node_id": "baf8edad-c003-47da-9cb6-cbe3d46771f6",
+      "outcome_kind": "Enter",
+      "timestamp_ms": 1796134784302,
+      "payload_hash": null,
+      "payload": {
+        "input": {
+          "booking": null,
+          "charge": null,
+          "order": {
+            "amount_cents": 1999,
+            "order_id": "ord-3",
+            "quantity": 1,
+            "sku": "SKU-1"
+          },
+          "reservation": null
+        }
+      }
+    },
+    {
+      "trace_id": "ord-3",
+      "circuit": "fulfillment",
+      "schematic_version": "2.0",
+      "event_sequence": 1,
+      "event_type": "intent",
+      "step": 1,
+      "node_id": "8ce51270-c3c6-4b7f-9760-40af1983cfb4",
+      "outcome_kind": "Intent",
+      "timestamp_ms": 1796134784309,
+      "payload_hash": null,
+      "payload": {
+        "booking": null,
+        "charge": null,
+        "order": {
+          "amount_cents": 1999,
+          "order_id": "ord-3",
+          "quantity": 1,
+          "sku": "SKU-1"
+        },
+        "reservation": null
+      }
+    },
+    {
+      "trace_id": "ord-3",
+      "circuit": "fulfillment",
+      "schematic_version": "2.0",
+      "event_sequence": 2,
+      "event_type": "result",
+      "step": 1,
+      "node_id": "8ce51270-c3c6-4b7f-9760-40af1983cfb4",
+      "outcome_kind": "Next",
+      "timestamp_ms": 1796134784316,
+      "payload_hash": null,
+      "payload": {
+        "Next": {
+          "booking": null,
+          "charge": null,
+          "order": {
+            "amount_cents": 1999,
+            "order_id": "ord-3",
+            "quantity": 1,
+            "sku": "SKU-1"
+          },
+          "reservation": {
+            "reservation_id": "res-ord-3-1"
+          }
+        }
+      }
+    },
+    {
+      "trace_id": "ord-3",
+      "circuit": "fulfillment",
+      "schematic_version": "2.0",
+      "event_sequence": 3,
+      "event_type": "intent",
+      "step": 2,
+      "node_id": "38f597e3-edc4-4180-b91c-355244b3e79f",
+      "outcome_kind": "Intent",
+      "timestamp_ms": 1796134784322,
+      "payload_hash": null,
+      "payload": {
+        "booking": null,
+        "charge": null,
+        "order": {
+          "amount_cents": 1999,
+          "order_id": "ord-3",
+          "quantity": 1,
+          "sku": "SKU-1"
+        },
+        "reservation": {
+          "reservation_id": "res-ord-3-1"
+        }
+      }
+    },
+    {
+      "trace_id": "ord-3",
+      "circuit": "fulfillment",
+      "schematic_version": "2.0",
+      "event_sequence": 4,
+      "event_type": "result",
+      "step": 2,
+      "node_id": "38f597e3-edc4-4180-b91c-355244b3e79f",
+      "outcome_kind": "Next",
+      "timestamp_ms": 1796134784328,
+      "payload_hash": null,
+      "payload": {
+        "Next": {
+          "booking": null,
+          "charge": {
+            "charge_id": "ch-ord-3-2"
+          },
+          "order": {
+            "amount_cents": 1999,
+            "order_id": "ord-3",
+            "quantity": 1,
+            "sku": "SKU-1"
+          },
+          "reservation": {
+            "reservation_id": "res-ord-3-1"
+          }
+        }
+      }
+    },
+    {
+      "trace_id": "ord-3",
+      "circuit": "fulfillment",
+      "schematic_version": "2.0",
+      "event_sequence": 5,
+      "event_type": "intent",
+      "step": 3,
+      "node_id": "e4165169-775a-4f31-8f71-ca5e73e00679",
+      "outcome_kind": "Intent",
+      "timestamp_ms": 1796134784333,
+      "payload_hash": null,
+      "payload": {
+        "booking": null,
+        "charge": {
+          "charge_id": "ch-ord-3-2"
+        },
+        "order": {
+          "amount_cents": 1999,
+          "order_id": "ord-3",
+          "quantity": 1,
+          "sku": "SKU-1"
+        },
+        "reservation": {
+          "reservation_id": "res-ord-3-1"
+        }
+      }
+    }
+  ],
+  "interventions": [],
+  "resumed_from_step": null,
+  "completion": null
+}

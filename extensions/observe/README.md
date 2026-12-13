@@ -12,6 +12,9 @@ feature; the facade exposes it as `ranvier::observe` with `features = ["otlp"]`.
 - `workflow::WorkflowMetricsLayer`: a `tracing` layer that counts
   `ranvier.effect.unconfirmed` (`circuit`, `node`) and
   `ranvier.persistence.write.unconfirmed` (`operation`, `boundary`).
+- `workflow::OpenTraceMonitor`: scans the store's open-workflow list on an
+  interval and reports `ranvier.workflow.open` (`circuit`, `reason`) — the
+  workflows a crashed process left open, which no span shows.
 - `metrics::ProtectedMeterProvider` and `redaction`: bounded, policy-checked
   instruments and attribute redaction.
 

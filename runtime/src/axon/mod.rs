@@ -282,6 +282,64 @@ where
         Ok(StateSnapshot::new(revision, reconciliation, trace))
     }
 
+    async fn list_open(
+        &self,
+        request: &ranvier_inspector::OpenTraceRequest,
+    ) -> Result<Value, ranvier_inspector::StateQueryError> {
+        use ranvier_inspector::StateQueryError;
+        let store = self
+            .persistence_store
+            .as_ref()
+            .ok_or(StateQueryError::NotConfigured)?;
+        // One Inspector serves one Axon, so the list is that circuit's.
+        let mut query =
+            crate::persistence::OpenTraceQuery::new().with_circuit(self.schematic.name.clone());
+        query.older_than_ms = request.older_than_ms;
+        query.limit = request.limit;
+        query.cursor = request.cursor.clone();
+        let page = store.list_open(query).await.map_err(|error| {
+            if error
+                .downcast_ref::<crate::persistence::ListOpenUnsupported>()
+                .is_some()
+            {
+                StateQueryError::ListUnsupported
+            } else {
+                StateQueryError::StoreUnavailable {
+                    reason: error.to_string(),
+                }
+            }
+        })?;
+        serde_json::to_value(page).map_err(|error| StateQueryError::Invalid {
+            reason: error.to_string(),
+        })
+    }
+
+    async fn diagnose(
+        &self,
+        trace_id: &str,
+        request: &ranvier_inspector::DiagnoseRequest,
+    ) -> Result<Value, ranvier_inspector::StateQueryError> {
+        use ranvier_inspector::StateQueryError;
+        let store = self
+            .persistence_store
+            .as_ref()
+            .ok_or(StateQueryError::NotConfigured)?;
+        let trace = store
+            .load(trace_id)
+            .await
+            .map_err(|error| StateQueryError::StoreUnavailable {
+                reason: error.to_string(),
+            })?
+            .ok_or(StateQueryError::NotFound)?;
+        let mut options = crate::diagnosis::DiagnosisOptions::new();
+        options.include_fault = request.include_fault;
+        options.rerun_safe = request.rerun_safe.iter().cloned().collect();
+        let diagnosis = crate::diagnosis::diagnose(&trace, &self.schematic, &options);
+        serde_json::to_value(diagnosis).map_err(|error| StateQueryError::Invalid {
+            reason: error.to_string(),
+        })
+    }
+
     async fn force_resume(
         &self,
         trace_id: &str,

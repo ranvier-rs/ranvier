@@ -176,6 +176,151 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for WorkflowMetricsLay
     }
 }
 
+/// Settings of [`OpenTraceMonitor`].
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct OpenTraceMonitorConfig {
+    /// Time between two scans of the store. Default 60 seconds.
+    pub interval: std::time::Duration,
+    /// Most traces counted per scan; the rest are not counted and a warning
+    /// is logged. Default 5,000.
+    pub max_traces: usize,
+}
+
+impl Default for OpenTraceMonitorConfig {
+    fn default() -> Self {
+        Self {
+            interval: std::time::Duration::from_secs(60),
+            max_traces: 5_000,
+        }
+    }
+}
+
+impl OpenTraceMonitorConfig {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn with_interval(mut self, interval: std::time::Duration) -> Self {
+        self.interval = interval;
+        self
+    }
+    pub fn with_max_traces(mut self, max_traces: usize) -> Self {
+        self.max_traces = max_traces;
+        self
+    }
+}
+
+type OpenCounts = std::collections::BTreeMap<(String, &'static str), u64>;
+
+/// Reports `ranvier.workflow.open` (gauge; `circuit`, `reason` = `open`,
+/// `pending_intent`, `terminal_without_completion`, `invalid`) by paging
+/// through [`PersistenceStore::list_open`](ranvier_runtime::persistence::PersistenceStore::list_open)
+/// on an interval. This is what spans cannot show: workflows a crashed
+/// process left open. Alert on `reason="pending_intent"` staying above zero.
+///
+/// Each scan reads the store (see `list_open` for the per-store cost), so
+/// choose the interval and `max_traces` for the store's size. Dropping the
+/// monitor stops the scans.
+pub struct OpenTraceMonitor {
+    task: tokio::task::JoinHandle<()>,
+    _gauge: opentelemetry::metrics::ObservableGauge<u64>,
+}
+
+impl OpenTraceMonitor {
+    /// Starts scanning on the current Tokio runtime.
+    pub fn spawn(
+        store: std::sync::Arc<dyn ranvier_runtime::persistence::PersistenceStore>,
+        meter: &Meter,
+        config: OpenTraceMonitorConfig,
+    ) -> Self {
+        let counts = std::sync::Arc::new(std::sync::Mutex::new(OpenCounts::new()));
+        let reported = counts.clone();
+        let gauge = meter
+            .u64_observable_gauge("ranvier.workflow.open")
+            .with_description("Workflows whose stored trace is not completed")
+            .with_callback(move |observer| {
+                let counts = reported.lock().unwrap_or_else(|p| p.into_inner());
+                for ((circuit, reason), value) in counts.iter() {
+                    observer.observe(
+                        *value,
+                        &[
+                            KeyValue::new("circuit", circuit.clone()),
+                            KeyValue::new("reason", *reason),
+                        ],
+                    );
+                }
+            })
+            .build();
+        let task = tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(config.interval);
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                ticker.tick().await;
+                match count_open_traces(store.as_ref(), config.max_traces).await {
+                    Ok((fresh, truncated)) => {
+                        if truncated {
+                            tracing::warn!(
+                                max_traces = config.max_traces,
+                                "open-trace scan stopped at max_traces; ranvier.workflow.open is a lower bound"
+                            );
+                        }
+                        let mut counts = counts.lock().unwrap_or_else(|p| p.into_inner());
+                        // Series that went to zero report zero instead of their old value.
+                        for value in counts.values_mut() {
+                            *value = 0;
+                        }
+                        for (key, value) in fresh {
+                            counts.insert(key, value);
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!(error = %error, "open-trace scan failed; keeping the previous counts");
+                    }
+                }
+            }
+        });
+        Self {
+            task,
+            _gauge: gauge,
+        }
+    }
+}
+
+impl Drop for OpenTraceMonitor {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// Counts open traces by circuit and reason; `true` when `max_traces` cut the scan.
+async fn count_open_traces(
+    store: &dyn ranvier_runtime::persistence::PersistenceStore,
+    max_traces: usize,
+) -> anyhow::Result<(OpenCounts, bool)> {
+    use ranvier_runtime::persistence::OpenTraceQuery;
+    let mut counts = OpenCounts::new();
+    let mut seen = 0usize;
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut query = OpenTraceQuery::new().with_limit(OpenTraceQuery::MAX_LIMIT);
+        query.cursor = cursor.take();
+        let page = store.list_open(query).await?;
+        for trace in &page.traces {
+            if seen == max_traces {
+                return Ok((counts, true));
+            }
+            seen += 1;
+            *counts
+                .entry((trace.circuit.clone(), trace.reason.as_str()))
+                .or_default() += 1;
+        }
+        match page.next_cursor {
+            Some(next) => cursor = Some(next),
+            None => return Ok((counts, false)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,8 +341,8 @@ mod tests {
             let mut points = Points::new();
             for scope in metrics.scope_metrics() {
                 for metric in scope.metrics() {
-                    if let AggregatedMetrics::U64(MetricData::Sum(sum)) = metric.data() {
-                        let mut values: Vec<_> = sum
+                    let mut values: Vec<_> = match metric.data() {
+                        AggregatedMetrics::U64(MetricData::Sum(sum)) => sum
                             .data_points()
                             .map(|point| {
                                 let mut attributes: Vec<_> = point
@@ -207,10 +352,22 @@ mod tests {
                                 attributes.sort();
                                 (attributes, point.value())
                             })
-                            .collect();
-                        values.sort();
-                        points.insert(metric.name().to_owned(), values);
-                    }
+                            .collect(),
+                        AggregatedMetrics::U64(MetricData::Gauge(gauge)) => gauge
+                            .data_points()
+                            .map(|point| {
+                                let mut attributes: Vec<_> = point
+                                    .attributes()
+                                    .map(|kv| (kv.key.to_string(), kv.value.to_string()))
+                                    .collect();
+                                attributes.sort();
+                                (attributes, point.value())
+                            })
+                            .collect(),
+                        _ => continue,
+                    };
+                    values.sort();
+                    points.insert(metric.name().to_owned(), values);
                 }
             }
             *self.0.lock().unwrap() = points;
@@ -225,6 +382,116 @@ mod tests {
         fn temporality(&self) -> Temporality {
             Temporality::Cumulative
         }
+    }
+
+    #[derive(Clone)]
+    struct AddOne;
+    #[async_trait::async_trait]
+    impl ranvier_core::Transition<u32, u32> for AddOne {
+        type Error = String;
+        type Resources = ();
+        async fn run(
+            &self,
+            input: u32,
+            _: &(),
+            _: &mut ranvier_core::Bus,
+        ) -> ranvier_core::Outcome<u32, String> {
+            ranvier_core::Outcome::Next(input + 1)
+        }
+    }
+
+    /// Loses intent acknowledgements: each trace stays open with only its entry.
+    struct EntryOnly(ranvier_runtime::persistence::InMemoryPersistenceStore);
+    #[async_trait::async_trait]
+    impl ranvier_runtime::persistence::PersistenceStore for EntryOnly {
+        async fn append(
+            &self,
+            envelope: ranvier_runtime::persistence::PersistenceEnvelope,
+        ) -> anyhow::Result<()> {
+            if envelope.event_type == ranvier_runtime::PersistenceEventType::Intent {
+                anyhow::bail!("lost acknowledgement");
+            }
+            self.0.append(envelope).await
+        }
+        async fn load(
+            &self,
+            id: &str,
+        ) -> anyhow::Result<Option<ranvier_runtime::persistence::PersistedTrace>> {
+            self.0.load(id).await
+        }
+        async fn resume(
+            &self,
+            id: &str,
+            step: u64,
+        ) -> anyhow::Result<ranvier_runtime::persistence::ResumeCursor> {
+            self.0.resume(id, step).await
+        }
+        async fn complete(
+            &self,
+            id: &str,
+            c: ranvier_runtime::persistence::CompletionState,
+        ) -> anyhow::Result<()> {
+            self.0.complete(id, c).await
+        }
+        async fn save_intervention(
+            &self,
+            id: &str,
+            i: ranvier_runtime::persistence::Intervention,
+        ) -> anyhow::Result<()> {
+            self.0.save_intervention(id, i).await
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn monitor_reports_open_workflows_by_circuit_and_reason() {
+        use ranvier_runtime::persistence::*;
+        let backing = InMemoryPersistenceStore::new();
+        let lossy = Arc::new(EntryOnly(backing.clone()));
+        let completed = ranvier_runtime::Axon::<u32, u32, String>::new("orders").then(AddOne);
+        for (id, store) in [
+            ("o-1", lossy.clone() as Arc<dyn PersistenceStore>),
+            ("o-2", lossy.clone()),
+            ("o-3", Arc::new(backing.clone())),
+        ] {
+            let mut bus = ranvier_core::Bus::new();
+            bus.insert(PersistenceTraceId::new(id));
+            bus.insert(PersistenceHandle::from_arc(store));
+            let _ = completed.execute(1, &(), &mut bus).await;
+        }
+
+        let (counts, truncated) = count_open_traces(&backing, 10).await.unwrap();
+        assert!(!truncated);
+        assert_eq!(counts.get(&("orders".to_owned(), "open")), Some(&2));
+        let (_, truncated) = count_open_traces(&backing, 1).await.unwrap();
+        assert!(truncated);
+
+        let captured = Arc::new(Mutex::new(Points::new()));
+        let provider = SdkMeterProvider::builder()
+            .with_reader(
+                PeriodicReader::builder(Capture(captured.clone()))
+                    .with_interval(std::time::Duration::from_secs(3600))
+                    .build(),
+            )
+            .build();
+        let monitor = OpenTraceMonitor::spawn(
+            Arc::new(backing.clone()),
+            &provider.meter("ranvier"),
+            OpenTraceMonitorConfig::new().with_interval(std::time::Duration::from_millis(20)),
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        provider.force_flush().unwrap();
+        let points = captured.lock().unwrap().clone();
+        assert_eq!(
+            points["ranvier.workflow.open"],
+            vec![(
+                vec![
+                    ("circuit".to_owned(), "orders".to_owned()),
+                    ("reason".to_owned(), "open".to_owned())
+                ],
+                2
+            )]
+        );
+        drop(monitor);
     }
 
     #[test]

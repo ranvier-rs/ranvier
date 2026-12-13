@@ -45,3 +45,7 @@ harness = false
 
 [lints]
 workspace = true
+
+[[example]]
+name = "ops_inspector"
+required-features = ["inspector"]

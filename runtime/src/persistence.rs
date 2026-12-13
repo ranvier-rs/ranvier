@@ -583,6 +583,237 @@ pub enum TraceReconciliation {
     Invalid { reason: String },
 }
 
+/// Filter and page for [`PersistenceStore::list_open`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct OpenTraceQuery {
+    /// Only traces of this circuit.
+    pub circuit: Option<String>,
+    /// Only traces whose last event is at least this many milliseconds old.
+    pub older_than_ms: Option<u64>,
+    /// Page size; default [`OpenTraceQuery::DEFAULT_LIMIT`], at most
+    /// [`OpenTraceQuery::MAX_LIMIT`].
+    pub limit: Option<usize>,
+    /// `next_cursor` of the previous page. Traces are ordered by trace id.
+    pub cursor: Option<String>,
+}
+
+impl OpenTraceQuery {
+    pub const DEFAULT_LIMIT: usize = 50;
+    pub const MAX_LIMIT: usize = 500;
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn with_circuit(mut self, circuit: impl Into<String>) -> Self {
+        self.circuit = Some(circuit.into());
+        self
+    }
+    pub fn with_older_than_ms(mut self, older_than_ms: u64) -> Self {
+        self.older_than_ms = Some(older_than_ms);
+        self
+    }
+    pub fn with_limit(mut self, limit: usize) -> Self {
+        self.limit = Some(limit);
+        self
+    }
+    pub fn with_cursor(mut self, cursor: impl Into<String>) -> Self {
+        self.cursor = Some(cursor.into());
+        self
+    }
+    /// The page size actually used: the limit clamped to `1..=MAX_LIMIT`.
+    pub fn effective_limit(&self) -> usize {
+        self.limit
+            .unwrap_or(Self::DEFAULT_LIMIT)
+            .clamp(1, Self::MAX_LIMIT)
+    }
+}
+
+/// Why a stored trace is still open (not completed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum OpenReason {
+    /// No open intent and no terminal: it can run or resume.
+    Open,
+    /// An effect intent has no result; the effect may have run.
+    PendingIntent,
+    /// The terminal is recorded but completion is not.
+    TerminalWithoutCompletion,
+    /// The history does not follow the current format.
+    Invalid,
+}
+
+impl OpenReason {
+    /// Stable lowercase name, as used in metrics and JSON.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::PendingIntent => "pending_intent",
+            Self::TerminalWithoutCompletion => "terminal_without_completion",
+            Self::Invalid => "invalid",
+        }
+    }
+}
+
+/// One open trace in an [`OpenTracePage`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct OpenTraceSummary {
+    pub trace_id: String,
+    pub circuit: String,
+    pub schematic_version: String,
+    /// Timestamp of the last event, if the trace has one.
+    pub last_event_ms: Option<u64>,
+    /// Number of stored events (the revision a write must expect).
+    pub revision: u64,
+    pub reason: OpenReason,
+    /// Step of the newest open intent, for [`OpenReason::PendingIntent`].
+    pub pending_step: Option<u64>,
+}
+
+impl OpenTraceSummary {
+    /// Summary of a stored trace, or `None` when it is completed.
+    pub fn of(trace: &PersistedTrace) -> Option<Self> {
+        let (reason, pending_step) = match trace.reconciliation() {
+            TraceReconciliation::Completed(_) => return None,
+            TraceReconciliation::Open => (OpenReason::Open, None),
+            TraceReconciliation::PendingIntent { step, .. } => {
+                (OpenReason::PendingIntent, Some(step))
+            }
+            TraceReconciliation::TerminalWithoutCompletion => {
+                (OpenReason::TerminalWithoutCompletion, None)
+            }
+            TraceReconciliation::CompletedWithoutTerminal | TraceReconciliation::Invalid { .. } => {
+                (OpenReason::Invalid, None)
+            }
+        };
+        Some(Self {
+            trace_id: trace.trace_id.clone(),
+            circuit: trace.circuit.clone(),
+            schematic_version: trace.schematic_version.clone(),
+            last_event_ms: trace.events.last().map(|event| event.timestamp_ms),
+            revision: trace.events.len() as u64,
+            reason,
+            pending_step,
+        })
+    }
+}
+
+/// A page of open traces from [`PersistenceStore::list_open`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct OpenTracePage {
+    /// Open traces in trace-id order.
+    pub traces: Vec<OpenTraceSummary>,
+    /// Pass as [`OpenTraceQuery::cursor`] for the next page; `None` on the last page.
+    pub next_cursor: Option<String>,
+}
+
+/// Returned by [`PersistenceStore::list_open`] for a store that does not
+/// implement it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ListOpenUnsupported;
+
+impl std::fmt::Display for ListOpenUnsupported {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("this persistence store does not list open traces")
+    }
+}
+
+impl std::error::Error for ListOpenUnsupported {}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Whether a summary passes the query's circuit, cursor and age filters.
+fn open_trace_matches(summary: &OpenTraceSummary, query: &OpenTraceQuery, now: u64) -> bool {
+    query
+        .circuit
+        .as_ref()
+        .is_none_or(|circuit| &summary.circuit == circuit)
+        && query
+            .cursor
+            .as_ref()
+            .is_none_or(|cursor| summary.trace_id.as_str() > cursor.as_str())
+        && query.older_than_ms.is_none_or(|age| {
+            summary
+                .last_event_ms
+                .is_some_and(|last| now.saturating_sub(last) >= age)
+        })
+}
+
+/// Collects one page from traces offered in trace-id order, after the cursor.
+/// Stores that read traces one at a time (PostgreSQL, Redis) stop as soon as
+/// `offer` returns `true`.
+#[cfg(any(feature = "persistence-postgres", feature = "persistence-redis"))]
+struct OpenPageCollector {
+    filter: OpenTraceQuery,
+    limit: usize,
+    now: u64,
+    found: Vec<OpenTraceSummary>,
+}
+
+#[cfg(any(feature = "persistence-postgres", feature = "persistence-redis"))]
+impl OpenPageCollector {
+    fn new(query: &OpenTraceQuery) -> Self {
+        Self {
+            // The caller applies the cursor while choosing which traces to offer.
+            filter: OpenTraceQuery {
+                cursor: None,
+                ..query.clone()
+            },
+            limit: query.effective_limit(),
+            now: now_ms(),
+            found: Vec::new(),
+        }
+    }
+    /// Offers the next trace; `true` once one more than a page was found.
+    fn offer(&mut self, trace: &PersistedTrace) -> bool {
+        if let Some(summary) = OpenTraceSummary::of(trace)
+            && open_trace_matches(&summary, &self.filter, self.now)
+        {
+            self.found.push(summary);
+        }
+        self.found.len() > self.limit
+    }
+    fn finish(mut self) -> OpenTracePage {
+        let next_cursor =
+            (self.found.len() > self.limit).then(|| self.found[self.limit - 1].trace_id.clone());
+        self.found.truncate(self.limit);
+        OpenTracePage {
+            traces: self.found,
+            next_cursor,
+        }
+    }
+}
+
+/// Pages already-loaded traces: filter, order by trace id, cut at the limit.
+/// Used by the in-memory store.
+pub(crate) fn page_open_traces<'a>(
+    traces: impl IntoIterator<Item = &'a PersistedTrace>,
+    query: &OpenTraceQuery,
+) -> OpenTracePage {
+    let now = now_ms();
+    let mut summaries: Vec<_> = traces
+        .into_iter()
+        .filter_map(OpenTraceSummary::of)
+        .filter(|summary| open_trace_matches(summary, query, now))
+        .collect();
+    summaries.sort_by(|a, b| a.trace_id.cmp(&b.trace_id));
+    let limit = query.effective_limit();
+    let next_cursor = (summaries.len() > limit).then(|| summaries[limit - 1].trace_id.clone());
+    summaries.truncate(limit);
+    OpenTracePage {
+        traces: summaries,
+        next_cursor,
+    }
+}
+
 /// Resume cursor returned from [`PersistenceStore::resume`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResumeCursor {
@@ -1337,6 +1568,18 @@ pub trait PersistenceStore: Send + Sync {
     async fn resume(&self, trace_id: &str, resume_from_step: u64) -> Result<ResumeCursor>;
     async fn complete(&self, trace_id: &str, completion: CompletionState) -> Result<()>;
     async fn save_intervention(&self, trace_id: &str, intervention: Intervention) -> Result<()>;
+
+    /// Traces that are not completed, in trace-id order, one page at a time.
+    ///
+    /// The default returns [`ListOpenUnsupported`], so stores written before
+    /// 0.53 keep compiling. The built-in stores implement it: in memory,
+    /// PostgreSQL (one query plus one load per listed trace) and Redis (a key
+    /// SCAN plus one read per trace: cost grows with the number of keys, and
+    /// the cursor is best effort because SCAN is not a stable order).
+    async fn list_open(&self, query: OpenTraceQuery) -> Result<OpenTracePage> {
+        let _ = query;
+        Err(ListOpenUnsupported.into())
+    }
 }
 
 /// Bus-insertable persistence handle used by runtime execution hooks.
@@ -1526,6 +1769,11 @@ impl PersistenceStore for InMemoryPersistenceStore {
         ensure_intervention_accepted(trace, &intervention)?;
         trace.interventions.push(intervention);
         Ok(())
+    }
+
+    async fn list_open(&self, query: OpenTraceQuery) -> Result<OpenTracePage> {
+        let guard = self.inner.read().await;
+        Ok(page_open_traces(guard.values(), &query))
     }
 }
 
@@ -2283,6 +2531,48 @@ impl PersistenceStore for PostgresPersistenceStore {
         transaction.commit().await?;
         Ok(())
     }
+
+    /// Lists open traces: trace ids without completion come from the state
+    /// table in byte order (`COLLATE "C"`, matching the cursor comparison),
+    /// and each candidate is loaded to classify it. Completed traces are never
+    /// read; an age filter can make the store read more candidates than one
+    /// page.
+    async fn list_open(&self, query: OpenTraceQuery) -> Result<OpenTracePage> {
+        self.format_ready().await?;
+        let state_table = self.state_table.sql()?;
+        let batch = query.effective_limit() as i64 + 1;
+        let select = format!(
+            "SELECT trace_id FROM {state_table}
+             WHERE completion IS NULL
+               AND ($1::TEXT IS NULL OR circuit = $1)
+               AND ($2::TEXT IS NULL OR trace_id COLLATE \"C\" > $2)
+             ORDER BY trace_id COLLATE \"C\"
+             LIMIT $3"
+        );
+        let mut collector = OpenPageCollector::new(&query);
+        let mut after = query.cursor.clone();
+        loop {
+            let ids: Vec<String> = sqlx::query_scalar(&select)
+                .bind(query.circuit.as_deref())
+                .bind(after.as_deref())
+                .bind(batch)
+                .fetch_all(&self.pool)
+                .await?;
+            let exhausted = (ids.len() as i64) < batch;
+            for id in &ids {
+                after = Some(id.clone());
+                // A trace completed between the two reads is skipped by the collector.
+                if let Some(trace) = self.load(id).await?
+                    && collector.offer(&trace)
+                {
+                    return Ok(collector.finish());
+                }
+            }
+            if exhausted {
+                return Ok(collector.finish());
+            }
+        }
+    }
 }
 
 #[cfg(all(test, feature = "persistence-redis"))]
@@ -2605,6 +2895,57 @@ impl PersistenceStore for RedisPersistenceStore {
             Ok(())
         })
         .await
+    }
+
+    /// Lists open traces by scanning `{prefix}:v2:*` and reading each trace.
+    /// Cost grows with the number of keys; there is no index. Trace ids are
+    /// sorted after the scan, so the cursor is stable while no trace is
+    /// added, but a trace written during paging can be missed.
+    async fn list_open(&self, query: OpenTraceQuery) -> Result<OpenTracePage> {
+        self.format_ready().await?;
+        let trace_prefix = format!("{}:v2:", self.key_prefix);
+        let mut ids = redis_bounded("list_open", async {
+            let mut conn = self.manager.clone();
+            let pattern = format!("{}:v2:*", escape_redis_glob(&self.key_prefix));
+            let mut ids = Vec::new();
+            let mut cursor: u64 = 0;
+            loop {
+                let (next, keys): (u64, Vec<Vec<u8>>) = redis::cmd("SCAN")
+                    .arg(cursor)
+                    .arg("MATCH")
+                    .arg(&pattern)
+                    .arg("COUNT")
+                    .arg(1000)
+                    .query_async(&mut conn)
+                    .await?;
+                ids.extend(keys.into_iter().filter_map(|key| {
+                    key.strip_prefix(trace_prefix.as_bytes())
+                        .and_then(|id| String::from_utf8(id.to_vec()).ok())
+                }));
+                if next == 0 {
+                    break;
+                }
+                cursor = next;
+            }
+            Ok(ids)
+        })
+        .await?;
+        ids.sort();
+        ids.dedup();
+        let mut collector = OpenPageCollector::new(&query);
+        for id in ids.iter().filter(|id| {
+            query
+                .cursor
+                .as_ref()
+                .is_none_or(|cursor| id.as_str() > cursor.as_str())
+        }) {
+            if let Some(trace) = self.load(id).await?
+                && collector.offer(&trace)
+            {
+                break;
+            }
+        }
+        Ok(collector.finish())
     }
 }
 

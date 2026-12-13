@@ -1,0 +1,129 @@
+{
+  "schema_version": "2.0",
+  "id": "27e1059b-40a8-4c05-a78d-affb0daf05be",
+  "name": "fulfillment",
+  "generated_at": "2026-12-01T14:19:42.813071433Z",
+  "nodes": [
+    {
+      "id": "8cd7450f-4b8a-432c-8ce5-ed0d870dee71",
+      "kind": "Ingress",
+      "label": "fulfillment",
+      "input_type": "void",
+      "output_type": "Flow",
+      "resource_type": "Effects",
+      "metadata": {
+        "id": "00000000-0000-0000-0000-000000000000",
+        "label": "",
+        "description": null,
+        "inputs": [],
+        "outputs": []
+      },
+      "attachment_source": {
+        "file": "ref-ranvier/src/main.rs",
+        "line": 92
+      }
+    },
+    {
+      "id": "309b108e-92f1-471a-bafc-3da218193ada",
+      "kind": "Atom",
+      "label": "ReserveStock",
+      "input_type": "Flow",
+      "output_type": "Flow",
+      "resource_type": "Effects",
+      "metadata": {
+        "id": "00000000-0000-0000-0000-000000000000",
+        "label": "",
+        "description": null,
+        "inputs": [],
+        "outputs": []
+      },
+      "attachment_source": {
+        "file": "ref-ranvier/src/main.rs",
+        "line": 93
+      }
+    },
+    {
+      "id": "6fddebe8-c9cd-40b9-b8ce-bf677935d44c",
+      "kind": "Atom",
+      "label": "ChargePayment",
+      "input_type": "Flow",
+      "output_type": "Flow",
+      "resource_type": "Effects",
+      "metadata": {
+        "id": "00000000-0000-0000-0000-000000000000",
+        "label": "",
+        "description": null,
+        "inputs": [],
+        "outputs": []
+      },
+      "attachment_source": {
+        "file": "ref-ranvier/src/main.rs",
+        "line": 94
+      }
+    },
+    {
+      "id": "09520fb0-9b81-4cab-9ca7-70b2855b28ef",
+      "kind": "Atom",
+      "label": "BookShipment",
+      "input_type": "Flow",
+      "output_type": "Flow",
+      "resource_type": "Effects",
+      "metadata": {
+        "id": "00000000-0000-0000-0000-000000000000",
+        "label": "",
+        "description": null,
+        "inputs": [],
+        "outputs": []
+      },
+      "attachment_source": {
+        "file": "ref-ranvier/src/main.rs",
+        "line": 95
+      }
+    },
+    {
+      "id": "e72dd05f-db66-468e-8cfa-20ece03bd839",
+      "kind": "Atom",
+      "label": "NotifyCustomer",
+      "input_type": "Flow",
+      "output_type": "Flow",
+      "resource_type": "Effects",
+      "metadata": {
+        "id": "00000000-0000-0000-0000-000000000000",
+        "label": "",
+        "description": null,
+        "inputs": [],
+        "outputs": []
+      },
+      "attachment_source": {
+        "file": "ref-ranvier/src/main.rs",
+        "line": 96
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "8cd7450f-4b8a-432c-8ce5-ed0d870dee71",
+      "to": "309b108e-92f1-471a-bafc-3da218193ada",
+      "kind": "Linear",
+      "label": "Next"
+    },
+    {
+      "from": "309b108e-92f1-471a-bafc-3da218193ada",
+      "to": "6fddebe8-c9cd-40b9-b8ce-bf677935d44c",
+      "kind": "Linear",
+      "label": "Next"
+    },
+    {
+      "from": "6fddebe8-c9cd-40b9-b8ce-bf677935d44c",
+      "to": "09520fb0-9b81-4cab-9ca7-70b2855b28ef",
+      "kind": "Linear",
+      "label": "Next"
+    },
+    {
+      "from": "09520fb0-9b81-4cab-9ca7-70b2855b28ef",
+      "to": "e72dd05f-db66-468e-8cfa-20ece03bd839",
+      "kind": "Linear",
+      "label": "Next"
+    }
+  ]
+}

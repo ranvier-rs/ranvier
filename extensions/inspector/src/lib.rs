@@ -66,6 +66,23 @@ pub trait StateInspector: Send + Sync {
         payload_override: Option<Value>,
         expected_revision: Option<u64>,
     ) -> Result<u64, InterventionError>;
+    /// Open (not completed) traces of this circuit, one page, as JSON with
+    /// `traces` and `next_cursor` (`ranvier-runtime`'s `OpenTracePage`).
+    /// The default reports [`StateQueryError::NotConfigured`].
+    async fn list_open(&self, request: &OpenTraceRequest) -> Result<Value, StateQueryError> {
+        let _ = request;
+        Err(StateQueryError::NotConfigured)
+    }
+    /// Read-only diagnosis of one trace (`ranvier.diagnosis.v1` JSON).
+    /// The default reports [`StateQueryError::NotConfigured`].
+    async fn diagnose(
+        &self,
+        trace_id: &str,
+        request: &DiagnoseRequest,
+    ) -> Result<Value, StateQueryError> {
+        let _ = (trace_id, request);
+        Err(StateQueryError::NotConfigured)
+    }
 }
 
 /// Why [`StateInspector::force_resume`] recorded nothing. Each variant has a
@@ -189,17 +206,20 @@ pub enum StateQueryError {
     StoreUnavailable { reason: String },
     /// The stored value could not be serialized.
     Invalid { reason: String },
+    /// The configured store cannot list open traces.
+    ListUnsupported,
 }
 
 impl StateQueryError {
     /// Stable wire code: `trace_not_found`, `state_query_not_configured`,
-    /// `state_store_unavailable` or `state_invalid`.
+    /// `state_store_unavailable`, `state_invalid` or `open_list_unsupported`.
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotFound => "trace_not_found",
             Self::NotConfigured => "state_query_not_configured",
             Self::StoreUnavailable { .. } => "state_store_unavailable",
             Self::Invalid { .. } => "state_invalid",
+            Self::ListUnsupported => "open_list_unsupported",
         }
     }
 
@@ -208,8 +228,33 @@ impl StateQueryError {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::NotConfigured | Self::StoreUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::Invalid { .. } => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::ListUnsupported => StatusCode::NOT_IMPLEMENTED,
         }
     }
+}
+
+/// Query of `GET /api/v1/open`. The circuit is the one this Inspector serves.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[non_exhaustive]
+pub struct OpenTraceRequest {
+    /// Only traces whose last event is at least this many milliseconds old.
+    pub older_than_ms: Option<u64>,
+    /// Page size (the store clamps it).
+    pub limit: Option<usize>,
+    /// `next_cursor` of the previous page.
+    pub cursor: Option<String>,
+}
+
+/// Inputs of `GET /api/v1/diagnosis/:trace_id`, from the Inspector's
+/// configuration ([`Inspector::with_diagnosis_fault_payload`],
+/// [`Inspector::with_rerun_safe_steps`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct DiagnoseRequest {
+    /// Include the recorded fault payload (application data).
+    pub include_fault: bool,
+    /// Step labels the application declares safe to run again with the same input.
+    pub rerun_safe: Vec<String>,
 }
 
 use tokio::sync::broadcast;
@@ -582,6 +627,7 @@ pub struct Inspector {
     auth_policy: AuthPolicy,
     redaction_policy: TelemetryRedactionPolicy,
     state_inspector: Option<Arc<dyn StateInspector>>,
+    diagnosis_request: DiagnoseRequest,
     dlq_reader: Option<Arc<dyn DlqReader>>,
     payload_policy: payload::PayloadCapturePolicy,
     payload_policy_valid: bool,
@@ -616,6 +662,7 @@ impl Inspector {
             auth_policy: AuthPolicy::default(),
             redaction_policy: TelemetryRedactionPolicy::from_env(),
             state_inspector: None,
+            diagnosis_request: DiagnoseRequest::default(),
             dlq_reader: None,
             payload_policy,
             payload_policy_valid,
@@ -666,6 +713,29 @@ impl Inspector {
 
     pub fn with_state_inspector(mut self, inspector: Arc<dyn StateInspector>) -> Self {
         self.state_inspector = Some(inspector);
+        self
+    }
+
+    /// Include the recorded fault payload in `GET /api/v1/diagnosis/:trace_id`.
+    /// Off by default: the payload is application data. When on, sensitive
+    /// keys are masked (public-surface rules, `RANVIER_TELEMETRY_REDACT_KEYS`)
+    /// unless `RANVIER_TELEMETRY_REDACT_MODE` explicitly selects another mode.
+    pub fn with_diagnosis_fault_payload(mut self, include: bool) -> Self {
+        self.diagnosis_request.include_fault = include;
+        self
+    }
+
+    /// Step labels the application declares safe to run again with the same
+    /// input (for example because the provider call carries an idempotency
+    /// key). Changes only the diagnosis recommendation.
+    pub fn with_rerun_safe_steps<I, S>(mut self, labels: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.diagnosis_request
+            .rerun_safe
+            .extend(labels.into_iter().map(Into::into));
         self
     }
 
@@ -996,6 +1066,7 @@ impl Inspector {
             auth_policy: self.auth_policy.effective_for(profile),
             redaction_policy: self.redaction_policy.clone(),
             state_inspector: self.state_inspector,
+            diagnosis_request: self.diagnosis_request,
             dlq_reader: self.dlq_reader,
             relay_state: self.relay_state,
             bearer_auth: self.bearer_auth,
@@ -1016,6 +1087,8 @@ impl Inspector {
                 .route("/debug/step/:trace_id", axum::routing::post(debug_step))
                 .route("/debug/pause/:trace_id", axum::routing::post(debug_pause))
                 .route("/api/v1/state/:trace_id", get(api_get_state))
+                .route("/api/v1/open", get(api_get_open))
+                .route("/api/v1/diagnosis/:trace_id", get(api_get_diagnosis))
                 .route(
                     "/api/v1/state/:trace_id/resume",
                     axum::routing::post(api_post_resume),
@@ -1601,6 +1674,101 @@ async fn debug_pause(
     }
 }
 
+/// `GET /api/v1/open`: one page of open (not completed) traces of this
+/// circuit. Same access rule as the state endpoint (operator or above).
+async fn api_get_open(
+    headers: HeaderMap,
+    axum::extract::Query(request): axum::extract::Query<OpenTraceRequest>,
+    State(state): State<InspectorState>,
+) -> Result<Response, (StatusCode, Json<Value>)> {
+    ensure_internal_access(&headers, &state.auth_policy)?;
+    state.bearer_auth.validate(&headers)?;
+    let result = match state.state_inspector.as_ref() {
+        Some(inspector) => inspector.list_open(&request).await,
+        None => Err(StateQueryError::NotConfigured),
+    };
+    let circuit = schematic_snapshot(&state).name;
+    match result {
+        Ok(page) => {
+            let mut body = serde_json::json!({
+                "kind": "inspector.open.v1",
+                "circuit": circuit,
+            });
+            if let (Some(body), Value::Object(page)) = (body.as_object_mut(), page) {
+                body.extend(page);
+            }
+            Ok(Json(body).into_response())
+        }
+        Err(error) => {
+            if matches!(error, StateQueryError::StoreUnavailable { .. }) {
+                tracing::warn!(code = error.code(), "Inspector open-trace query failed");
+            }
+            Ok((
+                error.status(),
+                Json(serde_json::json!({
+                    "kind": "inspector.open.error.v1",
+                    "error": error.code(),
+                })),
+            )
+                .into_response())
+        }
+    }
+}
+
+/// `GET /api/v1/diagnosis/:trace_id`: read-only `ranvier.diagnosis.v1`.
+/// The fault payload is omitted unless enabled, and redacted when sent.
+async fn api_get_diagnosis(
+    headers: HeaderMap,
+    AxPath(trace_id): AxPath<String>,
+    State(state): State<InspectorState>,
+) -> Result<Response, (StatusCode, Json<Value>)> {
+    ensure_internal_access(&headers, &state.auth_policy)?;
+    state.bearer_auth.validate(&headers)?;
+    let result = match state.state_inspector.as_ref() {
+        Some(inspector) => {
+            inspector
+                .diagnose(&trace_id, &state.diagnosis_request)
+                .await
+        }
+        None => Err(StateQueryError::NotConfigured),
+    };
+    match result {
+        Ok(mut diagnosis) => {
+            if let Some(fault) = diagnosis.get_mut("fault") {
+                if !state.diagnosis_request.include_fault {
+                    *fault = Value::Null;
+                } else if !fault.is_null() {
+                    // Public-surface rules: sensitive keys are masked unless
+                    // RANVIER_TELEMETRY_REDACT_MODE explicitly says otherwise.
+                    *fault = apply_projection_redaction(
+                        fault.take(),
+                        ProjectionSurface::Public,
+                        &state.redaction_policy,
+                    );
+                }
+            }
+            Ok(Json(diagnosis).into_response())
+        }
+        Err(error) => {
+            if matches!(
+                error,
+                StateQueryError::StoreUnavailable { .. } | StateQueryError::Invalid { .. }
+            ) {
+                tracing::warn!(trace_id = %trace_id, code = error.code(), "Inspector diagnosis failed");
+            }
+            Ok((
+                error.status(),
+                Json(serde_json::json!({
+                    "kind": "inspector.diagnosis.error.v1",
+                    "error": error.code(),
+                    "trace_id": trace_id,
+                })),
+            )
+                .into_response())
+        }
+    }
+}
+
 async fn api_get_state(
     headers: HeaderMap,
     AxPath(trace_id): AxPath<String>,
@@ -2016,6 +2184,7 @@ struct InspectorState {
     auth_policy: AuthPolicy,
     redaction_policy: TelemetryRedactionPolicy,
     state_inspector: Option<Arc<dyn StateInspector>>,
+    diagnosis_request: DiagnoseRequest,
     dlq_reader: Option<Arc<dyn DlqReader>>,
     relay_state: Option<relay::RelayState>,
     bearer_auth: auth::BearerAuth,
@@ -4933,6 +5102,140 @@ expires_on = "2099-01-02"
         assert_eq!(schematic.status(), reqwest::StatusCode::UNAUTHORIZED);
 
         handle.abort();
+    }
+
+    /// M435 U6 (O2): open-trace list and diagnosis endpoints.
+    struct DiagnosisFixture;
+    #[async_trait::async_trait]
+    impl StateInspector for DiagnosisFixture {
+        async fn get_state(&self, _: &str) -> Result<StateSnapshot, StateQueryError> {
+            Err(StateQueryError::NotFound)
+        }
+        async fn force_resume(
+            &self,
+            _: &str,
+            _: &str,
+            _: Option<Value>,
+            _: Option<u64>,
+        ) -> Result<u64, InterventionError> {
+            Err(InterventionError::NotFound)
+        }
+        async fn list_open(&self, request: &OpenTraceRequest) -> Result<Value, StateQueryError> {
+            match request.cursor.as_deref() {
+                Some("unsupported") => Err(StateQueryError::ListUnsupported),
+                Some("down") => Err(StateQueryError::StoreUnavailable {
+                    reason: "fixture-secret-dsn".into(),
+                }),
+                _ => Ok(serde_json::json!({
+                    "traces": [{"trace_id": "ord-3", "reason": "pending_intent",
+                                "limit_seen": request.limit, "age_seen": request.older_than_ms}],
+                    "next_cursor": null
+                })),
+            }
+        }
+        async fn diagnose(
+            &self,
+            trace_id: &str,
+            request: &DiagnoseRequest,
+        ) -> Result<Value, StateQueryError> {
+            if trace_id == "missing" {
+                return Err(StateQueryError::NotFound);
+            }
+            Ok(serde_json::json!({
+                "kind": "ranvier.diagnosis.v1",
+                "trace_id": trace_id,
+                "rerun_safe_seen": request.rerun_safe,
+                "fault": {"Unknown": "HTTP 504", "api_key": "fixture-secret-key"}
+            }))
+        }
+    }
+
+    #[tokio::test]
+    async fn open_and_diagnosis_endpoints_follow_the_contract() {
+        async fn get(port: u16, path: &str, role: &str) -> (reqwest::StatusCode, String) {
+            let response = reqwest::Client::new()
+                .get(format!("http://127.0.0.1:{port}{path}"))
+                .header("X-Ranvier-Role", role)
+                .send()
+                .await
+                .expect("request");
+            (response.status(), response.text().await.expect("body"))
+        }
+        for include_fault in [false, true] {
+            let (port, listener) = reserve_listener();
+            let inspector = Inspector::new(Schematic::new("fulfillment"), port)
+                .with_mode("dev")
+                .with_auth_enforcement(true)
+                .with_state_inspector(Arc::new(DiagnosisFixture))
+                .with_diagnosis_fault_payload(include_fault)
+                .with_rerun_safe_steps(["ChargePayment"]);
+            let handle = tokio::spawn(async move {
+                let _ = inspector.serve_with_listener(listener).await;
+            });
+            wait_ready(port).await;
+
+            // Viewers cannot read either endpoint.
+            for path in ["/api/v1/open", "/api/v1/diagnosis/ord-3"] {
+                let (status, _) = get(port, path, "viewer").await;
+                assert_eq!(status, reqwest::StatusCode::FORBIDDEN, "{path}");
+            }
+
+            let (status, body) =
+                get(port, "/api/v1/open?limit=2&older_than_ms=1000", "operator").await;
+            assert_eq!(status, reqwest::StatusCode::OK);
+            let body: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(body["kind"], "inspector.open.v1");
+            assert_eq!(body["circuit"], "fulfillment");
+            assert_eq!(body["traces"][0]["limit_seen"], 2);
+            assert_eq!(body["traces"][0]["age_seen"], 1000);
+            assert!(body["next_cursor"].is_null());
+
+            for (cursor, status, code) in [
+                (
+                    "unsupported",
+                    reqwest::StatusCode::NOT_IMPLEMENTED,
+                    "open_list_unsupported",
+                ),
+                (
+                    "down",
+                    reqwest::StatusCode::SERVICE_UNAVAILABLE,
+                    "state_store_unavailable",
+                ),
+            ] {
+                let (got, body) =
+                    get(port, &format!("/api/v1/open?cursor={cursor}"), "operator").await;
+                assert_eq!(got, status);
+                assert!(!body.contains("fixture-secret"), "{body}");
+                let body: Value = serde_json::from_str(&body).unwrap();
+                assert_eq!(body["kind"], "inspector.open.error.v1");
+                assert_eq!(body["error"], code);
+            }
+
+            let (status, body) = get(port, "/api/v1/diagnosis/ord-3", "operator").await;
+            assert_eq!(status, reqwest::StatusCode::OK);
+            assert!(
+                !body.contains("fixture-secret-key"),
+                "secret leaked: {body}"
+            );
+            let body: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(body["kind"], "ranvier.diagnosis.v1");
+            assert_eq!(
+                body["rerun_safe_seen"],
+                serde_json::json!(["ChargePayment"])
+            );
+            if include_fault {
+                assert_eq!(body["fault"]["Unknown"], "HTTP 504");
+            } else {
+                assert!(body["fault"].is_null());
+            }
+
+            let (status, body) = get(port, "/api/v1/diagnosis/missing", "operator").await;
+            assert_eq!(status, reqwest::StatusCode::NOT_FOUND);
+            let body: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(body["kind"], "inspector.diagnosis.error.v1");
+            assert_eq!(body["error"], "trace_not_found");
+            handle.abort();
+        }
     }
 
     #[tokio::test]

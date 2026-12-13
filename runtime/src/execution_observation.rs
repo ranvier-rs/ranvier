@@ -877,6 +877,12 @@ impl PersistenceStore for ObservedStore {
         call.finish(&result);
         result
     }
+    /// A read for operators, not part of the execution: it does not change
+    /// the execution's durability report. Forwarded so a wrapped store does
+    /// not silently report "unsupported".
+    async fn list_open(&self, query: OpenTraceQuery) -> anyhow::Result<OpenTracePage> {
+        self.inner.list_open(query).await
+    }
 }
 
 #[derive(Clone)]
