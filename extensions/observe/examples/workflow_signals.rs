@@ -99,14 +99,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             inner: backing.clone(),
             lose: Mutex::new(Some(PersistenceEventType::Intent)),
         });
-        let first = axon.execute(1, &(), &mut bus(store.clone(), "wf-linked")).await;
+        let first = axon
+            .execute(1, &(), &mut bus(store.clone(), "wf-linked"))
+            .await;
         let second = axon.execute(1, &(), &mut bus(store, "wf-linked")).await;
         let trace = backing.load("wf-linked").await.unwrap().unwrap();
         let traceparents: Vec<String> = trace
             .events
             .iter()
             .filter(|e| e.event_type == PersistenceEventType::Enter)
-            .filter_map(|e| e.payload.as_ref()?.get("traceparent")?.as_str().map(str::to_owned))
+            .filter_map(|e| {
+                e.payload
+                    .as_ref()?
+                    .get("traceparent")?
+                    .as_str()
+                    .map(str::to_owned)
+            })
             .collect();
         let linked = matches!(first, ExecutionReport::BlockedBeforeEffect { .. })
             && matches!(second, ExecutionReport::Recorded { .. })
@@ -116,7 +124,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             inner: InMemoryPersistenceStore::new(),
             lose: Mutex::new(Some(PersistenceEventType::Result)),
         });
-        let third = axon.execute(1, &(), &mut bus(lossy, "wf-unconfirmed")).await;
+        let third = axon
+            .execute(1, &(), &mut bus(lossy, "wf-unconfirmed"))
+            .await;
         let unconfirmed = matches!(third, ExecutionReport::Unconfirmed { .. });
         ((linked, traceparents), unconfirmed)
     }

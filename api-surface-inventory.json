@@ -12,26 +12,27 @@
     57
   ],
   "input_sha256": {
-    ".ranvier-api-policy.json": "4ee0316ff5443e41024cb901f708de70ee8e6e03b76d12c1e51c4f842bfc1f2f",
-    "Cargo.toml": "542471a39a6a0fa560cdc5b211b8c35a434eca2f93029e5ef016c6e8e1754b8b",
+    ".ranvier-api-policy.json": "345244d727fb8ac5145887a7601a70342d97b891e00e3321c520ec0141359849",
+    "Cargo.toml": "b7a6cf26e5fb7a1972b825476864b1ddb3d350b68d57a7b996c93e8dea716573",
     "core/Cargo.toml": "4d84b4b6d2a3d5b159ca761860b88cfbbf08951ab4300c673898996a14cb6103",
     "extensions/audit/Cargo.toml": "6e09af66c9c4a531dc07b2ec8ff91254b668df48148f961e13b801f3a04a8cb4",
     "extensions/compliance/Cargo.toml": "5025bda54a8f191654967fa304692db1f4afd8a6cb10bf74c3e7e297c8e97be6",
     "extensions/inspector/Cargo.toml": "572eaf1cee37b8af22e201addf0c3c517d2efabb4a7a47abe8f7b4de52573b08",
+    "extensions/observe/Cargo.toml": "3e515dfbf591f4ea31a74075ba91fb6cc9bdacd56583ce45b51ef7b26e4d8e5d",
     "extensions/openapi/Cargo.toml": "ea7ef84621076edbf7d28987186e7a799b77fed57744a86059ca350a751c5c6c",
     "guard/Cargo.toml": "ef7800a506abbb9c6415f5a6f56e25cac68c3065965deb774f7d51b07b593e34",
     "http/Cargo.toml": "045783166f2e788271d057a648e6f61c7b37a9eb901a1b1d28a1aa8956912821",
-    "kit/Cargo.toml": "a2bf3d9988bd8975bce8b625db23b51be6973e0cf3004ef4cb749a35f84a30be",
+    "kit/Cargo.toml": "451f03305ce98ca89a703c4cadb3483da3d6cb0664765ed76de59a14350ff9cf",
     "macros/Cargo.toml": "1b947a14aab9f0e1d8d20a012c9d3b1421211a5e36662a4880dcc38eed54340d",
     "runtime/Cargo.toml": "7b8a8027f7ebd3c93cef74e35f6794374c188073cf52c927807926315b7128c2",
     "std/Cargo.toml": "593d63ae77471e9e7a1af5dcc57f387c89a7347040008c18c038edf3f9deceaf",
     "testing/Cargo.toml": "766be999d0769a8e03a57176d51105ca0d4145f846670bcbdb8acdbba4b8dff3"
   },
-  "product_crate_count": 12,
-  "public_item_count": 3016,
+  "product_crate_count": 13,
+  "public_item_count": 3073,
   "counts_by_stability": {
     "Deprecated": 150,
-    "Experimental": 2678,
+    "Experimental": 2735,
     "Stable Candidate": 188
   },
   "crates": [
@@ -48,6 +49,7 @@
         "http",
         "inspector",
         "openapi",
+        "otlp",
         "persistence-postgres",
         "persistence-redis",
         "schema",
@@ -55,20 +57,20 @@
         "streaming",
         "validation"
       ],
-      "public_item_count": 57,
+      "public_item_count": 58,
       "counts_by_kind": {
         "enum": 15,
         "function": 1,
-        "module": 10,
+        "module": 11,
         "proc_attribute": 4,
         "struct": 23,
         "trait": 4
       },
       "counts_by_stability": {
-        "Experimental": 46,
+        "Experimental": 47,
         "Stable Candidate": 11
       },
-      "facade_reexport_count": 55,
+      "facade_reexport_count": 56,
       "boundary_item_count": 0,
       "items": [
         {
@@ -384,6 +386,20 @@
           "kind": "enum",
           "origin": "facade-reexport",
           "target": "ranvier_core::Never",
+          "stability": "Experimental",
+          "owner": "developer-tooling",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "kit/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier::observe",
+          "kind": "module",
+          "origin": "facade-reexport",
+          "target": "ranvier_observe",
           "stability": "Experimental",
           "owner": "developer-tooling",
           "boundary": null,
@@ -30207,6 +30223,637 @@
       ]
     },
     {
+      "package": "ranvier-observe",
+      "crate_root": "ranvier_observe",
+      "version": "0.52.0",
+      "manifest": "extensions/observe/Cargo.toml",
+      "default_stability": "Experimental",
+      "owner": "security-ops",
+      "features": [
+        "default",
+        "otlp"
+      ],
+      "public_item_count": 43,
+      "counts_by_kind": {
+        "constant": 8,
+        "enum": 3,
+        "function": 11,
+        "module": 5,
+        "struct": 7,
+        "struct_field": 2,
+        "variant": 7
+      },
+      "counts_by_stability": {
+        "Experimental": 43
+      },
+      "facade_reexport_count": 0,
+      "boundary_item_count": 43,
+      "items": [
+        {
+          "path": "ranvier_observe",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::metrics",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/metrics.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::metrics::MAX_HISTOGRAM_BOUNDARIES",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/metrics.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::metrics::MAX_INSTRUMENTS",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/metrics.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::metrics::MAX_METERS",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/metrics.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::metrics::MAX_OBSERVABLE_ATTRIBUTE_BYTES",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/metrics.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::metrics::MAX_OBSERVABLE_ATTRIBUTES",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/metrics.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::metrics::MAX_OBSERVABLE_GROUPS",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/metrics.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::metrics::MAX_STREAM_SERIES",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/metrics.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::metrics::ProtectedMeterProvider",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/metrics.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::MAX_EXPORT_TIMEOUT",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::Protocol",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::Protocol::Grpc",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::Protocol::HttpProtobuf",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::Providers",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::Providers::build",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::Providers::metrics",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::Providers::shutdown",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::Providers::traces",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::Providers::tracing_layer",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::SampleRatio",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::SampleRatio::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::set_remote_parent",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::ShutdownSignal",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::ShutdownSignal::Metrics",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::ShutdownSignal::Traces",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::otlp::with_current_context",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::redaction",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/redaction.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::redaction::Mode",
+          "kind": "enum",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/redaction.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::redaction::Mode::Off",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/redaction.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::redaction::Mode::Public",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/redaction.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::redaction::Mode::Strict",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/redaction.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::redaction::Policy",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/redaction.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::redaction::Policy::metric_attributes",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/redaction.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::redaction::Policy::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/redaction.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::redaction::RedactingExporter",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/redaction.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::format_traceparent",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::OtelTraceContext",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::parse_traceparent",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::WorkflowMetricsLayer",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        },
+        {
+          "path": "ranvier_observe::workflow::WorkflowMetricsLayer::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": "operational-telemetry-adapter",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/observe/src/workflow.rs"
+          }
+        }
+      ]
+    },
+    {
       "package": "ranvier-openapi",
       "crate_root": "ranvier_openapi",
       "version": "0.52.0",
@@ -31238,21 +31885,21 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 734,
+      "public_item_count": 747,
       "counts_by_kind": {
-        "constant": 7,
+        "constant": 10,
         "enum": 88,
-        "function": 187,
-        "module": 18,
-        "struct": 133,
+        "function": 192,
+        "module": 19,
+        "struct": 135,
         "struct_field": 97,
-        "trait": 18,
+        "trait": 20,
         "type_alias": 9,
         "variant": 177
       },
       "counts_by_stability": {
         "Deprecated": 65,
-        "Experimental": 652,
+        "Experimental": 665,
         "Stable Candidate": 17
       },
       "facade_reexport_count": 0,
@@ -41894,6 +42541,188 @@
           "deprecation": null,
           "source": {
             "file": "runtime/src/testkit.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context::EFFECT_UNCONFIRMED",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context::METRIC_EVENT_TARGET",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context::PERSISTENCE_WRITE_UNCONFIRMED",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context::TraceContextHandle",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context::TraceContextHandle::from_arc",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context::TraceContextHandle::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context::TraceContextHandle::provider",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context::TraceContextProvider",
+          "kind": "trait",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context::TraceContextProvider::current_traceparent",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::trace_context::TraceContextProvider::link_previous",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/trace_context.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::TraceContextHandle",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "trace_context::TraceContextHandle",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::TraceContextProvider",
+          "kind": "trait",
+          "origin": "reexport",
+          "target": "trace_context::TraceContextProvider",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
           }
         },
         {
