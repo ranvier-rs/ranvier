@@ -15,26 +15,34 @@ Ranvier is a **Typed Decision Engine** — it orchestrates business logic throug
 | HTTP Security | `CookieJar` (RFC 6265), error masking, RFC 7807 | `ranvier-http` |
 | Observability | `Inspector` (Bearer auth, constant-time comparison) | `ranvier-inspector` |
 
-## Inspector Roles: Known Limitation
+## Inspector Roles and Principal Credentials
 
 The Inspector checks a role sent in the `X-Ranvier-Role` header (`viewer`,
-`operator`, `admin`). That role is declared by the client; it is not bound to
-the bearer token. Anyone holding the token can send any role, including
-`admin`, so roles do not separate privileges between holders of the same
-token. Internal endpoints (state, interventions, debug commands, the
-open-workflow list and diagnosis) are open to every token holder who claims
-`operator`.
+`operator`, `admin`). How far that role can be trusted depends on the
+credential the request authenticated with.
 
-Until per-principal credentials exist (planned before any remediation
-commands are added), separate privileges at the network edge:
+- **Principal credentials (recommended, 0.54+).** Register each user or agent
+  with `Inspector::with_principal_credential(principal, role, token)` or a
+  JSON file named by `RANVIER_INSPECTOR_PRINCIPALS_FILE`
+  (`[{"principal": "...", "role": "operator", "token": "..."}]`; tokens of at
+  least 16 bytes, unique). A request may claim a role up to its credential's
+  role; a higher claim gets 403 `role_exceeds_credential`, and no header means
+  the credential's role. The Inspector sets `X-Ranvier-Principal` to the
+  authenticated principal and removes any client-sent value. An unreadable or
+  invalid credential file fails closed: authentication stays on and no token
+  is accepted.
+- **Shared token (`with_bearer_token`, transition only).** The role is
+  declared by the client and is not bound to the token: anyone holding it can
+  claim any role, including `admin`, and no principal is recorded. The
+  Inspector logs a warning when the shared token is accepted in production,
+  and a later release will refuse it there. If you must keep it, put the
+  Inspector behind a reverse proxy that authenticates each user, **removes
+  any client-supplied `X-Ranvier-Role`**, sets the role for that user, and
+  is the only holder of the token.
 
-- Put the Inspector behind a reverse proxy that authenticates each user,
-  **removes any client-supplied `X-Ranvier-Role`**, and sets the role for
-  that user.
-- Give the bearer token only to the proxy, never to users or agents directly.
-- Keep `operator` and `admin` for people and tools you would let change
-  workflow state; operations agents using `ranvier ops mcp` need `operator`
-  for reads only.
+Keep `operator` and `admin` for people and tools you would let change
+workflow state; operations agents using `ranvier ops mcp` need `operator`
+for reads only.
 
 See `docs/03_guides/inspector_production.md` in the documentation repository
 for the full production setup.

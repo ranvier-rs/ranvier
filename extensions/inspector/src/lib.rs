@@ -1,5 +1,6 @@
 pub mod alert;
 pub mod auth;
+pub use auth::CredentialRole;
 pub mod breakpoint;
 pub mod lineage;
 pub mod metrics;
@@ -22,7 +23,7 @@ use axum::{
         rejection::JsonRejection,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, Method, StatusCode, header, request::Parts},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
@@ -871,9 +872,33 @@ impl Inspector {
 
     /// Configure Bearer token authentication for production deployments.
     pub fn with_bearer_token(mut self, token: impl Into<String>) -> Self {
-        self.bearer_auth = auth::BearerAuth {
-            token: auth::normalize_token(Some(token.into())),
-        };
+        self.bearer_auth.token = auth::normalize_token(Some(token.into()));
+        self
+    }
+
+    /// Bind a bearer token to a principal and the highest role it may use.
+    ///
+    /// A request with this token may send `X-Ranvier-Role` up to `role`
+    /// (a higher claim gets 403 `role_exceeds_credential`); without the header
+    /// it acts as `role`. The Inspector sets `X-Ranvier-Principal` to
+    /// `principal` for handlers and audit. Prefer this over the shared
+    /// `with_bearer_token`, whose holders can all claim any role.
+    ///
+    /// # Panics
+    /// If the principal is empty, the token is shorter than 16 bytes, or the
+    /// principal or token is already registered.
+    pub fn with_principal_credential(
+        mut self,
+        principal: impl Into<String>,
+        role: auth::CredentialRole,
+        token: impl Into<String>,
+    ) -> Self {
+        self.bearer_auth
+            .principals
+            .push(auth::PrincipalCredential::new(principal, role, token));
+        if let Err(reason) = auth::validate_principals(&self.bearer_auth.principals) {
+            panic!("invalid Inspector principal credential: {reason}");
+        }
         self
     }
 
@@ -1035,6 +1060,15 @@ impl Inspector {
         let surface_policy = self.surface_policy;
         let bearer_auth = self.bearer_auth.clone();
         let bearer_auth_enabled = bearer_auth.is_enabled();
+
+        if profile == RuntimeProfile::Production
+            && bearer_auth.token.is_some()
+            && bearer_auth.is_enabled()
+        {
+            tracing::warn!(
+                "Inspector accepts the shared bearer token in production: every holder can                  claim any X-Ranvier-Role and no principal is recorded. Move operators to                  Inspector::with_principal_credential() or RANVIER_INSPECTOR_PRINCIPALS_FILE;                  shared-token mode will be refused in production in a later release."
+            );
+        }
 
         // Auth policy enforcement: warn in release builds if no bearer token configured
         if !self.bearer_auth.is_enabled() && !self.allow_unauthenticated {
@@ -1455,20 +1489,45 @@ impl ValidatedInspector {
     }
 }
 
+/// Header the Inspector sets to the authenticated principal. Any client-sent
+/// value is removed first, so handlers and audit can trust it.
+pub const PRINCIPAL_HEADER: &str = "x-ranvier-principal";
+
 async fn require_bearer_auth(
     State(bearer_auth): State<auth::BearerAuth>,
-    headers: HeaderMap,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
     if request.method() == Method::OPTIONS {
         return next.run(request).await;
     }
 
-    match bearer_auth.validate(&headers) {
-        Ok(()) => next.run(request).await,
-        Err((status, body)) => (status, body).into_response(),
+    let authenticated = match bearer_auth.authenticate(request.headers()) {
+        Ok(authenticated) => authenticated,
+        Err((status, body)) => return (status, body).into_response(),
+    };
+    let headers = request.headers_mut();
+    headers.remove(PRINCIPAL_HEADER);
+    if let auth::Authenticated::Principal { principal, role } = &authenticated {
+        let claimed = headers
+            .get("x-ranvier-role")
+            .map(|value| value.to_str().unwrap_or("invalid"));
+        let role = match auth::BearerAuth::bound_role(claimed, *role) {
+            Ok(role) => role,
+            Err((status, body)) => return (status, body).into_response(),
+        };
+        headers.insert("x-ranvier-role", HeaderValue::from_static(role.as_str()));
+        match HeaderValue::from_str(principal) {
+            Ok(value) => {
+                headers.insert(PRINCIPAL_HEADER, value);
+            }
+            Err(_) => {
+                return policy_error(StatusCode::UNAUTHORIZED, "invalid_principal").into_response();
+            }
+        }
     }
+    request.extensions_mut().insert(authenticated);
+    next.run(request).await
 }
 
 fn default_public_projection(schematic: &Schematic) -> Value {
@@ -2577,6 +2636,8 @@ async fn get_healthz(State(state): State<InspectorState>) -> Json<Value> {
             "mode": profile_label(state.profile),
             "auth": {
                 "bearer_enabled": state.bearer_auth.is_enabled(),
+                "shared_token": state.bearer_auth.token.is_some(),
+                "principal_credentials": state.bearer_auth.principals.len(),
                 "allow_unauthenticated": state.allow_unauthenticated,
                 "role_header_enforced": state.auth_policy.enforce_headers,
                 "tenant_required_for_internal": state.auth_policy.require_tenant_for_internal
@@ -5802,5 +5863,135 @@ expires_on = "2099-01-02"
 
         sender.send("four".to_string()).unwrap();
         assert_eq!(receive_broadcast(&mut healthy).await.unwrap(), "four");
+    }
+
+    async fn serve_echo(auth: auth::BearerAuth) -> (u16, tokio::task::JoinHandle<()>) {
+        async fn echo(headers: HeaderMap) -> Json<Value> {
+            let get = |name: &str| {
+                headers
+                    .get(name)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned)
+            };
+            Json(serde_json::json!({
+                "role": get("x-ranvier-role"),
+                "principal": get(PRINCIPAL_HEADER),
+            }))
+        }
+        let (port, listener) = reserve_listener();
+        let app = Router::new()
+            .route("/echo", get(echo))
+            .layer(middleware::from_fn_with_state(auth, require_bearer_auth));
+        let handle = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        (port, handle)
+    }
+
+    async fn echo_call(
+        port: u16,
+        token: &str,
+        role: Option<&str>,
+        principal: Option<&str>,
+    ) -> (reqwest::StatusCode, Value) {
+        let mut request = reqwest::Client::new()
+            .get(format!("http://127.0.0.1:{port}/echo"))
+            .bearer_auth(token);
+        if let Some(role) = role {
+            request = request.header("x-ranvier-role", role);
+        }
+        if let Some(principal) = principal {
+            request = request.header(PRINCIPAL_HEADER, principal);
+        }
+        let response = request.send().await.unwrap();
+        let status = response.status();
+        (status, response.json::<Value>().await.unwrap())
+    }
+
+    #[tokio::test]
+    async fn principal_credential_binds_role_and_principal() {
+        let inspector = Inspector::new(Schematic::new("principals"), 0)
+            .with_bearer_token("shared-token-value")
+            .with_principal_credential(
+                "alice",
+                auth::CredentialRole::Operator,
+                "alice-token-0123456789",
+            )
+            .with_principal_credential(
+                "bob",
+                auth::CredentialRole::Viewer,
+                "bob-token-0123456789ab",
+            );
+        let (port, server) = serve_echo(inspector.bearer_auth.clone()).await;
+
+        // No role header: acts as the credential's role, principal set.
+        let (status, body) = echo_call(port, "alice-token-0123456789", None, None).await;
+        assert_eq!(status, reqwest::StatusCode::OK);
+        assert_eq!(body["role"], "operator");
+        assert_eq!(body["principal"], "alice");
+
+        // A lower claim is allowed; a spoofed principal header is replaced.
+        let (status, body) = echo_call(
+            port,
+            "alice-token-0123456789",
+            Some("viewer"),
+            Some("mallory"),
+        )
+        .await;
+        assert_eq!(status, reqwest::StatusCode::OK);
+        assert_eq!(body["role"], "viewer");
+        assert_eq!(body["principal"], "alice");
+
+        // A claim above the credential is refused.
+        let (status, body) = echo_call(port, "alice-token-0123456789", Some("admin"), None).await;
+        assert_eq!(status, reqwest::StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "role_exceeds_credential");
+        let (status, body) =
+            echo_call(port, "bob-token-0123456789ab", Some("operator"), None).await;
+        assert_eq!(status, reqwest::StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "role_exceeds_credential");
+
+        // Shared token still works during the transition, with no principal,
+        // and a client-sent principal header is stripped.
+        let (status, body) =
+            echo_call(port, "shared-token-value", Some("admin"), Some("mallory")).await;
+        assert_eq!(status, reqwest::StatusCode::OK);
+        assert_eq!(body["role"], "admin");
+        assert_eq!(body["principal"], Value::Null);
+
+        // Unknown token.
+        let (status, body) = echo_call(port, "nobody-token-0123456789", None, None).await;
+        assert_eq!(status, reqwest::StatusCode::UNAUTHORIZED);
+        assert_eq!(body["error"], "invalid_bearer_token");
+        server.abort();
+    }
+
+    #[test]
+    fn principal_credentials_are_validated() {
+        let ok =
+            |p: &str, t: &str| auth::PrincipalCredential::new(p, auth::CredentialRole::Admin, t);
+        assert!(auth::validate_principals(&[ok("a", "0123456789abcdef")]).is_ok());
+        assert!(auth::validate_principals(&[ok("a", "short")]).is_err());
+        assert!(auth::validate_principals(&[ok(" ", "0123456789abcdef")]).is_err());
+        assert!(
+            auth::validate_principals(&[ok("a", "0123456789abcdef"), ok("a", "0123456789abcdeg")])
+                .is_err()
+        );
+        assert!(
+            auth::validate_principals(&[ok("a", "0123456789abcdef"), ok("b", "0123456789abcdef")])
+                .is_err()
+        );
+        let debug = format!("{:?}", ok("a", "0123456789abcdef"));
+        assert!(!debug.contains("0123456789abcdef"));
+    }
+
+    #[test]
+    #[should_panic(expected = "invalid Inspector principal credential")]
+    fn principal_credential_builder_rejects_short_tokens() {
+        let _ = Inspector::new(Schematic::new("principals"), 0).with_principal_credential(
+            "alice",
+            auth::CredentialRole::Operator,
+            "short",
+        );
     }
 }
