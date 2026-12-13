@@ -2,7 +2,7 @@
 //!
 //! Enable with the `distributed` feature flag:
 //! ```toml
-//! ranvier-guard = { version = "0.53", features = ["distributed"] }
+//! ranvier-guard = { version = "0.54", features = ["distributed"] }
 //! ```
 //!
 //! Requires a running Redis instance. Set `REDIS_URL` environment variable

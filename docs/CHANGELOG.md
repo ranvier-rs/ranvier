@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.54.0] — 2026-12-14
+
 ### Changed
 - **Breaking — the shared Inspector token is refused in production (ranvier-inspector):** a Production-profile Inspector needs principal credentials (`with_principal_credential`, or `RANVIER_INSPECTOR_PRINCIPALS_FILE` read by `with_bearer_token_from_env`); without them it refuses to start (legacy path) or reports `INSPECTOR_AUTH_MISSING` (typed startup policy), and a request authenticated with the shared token gets 401 `shared_token_refused`. Development keeps accepting the shared token. Migrate each user, agent and proxy to its own credential before upgrading a production Inspector.
 - **Breaking — `Intervention` and `InterventionEvent` gained fields/variants (ranvier-runtime, ranvier-core):** struct literals of `Intervention` must add `operator` (or `None`); exhaustive matches on `InterventionEvent` must handle `OperatorAction`; `ranvier_inspector::auth::Authenticated::Principal` has an `agent` field. PostgreSQL stores need one `ensure_schema()` call with 0.54, which adds the nullable `interventions.operator` column (existing rows stay valid; a 0.53 binary ignores the column). Until then the store refuses with a message naming the column.
