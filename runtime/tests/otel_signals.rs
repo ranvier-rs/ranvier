@@ -368,7 +368,7 @@ async fn each_run_records_its_traceparent_and_a_resume_links_earlier_runs() {
 
 #[tokio::test]
 async fn trace_with_traceparents_resumes_without_a_provider() {
-    // What a 0.52 reader sees: the extra key is ignored and the input matches.
+    // What an older reader sees: the extra key is ignored and the input matches.
     let calls: Vec<_> = (0..2).map(|_| Arc::new(AtomicUsize::new(0))).collect();
     let axon = Axon::<u32, u32, String>::new("otel-compat")
         .then(AddOne(calls[0].clone()))

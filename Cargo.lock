@@ -3325,7 +3325,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "async-trait",
  "http 1.4.2",
@@ -3347,7 +3347,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-audit"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3366,7 +3366,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-bench"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "actix-rt",
  "actix-web",
@@ -3394,7 +3394,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-compliance"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "chrono",
  "serde",
@@ -3404,7 +3404,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-core"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "ahash",
  "anyhow",
@@ -3483,7 +3483,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-guard"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "async-trait",
  "flate2",
@@ -3499,7 +3499,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-http"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "anyhow",
  "askama",
@@ -3540,7 +3540,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-inspector"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "async-trait",
  "axum 0.7.9",
@@ -3563,7 +3563,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-macros"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -3575,7 +3575,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-observe"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3594,7 +3594,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-openapi"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "http 1.4.2",
  "ranvier-core",
@@ -3607,7 +3607,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-runtime"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3630,7 +3630,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-std"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3647,7 +3647,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-test"
-version = "0.52.0"
+version = "0.53.0"
 dependencies = [
  "futures-util",
  "ranvier-core",

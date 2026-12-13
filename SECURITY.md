@@ -15,6 +15,30 @@ Ranvier is a **Typed Decision Engine** — it orchestrates business logic throug
 | HTTP Security | `CookieJar` (RFC 6265), error masking, RFC 7807 | `ranvier-http` |
 | Observability | `Inspector` (Bearer auth, constant-time comparison) | `ranvier-inspector` |
 
+## Inspector Roles: Known Limitation
+
+The Inspector checks a role sent in the `X-Ranvier-Role` header (`viewer`,
+`operator`, `admin`). That role is declared by the client; it is not bound to
+the bearer token. Anyone holding the token can send any role, including
+`admin`, so roles do not separate privileges between holders of the same
+token. Internal endpoints (state, interventions, debug commands, the
+open-workflow list and diagnosis) are open to every token holder who claims
+`operator`.
+
+Until per-principal credentials exist (planned before any remediation
+commands are added), separate privileges at the network edge:
+
+- Put the Inspector behind a reverse proxy that authenticates each user,
+  **removes any client-supplied `X-Ranvier-Role`**, and sets the role for
+  that user.
+- Give the bearer token only to the proxy, never to users or agents directly.
+- Keep `operator` and `admin` for people and tools you would let change
+  workflow state; operations agents using `ranvier ops mcp` need `operator`
+  for reads only.
+
+See `docs/03_guides/inspector_production.md` in the documentation repository
+for the full production setup.
+
 ## Authentication Patterns
 
 ### Transition-Based (Recommended)
