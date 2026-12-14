@@ -79,7 +79,7 @@ async fn auth_middleware(
 
     let token_data = decode::<Claims>(
         token,
-        &DecodingKey::from_secret(state.secret.as_bytes()),
+        &DecodingKey::from_secret(state.secret.as_bytes()).expect("valid HMAC secret"),
         &validation,
     )
     .map_err(|_| StatusCode::UNAUTHORIZED)?;
@@ -119,7 +119,7 @@ fn generate_bench_token(secret: &str) -> anyhow::Result<String> {
     let token = encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(secret.as_bytes()),
+        &EncodingKey::from_secret(secret.as_bytes()).expect("valid HMAC secret"),
     )?;
 
     Ok(token)

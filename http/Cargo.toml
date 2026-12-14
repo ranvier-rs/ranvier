@@ -29,7 +29,7 @@ ranvier-runtime = { workspace = true }
 tokio = { workspace = true }
 async-trait = { workspace = true }
 futures-util = { workspace = true }
-tokio-tungstenite = "0.24"
+tokio-tungstenite = "0.30"
 
 # HTTP Stack (Hyper 1.0 native — no tower/tower-http)
 hyper = { workspace = true }
@@ -48,7 +48,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 schemars = { workspace = true }
 serde_urlencoded = "0.7"
-validator = { version = "0.20", features = ["derive"], optional = true }
+validator = { version = "0.21", features = ["derive"], optional = true }
 base64 = "0.22"
 sha1 = "0.10"
 async-stream = "0.3.6"
@@ -58,7 +58,7 @@ h3 = { version = "0.0.8", optional = true }
 h3-quinn = { version = "0.0.10", optional = true }
 rustls = { version = "0.23", optional = true }
 tokio-rustls = { version = "0.26", optional = true }
-rcgen = { version = "0.13", optional = true }
+rcgen = { version = "0.14", optional = true }
 askama = { version = "0.16", optional = true, default-features = false, features = ["std"] }
 
 [dev-dependencies]

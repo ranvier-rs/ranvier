@@ -938,7 +938,7 @@ async fn authenticate(req: Request, bus: &mut Bus) -> Outcome<Request, AuthError
 
     // JWT 검증
     let secret = std::env::var("JWT_SECRET").expect("JWT_SECRET not set");
-    let key = DecodingKey::from_secret(secret.as_bytes());
+    let key = DecodingKey::from_secret(secret.as_bytes()).expect("JWT_SECRET is a valid HMAC key");
     let claims = match decode::<Claims>(token, &key, &Validation::default()) {
         Ok(data) => data.claims,
         Err(e) => return Outcome::fault(AuthError::InvalidToken(e.to_string())),

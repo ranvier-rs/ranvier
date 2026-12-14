@@ -1,8 +1,9 @@
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use ranvier_core::Never;
 use ranvier_core::prelude::*;
 use ranvier_macros::transition;
 use ranvier_runtime::prelude::*;
+use std::hint::black_box;
 
 #[transition]
 async fn increment(input: i64) -> Outcome<i64, Never> {

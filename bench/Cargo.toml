@@ -21,7 +21,7 @@ tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 schemars = { workspace = true }
-jsonwebtoken = "9"
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 async-trait = "0.1"
 anyhow = { workspace = true }
 http = { workspace = true }
@@ -32,11 +32,11 @@ axum = "0.8"
 # Without cookies: actix-web 4.x pins cookie 0.16 (RUSTSEC-2026-0594), and the benchmarks use no cookies.
 actix-web = { version = "4", default-features = false, features = ["macros", "compress-brotli", "compress-gzip", "compress-zstd", "unicode", "compat", "ws"] }
 actix-rt = "2"
-reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+reqwest = { version = "0.13", features = ["json", "rustls"] }
 clap = { version = "4.4", features = ["derive"] }
 
 [dev-dependencies]
-criterion = { version = "0.5", features = ["async_tokio"] }
+criterion = { version = "0.8", features = ["async_tokio"] }
 
 [[bench]]
 name = "axon_latency"

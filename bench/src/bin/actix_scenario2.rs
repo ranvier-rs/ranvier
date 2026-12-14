@@ -32,7 +32,8 @@ async fn protected_handler(req: HttpRequest) -> HttpResponse {
 
     let token_data = match decode::<Claims>(
         token,
-        &DecodingKey::from_secret(b"bench-secret-key-for-hs256-32-bytes"),
+        &DecodingKey::from_secret(b"bench-secret-key-for-hs256-32-bytes")
+            .expect("valid HMAC secret"),
         &validation,
     ) {
         Ok(data) => data,
@@ -80,7 +81,7 @@ fn generate_bench_token(secret: &str) -> anyhow::Result<String> {
     let token = encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(secret.as_bytes()),
+        &EncodingKey::from_secret(secret.as_bytes()).expect("valid HMAC secret"),
     )?;
 
     Ok(token)

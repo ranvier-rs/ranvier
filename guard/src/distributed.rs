@@ -336,7 +336,7 @@ impl<T> DistributedRateLimitGuard<T> {
         let client = redis::Client::open(config.redis_url.as_str())
             .map_err(|error| format!("Redis connection configuration error: {error}"))?;
         let conn = client
-            .get_multiplexed_tokio_connection()
+            .get_multiplexed_async_connection()
             .await
             .map_err(|error| format!("Redis connect error: {error}"))?;
 
@@ -491,7 +491,7 @@ where
 
         let mut backend = self.backend.lock().await;
         if backend.connection.is_none() {
-            match backend.client.get_multiplexed_tokio_connection().await {
+            match backend.client.get_multiplexed_async_connection().await {
                 Ok(connection) => backend.connection = Some(connection),
                 Err(error) => {
                     drop(backend);
@@ -525,7 +525,7 @@ return {count, 0}
                 .await
             }
             None => Err(redis::RedisError::from((
-                redis::ErrorKind::IoError,
+                redis::ErrorKind::Io,
                 "Redis connection unavailable after reconnect",
             ))),
         };
@@ -577,7 +577,7 @@ mod tests {
     }
 
     fn redis_error() -> redis::RedisError {
-        redis::RedisError::from((redis::ErrorKind::IoError, "simulated Redis backend failure"))
+        redis::RedisError::from((redis::ErrorKind::Io, "simulated Redis backend failure"))
     }
 
     #[test]
@@ -746,7 +746,7 @@ mod tests {
         }
 
         let client = redis::Client::open(redis_url.as_str()).unwrap();
-        let mut connection = client.get_multiplexed_tokio_connection().await.unwrap();
+        let mut connection = client.get_multiplexed_async_connection().await.unwrap();
         let cardinality: u64 = redis::cmd("ZCARD")
             .arg(&key)
             .query_async(&mut connection)

@@ -40,7 +40,7 @@ impl Http3Config {
         let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()])?;
 
         let cert_der = cert.cert.der().to_vec();
-        let key_der = cert.key_pair.serialize_der();
+        let key_der = cert.signing_key.serialize_der();
 
         Ok(Self {
             bind_addr,

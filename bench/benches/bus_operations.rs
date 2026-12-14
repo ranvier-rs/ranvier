@@ -1,5 +1,6 @@
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use ranvier_core::prelude::*;
+use std::hint::black_box;
 
 fn bench_bus_insert_read_1(c: &mut Criterion) {
     c.bench_function("bus_insert_read_1_type", |b| {

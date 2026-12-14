@@ -1125,10 +1125,10 @@ impl WebSocketEvent {
 
     fn into_wire_message(self) -> WsWireMessage {
         match self {
-            Self::Text(value) => WsWireMessage::Text(value),
-            Self::Binary(value) => WsWireMessage::Binary(value),
-            Self::Ping(value) => WsWireMessage::Ping(value),
-            Self::Pong(value) => WsWireMessage::Pong(value),
+            Self::Text(value) => WsWireMessage::Text(value.into()),
+            Self::Binary(value) => WsWireMessage::Binary(value.into()),
+            Self::Ping(value) => WsWireMessage::Ping(value.into()),
+            Self::Pong(value) => WsWireMessage::Pong(value.into()),
             Self::Close => WsWireMessage::Close(None),
         }
     }
@@ -6031,7 +6031,7 @@ mod tests {
         let generated = rcgen::generate_simple_self_signed(vec!["localhost".to_string()])
             .expect("generate TLS fixture");
         fs::write(&certificate_path, generated.cert.pem()).expect("write certificate fixture");
-        fs::write(&private_key_path, generated.key_pair.serialize_pem())
+        fs::write(&private_key_path, generated.signing_key.serialize_pem())
             .expect("write private key fixture");
 
         let result = build_tls_acceptor(
@@ -6247,7 +6247,7 @@ mod tests {
         assert_eq!(echo_text, WsClientMessage::Text("echo:hello".into()));
 
         client
-            .send(WsClientMessage::Binary(vec![1, 2, 3, 4]))
+            .send(WsClientMessage::Binary(vec![1, 2, 3, 4].into()))
             .await
             .expect("send binary");
         let echo_binary = client
@@ -6255,7 +6255,10 @@ mod tests {
             .await
             .expect("echo binary frame")
             .expect("echo binary frame ok");
-        assert_eq!(echo_binary, WsClientMessage::Binary(vec![1, 2, 3, 4]));
+        assert_eq!(
+            echo_binary,
+            WsClientMessage::Binary(vec![1, 2, 3, 4].into())
+        );
 
         client.close(None).await.expect("close websocket");
 

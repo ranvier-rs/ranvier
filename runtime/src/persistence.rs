@@ -1540,8 +1540,8 @@ pub const REDIS_RECONNECT_RETRIES: usize = 2;
 #[cfg(feature = "persistence-redis")]
 pub fn redis_connection_config() -> redis::aio::ConnectionManagerConfig {
     redis::aio::ConnectionManagerConfig::new()
-        .set_connection_timeout(REDIS_CONNECTION_TIMEOUT)
-        .set_response_timeout(REDIS_RESPONSE_TIMEOUT)
+        .set_connection_timeout(Some(REDIS_CONNECTION_TIMEOUT))
+        .set_response_timeout(Some(REDIS_RESPONSE_TIMEOUT))
         .set_number_of_retries(REDIS_RECONNECT_RETRIES)
 }
 

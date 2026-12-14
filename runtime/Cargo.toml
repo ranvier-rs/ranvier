@@ -30,11 +30,11 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
 sqlx = { workspace = true, optional = true }
-redis = { version = "0.29.5", optional = true, features = ["tokio-comp", "connection-manager"] }
+redis = { version = "1", optional = true, features = ["tokio-comp", "connection-manager"] }
 schemars = { workspace = true, optional = true }
 
 [dev-dependencies]
-criterion = { version = "0.5", features = ["html_reports", "async_tokio"] }
+criterion = { version = "0.8", features = ["html_reports", "async_tokio"] }
 tokio = { workspace = true, features = ["rt", "macros", "test-util"] }
 tracing-subscriber = { workspace = true }
 

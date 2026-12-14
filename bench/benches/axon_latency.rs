@@ -1,8 +1,9 @@
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use ranvier_core::Never;
 use ranvier_core::prelude::*;
 use ranvier_macros::transition;
 use ranvier_runtime::prelude::*;
+use std::hint::black_box;
 
 #[transition]
 async fn identity_logic(input: String) -> Outcome<String, Never> {
