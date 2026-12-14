@@ -18,7 +18,7 @@ xor-demo = []
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
-chrono = { workspace = true }
+ranvier-core = { workspace = true }
 tracing = { workspace = true }
 
 [lints]

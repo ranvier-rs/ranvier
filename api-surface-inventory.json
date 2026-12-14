@@ -13,10 +13,10 @@
   ],
   "input_sha256": {
     ".ranvier-api-policy.json": "64204272c5b10360473a62265f3c2050b5eb70877bbbf5174d970dd29c3e1d4a",
-    "Cargo.toml": "fc9b193cd19933c165f06f0bf89dbb61651f92e53c8ce1bf242a08a9bc31c8b0",
-    "core/Cargo.toml": "4d84b4b6d2a3d5b159ca761860b88cfbbf08951ab4300c673898996a14cb6103",
-    "extensions/audit/Cargo.toml": "6e09af66c9c4a531dc07b2ec8ff91254b668df48148f961e13b801f3a04a8cb4",
-    "extensions/compliance/Cargo.toml": "5025bda54a8f191654967fa304692db1f4afd8a6cb10bf74c3e7e297c8e97be6",
+    "Cargo.toml": "276007cf08ca286a79debf94ae740fa7ef84565cf2d6a36de9d67650cad3ae27",
+    "core/Cargo.toml": "9516ee83998ac7d1ca2e084c52389c5a7985be18a4e07290917bd35d8a9f0e06",
+    "extensions/audit/Cargo.toml": "baa7d31664194b2c1b287509897e1715b7e247825be5b3cc34e0a329787c2a52",
+    "extensions/compliance/Cargo.toml": "22caea940f0038307f69b4888638db6ef6cee84b8db0ab3026a03dc04e9cb772",
     "extensions/inspector/Cargo.toml": "335210c4f8a7873a28c697a6ab768789ab8e833228045e84adebf11fadb96c29",
     "extensions/observe/Cargo.toml": "b1d1ee8c725e341bf992d39a6603afd0adbf37ab07734b2240d54e2554008a31",
     "extensions/openapi/Cargo.toml": "ea7ef84621076edbf7d28987186e7a799b77fed57744a86059ca350a751c5c6c",
@@ -24,15 +24,15 @@
     "http/Cargo.toml": "045783166f2e788271d057a648e6f61c7b37a9eb901a1b1d28a1aa8956912821",
     "kit/Cargo.toml": "451f03305ce98ca89a703c4cadb3483da3d6cb0664765ed76de59a14350ff9cf",
     "macros/Cargo.toml": "1b947a14aab9f0e1d8d20a012c9d3b1421211a5e36662a4880dcc38eed54340d",
-    "runtime/Cargo.toml": "c22776cfac6df758af77b982bb9483cd90f0ccd308b861d1f696e1d609582e41",
+    "runtime/Cargo.toml": "a3fef6ccf5e65d4338a11dee3144c9dd055feba8c0b075fd9e02e8b05d814efc",
     "std/Cargo.toml": "593d63ae77471e9e7a1af5dcc57f387c89a7347040008c18c038edf3f9deceaf",
     "testing/Cargo.toml": "8049765410877e760d5171acdcc7b2b100c39263d2256ce66981e044735e8847"
   },
   "product_crate_count": 13,
-  "public_item_count": 3321,
+  "public_item_count": 3341,
   "counts_by_stability": {
     "Deprecated": 150,
-    "Experimental": 2981,
+    "Experimental": 3001,
     "Stable Candidate": 190
   },
   "crates": [
@@ -3872,23 +3872,23 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 721,
+      "public_item_count": 741,
       "counts_by_kind": {
         "assoc_type": 11,
         "constant": 4,
         "enum": 58,
-        "function": 216,
+        "function": 228,
         "macro": 3,
-        "module": 24,
+        "module": 29,
         "struct": 102,
         "struct_field": 149,
         "trait": 30,
-        "type_alias": 5,
+        "type_alias": 8,
         "variant": 119
       },
       "counts_by_stability": {
         "Deprecated": 25,
-        "Experimental": 560,
+        "Experimental": 580,
         "Stable Candidate": 136
       },
       "facade_reexport_count": 0,
@@ -13926,6 +13926,286 @@
           "deprecation": null,
           "source": {
             "file": "core/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::date",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::Date",
+          "kind": "type_alias",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::date::deserialize",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::date::serialize",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::Duration",
+          "kind": "type_alias",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::format_rfc3339",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::now",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::parse_date",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::parse_rfc3339",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::rfc3339",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::rfc3339::deserialize",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::rfc3339::option",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::rfc3339::option::deserialize",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::rfc3339::option::serialize",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::rfc3339::serialize",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::time",
+          "kind": "module",
+          "origin": "reexport",
+          "target": "time",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::Timestamp",
+          "kind": "type_alias",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::today",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::timestamp::unix_millis",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/timestamp.rs"
           }
         },
         {

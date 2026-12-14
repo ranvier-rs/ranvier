@@ -43,7 +43,7 @@ use crate::runtime_policy::{
     StartupPolicyProvider, StartupPolicyReport, StartupPolicyViolation, UnsafeAcknowledgement,
     evaluate_startup_policy, invalid_startup_policy,
 };
-use chrono::{NaiveDate, Utc};
+use crate::timestamp::{Date as NaiveDate, today};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
@@ -370,7 +370,7 @@ impl ResolvedRuntimeConfig {
             violations.extend(current_violations);
         }
         for acknowledgement in &self.acknowledgements {
-            violations.extend(acknowledgement.violations_on(Utc::now().date_naive()));
+            violations.extend(acknowledgement.violations_on(today()));
         }
         components.push(self.core_policy_report());
         evaluate_startup_policy(
@@ -591,7 +591,7 @@ fn parse_runtime_profile(
 fn parse_acknowledgements(
     inputs: Vec<UnsafeAcknowledgementInput>,
 ) -> (Vec<UnsafeAcknowledgement>, Vec<StartupPolicyViolation>) {
-    let today = Utc::now().date_naive();
+    let today = today();
     let mut acknowledgements = Vec::new();
     let mut violations = Vec::new();
     let mut seen_codes = HashSet::new();
@@ -668,9 +668,9 @@ fn parse_acknowledgement_date(
     field: PolicyField,
     violations: &mut Vec<StartupPolicyViolation>,
 ) -> Option<NaiveDate> {
-    raw.and_then(|value| match NaiveDate::parse_from_str(value, "%Y-%m-%d") {
-        Ok(date) => Some(date),
-        Err(_) => {
+    raw.and_then(|value| match crate::timestamp::parse_date(value) {
+        Some(date) => Some(date),
+        None => {
             violations.push(invalid_ack_field(field));
             None
         }

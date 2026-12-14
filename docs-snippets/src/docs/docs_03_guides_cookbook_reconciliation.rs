@@ -11,7 +11,7 @@ pub struct SourceRecord {
     pub id: String,
     pub reference: String,
     pub amount: rust_decimal::Decimal,
-    pub date: chrono::NaiveDate,
+    pub date: time::Date,
     pub description: String,
     pub source: String,  // "internal" or "external"
 }
@@ -49,7 +49,7 @@ pub struct ReconciliationReport {
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 fn exact_match(internal: &SourceRecord, external: &SourceRecord) -> f64 {
     if internal.reference == external.reference {
         1.0
@@ -64,7 +64,7 @@ fn exact_match(internal: &SourceRecord, external: &SourceRecord) -> f64 {
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 use strsim::{jaro_winkler, normalized_levenshtein};
 
 fn fuzzy_reference_match(internal: &SourceRecord, external: &SourceRecord) -> f64 {
@@ -80,7 +80,7 @@ fn fuzzy_reference_match(internal: &SourceRecord, external: &SourceRecord) -> f6
 mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 
@@ -104,9 +104,9 @@ fn amount_match(internal: &SourceRecord, external: &SourceRecord) -> f64 {
 mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 fn date_match(internal: &SourceRecord, external: &SourceRecord) -> f64 {
-    let diff = (internal.date - external.date).num_days().abs();
+    let diff = (internal.date - external.date).whole_days().abs();
     match diff {
         0 => 1.0,
         1 => 0.9,
@@ -122,7 +122,7 @@ fn date_match(internal: &SourceRecord, external: &SourceRecord) -> f64 {
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 fn fuzzy_reference_match(internal: &SourceRecord, external: &SourceRecord) -> f64 { todo!() }
 fn amount_match(internal: &SourceRecord, external: &SourceRecord) -> f64 { todo!() }
 fn date_match(internal: &SourceRecord, external: &SourceRecord) -> f64 { todo!() }
@@ -167,7 +167,7 @@ fn composite_score(
 mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MatchResult { pub internal: SourceRecord, pub external: Option<SourceRecord>, pub score: f64, pub classification: MatchClassification, pub reason: String }
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -310,7 +310,7 @@ impl Transition<ReconciliationInput, ReconciliationReport> for ReconcileTransiti
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MatchResult { pub internal: SourceRecord, pub external: Option<SourceRecord>, pub score: f64, pub classification: MatchClassification, pub reason: String }
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -357,7 +357,7 @@ let recon_pipeline = Axon::typed::<ReconciliationInput, String>("reconcile")
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MatchResult { pub internal: SourceRecord, pub external: Option<SourceRecord>, pub score: f64, pub classification: MatchClassification, pub reason: String }
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -434,7 +434,7 @@ impl Transition<ReconciliationReport, String> for GenerateCsvReport {
 mod b10 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MatchResult { pub internal: SourceRecord, pub external: Option<SourceRecord>, pub score: f64, pub classification: MatchClassification, pub reason: String }
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -514,7 +514,7 @@ let audited_recon = Axon::typed::<ReconciliationInput, String>("audited-recon")
 mod b11 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MatchResult { pub internal: SourceRecord, pub external: Option<SourceRecord>, pub score: f64, pub classification: MatchClassification, pub reason: String }
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -585,7 +585,7 @@ fn recon_csv_pipeline() -> Axon<ReconciliationInput, String, String, ()> {
 mod b12 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: chrono::NaiveDate, pub description: String, pub source: String }
+pub struct SourceRecord { pub id: String, pub reference: String, pub amount: rust_decimal::Decimal, pub date: time::Date, pub description: String, pub source: String }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MatchResult { pub internal: SourceRecord, pub external: Option<SourceRecord>, pub score: f64, pub classification: MatchClassification, pub reason: String }
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -622,7 +622,7 @@ mod tests {
                 id: "INT-001".into(),
                 reference: "INV-2026-001".into(),
                 amount: Decimal::new(10000, 2),
-                date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+                date: time::Date::from_calendar_date(2026, time::Month::March, 1).unwrap(),
                 description: "Monthly subscription".into(),
                 source: "internal".into(),
             },
@@ -630,7 +630,7 @@ mod tests {
                 id: "INT-002".into(),
                 reference: "INV-2026-002".into(),
                 amount: Decimal::new(25050, 2),
-                date: chrono::NaiveDate::from_ymd_opt(2026, 3, 5).unwrap(),
+                date: time::Date::from_calendar_date(2026, time::Month::March, 5).unwrap(),
                 description: "Enterprise upgrade".into(),
                 source: "internal".into(),
             },
@@ -643,7 +643,7 @@ mod tests {
                 id: "EXT-001".into(),
                 reference: "INV-2026-001".into(),
                 amount: Decimal::new(10000, 2),
-                date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+                date: time::Date::from_calendar_date(2026, time::Month::March, 1).unwrap(),
                 description: "Monthly subscription payment".into(),
                 source: "external".into(),
             },
@@ -652,7 +652,7 @@ mod tests {
                 id: "EXT-002".into(),
                 reference: "INV-2026-02".into(),  // missing trailing 0
                 amount: Decimal::new(25050, 2),
-                date: chrono::NaiveDate::from_ymd_opt(2026, 3, 6).unwrap(),  // 1 day off
+                date: time::Date::from_calendar_date(2026, time::Month::March, 6).unwrap(),  // 1 day off
                 description: "Enterprise upgrade".into(),
                 source: "external".into(),
             },
@@ -717,17 +717,17 @@ mod tests {
     #[test] #[ignore = "docs-snippets: compile-only"]
     fn test_date_match() {
         let d1 = SourceRecord {
-            date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+            date: time::Date::from_calendar_date(2026, time::Month::March, 1).unwrap(),
             ..sample_internal()[0].clone()
         };
         let d2 = SourceRecord {
-            date: chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+            date: time::Date::from_calendar_date(2026, time::Month::March, 1).unwrap(),
             ..sample_external()[0].clone()
         };
         assert_eq!(date_match(&d1, &d2), 1.0);
 
         let d3 = SourceRecord {
-            date: chrono::NaiveDate::from_ymd_opt(2026, 3, 2).unwrap(),
+            date: time::Date::from_calendar_date(2026, time::Month::March, 2).unwrap(),
             ..sample_external()[0].clone()
         };
         assert_eq!(date_match(&d1, &d3), 0.9);

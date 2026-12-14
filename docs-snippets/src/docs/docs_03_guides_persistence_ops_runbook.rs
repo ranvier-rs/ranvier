@@ -249,10 +249,10 @@ Ok(())
 #[rustfmt::skip]
 mod b09 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-use chrono::{Duration, Utc};
+use ranvier::core::timestamp::{now, unix_millis, Duration};
 use ranvier::prelude::*;
 async fn cleanup(idempotency_store: PostgresCompensationIdempotencyStore) -> anyhow::Result<()> {
-let cutoff_ms = (Utc::now() - Duration::days(30)).timestamp_millis();
+let cutoff_ms = unix_millis(now() - Duration::days(30));
 let purged = idempotency_store.purge_older_than_ms(cutoff_ms).await?;
 tracing::info!(purged_rows = purged, "idempotency cleanup complete");
 Ok(())

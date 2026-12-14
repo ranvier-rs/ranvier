@@ -4,7 +4,7 @@
 //! contribute typed observations and violations without making `ranvier-core`
 //! depend on HTTP, Guard, Inspector, Audit, or Runtime implementations.
 
-use chrono::NaiveDate;
+use crate::timestamp::Date as NaiveDate;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fmt;
@@ -383,7 +383,9 @@ pub(crate) struct AcknowledgementSummary {
     policy_code: StartupPolicyCode,
     id: String,
     owner: String,
+    #[serde(with = "crate::timestamp::date")]
     review_on: NaiveDate,
+    #[serde(with = "crate::timestamp::date")]
     expires_on: NaiveDate,
 }
 
@@ -548,7 +550,7 @@ mod tests {
     use super::*;
 
     fn date(value: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(value, "%Y-%m-%d").unwrap()
+        crate::timestamp::parse_date(value).unwrap()
     }
 
     #[test]

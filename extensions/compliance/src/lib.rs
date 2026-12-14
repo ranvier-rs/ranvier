@@ -1,6 +1,6 @@
 //! **Deprecated since 0.53.0.** `ranvier-compliance` is deprecated since 0.53.0 and will be removed after the deprecation window; use a dedicated data-protection library and your own redaction types. See the 0.53.0 CHANGELOG.
 #![allow(deprecated)]
-use chrono::{DateTime, Utc};
+use ranvier_core::timestamp::Timestamp;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 
@@ -447,7 +447,8 @@ pub struct ErasureRequest {
     /// Scope of erasure (e.g., "all", "transactions", specific table names).
     pub scope: Vec<String>,
     /// When the request was made.
-    pub timestamp: DateTime<Utc>,
+    #[serde(with = "ranvier_core::timestamp::rfc3339")]
+    pub timestamp: Timestamp,
     /// Optional reason for the request.
     pub reason: Option<String>,
 }
@@ -458,7 +459,7 @@ impl ErasureRequest {
             id,
             subject,
             scope,
-            timestamp: Utc::now(),
+            timestamp: ranvier_core::timestamp::now(),
             reason: None,
         }
     }
@@ -485,7 +486,8 @@ pub struct ErasureResult {
     /// Any scopes that could not be processed.
     pub failed_scopes: Vec<String>,
     /// When the erasure was completed.
-    pub completed_at: DateTime<Utc>,
+    #[serde(with = "ranvier_core::timestamp::rfc3339")]
+    pub completed_at: Timestamp,
 }
 
 /// Sink for processing data erasure requests.
@@ -551,7 +553,7 @@ impl ErasureSink for InMemoryErasureSink {
             success: true,
             records_erased: count,
             failed_scopes: Vec::new(),
-            completed_at: Utc::now(),
+            completed_at: ranvier_core::timestamp::now(),
         }
     }
 }

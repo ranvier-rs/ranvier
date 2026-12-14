@@ -8,8 +8,8 @@ pub mod transition;
 pub use transition::{AuditAction, AuditActor, AuditLog};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
 use ranvier_core::telemetry::InterventionEvent;
+use ranvier_core::timestamp::{Duration, Timestamp};
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -38,7 +38,8 @@ pub struct AuditEvent {
     /// Unique event identifier for correlation
     pub id: String,
     /// When did this occur?
-    pub timestamp: DateTime<Utc>,
+    #[serde(with = "ranvier_core::timestamp::rfc3339")]
+    pub timestamp: Timestamp,
     /// Who performed the action? (User, Service, System)
     pub actor: String,
     /// What was the action? (Create, Read, Update, Delete, Transition, etc.)
@@ -60,7 +61,7 @@ impl AuditEvent {
     pub fn new(id: String, actor: String, action: String, target: String) -> Self {
         Self {
             id,
-            timestamp: Utc::now(),
+            timestamp: ranvier_core::timestamp::now(),
             actor,
             action,
             target,
@@ -178,8 +179,8 @@ impl Default for AuditChain {
 /// Builder for filtering audit events by time range, event type, actor, or resource.
 #[derive(Debug, Clone, Default)]
 pub struct AuditQuery {
-    pub(crate) time_start: Option<DateTime<Utc>>,
-    pub(crate) time_end: Option<DateTime<Utc>>,
+    pub(crate) time_start: Option<Timestamp>,
+    pub(crate) time_end: Option<Timestamp>,
     pub(crate) action: Option<String>,
     pub(crate) actor: Option<String>,
     pub(crate) target: Option<String>,
@@ -191,7 +192,7 @@ impl AuditQuery {
     }
 
     /// Filter events within a time range (inclusive).
-    pub fn time_range(mut self, start: DateTime<Utc>, end: DateTime<Utc>) -> Self {
+    pub fn time_range(mut self, start: Timestamp, end: Timestamp) -> Self {
         self.time_start = Some(start);
         self.time_end = Some(end);
         self
@@ -303,7 +304,7 @@ impl RetentionPolicy {
     /// Apply this retention policy to a list of events, returning
     /// `(retained, expired)` event lists.
     pub fn apply(&self, events: &[AuditEvent]) -> (Vec<AuditEvent>, Vec<AuditEvent>) {
-        let now = Utc::now();
+        let now = ranvier_core::timestamp::now();
         let mut retained: Vec<AuditEvent> = events.to_vec();
         let mut expired: Vec<AuditEvent> = Vec::new();
 

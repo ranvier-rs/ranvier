@@ -877,10 +877,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link",
 ]
 
@@ -3350,7 +3348,6 @@ name = "ranvier-audit"
 version = "0.54.0"
 dependencies = [
  "async-trait",
- "chrono",
  "hex",
  "ranvier-core",
  "ring",
@@ -3359,6 +3356,7 @@ dependencies = [
  "sqlx",
  "tempfile",
  "thiserror 2.0.18",
+ "time",
  "tokio",
  "tracing",
  "uuid",
@@ -3396,7 +3394,7 @@ dependencies = [
 name = "ranvier-compliance"
 version = "0.54.0"
 dependencies = [
- "chrono",
+ "ranvier-core",
  "serde",
  "serde_json",
  "tracing",
@@ -3409,7 +3407,6 @@ dependencies = [
  "ahash",
  "anyhow",
  "async-trait",
- "chrono",
  "futures-core",
  "futures-util",
  "parking_lot",
@@ -3417,6 +3414,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.18",
+ "time",
  "tokio",
  "toml 0.8.23",
  "tracing",
@@ -3435,7 +3433,6 @@ dependencies = [
  "async-trait",
  "axum 0.8.9",
  "bytes",
- "chrono",
  "clap",
  "dotenvy",
  "futures",
@@ -3472,6 +3469,7 @@ dependencies = [
  "sqlx",
  "strsim",
  "thiserror 2.0.18",
+ "time",
  "tokio",
  "tower",
  "tower-http 0.6.11",
@@ -3612,7 +3610,6 @@ version = "0.54.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "chrono",
  "criterion",
  "futures-core",
  "futures-util",
@@ -4129,8 +4126,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da80ebcdb44571e86f03a2bdcb5532136a87397f366f38bbce64673fc5e6a450"
 dependencies = [
  "chrono",
- "clap",
- "dotenvy",
  "glob",
  "regex",
  "sea-schema",
@@ -4162,8 +4157,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "07c577f2959277e936c1d08109acd1e08fc36a95ef29ec028190ba82cad8f96e"
 dependencies = [
  "async-trait",
- "clap",
- "dotenvy",
  "sea-orm",
  "sea-orm-cli",
  "sea-schema",
@@ -4177,15 +4170,10 @@ version = "0.32.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a5d1c518eaf5eda38e5773f902b26ab6d5e9e9e2bb2349ca6c64cf96f80448c"
 dependencies = [
- "bigdecimal",
- "chrono",
  "inherent",
  "ordered-float",
- "rust_decimal",
  "sea-query-derive",
  "serde_json",
- "time",
- "uuid",
 ]
 
 [[package]]
@@ -4194,14 +4182,9 @@ version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b0019f47430f7995af63deda77e238c17323359af241233ec768aba1faea7608"
 dependencies = [
- "bigdecimal",
- "chrono",
- "rust_decimal",
  "sea-query",
  "serde_json",
  "sqlx",
- "time",
- "uuid",
 ]
 
 [[package]]
@@ -4535,9 +4518,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6798b1838b6a0f69c007c133b8df5866302197e404e8b6ee8ed3e3a5e68dc6"
 dependencies = [
  "base64 0.22.1",
- "bigdecimal",
  "bytes",
- "chrono",
  "crc",
  "crossbeam-queue",
  "either",
@@ -4553,7 +4534,6 @@ dependencies = [
  "memchr",
  "once_cell",
  "percent-encoding",
- "rust_decimal",
  "rustls",
  "serde",
  "serde_json",
@@ -4615,11 +4595,9 @@ checksum = "aa003f0038df784eb8fecbbac13affe3da23b45194bd57dba231c8f48199c526"
 dependencies = [
  "atoi",
  "base64 0.22.1",
- "bigdecimal",
  "bitflags",
  "byteorder",
  "bytes",
- "chrono",
  "crc",
  "digest 0.10.7",
  "dotenvy",
@@ -4640,7 +4618,6 @@ dependencies = [
  "percent-encoding",
  "rand 0.8.7",
  "rsa",
- "rust_decimal",
  "serde",
  "sha1 0.10.7",
  "sha2",
@@ -4662,10 +4639,8 @@ checksum = "db58fcd5a53cf07c184b154801ff91347e4c30d17a3562a635ff028ad5deda46"
 dependencies = [
  "atoi",
  "base64 0.22.1",
- "bigdecimal",
  "bitflags",
  "byteorder",
- "chrono",
  "crc",
  "dotenvy",
  "etcetera",
@@ -4680,10 +4655,8 @@ dependencies = [
  "log",
  "md-5",
  "memchr",
- "num-bigint",
  "once_cell",
  "rand 0.8.7",
- "rust_decimal",
  "serde",
  "serde_json",
  "sha2",
@@ -4704,7 +4677,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2d12fe70b2c1b4401038055f90f151b78208de1f9f89a7dbfd41587a10c3eea"
 dependencies = [
  "atoi",
- "chrono",
  "flume",
  "futures-channel",
  "futures-core",

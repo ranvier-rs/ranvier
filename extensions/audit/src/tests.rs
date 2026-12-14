@@ -36,7 +36,7 @@ async fn audit_logger_records_core_intervention_events() {
         ranvier_core::telemetry::InterventionEvent::ApplyIntervention {
             workflow_id: "trace-1".to_string(),
             node_id: "approve-order".to_string(),
-            timestamp: Utc::now(),
+            timestamp: ranvier_core::timestamp::now(),
             operator: "System".to_string(),
             reason: Some("target_step=2".to_string()),
         },
@@ -208,7 +208,7 @@ async fn query_filter_by_actor() {
 #[tokio::test]
 async fn query_filter_by_time_range() {
     let sink = InMemoryAuditSink::new();
-    let now = Utc::now();
+    let now = ranvier_core::timestamp::now();
 
     let mut old = AuditEvent::new("old".into(), "u".into(), "LOG".into(), "t".into());
     old.timestamp = now - Duration::hours(2);
@@ -295,7 +295,7 @@ async fn retention_max_count() {
 #[tokio::test]
 async fn retention_max_age() {
     let sink = InMemoryAuditSink::new();
-    let now = Utc::now();
+    let now = ranvier_core::timestamp::now();
 
     for i in 0..5 {
         let mut event =

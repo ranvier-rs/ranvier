@@ -1,5 +1,5 @@
 use crate::metadata::StepMetadata;
-use chrono::{DateTime, Utc};
+use crate::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -76,8 +76,12 @@ pub struct Schematic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// 생성 시각
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub generated_at: Option<DateTime<Utc>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::timestamp::rfc3339::option"
+    )]
+    pub generated_at: Option<Timestamp>,
     /// 노드 목록
     pub nodes: Vec<Node>,
     /// 엣지 목록
@@ -96,7 +100,7 @@ impl Default for Schematic {
             id: Uuid::new_v4().to_string(),
             name: String::new(),
             description: None,
-            generated_at: Some(Utc::now()),
+            generated_at: Some(crate::timestamp::now()),
             nodes: Vec::new(),
             edges: Vec::new(),
             workflow_version: None,

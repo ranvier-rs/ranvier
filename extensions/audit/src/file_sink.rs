@@ -92,10 +92,10 @@ impl FileAuditSink {
         let modified = metadata
             .modified()
             .map_err(|e| AuditError::Internal(e.to_string()))?;
-        let modified_date = chrono::DateTime::<chrono::Utc>::from(modified)
-            .format("%Y-%m-%d")
+        let modified_date = ranvier_core::timestamp::Timestamp::from(modified)
+            .date()
             .to_string();
-        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let today = ranvier_core::timestamp::today().to_string();
         if modified_date != today {
             self.rotate_file().await?;
         }
@@ -104,7 +104,7 @@ impl FileAuditSink {
 
     /// Rename the current log file with a date + sequence suffix.
     async fn rotate_file(&self) -> Result<(), AuditError> {
-        let date = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let date = ranvier_core::timestamp::today().to_string();
         let stem = self.path.to_string_lossy().to_string();
 
         // Find next available sequence number

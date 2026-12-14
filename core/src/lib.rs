@@ -55,6 +55,7 @@ pub mod synapse;
 pub mod telemetry;
 pub mod tenant;
 pub mod timeline;
+pub mod timestamp;
 pub mod transition;
 
 #[cfg(feature = "streaming")]

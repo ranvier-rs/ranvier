@@ -21,7 +21,7 @@
 
 use crate::{AuditError, AuditEvent, AuditQuery, AuditSink, RetentionPolicy};
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use ranvier_core::timestamp::{Timestamp, format_rfc3339, now};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Row};
 use std::collections::HashMap;
@@ -240,7 +240,7 @@ impl PostgresAuditSink {
 #[derive(Debug, Clone)]
 pub(crate) enum QueryParam {
     Text(String),
-    Timestamp(DateTime<Utc>),
+    Timestamp(Timestamp),
 }
 
 /// Convert a sqlx Row to an AuditEvent.
@@ -338,8 +338,8 @@ impl AuditSink for PostgresAuditSink {
         let mut conditions = Vec::new();
 
         if let Some(ref max_age) = policy.max_age {
-            let cutoff = Utc::now() - *max_age;
-            conditions.push(format!("timestamp < '{}'", cutoff.to_rfc3339()));
+            let cutoff = now() - *max_age;
+            conditions.push(format!("timestamp < '{}'", format_rfc3339(cutoff)));
         }
 
         if conditions.is_empty() && policy.max_count.is_none() {
@@ -371,7 +371,7 @@ impl AuditSink for PostgresAuditSink {
 
         // For max_age, delete old events
         if let Some(ref max_age) = policy.max_age {
-            let cutoff = Utc::now() - *max_age;
+            let cutoff = now() - *max_age;
             let delete_sql = format!("DELETE FROM {} WHERE timestamp < $1", self.table_name);
             sqlx::query(&delete_sql)
                 .bind(cutoff)
@@ -402,12 +402,12 @@ impl AuditQuery {
     }
 
     /// Access the time range start (for SQL building).
-    pub fn time_start(&self) -> Option<DateTime<Utc>> {
+    pub fn time_start(&self) -> Option<Timestamp> {
         self.time_start
     }
 
     /// Access the time range end (for SQL building).
-    pub fn time_end(&self) -> Option<DateTime<Utc>> {
+    pub fn time_end(&self) -> Option<Timestamp> {
         self.time_end
     }
 }
@@ -509,8 +509,8 @@ mod tests {
 
     #[test]
     fn build_where_time_range() {
-        let start = Utc::now() - chrono::Duration::hours(1);
-        let end = Utc::now();
+        let start = now() - ranvier_core::timestamp::Duration::hours(1);
+        let end = now();
         let query = AuditQuery::new().time_range(start, end);
         let (clause, params) = PostgresAuditSink::build_where_clause(&query);
         assert!(clause.contains("timestamp >= $1"));
@@ -520,8 +520,8 @@ mod tests {
 
     #[test]
     fn build_where_all_filters() {
-        let start = Utc::now() - chrono::Duration::hours(1);
-        let end = Utc::now();
+        let start = now() - ranvier_core::timestamp::Duration::hours(1);
+        let end = now();
         let query = AuditQuery::new()
             .action("UPDATE")
             .actor("service-a")

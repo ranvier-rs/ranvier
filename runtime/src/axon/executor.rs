@@ -921,7 +921,7 @@ where
                         let event = InterventionEvent::ApplyIntervention {
                             workflow_id: trace_id.clone(),
                             node_id: interv.target_node.clone(),
-                            timestamp: chrono::Utc::now(),
+                            timestamp: ranvier_core::timestamp::now(),
                             operator: interv
                                 .operator
                                 .clone()

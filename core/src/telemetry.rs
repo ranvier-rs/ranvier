@@ -137,14 +137,16 @@ pub enum InterventionEvent {
     ForceResume {
         workflow_id: String,
         node_id: String,
-        timestamp: chrono::DateTime<chrono::Utc>,
+        #[serde(with = "crate::timestamp::rfc3339")]
+        timestamp: crate::timestamp::Timestamp,
         operator: String,
         reason: Option<String>,
     },
     /// A workflow was manually failed.
     ForceFail {
         workflow_id: String,
-        timestamp: chrono::DateTime<chrono::Utc>,
+        #[serde(with = "crate::timestamp::rfc3339")]
+        timestamp: crate::timestamp::Timestamp,
         operator: String,
         reason: Option<String>,
     },
@@ -152,7 +154,8 @@ pub enum InterventionEvent {
     ApplyIntervention {
         workflow_id: String,
         node_id: String,
-        timestamp: chrono::DateTime<chrono::Utc>,
+        #[serde(with = "crate::timestamp::rfc3339")]
+        timestamp: crate::timestamp::Timestamp,
         operator: String,
         reason: Option<String>,
     },
@@ -164,7 +167,8 @@ pub enum InterventionEvent {
         action: String,
         /// Revision the action was decided on.
         revision: u64,
-        timestamp: chrono::DateTime<chrono::Utc>,
+        #[serde(with = "crate::timestamp::rfc3339")]
+        timestamp: crate::timestamp::Timestamp,
         /// Principal that requested the action.
         operator: String,
         /// Principal that approved it, when approval was required.
@@ -176,7 +180,8 @@ pub enum InterventionEvent {
         workflow_id: String,
         from_version: String,
         to_version: String,
-        timestamp: chrono::DateTime<chrono::Utc>,
+        #[serde(with = "crate::timestamp::rfc3339")]
+        timestamp: crate::timestamp::Timestamp,
     },
 }
 

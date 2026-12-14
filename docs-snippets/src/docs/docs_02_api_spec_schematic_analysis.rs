@@ -4,14 +4,14 @@
 #[rustfmt::skip]
 mod b01 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-use chrono::{DateTime, Utc};
+use ranvier::core::timestamp::Timestamp;
 use ranvier::core::schematic::{Edge, Node};
 pub struct Schematic {
     pub schema_version: String,
     pub id: String,
     pub name: String,
     pub description: Option<String>,
-    pub generated_at: Option<DateTime<Utc>>,
+    pub generated_at: Option<Timestamp>,
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
 }

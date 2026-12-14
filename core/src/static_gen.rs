@@ -7,8 +7,8 @@
 use crate::bus::Bus;
 use crate::outcome::Outcome;
 use crate::schematic::NodeKind;
+use crate::timestamp::Timestamp;
 use anyhow::Result;
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -105,7 +105,8 @@ pub struct StaticManifest {
     pub version: String,
 
     /// When this build was generated
-    pub generated_at: DateTime<Utc>,
+    #[serde(with = "crate::timestamp::rfc3339")]
+    pub generated_at: Timestamp,
 
     /// List of generated state entries
     pub states: Vec<StaticStateEntry>,
@@ -116,7 +117,7 @@ impl StaticManifest {
     pub fn new() -> Self {
         Self {
             version: env!("CARGO_PKG_VERSION").to_string(),
-            generated_at: Utc::now(),
+            generated_at: crate::timestamp::now(),
             states: Vec::new(),
         }
     }

@@ -331,9 +331,7 @@ mod tests {
     fn hash_event_deterministic() {
         let e1 = AuditEvent {
             id: "ev1".into(),
-            timestamp: chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
-                .unwrap()
-                .with_timezone(&chrono::Utc),
+            timestamp: ranvier_core::timestamp::parse_rfc3339("2026-01-01T00:00:00Z").unwrap(),
             actor: "alice".into(),
             action: "create".into(),
             target: "resource/1".into(),

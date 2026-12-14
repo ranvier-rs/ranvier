@@ -438,7 +438,7 @@ where
                     workflow_id: trace_id.to_string(),
                     action: plan.action.to_string(),
                     revision: actual,
-                    timestamp: chrono::Utc::now(),
+                    timestamp: ranvier_core::timestamp::now(),
                     operator: request
                         .operator
                         .clone()
@@ -537,7 +537,7 @@ where
             let event = InterventionEvent::ForceResume {
                 workflow_id: trace_id.to_string(),
                 node_id: target_node.to_string(),
-                timestamp: chrono::Utc::now(),
+                timestamp: ranvier_core::timestamp::now(),
                 operator: operator.unwrap_or("Inspector").to_string(),
                 reason: None,
             };
