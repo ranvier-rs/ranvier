@@ -2,8 +2,8 @@
   "schema_version": "2.0.0",
   "updated": "2026-11-23",
   "tools": {
-    "cargo_audit": "0.22.2",
-    "cargo_deny": "0.20.2",
+    "cargo_audit": "0.23.0",
+    "cargo_deny": "0.22.3",
     "rust": "1.95.0",
     "cargo": "1.95.0",
     "node_major": 24,

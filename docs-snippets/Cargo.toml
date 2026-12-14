@@ -31,7 +31,6 @@ ranvier-audit = { workspace = true, features = ["postgres"] }
 ranvier-compliance = { workspace = true }
 ranvier-inspector = { workspace = true }
 ranvier-openapi = { workspace = true }
-ranvier-test = { path = "../testing", features = ["streaming"] }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 bytes = { workspace = true }
@@ -57,12 +56,10 @@ actix-web = { version = "4", default-features = false, features = ["macros", "co
 async-graphql = "7"
 async-stream = "0.3"
 axum = "0.8"
-clap = { version = "4.4", features = ["derive"] }
 futures = "0.3"
 hex = "0.4"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 sea-orm = { version = "1.1", default-features = false, features = ["runtime-tokio-rustls", "sqlx-sqlite", "macros", "with-json"] }
-sea-orm-migration = { version = "1.1", default-features = false, features = ["runtime-tokio-rustls", "sqlx-sqlite"] }
 # Already in Cargo.lock as transitive dependencies; default features off so no
 # new crate or feature enters the lock.
 dotenvy = { version = "0.15", default-features = false }

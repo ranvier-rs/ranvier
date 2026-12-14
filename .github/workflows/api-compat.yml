@@ -48,7 +48,7 @@ jobs:
       # covered independently by CI's cross-platform compile matrix.
       - uses: dtolnay/rust-toolchain@1.95.0
       - uses: Swatinem/rust-cache@v2
-      - run: cargo install cargo-semver-checks --version 0.48.0 --locked
+      - run: cargo install cargo-semver-checks --version 0.52.0 --locked
       - run: node scripts/api_surface_inventory.mjs --check
       - run: node scripts/candidate_api_baseline.mjs --check
       - run: node scripts/candidate_compile_contract.mjs

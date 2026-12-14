@@ -55,8 +55,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install pinned scanners
         run: |
-          cargo install cargo-audit --version 0.22.2 --locked
-          cargo install cargo-deny --version 0.20.2 --locked
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo install cargo-deny --version 0.22.3 --locked
       - name: Validate publishable package boundary
         run: node scripts/publish_boundary.mjs --check
       - name: Negative policy self-test
