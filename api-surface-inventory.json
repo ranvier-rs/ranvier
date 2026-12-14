@@ -29,10 +29,10 @@
     "testing/Cargo.toml": "8049765410877e760d5171acdcc7b2b100c39263d2256ce66981e044735e8847"
   },
   "product_crate_count": 13,
-  "public_item_count": 3300,
+  "public_item_count": 3321,
   "counts_by_stability": {
     "Deprecated": 150,
-    "Experimental": 2960,
+    "Experimental": 2981,
     "Stable Candidate": 190
   },
   "crates": [
@@ -25461,19 +25461,19 @@
       "default_stability": "Experimental",
       "owner": "security-ops",
       "features": [],
-      "public_item_count": 424,
+      "public_item_count": 435,
       "counts_by_kind": {
         "constant": 5,
         "enum": 13,
-        "function": 133,
+        "function": 142,
         "module": 14,
         "struct": 46,
         "struct_field": 154,
-        "trait": 3,
-        "variant": 56
+        "trait": 4,
+        "variant": 57
       },
       "counts_by_stability": {
-        "Experimental": 424
+        "Experimental": 435
       },
       "facade_reexport_count": 0,
       "boundary_item_count": 0,
@@ -26053,6 +26053,20 @@
           }
         },
         {
+          "path": "ranvier_inspector::approval::approval_store_contract",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::approval::ApprovalError",
           "kind": "enum",
           "origin": "direct",
@@ -26179,6 +26193,20 @@
           }
         },
         {
+          "path": "ranvier_inspector::approval::ApprovalError::StoreUnavailable",
+          "kind": "variant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::approval::ApprovalQueue",
           "kind": "struct",
           "origin": "direct",
@@ -26263,6 +26291,76 @@
           }
         },
         {
+          "path": "ranvier_inspector::approval::ApprovalStore",
+          "kind": "trait",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalStore::insert",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalStore::pending",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalStore::remove",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::ApprovalStore::take",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::approval::DEFAULT_APPROVAL_TTL",
           "kind": "constant",
           "origin": "direct",
@@ -26307,6 +26405,20 @@
         {
           "path": "ranvier_inspector::approval::PendingApproval::action",
           "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::check_approval",
+          "kind": "function",
           "origin": "direct",
           "target": null,
           "stability": "Experimental",
@@ -26389,6 +26501,20 @@
           }
         },
         {
+          "path": "ranvier_inspector::approval::PendingApproval::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
           "path": "ranvier_inspector::approval::PendingApproval::plan",
           "kind": "struct_field",
           "origin": "direct",
@@ -26419,6 +26545,20 @@
         {
           "path": "ranvier_inspector::approval::PendingApproval::requested_by",
           "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/approval.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::approval::PendingApproval::to_request",
+          "kind": "function",
           "origin": "direct",
           "target": null,
           "stability": "Experimental",
@@ -27230,6 +27370,20 @@
         },
         {
           "path": "ranvier_inspector::Inspector::with_alert_dispatcher",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "security-ops",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "extensions/inspector/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_inspector::Inspector::with_approval_store",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -33257,14 +33411,14 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 876,
+      "public_item_count": 886,
       "counts_by_kind": {
         "assoc_const": 2,
         "constant": 12,
         "enum": 95,
-        "function": 216,
-        "module": 21,
-        "struct": 151,
+        "function": 221,
+        "module": 22,
+        "struct": 155,
         "struct_field": 148,
         "trait": 20,
         "type_alias": 9,
@@ -33272,7 +33426,7 @@
       },
       "counts_by_stability": {
         "Deprecated": 65,
-        "Experimental": 794,
+        "Experimental": 804,
         "Stable Candidate": 17
       },
       "facade_reexport_count": 0,
@@ -33290,6 +33444,118 @@
           "deprecation": null,
           "source": {
             "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::approval_store",
+          "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/approval_store.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::approval_store::PostgresApprovalStore",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/approval_store.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::approval_store::PostgresApprovalStore::ensure_schema",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/approval_store.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::approval_store::PostgresApprovalStore::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/approval_store.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::approval_store::PostgresApprovalStore::with_table_prefix",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/approval_store.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::approval_store::RedisApprovalStore",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/approval_store.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::approval_store::RedisApprovalStore::connect",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/approval_store.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::approval_store::RedisApprovalStore::with_prefix",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/approval_store.rs"
           }
         },
         {
@@ -40459,6 +40725,20 @@
           }
         },
         {
+          "path": "ranvier_runtime::PostgresApprovalStore",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "approval_store::PostgresApprovalStore",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_runtime::PostgresCompensationIdempotencyStore",
           "kind": "struct",
           "origin": "reexport",
@@ -41443,6 +41723,20 @@
           "kind": "type_alias",
           "origin": "reexport",
           "target": "crate::TypedAxon",
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::RedisApprovalStore",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "approval_store::RedisApprovalStore",
           "stability": "Experimental",
           "owner": "runtime-core",
           "boundary": null,

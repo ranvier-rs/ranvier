@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Shared approval stores (ranvier-inspector, ranvier-runtime):** `approval::ApprovalStore` decides where pending operator-action requests are kept; `Inspector::with_approval_store` sets it. The in-memory `ApprovalQueue` stays the default. ranvier-runtime adds `PostgresApprovalStore` (table `{prefix}_approvals`, `ensure_schema()`) and `RedisApprovalStore` (one key per request plus a sorted index): requests survive a restart and are shared by every Inspector instance on the same store, and approval checks and removes a request atomically (one transaction, one script), so it is applied once. `approval::approval_store_contract` checks a custom store.
+
+### Changed
+- `approval::ApprovalError` is `#[non_exhaustive]` and gained `StoreUnavailable` (`approval_store_unavailable`, 503). `PendingApproval` is serializable both ways; on approval the Inspector rebuilds the request from it (`to_request`) and applies the rerun-safe steps configured at that time.
+
 ---
 
 ## [0.54.0] — 2026-12-14

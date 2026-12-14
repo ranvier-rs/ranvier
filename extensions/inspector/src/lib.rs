@@ -778,6 +778,7 @@ pub struct Inspector {
     relay_state: Option<relay::RelayState>,
     bearer_auth: auth::BearerAuth,
     approval_ttl: std::time::Duration,
+    approval_store: Option<Arc<dyn approval::ApprovalStore>>,
     ops_surface: bool,
     allow_unauthenticated: bool,
     trace_registry_config: TraceRegistryConfig,
@@ -815,6 +816,7 @@ impl Inspector {
             relay_state: None,
             bearer_auth: auth::BearerAuth::default(),
             approval_ttl: approval::DEFAULT_APPROVAL_TTL,
+            approval_store: None,
             ops_surface: false,
             allow_unauthenticated: false,
             trace_registry_config: TraceRegistryConfig::default(),
@@ -1092,6 +1094,15 @@ impl Inspector {
         self
     }
 
+    /// Keep pending approval requests in `store` instead of this Inspector's
+    /// memory, so they survive a restart and are shared by every Inspector
+    /// instance that uses the same store (ranvier-runtime's
+    /// `PostgresApprovalStore` or `RedisApprovalStore`).
+    pub fn with_approval_store(mut self, store: Arc<dyn approval::ApprovalStore>) -> Self {
+        self.approval_store = Some(store);
+        self
+    }
+
     /// Explicitly allow running the Inspector without Bearer token authentication.
     ///
     /// In release builds, the Inspector will emit a warning at startup if no bearer
@@ -1297,7 +1308,11 @@ impl Inspector {
             redaction_policy: self.redaction_policy.clone(),
             state_inspector: self.state_inspector,
             diagnosis_request: self.diagnosis_request,
-            approvals: Arc::new(approval::ApprovalQueue::new(self.approval_ttl)),
+            approvals: self
+                .approval_store
+                .clone()
+                .unwrap_or_else(|| Arc::new(approval::ApprovalQueue::new(self.approval_ttl))),
+            approval_ttl: self.approval_ttl,
             dlq_reader: self.dlq_reader,
             relay_state: self.relay_state,
             bearer_auth: bearer_auth.clone(),
@@ -2260,8 +2275,11 @@ async fn api_post_action(
     };
     let needs_approval = plan["needs_approval"].as_bool().unwrap_or(true);
     if needs_approval || agent {
-        return match state.approvals.create(&trace_id, request, plan, epoch_ms()) {
-            Ok(pending) => {
+        let now = epoch_ms();
+        let pending =
+            approval::PendingApproval::new(&trace_id, &request, plan, now, state.approval_ttl);
+        return match state.approvals.insert(pending.clone(), now).await {
+            Ok(()) => {
                 tracing::info!(trace_id = %trace_id, approval_id = %pending.id, requested_by = %principal, "Inspector action waits for approval");
                 (
                     StatusCode::ACCEPTED,
@@ -2297,11 +2315,21 @@ async fn api_get_approvals(
     _access: RequireInternalAccess,
     State(state): State<InspectorState>,
 ) -> Response {
-    Json(serde_json::json!({
-        "kind": "inspector.approvals.v1",
-        "approvals": state.approvals.list(epoch_ms()),
-    }))
-    .into_response()
+    match state.approvals.pending(epoch_ms()).await {
+        Ok(approvals) => Json(serde_json::json!({
+            "kind": "inspector.approvals.v1",
+            "approvals": approvals,
+        }))
+        .into_response(),
+        Err(error) => (
+            error.status(),
+            Json(serde_json::json!({
+                "kind": "inspector.approval.error.v1",
+                "error": error.code(),
+            })),
+        )
+            .into_response(),
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -2321,10 +2349,15 @@ async fn api_post_approve(
         Ok(found) => found,
         Err(response) => return response,
     };
-    let pending = match state
-        .approvals
-        .take(&id, &approver, agent, &payload.hash, epoch_ms())
-    {
+    let taken = if agent {
+        Err(approval::ApprovalError::AgentCannotApprove)
+    } else {
+        state
+            .approvals
+            .take(&id, &approver, &payload.hash, epoch_ms())
+            .await
+    };
+    let pending = match taken {
         Ok(pending) => pending,
         Err(error) => {
             return (
@@ -2341,7 +2374,8 @@ async fn api_post_approve(
     let Some(inspector) = state.state_inspector.clone() else {
         return action_error_response(&pending.trace_id, ActionError::NotConfigured);
     };
-    let mut request = pending.request;
+    let mut request = pending.to_request();
+    request.rerun_safe = state.diagnosis_request.rerun_safe.clone();
     request.dry_run = false;
     request.approver = Some(approver.clone());
     match inspector.act(&pending.trace_id, &request).await {
@@ -2365,7 +2399,7 @@ async fn api_post_reject(
         Ok(found) => found,
         Err(response) => return response,
     };
-    match state.approvals.reject(&id) {
+    match state.approvals.remove(&id).await {
         Ok(pending) => {
             tracing::info!(trace_id = %pending.trace_id, approval_id = %id, by = %principal, "Inspector action request rejected");
             Json(serde_json::json!({
@@ -2659,7 +2693,8 @@ struct InspectorState {
     redaction_policy: TelemetryRedactionPolicy,
     state_inspector: Option<Arc<dyn StateInspector>>,
     diagnosis_request: DiagnoseRequest,
-    approvals: Arc<approval::ApprovalQueue>,
+    approvals: Arc<dyn approval::ApprovalStore>,
+    approval_ttl: std::time::Duration,
     dlq_reader: Option<Arc<dyn DlqReader>>,
     relay_state: Option<relay::RelayState>,
     bearer_auth: auth::BearerAuth,

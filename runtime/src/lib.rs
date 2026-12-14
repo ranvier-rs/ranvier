@@ -1,5 +1,7 @@
 #![allow(deprecated)]
 
+#[cfg(feature = "inspector")]
+pub mod approval_store;
 pub mod axon;
 pub mod closure_transition;
 pub mod cluster;
@@ -87,6 +89,10 @@ pub type TypedAxon<In, Out, Res = ()> = Axon<In, Out, ranvier_core::error::Ranvi
 /// required by `Axon`.
 pub type InfallibleAxon<In, Out, Res = ()> = Axon<In, Out, ranvier_core::Never, Res>;
 
+#[cfg(all(feature = "inspector", feature = "persistence-postgres"))]
+pub use approval_store::PostgresApprovalStore;
+#[cfg(all(feature = "inspector", feature = "persistence-redis"))]
+pub use approval_store::RedisApprovalStore;
 pub use axon::{
     Axon, ExecutionTerminal, ParallelBusPolicy, ParallelStrategy, SchematicExportRequest,
 };
