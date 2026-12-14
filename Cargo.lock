@@ -3953,6 +3953,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "ranvier-core",
+ "rustversion",
  "syn 2.0.119",
  "trybuild",
 ]
