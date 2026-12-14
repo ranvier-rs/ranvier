@@ -181,8 +181,8 @@ mod ordinary_expansion_tests {
                 assert_eq!(
                     attribute_count(attributes, expected_attribute),
                     1,
-                    "{generated_name} must contain exactly one {:?} attribute",
-                    expected_attribute.path(),
+                    "{generated_name} must contain exactly one {} attribute",
+                    quote::ToTokens::to_token_stream(expected_attribute.path()),
                 );
             }
         }
