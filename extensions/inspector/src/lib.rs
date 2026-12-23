@@ -11,18 +11,13 @@ pub use auth::CredentialRole;
 pub mod lineage;
 pub mod metrics;
 pub mod prometheus;
+mod server;
 pub mod stall;
 pub mod trace_store;
 
 use async_trait::async_trait;
-use axum::{
-    Json, Router,
-    extract::{FromRequestParts, Path as AxPath, Request, State},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
-    middleware::{self, Next},
-    response::{IntoResponse, Response},
-    routing::get,
-};
+use http::{HeaderMap, Request, StatusCode};
+use hyper::body::Incoming;
 use ranvier_core::cancellation::CancellationToken;
 use ranvier_core::config::ResolvedRuntimeConfig;
 use ranvier_core::event::DlqReader;
@@ -33,7 +28,11 @@ use ranvier_core::runtime_policy::{
 use ranvier_core::schematic::Schematic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use server::{
+    ApiRequest, Endpoint, HandlerResult, HttpResponse, Rejection, Surface, json, respond,
+};
 use std::collections::HashSet;
+use std::convert::Infallible;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -387,6 +386,7 @@ impl ActionError {
     }
 }
 
+use tower::{Layer as _, service_fn};
 use tower_http::cors::CorsLayer;
 use tracing::{Id, Subscriber};
 use tracing_subscriber::{
@@ -1015,71 +1015,26 @@ impl Inspector {
             trace_store: self.trace_store,
         };
 
-        let mut app = Router::new()
-            .route("/healthz", get(get_healthz))
-            .route("/schematic", get(get_schematic))
-            .route("/metrics", get(prometheus_metrics_handler));
-
-        if surface_policy.expose_internal {
-            app = app
-                .route("/api/v1/state/:trace_id", get(api_get_state))
-                .route(
-                    "/api/v1/state/:trace_id/resume",
-                    axum::routing::post(api_post_resume),
-                )
-                .route("/api/v1/dlq", get(api_get_dlq))
-                .route("/api/v1/stalls", get(api_get_stalls))
-                .route("/api/v1/traces/stored", get(api_get_stored_traces))
-                .route("/api/v1/lineage/:trace_id", get(api_get_lineage));
-        }
-
-        if surface_policy.expose_ops || surface_policy.expose_internal {
-            app = app
-                .route("/api/v1/open", get(api_get_open))
-                .route("/api/v1/diagnosis/:trace_id", get(api_get_diagnosis))
-                .route(
-                    "/api/v1/actions/:trace_id",
-                    axum::routing::post(api_post_action),
-                )
-                .route("/api/v1/approvals", get(api_get_approvals))
-                .route(
-                    "/api/v1/approvals/:id/approve",
-                    axum::routing::post(api_post_approve),
-                )
-                .route(
-                    "/api/v1/approvals/:id/reject",
-                    axum::routing::post(api_post_reject),
-                );
-        }
-
         let cors_layer = match profile {
             RuntimeProfile::Development => CorsLayer::permissive(),
             RuntimeProfile::Production => CorsLayer::new(),
         };
 
-        let app = app.layer(cors_layer);
-        let app = if bearer_auth_enabled {
-            app.layer(middleware::from_fn_with_state(
-                bearer_auth,
-                require_bearer_auth,
-            ))
-        } else {
-            app
-        };
-        let app = app.with_state(state);
         let addr = listener.local_addr()?;
         tracing::info!("Ranvier Inspector listening on http://{}", addr);
 
-        match lifecycle_token {
-            Some(token) => {
-                axum::serve(listener, app)
-                    .with_graceful_shutdown(async move {
-                        token.cancelled().await;
-                    })
-                    .await
-            }
-            None => axum::serve(listener, app).await,
+        let routes = service_fn(move |request: Request<Incoming>| {
+            let state = state.clone();
+            async move { Ok::<_, Infallible>(handle(&state, request).await) }
+        });
+        let app = cors_layer.layer(routes);
+        if bearer_auth_enabled {
+            let app = server::require_bearer_auth(bearer_auth, app);
+            server::serve(listener, app, lifecycle_token).await;
+        } else {
+            server::serve(listener, app, lifecycle_token).await;
         }
+        Ok(())
     }
 }
 
@@ -1251,44 +1206,67 @@ impl ValidatedInspector {
 /// value is removed first, so handlers and audit can trust it.
 pub const PRINCIPAL_HEADER: &str = "x-ranvier-principal";
 
-async fn require_bearer_auth(
-    State(bearer_auth): State<auth::BearerAuth>,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    if request.method() == Method::OPTIONS {
-        return next.run(request).await;
-    }
-
-    let authenticated = match bearer_auth.authenticate(request.headers()) {
-        Ok(authenticated) => authenticated,
-        Err((status, body)) => return (status, body).into_response(),
+/// Finds the route, checks access to it and runs its handler.
+async fn handle(state: &InspectorState, request: Request<Incoming>) -> HttpResponse {
+    let policy = state.surface_policy;
+    let served = |surface| match surface {
+        Surface::Public => true,
+        Surface::Internal => policy.expose_internal,
+        Surface::Ops => policy.expose_ops || policy.expose_internal,
     };
-    let headers = request.headers_mut();
-    headers.remove(PRINCIPAL_HEADER);
-    if let auth::Authenticated::Principal {
-        principal, role, ..
-    } = &authenticated
-    {
-        let claimed = headers
-            .get("x-ranvier-role")
-            .map(|value| value.to_str().unwrap_or("invalid"));
-        let role = match auth::BearerAuth::bound_role(claimed, *role) {
-            Ok(role) => role,
-            Err((status, body)) => return (status, body).into_response(),
-        };
-        headers.insert("x-ranvier-role", HeaderValue::from_static(role.as_str()));
-        match HeaderValue::from_str(principal) {
-            Ok(value) => {
-                headers.insert(PRINCIPAL_HEADER, value);
-            }
-            Err(_) => {
-                return policy_error(StatusCode::UNAUTHORIZED, "invalid_principal").into_response();
-            }
-        }
+    let route = match server::find_route(request.method(), request.uri().path(), served) {
+        Ok(route) => route,
+        Err(response) => return response,
+    };
+    let request = ApiRequest::new(request, route.parameter);
+    let result = match check_access(state, route.surface, &request) {
+        Ok(()) => dispatch(state, route.endpoint, request).await,
+        Err(rejection) => Err(rejection),
+    };
+    match result {
+        Ok(response) | Err(Rejection(response)) => response,
     }
-    request.extensions_mut().insert(authenticated);
-    next.run(request).await
+}
+
+fn check_access(
+    state: &InspectorState,
+    surface: Surface,
+    request: &ApiRequest,
+) -> Result<(), Rejection> {
+    let headers = request.headers();
+    if surface != Surface::Public {
+        ensure_internal_access(headers, &state.auth_policy)?;
+    }
+    state.bearer_auth.validate(headers)?;
+    Ok(())
+}
+
+async fn dispatch(
+    state: &InspectorState,
+    endpoint: Endpoint,
+    request: ApiRequest,
+) -> HandlerResult {
+    match endpoint {
+        Endpoint::Healthz => Ok(get_healthz(state)),
+        Endpoint::Schematic => get_schematic(state, &request),
+        Endpoint::Metrics => Ok(respond(
+            StatusCode::OK,
+            prometheus::CONTENT_TYPE,
+            prometheus::render(),
+        )),
+        Endpoint::State => Ok(api_get_state(state, &request.parameter).await),
+        Endpoint::Resume => api_post_resume(state, request).await,
+        Endpoint::Dlq => Ok(api_get_dlq(state).await),
+        Endpoint::Stalls => Ok(api_get_stalls()),
+        Endpoint::StoredTraces => api_get_stored_traces(state).await,
+        Endpoint::Lineage => api_get_lineage(state, &request.parameter).await,
+        Endpoint::Open => api_get_open(state, &request).await,
+        Endpoint::Diagnosis => Ok(api_get_diagnosis(state, &request.parameter).await),
+        Endpoint::Action => api_post_action(state, request).await,
+        Endpoint::Approvals => Ok(api_get_approvals(state).await),
+        Endpoint::Approve => api_post_approve(state, request).await,
+        Endpoint::Reject => api_post_reject(state, &request).await,
+    }
 }
 
 fn default_sensitive_patterns() -> Vec<String> {
@@ -1373,18 +1351,13 @@ fn is_attribute_bag_key(key: &str) -> bool {
 
 /// `GET /api/v1/open`: one page of open (not completed) traces of this
 /// circuit. Same access rule as the state endpoint (operator or above).
-async fn api_get_open(
-    headers: HeaderMap,
-    axum::extract::Query(request): axum::extract::Query<OpenTraceRequest>,
-    State(state): State<InspectorState>,
-) -> Result<Response, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    state.bearer_auth.validate(&headers)?;
+async fn api_get_open(state: &InspectorState, request: &ApiRequest) -> HandlerResult {
+    let request: OpenTraceRequest = request.query()?;
     let result = match state.state_inspector.as_ref() {
         Some(inspector) => inspector.list_open(&request).await,
         None => Err(StateQueryError::NotConfigured),
     };
-    let circuit = schematic_snapshot(&state).name;
+    let circuit = schematic_snapshot(state).name;
     match result {
         Ok(page) => {
             let mut body = serde_json::json!({
@@ -1394,39 +1367,28 @@ async fn api_get_open(
             if let (Some(body), Value::Object(page)) = (body.as_object_mut(), page) {
                 body.extend(page);
             }
-            Ok(Json(body).into_response())
+            Ok(json(StatusCode::OK, &body))
         }
         Err(error) => {
             if matches!(error, StateQueryError::StoreUnavailable { .. }) {
                 tracing::warn!(code = error.code(), "Inspector open-trace query failed");
             }
-            Ok((
+            Ok(json(
                 error.status(),
-                Json(serde_json::json!({
+                &serde_json::json!({
                     "kind": "inspector.open.error.v1",
                     "error": error.code(),
-                })),
-            )
-                .into_response())
+                }),
+            ))
         }
     }
 }
 
 /// `GET /api/v1/diagnosis/:trace_id`: read-only `ranvier.diagnosis.v1`.
 /// The fault payload is omitted unless enabled, and redacted when sent.
-async fn api_get_diagnosis(
-    headers: HeaderMap,
-    AxPath(trace_id): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Result<Response, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    state.bearer_auth.validate(&headers)?;
+async fn api_get_diagnosis(state: &InspectorState, trace_id: &str) -> HttpResponse {
     let result = match state.state_inspector.as_ref() {
-        Some(inspector) => {
-            inspector
-                .diagnose(&trace_id, &state.diagnosis_request)
-                .await
-        }
+        Some(inspector) => inspector.diagnose(trace_id, &state.diagnosis_request).await,
         None => Err(StateQueryError::NotConfigured),
     };
     match result {
@@ -1440,7 +1402,7 @@ async fn api_get_diagnosis(
                     *fault = redact(fault.take(), &state.redaction_policy);
                 }
             }
-            Ok(Json(diagnosis).into_response())
+            json(StatusCode::OK, &diagnosis)
         }
         Err(error) => {
             if matches!(
@@ -1449,40 +1411,34 @@ async fn api_get_diagnosis(
             ) {
                 tracing::warn!(trace_id = %trace_id, code = error.code(), "Inspector diagnosis failed");
             }
-            Ok((
+            json(
                 error.status(),
-                Json(serde_json::json!({
+                &serde_json::json!({
                     "kind": "inspector.diagnosis.error.v1",
                     "error": error.code(),
                     "trace_id": trace_id,
-                })),
+                }),
             )
-                .into_response())
         }
     }
 }
 
-async fn api_get_state(
-    headers: HeaderMap,
-    AxPath(trace_id): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Result<Response, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    state.bearer_auth.validate(&headers)?;
-
+async fn api_get_state(state: &InspectorState, trace_id: &str) -> HttpResponse {
     let result = match state.state_inspector.as_ref() {
-        Some(inspector) => inspector.get_state(&trace_id).await,
+        Some(inspector) => inspector.get_state(trace_id).await,
         None => Err(StateQueryError::NotConfigured),
     };
     match result {
-        Ok(snapshot) => Ok(Json(serde_json::json!({
-            "kind": "inspector.state.v1",
-            "trace_id": trace_id,
-            "revision": snapshot.revision,
-            "reconciliation": snapshot.reconciliation,
-            "trace": snapshot.trace,
-        }))
-        .into_response()),
+        Ok(snapshot) => json(
+            StatusCode::OK,
+            &serde_json::json!({
+                "kind": "inspector.state.v1",
+                "trace_id": trace_id,
+                "revision": snapshot.revision,
+                "reconciliation": snapshot.reconciliation,
+                "trace": snapshot.trace,
+            }),
+        ),
         Err(error) => {
             // The reason can carry store details (hosts, statements); like
             // the runtime's persistence logs, only the code is logged.
@@ -1492,15 +1448,14 @@ async fn api_get_state(
             ) {
                 tracing::warn!(trace_id = %trace_id, code = error.code(), "Inspector state query failed");
             }
-            Ok((
+            json(
                 error.status(),
-                Json(serde_json::json!({
+                &serde_json::json!({
                     "kind": "inspector.state.error.v1",
                     "error": error.code(),
                     "trace_id": trace_id,
-                })),
+                }),
             )
-                .into_response())
         }
     }
 }
@@ -1518,30 +1473,10 @@ struct ResumePayload {
     expected_revision: Option<u64>,
 }
 
-struct RequireInternalAccess;
-
-#[async_trait]
-impl FromRequestParts<InspectorState> for RequireInternalAccess {
-    type Rejection = (StatusCode, Json<Value>);
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &InspectorState,
-    ) -> Result<Self, Self::Rejection> {
-        ensure_internal_access(&parts.headers, &state.auth_policy)?;
-        state.bearer_auth.validate(&parts.headers)?;
-        Ok(Self)
-    }
-}
-
-async fn api_post_resume(
-    _access: RequireInternalAccess,
-    authenticated: Option<axum::Extension<auth::Authenticated>>,
-    AxPath(trace_id): AxPath<String>,
-    State(state): State<InspectorState>,
-    Json(payload): Json<ResumePayload>,
-) -> impl IntoResponse {
-    let principal = principal_of(authenticated.as_ref().map(|e| &e.0)).map(|(name, _)| name);
+async fn api_post_resume(state: &InspectorState, request: ApiRequest) -> HandlerResult {
+    let principal = principal_of(request.authenticated()).map(|(name, _)| name);
+    let trace_id = request.parameter.clone();
+    let payload: ResumePayload = request.json().await?;
     let result = match state.state_inspector.as_ref() {
         Some(inspector) => {
             inspector
@@ -1556,15 +1491,17 @@ async fn api_post_resume(
         }
         None => Err(InterventionError::NotConfigured),
     };
-    match result {
+    Ok(match result {
         // Recorded, not resumed: a worker applies it when it next loads the trace.
-        Ok(revision) => Json(serde_json::json!({
-            "kind": "inspector.intervention.v1",
-            "trace_id": trace_id,
-            "target_node": payload.target_node,
-            "expected_event_sequence": revision,
-        }))
-        .into_response(),
+        Ok(revision) => json(
+            StatusCode::OK,
+            &serde_json::json!({
+                "kind": "inspector.intervention.v1",
+                "trace_id": trace_id,
+                "target_node": payload.target_node,
+                "expected_event_sequence": revision,
+            }),
+        ),
         Err(error) => {
             if matches!(error, InterventionError::StoreUnavailable { .. }) {
                 tracing::warn!(trace_id = %trace_id, code = error.code(), "Inspector intervention failed");
@@ -1584,9 +1521,9 @@ async fn api_post_resume(
                 }
                 _ => {}
             }
-            (error.status(), Json(body)).into_response()
+            json(error.status(), &body)
         }
-    }
+    })
 }
 
 fn principal_of(authenticated: Option<&auth::Authenticated>) -> Option<(String, bool)> {
@@ -1598,116 +1535,103 @@ fn principal_of(authenticated: Option<&auth::Authenticated>) -> Option<(String, 
     }
 }
 
-fn require_principal(
-    authenticated: Option<&axum::Extension<auth::Authenticated>>,
-) -> Result<(String, bool), Response> {
-    principal_of(authenticated.map(|e| &e.0)).ok_or_else(|| {
-        (
+fn require_principal(request: &ApiRequest) -> Result<(String, bool), Rejection> {
+    principal_of(request.authenticated()).ok_or_else(|| {
+        Rejection::from((
             StatusCode::FORBIDDEN,
-            Json(serde_json::json!({
+            serde_json::json!({
                 "kind": "inspector.action.error.v1",
                 "error": "principal_required",
                 "message": "write actions need a principal credential (with_principal_credential)"
-            })),
-        )
-            .into_response()
+            }),
+        ))
     })
 }
 
-fn action_error_response(trace_id: &str, error: ActionError) -> Response {
+fn action_error_response(trace_id: &str, error: ActionError) -> HttpResponse {
     if matches!(error, ActionError::StoreUnavailable { .. }) {
         tracing::warn!(trace_id = %trace_id, code = error.code(), "Inspector action failed");
     }
-    (error.status(), Json(error.body(trace_id))).into_response()
+    json(error.status(), &error.body(trace_id))
 }
 
 /// `POST /api/v1/actions/:trace_id`: dry run, request approval, or apply.
-async fn api_post_action(
-    _access: RequireInternalAccess,
-    authenticated: Option<axum::Extension<auth::Authenticated>>,
-    AxPath(trace_id): AxPath<String>,
-    State(state): State<InspectorState>,
-    Json(mut request): Json<ActionRequest>,
-) -> Response {
+async fn api_post_action(state: &InspectorState, http: ApiRequest) -> HandlerResult {
+    let caller = require_principal(&http);
+    let trace_id = http.parameter.clone();
+    let mut request: ActionRequest = http.json().await?;
     let Some(inspector) = state.state_inspector.clone() else {
-        return action_error_response(&trace_id, ActionError::NotConfigured);
+        return Ok(action_error_response(&trace_id, ActionError::NotConfigured));
     };
     request.rerun_safe = state.diagnosis_request.rerun_safe.clone();
     request.approver = None;
     if request.dry_run {
-        request.operator = principal_of(authenticated.as_ref().map(|e| &e.0)).map(|(name, _)| name);
-        return match inspector.act(&trace_id, &request).await {
-            Ok(plan) => Json(plan).into_response(),
+        request.operator = caller.ok().map(|(name, _)| name);
+        return Ok(match inspector.act(&trace_id, &request).await {
+            Ok(plan) => json(StatusCode::OK, &plan),
             Err(error) => action_error_response(&trace_id, error),
-        };
+        });
     }
-    let (principal, agent) = match require_principal(authenticated.as_ref()) {
-        Ok(found) => found,
-        Err(response) => return response,
-    };
+    let (principal, agent) = caller?;
     request.operator = Some(principal.clone());
     let mut planning = request.clone();
     planning.dry_run = true;
     let plan = match inspector.act(&trace_id, &planning).await {
         Ok(plan) => plan,
-        Err(error) => return action_error_response(&trace_id, error),
+        Err(error) => return Ok(action_error_response(&trace_id, error)),
     };
     let needs_approval = plan["needs_approval"].as_bool().unwrap_or(true);
     if needs_approval || agent {
         let now = epoch_ms();
         let pending =
             approval::PendingApproval::new(&trace_id, &request, plan, now, state.approval_ttl);
-        return match state.approvals.insert(pending.clone(), now).await {
+        return Ok(match state.approvals.insert(pending.clone(), now).await {
             Ok(()) => {
                 tracing::info!(trace_id = %trace_id, approval_id = %pending.id, requested_by = %principal, "Inspector action waits for approval");
-                (
+                json(
                     StatusCode::ACCEPTED,
-                    Json(serde_json::json!({
+                    &serde_json::json!({
                         "kind": "inspector.approval.v1",
                         "status": "pending_approval",
                         "approval": pending,
-                    })),
+                    }),
                 )
-                    .into_response()
             }
-            Err(error) => (
+            Err(error) => json(
                 error.status(),
-                Json(serde_json::json!({
+                &serde_json::json!({
                     "kind": "inspector.approval.error.v1",
                     "error": error.code(),
-                })),
-            )
-                .into_response(),
-        };
+                }),
+            ),
+        });
     }
-    match inspector.act(&trace_id, &request).await {
+    Ok(match inspector.act(&trace_id, &request).await {
         Ok(result) => {
             tracing::info!(trace_id = %trace_id, operator = %principal, "Inspector action applied");
-            Json(result).into_response()
+            json(StatusCode::OK, &result)
         }
         Err(error) => action_error_response(&trace_id, error),
-    }
+    })
 }
 
 /// `GET /api/v1/approvals`: pending action requests.
-async fn api_get_approvals(
-    _access: RequireInternalAccess,
-    State(state): State<InspectorState>,
-) -> Response {
+async fn api_get_approvals(state: &InspectorState) -> HttpResponse {
     match state.approvals.pending(epoch_ms()).await {
-        Ok(approvals) => Json(serde_json::json!({
-            "kind": "inspector.approvals.v1",
-            "approvals": approvals,
-        }))
-        .into_response(),
-        Err(error) => (
+        Ok(approvals) => json(
+            StatusCode::OK,
+            &serde_json::json!({
+                "kind": "inspector.approvals.v1",
+                "approvals": approvals,
+            }),
+        ),
+        Err(error) => json(
             error.status(),
-            Json(serde_json::json!({
+            &serde_json::json!({
                 "kind": "inspector.approval.error.v1",
                 "error": error.code(),
-            })),
-        )
-            .into_response(),
+            }),
+        ),
     }
 }
 
@@ -1717,17 +1641,11 @@ struct ApprovePayload {
 }
 
 /// `POST /api/v1/approvals/:id/approve`: a second person applies the action.
-async fn api_post_approve(
-    _access: RequireInternalAccess,
-    authenticated: Option<axum::Extension<auth::Authenticated>>,
-    AxPath(id): AxPath<String>,
-    State(state): State<InspectorState>,
-    Json(payload): Json<ApprovePayload>,
-) -> Response {
-    let (approver, agent) = match require_principal(authenticated.as_ref()) {
-        Ok(found) => found,
-        Err(response) => return response,
-    };
+async fn api_post_approve(state: &InspectorState, request: ApiRequest) -> HandlerResult {
+    let caller = require_principal(&request);
+    let id = request.parameter.clone();
+    let payload: ApprovePayload = request.json().await?;
+    let (approver, agent) = caller?;
     let taken = if agent {
         Err(approval::ApprovalError::AgentCannotApprove)
     } else {
@@ -1739,87 +1657,65 @@ async fn api_post_approve(
     let pending = match taken {
         Ok(pending) => pending,
         Err(error) => {
-            return (
+            return Ok(json(
                 error.status(),
-                Json(serde_json::json!({
+                &serde_json::json!({
                     "kind": "inspector.approval.error.v1",
                     "error": error.code(),
                     "approval_id": id,
-                })),
-            )
-                .into_response();
+                }),
+            ));
         }
     };
     let Some(inspector) = state.state_inspector.clone() else {
-        return action_error_response(&pending.trace_id, ActionError::NotConfigured);
+        return Ok(action_error_response(
+            &pending.trace_id,
+            ActionError::NotConfigured,
+        ));
     };
     let mut request = pending.to_request();
     request.rerun_safe = state.diagnosis_request.rerun_safe.clone();
     request.dry_run = false;
     request.approver = Some(approver.clone());
-    match inspector.act(&pending.trace_id, &request).await {
+    Ok(match inspector.act(&pending.trace_id, &request).await {
         Ok(mut result) => {
             tracing::info!(trace_id = %pending.trace_id, approval_id = %id, approver = %approver, "Inspector action approved and applied");
             result["approval_id"] = id.into();
-            Json(result).into_response()
+            json(StatusCode::OK, &result)
         }
         Err(error) => action_error_response(&pending.trace_id, error),
-    }
+    })
 }
 
 /// `POST /api/v1/approvals/:id/reject`: withdraw or reject a request.
-async fn api_post_reject(
-    _access: RequireInternalAccess,
-    authenticated: Option<axum::Extension<auth::Authenticated>>,
-    AxPath(id): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Response {
-    let (principal, _) = match require_principal(authenticated.as_ref()) {
-        Ok(found) => found,
-        Err(response) => return response,
-    };
-    match state.approvals.remove(&id).await {
+async fn api_post_reject(state: &InspectorState, request: &ApiRequest) -> HandlerResult {
+    let (principal, _) = require_principal(request)?;
+    let id = &request.parameter;
+    Ok(match state.approvals.remove(id).await {
         Ok(pending) => {
             tracing::info!(trace_id = %pending.trace_id, approval_id = %id, by = %principal, "Inspector action request rejected");
-            Json(serde_json::json!({
-                "kind": "inspector.approval.v1",
-                "status": "rejected",
-                "approval_id": id,
-                "rejected_by": principal,
-            }))
-            .into_response()
+            json(
+                StatusCode::OK,
+                &serde_json::json!({
+                    "kind": "inspector.approval.v1",
+                    "status": "rejected",
+                    "approval_id": id,
+                    "rejected_by": principal,
+                }),
+            )
         }
-        Err(error) => (
+        Err(error) => json(
             error.status(),
-            Json(serde_json::json!({
+            &serde_json::json!({
                 "kind": "inspector.approval.error.v1",
                 "error": error.code(),
                 "approval_id": id,
-            })),
-        )
-            .into_response(),
-    }
+            }),
+        ),
+    })
 }
 
-/// Prometheus exposition format endpoint — `GET /metrics`.
-///
-/// Protected by BearerAuth when configured. Returns per-node execution
-/// metrics (invocations, errors, throughput, latency percentiles) and
-/// active trace count in Prometheus text format.
-async fn prometheus_metrics_handler(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<impl IntoResponse, (StatusCode, Json<Value>)> {
-    state.bearer_auth.validate(&headers)?;
-    let body = prometheus::render();
-    Ok(([(header::CONTENT_TYPE, prometheus::CONTENT_TYPE)], body))
-}
-
-async fn api_get_dlq(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
+async fn api_get_dlq(state: &InspectorState) -> HttpResponse {
     match &state.dlq_reader {
         Some(reader) => {
             let letters = reader
@@ -1827,38 +1723,34 @@ async fn api_get_dlq(
                 .await
                 .unwrap_or_default();
             let count = reader.count_dead_letters().await.unwrap_or(0);
-            Ok(inspector_envelope(
+            inspector_envelope(
                 "inspector.dlq.v1",
                 serde_json::json!({
                     "total": count,
                     "items": letters
                 }),
-            ))
+            )
         }
-        None => Ok(inspector_envelope(
+        None => inspector_envelope(
             "inspector.dlq.v1",
             serde_json::json!({
                 "total": 0,
                 "items": [],
                 "note": "No DLQ reader configured"
             }),
-        )),
+        ),
     }
 }
 
-async fn api_get_stalls(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
+fn api_get_stalls() -> HttpResponse {
     let stalls = stall::detect_stalls();
-    Ok(inspector_envelope(
+    inspector_envelope(
         "inspector.stalls.v1",
         serde_json::json!({
             "count": stalls.len(),
             "stalls": stalls
         }),
-    ))
+    )
 }
 
 #[derive(Clone)]
@@ -2042,7 +1934,7 @@ where
     }
 }
 
-async fn get_healthz(State(state): State<InspectorState>) -> Json<Value> {
+fn get_healthz(state: &InspectorState) -> HttpResponse {
     inspector_envelope(
         "inspector.health.v1",
         serde_json::json!({
@@ -2071,20 +1963,20 @@ async fn get_healthz(State(state): State<InspectorState>) -> Json<Value> {
     )
 }
 
-async fn get_schematic(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Schematic>, (StatusCode, Json<Value>)> {
-    ensure_public_access(&headers, &state.auth_policy)?;
-    Ok(Json(schematic_snapshot(&state)))
+fn get_schematic(state: &InspectorState, request: &ApiRequest) -> HandlerResult {
+    ensure_public_access(request.headers(), &state.auth_policy)?;
+    Ok(json(StatusCode::OK, &schematic_snapshot(state)))
 }
 
-fn inspector_envelope(kind: &'static str, data: Value) -> Json<Value> {
-    Json(serde_json::json!({
-        "api_version": INSPECTOR_API_VERSION,
-        "kind": kind,
-        "data": data
-    }))
+fn inspector_envelope(kind: &'static str, data: Value) -> HttpResponse {
+    json(
+        StatusCode::OK,
+        &serde_json::json!({
+            "api_version": INSPECTOR_API_VERSION,
+            "kind": kind,
+            "data": data
+        }),
+    )
 }
 
 fn env_flag_with_validity(name: &str, default: bool) -> (bool, bool) {
@@ -2124,19 +2016,14 @@ fn has_tenant(headers: &HeaderMap) -> bool {
         .unwrap_or(false)
 }
 
-fn policy_error(code: StatusCode, message: &'static str) -> (StatusCode, Json<Value>) {
-    (
-        code,
-        Json(serde_json::json!({
-            "error": message
-        })),
-    )
+fn policy_error(code: StatusCode, message: &'static str) -> (StatusCode, Value) {
+    (code, serde_json::json!({ "error": message }))
 }
 
 fn ensure_public_access(
     headers: &HeaderMap,
     policy: &AuthPolicy,
-) -> Result<(), (StatusCode, Json<Value>)> {
+) -> Result<(), (StatusCode, Value)> {
     if !policy.enforce_headers {
         return Ok(());
     }
@@ -2148,7 +2035,7 @@ fn ensure_public_access(
 fn ensure_internal_access(
     headers: &HeaderMap,
     policy: &AuthPolicy,
-) -> Result<(), (StatusCode, Json<Value>)> {
+) -> Result<(), (StatusCode, Value)> {
     if !policy.enforce_headers {
         return Ok(());
     }
@@ -2171,13 +2058,7 @@ fn ensure_internal_access(
 
 // --- M201: New API endpoints ---
 
-async fn api_get_stored_traces(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    state.bearer_auth.validate(&headers)?;
-
+async fn api_get_stored_traces(state: &InspectorState) -> HandlerResult {
     let Some(store) = &state.trace_store else {
         return Ok(inspector_envelope(
             "inspector.traces_stored.v1",
@@ -2200,38 +2081,34 @@ async fn api_get_stored_traces(
         )),
         Err(e) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": "trace_store_error", "message": e })),
-        )),
+            serde_json::json!({ "error": "trace_store_error", "message": e }),
+        )
+            .into()),
     }
 }
 
-async fn api_get_lineage(
-    headers: HeaderMap,
-    AxPath(trace_id): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    state.bearer_auth.validate(&headers)?;
-
+async fn api_get_lineage(state: &InspectorState, trace_id: &str) -> HandlerResult {
     let Some(store) = &state.trace_store else {
         return Err((
             StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "no_trace_store" })),
-        ));
+            serde_json::json!({ "error": "no_trace_store" }),
+        )
+            .into());
     };
 
-    let trace = store.get(&trace_id).await.map_err(|e| {
+    let trace = store.get(trace_id).await.map_err(|e| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": "trace_store_error", "message": e })),
+            serde_json::json!({ "error": "trace_store_error", "message": e }),
         )
     })?;
 
     let Some(trace) = trace else {
         return Err((
             StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "trace_not_found", "trace_id": trace_id })),
-        ));
+            serde_json::json!({ "error": "trace_not_found", "trace_id": trace_id }),
+        )
+            .into());
     };
 
     match lineage::extract_lineage(&trace) {
@@ -2241,12 +2118,13 @@ async fn api_get_lineage(
         )),
         None => Err((
             StatusCode::NOT_FOUND,
-            Json(serde_json::json!({
+            serde_json::json!({
                 "error": "no_lineage_data",
                 "trace_id": trace_id,
                 "note": "Trace has no timeline_json"
-            })),
-        )),
+            }),
+        )
+            .into()),
     }
 }
 
@@ -3610,25 +3488,25 @@ expires_on = "2099-01-02"
     }
 
     async fn serve_echo(auth: auth::BearerAuth) -> (u16, tokio::task::JoinHandle<()>) {
-        async fn echo(headers: HeaderMap) -> Json<Value> {
+        let echo = service_fn(|request: Request<Incoming>| async move {
             let get = |name: &str| {
-                headers
+                request
+                    .headers()
                     .get(name)
                     .and_then(|v| v.to_str().ok())
                     .map(str::to_owned)
             };
-            Json(serde_json::json!({
-                "role": get("x-ranvier-role"),
-                "principal": get(PRINCIPAL_HEADER),
-            }))
-        }
-        let (port, listener) = reserve_listener();
-        let app = Router::new()
-            .route("/echo", get(echo))
-            .layer(middleware::from_fn_with_state(auth, require_bearer_auth));
-        let handle = tokio::spawn(async move {
-            axum::serve(listener, app).await.unwrap();
+            Ok::<_, Infallible>(json(
+                StatusCode::OK,
+                &serde_json::json!({
+                    "role": get("x-ranvier-role"),
+                    "principal": get(PRINCIPAL_HEADER),
+                }),
+            ))
         });
+        let (port, listener) = reserve_listener();
+        let app = server::require_bearer_auth(auth, echo);
+        let handle = tokio::spawn(server::serve(listener, app, None));
         (port, handle)
     }
 
@@ -4034,5 +3912,86 @@ expires_on = "2099-01-02"
             node.latency_p50
         );
         assert!(active_circuits() <= before.max(1), "the gauge goes down");
+    }
+
+    /// Status codes and headers that clients of the Inspector rely on.
+    #[tokio::test]
+    async fn malformed_requests_get_distinct_statuses() {
+        let (port, listener) = reserve_listener();
+        let inspector = Inspector::new(Schematic::new("wire-contract"), port)
+            .with_mode("dev")
+            .with_state_inspector(Arc::new(TestStateInspector::default()))
+            .with_bearer_token("wire-contract-token");
+        let handle = tokio::spawn(inspector.serve_with_listener(listener));
+        wait_ready(port).await;
+
+        let client = reqwest::Client::new();
+        let url = |path: &str| format!("http://127.0.0.1:{port}{path}");
+        let resume = url("/api/v1/state/trace-1/resume");
+        let too_large = format!("{{\"target_node\":\"{}\"}}", "x".repeat(2 * 1024 * 1024));
+        for (content_type, body, expected) in [
+            (None, "{}", 415),
+            (Some("text/plain"), "{}", 415),
+            (Some("application/json"), "{", 400),
+            (Some("application/json"), "{}", 422),
+            (Some("application/json"), too_large.as_str(), 413),
+            (
+                Some("application/json; charset=utf-8"),
+                r#"{"target_node":"charge","force":false}"#,
+                200,
+            ),
+        ] {
+            let mut request = client
+                .post(&resume)
+                .bearer_auth("wire-contract-token")
+                .body(body.to_owned());
+            if let Some(content_type) = content_type {
+                request = request.header("content-type", content_type);
+            }
+            let response = request.send().await.expect("resume request");
+            assert_eq!(
+                response.status().as_u16(),
+                expected,
+                "{content_type:?} {}",
+                &body[..body.len().min(40)]
+            );
+        }
+
+        // Authentication comes before routing; OPTIONS (CORS preflight) skips it.
+        let unknown = url("/api/v1/unknown");
+        let anonymous = client.get(&unknown).send().await.expect("anonymous");
+        assert_eq!(anonymous.status().as_u16(), 401);
+        let known_caller = client.get(&unknown).bearer_auth("wire-contract-token");
+        assert_eq!(known_caller.send().await.expect("404").status(), 404);
+        let preflight = client
+            .request(reqwest::Method::OPTIONS, &resume)
+            .header("origin", "http://localhost:5173")
+            .header("access-control-request-method", "POST")
+            .send()
+            .await
+            .expect("preflight");
+        assert_eq!(preflight.status().as_u16(), 200);
+        assert_eq!(preflight.headers()["access-control-allow-origin"], "*");
+
+        let wrong_method = client.get(&resume).bearer_auth("wire-contract-token");
+        let wrong_method = wrong_method.send().await.expect("405");
+        assert_eq!(wrong_method.status().as_u16(), 405);
+        assert_eq!(wrong_method.headers()["allow"], "POST");
+
+        let bad_query = url("/api/v1/open?limit=many");
+        let bad_query = client.get(bad_query).bearer_auth("wire-contract-token");
+        assert_eq!(bad_query.send().await.expect("query").status(), 400);
+
+        let head = client
+            .head(url("/schematic"))
+            .bearer_auth("wire-contract-token")
+            .send()
+            .await
+            .expect("head");
+        assert_eq!(head.status().as_u16(), 200);
+        assert_eq!(head.headers()["content-type"], "application/json");
+        assert!(head.bytes().await.expect("no body").is_empty());
+
+        handle.abort();
     }
 }

@@ -4,7 +4,7 @@
 //! When enabled, all API requests must include `Authorization: Bearer <token>`.
 //! Unauthenticated requests receive 401 Unauthorized.
 
-use axum::http::{HeaderMap, StatusCode};
+use http::{HeaderMap, StatusCode};
 use serde_json::Value;
 use subtle::ConstantTimeEq;
 
@@ -144,10 +144,7 @@ impl BearerAuth {
 
     /// Authenticate the request's bearer token. Principal credentials are
     /// checked first (every one, in constant time), then the shared token.
-    pub fn authenticate(
-        &self,
-        headers: &HeaderMap,
-    ) -> Result<Authenticated, (StatusCode, axum::Json<Value>)> {
+    pub fn authenticate(&self, headers: &HeaderMap) -> Result<Authenticated, (StatusCode, Value)> {
         if !self.is_enabled() {
             return Ok(Authenticated::Anonymous);
         }
@@ -181,10 +178,10 @@ impl BearerAuth {
                 if self.refuse_shared_token {
                     return Err((
                         StatusCode::UNAUTHORIZED,
-                        axum::Json(serde_json::json!({
+                        serde_json::json!({
                             "error": "shared_token_refused",
                             "message": "the shared bearer token is refused in production; use a principal credential"
-                        })),
+                        }),
                     ));
                 }
                 return Ok(Authenticated::SharedToken);
@@ -199,21 +196,21 @@ impl BearerAuth {
     pub fn bound_role(
         claimed: Option<&str>,
         credential: CredentialRole,
-    ) -> Result<CredentialRole, (StatusCode, axum::Json<Value>)> {
+    ) -> Result<CredentialRole, (StatusCode, Value)> {
         match claimed {
             None => Ok(credential),
             Some(value) => match CredentialRole::parse(value) {
                 Some(role) if role <= credential => Ok(role),
                 Some(_) => Err((
                     StatusCode::FORBIDDEN,
-                    axum::Json(serde_json::json!({
+                    serde_json::json!({
                         "error": "role_exceeds_credential",
                         "message": "X-Ranvier-Role is higher than this credential allows"
-                    })),
+                    }),
                 )),
                 None => Err((
                     StatusCode::UNAUTHORIZED,
-                    axum::Json(serde_json::json!({ "error": "invalid_x_ranvier_role" })),
+                    serde_json::json!({ "error": "invalid_x_ranvier_role" }),
                 )),
             },
         }
@@ -221,7 +218,7 @@ impl BearerAuth {
 
     /// Validate the Authorization header against the configured token.
     /// Returns Ok(()) if auth passes, Err with status code and error body if not.
-    pub fn validate(&self, headers: &HeaderMap) -> Result<(), (StatusCode, axum::Json<Value>)> {
+    pub fn validate(&self, headers: &HeaderMap) -> Result<(), (StatusCode, Value)> {
         if !self.principals.is_empty() || self.refuse_shared_token {
             return self.authenticate(headers).map(|_| ());
         }
@@ -243,19 +240,19 @@ impl BearerAuth {
             }
             return Err((
                 StatusCode::UNAUTHORIZED,
-                axum::Json(serde_json::json!({
+                serde_json::json!({
                     "error": "invalid_bearer_token",
                     "message": "The provided bearer token is invalid"
-                })),
+                }),
             ));
         }
 
         Err((
             StatusCode::UNAUTHORIZED,
-            axum::Json(serde_json::json!({
+            serde_json::json!({
                 "error": "missing_bearer_token",
                 "message": "Authorization: Bearer <token> header is required"
-            })),
+            }),
         ))
     }
 
@@ -267,23 +264,23 @@ impl BearerAuth {
     }
 }
 
-fn missing_token() -> (StatusCode, axum::Json<Value>) {
+fn missing_token() -> (StatusCode, Value) {
     (
         StatusCode::UNAUTHORIZED,
-        axum::Json(serde_json::json!({
+        serde_json::json!({
             "error": "missing_bearer_token",
             "message": "Authorization: Bearer <token> header is required"
-        })),
+        }),
     )
 }
 
-fn invalid_token() -> (StatusCode, axum::Json<Value>) {
+fn invalid_token() -> (StatusCode, Value) {
     (
         StatusCode::UNAUTHORIZED,
-        axum::Json(serde_json::json!({
+        serde_json::json!({
             "error": "invalid_bearer_token",
             "message": "The provided bearer token is invalid"
-        })),
+        }),
     )
 }
 

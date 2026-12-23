@@ -125,8 +125,8 @@ impl ApprovalError {
         }
     }
 
-    pub fn status(self) -> axum::http::StatusCode {
-        use axum::http::StatusCode;
+    pub fn status(self) -> http::StatusCode {
+        use http::StatusCode;
         match self {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::Expired => StatusCode::GONE,

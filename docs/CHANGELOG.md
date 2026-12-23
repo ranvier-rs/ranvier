@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking — response fields (ranvier-inspector):** `inspector.state.v1` has no `live` field; `/healthz` has no `relay` object and no `routes.events` or `routes.quick_view`; `/metrics` has no `ranvier_event_buffer_*` and `ranvier_trace_registry_*` series.
 - `StartupPolicyCode::InspectorRetentionUnbounded` is no longer reported: there is no trace or event buffer to bound. The code still parses, so an existing acknowledgement stays valid.
 
+### Changed
+
+- **Breaking — the Inspector runs on hyper and tower (ranvier-inspector):** Axum is no longer a dependency. In the public API of the `auth` and `approval` modules `axum::http::StatusCode` and `HeaderMap` are now those of `http` 1.x, and an error is `(http::StatusCode, serde_json::Value)` instead of `(StatusCode, axum::Json<Value>)`. Routes, status codes and JSON bodies are unchanged. The plain-text message of a malformed JSON body (400, 413, 415, 422) no longer names the path of the wrong field in front of serde's message, and access to `/api/v1/open` is checked before its query string.
+
 ### Fixed
 
 - **Node latency and stalls count from the first poll (ranvier-inspector):** `InspectorLayer` restarted a node's clock whenever its future was polled again, so an async node that waited showed only its last poll in `ranvier_node_latency_ms`, and a node that waited past the threshold might not be reported as stalled. A node's time is now measured from its first poll to its end.

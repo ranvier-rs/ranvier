@@ -11,7 +11,14 @@ description = "Inspector endpoints for Ranvier schematics and traces"
 
 [dependencies]
 ranvier-core = { workspace = true }
-axum = "0.7"
+bytes = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { version = "1.8.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1.19", default-features = false, features = ["http1", "server", "server-graceful", "service", "tokio"] }
+percent-encoding = "2"
+serde_urlencoded = "0.7"
+tower = { version = "0.5", default-features = false, features = ["util"] }
 tokio = { workspace = true, features = ["full"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
