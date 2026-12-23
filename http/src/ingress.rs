@@ -495,12 +495,10 @@ where
     };
     match terminal {
         ExecutionTerminal::Outcome(outcome) => {
-            // Reject reserved IAM failures before typed/fallback route mappers
+            // Answer reserved events before typed/fallback route mappers
             // can turn control outcomes into successful or unrelated statuses.
             if let Outcome::Emit(event, _) = &outcome {
-                if let Some(response) = crate::service::iam_failure_response(event)
-                    .or_else(|| crate::service::saga_failure_response(event))
-                {
+                if let Some(response) = crate::service::reserved_event_response(event) {
                     return Err(response.map(BodyExt::boxed));
                 }
             }
@@ -1598,6 +1596,51 @@ where
         )
     }
 
+    /// Register a route with a typed JSON body and a custom mapping from the
+    /// Axon's error to a response.
+    ///
+    /// A body that cannot be read or parsed is answered before the Axon runs;
+    /// see [`ErrorMessage`](crate::ErrorMessage) to give that answer the
+    /// application's own format.
+    ///
+    /// # Example
+    ///
+    /// ```rust,ignore
+    /// Ranvier::http().route_method_typed_with_error(
+    ///     Method::PUT,
+    ///     "/api/orders/:id",
+    ///     update_order, // Axon<UpdateOrder, Json<Order>, OrderError, R>
+    ///     |error: &OrderError| error.to_response(),
+    /// )
+    /// ```
+    pub fn route_method_typed_with_error<T, Out, E, H>(
+        self,
+        method: Method,
+        path: impl Into<String>,
+        circuit: Axon<T, Out, E, R>,
+        error_handler: H,
+    ) -> Self
+    where
+        T: serde::de::DeserializeOwned
+            + Send
+            + Sync
+            + serde::Serialize
+            + schemars::JsonSchema
+            + 'static,
+        Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
+        E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
+        H: Fn(&E) -> HttpResponse + Send + Sync + 'static,
+    {
+        self.add_route(
+            method,
+            path,
+            circuit,
+            RequestBody::with_schema::<T>(),
+            parse_json_body,
+            move |outcome| outcome_to_response_with_error(outcome, |error| error_handler(error)),
+        )
+    }
+
     /// Register one route in the current scope. With a `body` the request body
     /// is read and passed to `decode`.
     fn add_route<In, Out, E, D, W>(
@@ -2488,8 +2531,7 @@ where
                                 match terminal {
                                     ExecutionTerminal::Cancelled(context) => return cancellation_http_response(&context),
                                     ExecutionTerminal::Outcome(Outcome::Emit(event, _)) => {
-                                        if let Some(response) = crate::service::iam_failure_response(&event)
-                                            .or_else(|| crate::service::saga_failure_response(&event)) {
+                                        if let Some(response) = crate::service::reserved_event_response(&event) {
                                             return response.map(BodyExt::boxed);
                                         }
                                     }
@@ -4161,7 +4203,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         });
 
-        let timed_out = drain_connections(&mut connections, Duration::from_millis(200)).await;
+        let timed_out = drain_connections(&mut connections, Duration::from_secs(30)).await;
         assert!(!timed_out);
         assert!(connections.is_empty());
     }

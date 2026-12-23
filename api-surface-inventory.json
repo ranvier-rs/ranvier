@@ -27,11 +27,11 @@
     "testing/Cargo.toml": "8ad664f13db40e85b4ddb02b60ac072c24299dc12c81468b7e631024430201ce"
   },
   "product_crate_count": 11,
-  "public_item_count": 2740,
+  "public_item_count": 2748,
   "counts_by_stability": {
     "Deprecated": 150,
-    "Experimental": 2400,
-    "Stable Candidate": 190
+    "Experimental": 2406,
+    "Stable Candidate": 192
   },
   "crates": [
     {
@@ -3854,12 +3854,12 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 721,
+      "public_item_count": 724,
       "counts_by_kind": {
         "assoc_type": 11,
-        "constant": 4,
+        "constant": 5,
         "enum": 56,
-        "function": 215,
+        "function": 217,
         "macro": 3,
         "module": 28,
         "struct": 100,
@@ -3870,8 +3870,8 @@
       },
       "counts_by_stability": {
         "Deprecated": 25,
-        "Experimental": 560,
-        "Stable Candidate": 136
+        "Experimental": 561,
+        "Stable Candidate": 138
       },
       "facade_reexport_count": 0,
       "boundary_item_count": 53,
@@ -7981,6 +7981,20 @@
           }
         },
         {
+          "path": "ranvier_core::outcome::EFFECT_UNKNOWN",
+          "kind": "constant",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/outcome.rs"
+          }
+        },
+        {
           "path": "ranvier_core::outcome::NodeId",
           "kind": "type_alias",
           "origin": "direct",
@@ -8044,6 +8058,20 @@
           "stability": "Stable Candidate",
           "owner": "runtime-core",
           "boundary": "schema-described-json-control-payload",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/outcome.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::outcome::Outcome::effect_unknown",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Stable Candidate",
+          "owner": "runtime-core",
+          "boundary": null,
           "deprecated": false,
           "deprecation": null,
           "source": {
@@ -8150,6 +8178,20 @@
         },
         {
           "path": "ranvier_core::outcome::Outcome::is_branch",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Stable Candidate",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "core/src/outcome.rs"
+          }
+        },
+        {
+          "path": "ranvier_core::outcome::Outcome::is_effect_unknown",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -14135,26 +14177,26 @@
         "tls",
         "validation"
       ],
-      "public_item_count": 465,
+      "public_item_count": 470,
       "counts_by_kind": {
         "assoc_const": 1,
         "constant": 3,
         "enum": 12,
-        "function": 234,
+        "function": 235,
         "macro": 1,
         "module": 10,
-        "struct": 110,
-        "struct_field": 34,
+        "struct": 113,
+        "struct_field": 35,
         "trait": 18,
         "type_alias": 16,
         "variant": 26
       },
       "counts_by_stability": {
-        "Experimental": 441,
+        "Experimental": 446,
         "Stable Candidate": 24
       },
       "facade_reexport_count": 0,
-      "boundary_item_count": 465,
+      "boundary_item_count": 470,
       "items": [
         {
           "path": "ranvier_http",
@@ -14371,6 +14413,20 @@
           "kind": "constant",
           "origin": "reexport",
           "target": "extract::DEFAULT_BODY_LIMIT",
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_http::ErrorMessage",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "response::ErrorMessage",
           "stability": "Experimental",
           "owner": "http-adapters",
           "boundary": "runtime-validated-protocol-boundary",
@@ -17265,6 +17321,20 @@
           }
         },
         {
+          "path": "ranvier_http::ingress::HttpIngress::route_method_typed_with_error",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/ingress.rs"
+          }
+        },
+        {
           "path": "ranvier_http::ingress::HttpIngress::route_method_with_error",
           "kind": "function",
           "origin": "direct",
@@ -18497,6 +18567,20 @@
           }
         },
         {
+          "path": "ranvier_http::prelude::ErrorMessage",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "crate::response::ErrorMessage",
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/lib.rs"
+          }
+        },
+        {
           "path": "ranvier_http::prelude::ExtractError",
           "kind": "enum",
           "origin": "reexport",
@@ -19367,6 +19451,34 @@
         {
           "path": "ranvier_http::response",
           "kind": "module",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/response.rs"
+          }
+        },
+        {
+          "path": "ranvier_http::response::ErrorMessage",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/response.rs"
+          }
+        },
+        {
+          "path": "ranvier_http::response::ErrorMessage::0",
+          "kind": "struct_field",
           "origin": "direct",
           "target": null,
           "stability": "Experimental",

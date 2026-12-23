@@ -1410,19 +1410,24 @@ where
             .map(|s| s.effective_version().to_owned())
             .unwrap_or_default();
 
-        effect_guard.disarm();
-        persist_encoded_execution_event(
-            handle,
-            &trace_id,
-            &circuit,
-            &version,
-            step_idx,
-            Some(node_id.to_string()),
-            outcome_kind_name(&result),
-            serde_json::to_value(&result).map(Some),
-            bus,
-        )
-        .await;
+        // An unknown effect has no result to record: the guard stays armed and
+        // reports it like an interrupted one.
+        if !result.is_effect_unknown() {
+            effect_guard.disarm();
+            persist_encoded_execution_event(
+                handle,
+                &trace_id,
+                &circuit,
+                &version,
+                step_idx,
+                Some(node_id.to_string()),
+                outcome_kind_name(&result),
+                serde_json::to_value(&result).map(Some),
+                bus,
+            )
+            .await;
+        }
+        drop(effect_guard);
     }
 
     // An unconfirmed result cannot authorize follow-up work such as DLQ
@@ -1604,19 +1609,24 @@ where
             .map(|s| s.effective_version().to_owned())
             .unwrap_or_default();
 
-        effect_guard.disarm();
-        persist_encoded_execution_event(
-            handle,
-            &trace_id,
-            &circuit,
-            &version,
-            step_idx,
-            Some(node_id.to_string()),
-            outcome_kind_name(&result),
-            serde_json::to_value(&result).map(Some),
-            bus,
-        )
-        .await;
+        // An unknown effect has no result to record: the guard stays armed and
+        // reports it like an interrupted one.
+        if !result.is_effect_unknown() {
+            effect_guard.disarm();
+            persist_encoded_execution_event(
+                handle,
+                &trace_id,
+                &circuit,
+                &version,
+                step_idx,
+                Some(node_id.to_string()),
+                outcome_kind_name(&result),
+                serde_json::to_value(&result).map(Some),
+                bus,
+            )
+            .await;
+        }
+        drop(effect_guard);
     }
 
     // The transition result must be durable before its compensation hook can

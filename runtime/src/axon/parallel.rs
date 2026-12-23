@@ -370,6 +370,10 @@ where
                             })
                             .unwrap_or_default();
                         for result in &results {
+                            if result.outcome.is_effect_unknown() {
+                                drop(super::EffectResultGuard::arm(bus));
+                                continue;
+                            }
                             super::persist_encoded_execution_event(
                                 &handle,
                                 &trace_id,

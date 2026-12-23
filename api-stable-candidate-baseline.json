@@ -9,7 +9,7 @@
   "baseline_ref": "v0.51.0",
   "baseline_commit": "3578799759da5d2fb3ad5742b67b7c281b726754",
   "cargo_semver_feature_mode": "all-features",
-  "stable_candidate_item_count": 190,
+  "stable_candidate_item_count": 192,
   "candidate_bearing_packages": [
     "ranvier",
     "ranvier-core",
@@ -461,6 +461,14 @@
           "boundary": "schema-described-json-control-payload"
         },
         {
+          "path": "ranvier_core::outcome::Outcome::effect_unknown",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "owner": "runtime-core",
+          "boundary": null
+        },
+        {
           "path": "ranvier_core::outcome::Outcome::emit",
           "kind": "function",
           "origin": "direct",
@@ -510,6 +518,14 @@
         },
         {
           "path": "ranvier_core::outcome::Outcome::is_branch",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "owner": "runtime-core",
+          "boundary": null
+        },
+        {
+          "path": "ranvier_core::outcome::Outcome::is_effect_unknown",
           "kind": "function",
           "origin": "direct",
           "target": null,

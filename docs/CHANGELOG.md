@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bus values from the request (ranvier-http):** `bus_from_extension::<T>()` copies a request extension set by a layer to the Bus of every route, and `RequestId` is always on the Bus (the `x-request-id` header, or a new UUID). `PathParams` no longer needs an injector.
 - **Cookie credentials (ranvier-http, ranvier-openapi):** `AuthGuard::from_cookie(name)` and `or_cookie(name)`; `AuthGuard::with_security_scheme(name)` names the OpenAPI scheme. `OpenApiGenerator` gains `with_cookie_auth(name)` and `with_security_scheme(name, scheme)`, and `SecurityScheme` the fields `name` and `location` with the constructors `bearer`, `cookie` and `header`.
 
+- **An effect whose outcome is unknown (ranvier-core, ranvier-runtime):** a transition that sent a request and got no answer returns `Outcome::effect_unknown()`. With a trace store the effect's intent stays open and the report is `Unconfirmed { operation: Result, effect: MayHaveRun }`, as for a timeout while the effect runs: no retry, DLQ delivery or compensation, and the trace is listed by `ranvier ops open`. Over HTTP it is a `409`. Until now a transition could only report such a call as a fault, which allowed a retry.
+- **Errors in the application's format (ranvier-http):** `route_method_typed_with_error` maps the Axon's error on a route with a typed JSON body, and `ErrorMessage` is a response extension on every error Ranvier writes itself (guard rejection, unreadable or oversized body, deadline), so that one layer can rewrite them.
+
 ### Removed
 
 - **Breaking — `ranvier-guard` crate:** `AuthGuard` and `IdempotencyGuard` are in `ranvier_http::guard`; the other thirteen guards are gone, as announced in 0.55. The [table of replacements](#0550--2026-12-23) is under 0.55.0. `ranvier::guard` of the facade points to the new module and needs only the `http` feature; the facade's `guard` feature is gone.

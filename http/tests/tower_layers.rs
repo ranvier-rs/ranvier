@@ -277,6 +277,88 @@ async fn fallback_service_serves_files_and_leaves_routes_alone() {
     assert_eq!(escape.body().as_ref(), b"<p>shell</p>");
 }
 
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+struct Quantity {
+    count: u32,
+}
+
+#[derive(Clone)]
+struct Reserve;
+
+#[async_trait::async_trait]
+impl Transition<Quantity, String> for Reserve {
+    type Error = String;
+    type Resources = ();
+    async fn run(&self, wanted: Quantity, _: &(), _: &mut Bus) -> Outcome<String, String> {
+        match wanted.count {
+            0 => Outcome::effect_unknown(),
+            1..=9 => Outcome::next(format!("reserved {}", wanted.count)),
+            _ => Outcome::fault("only 9 left".to_string()),
+        }
+    }
+}
+
+/// `{"success":false,"message":...}`, the format of an imaginary application.
+fn app_error(status: StatusCode, message: &str) -> HttpResponse {
+    (
+        status,
+        ranvier_http::Json(serde_json::json!({"success": false, "message": message})),
+    )
+        .into_response()
+}
+
+#[tokio::test]
+async fn an_application_answers_every_error_in_its_own_format() {
+    let own_format = tower::util::MapResponseLayer::new(|response: Response<Body>| match response
+        .extensions()
+        .get::<ErrorMessage>()
+    {
+        Some(ErrorMessage(message)) => app_error(response.status(), message).map(Body::new),
+        None => response,
+    });
+    let address = serve(
+        Ranvier::http::<()>()
+            .route_method_typed_with_error(
+                Method::POST,
+                "/reserve",
+                Axon::typed::<Quantity, String>("reserve").then(Reserve),
+                |fault: &String| app_error(StatusCode::CONFLICT, fault),
+            )
+            .layer(own_format),
+    )
+    .await;
+    let post = |body: &'static str| {
+        send_body(
+            address,
+            Request::post("/reserve"),
+            Full::new(Bytes::from_static(body.as_bytes())),
+        )
+    };
+
+    assert_eq!(post(r#"{"count":3}"#).await.body().as_ref(), b"reserved 3");
+    let fault = post(r#"{"count":12}"#).await;
+    assert_eq!(fault.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        fault.body().as_ref(),
+        br#"{"message":"only 9 left","success":false}"#
+    );
+    let broken = post("{").await;
+    assert_eq!(broken.status(), StatusCode::BAD_REQUEST);
+    let broken: serde_json::Value = serde_json::from_slice(broken.body()).unwrap();
+    assert_eq!(broken["success"], false);
+    assert!(
+        broken["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Invalid request body")
+    );
+    // An unknown effect is not a success, and not the application's error.
+    let unknown = post(r#"{"count":0}"#).await;
+    assert_eq!(unknown.status(), StatusCode::CONFLICT);
+    let unknown: serde_json::Value = serde_json::from_slice(unknown.body()).unwrap();
+    assert_eq!(unknown["reconciliation_required"], true);
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct Tenant(String);
 

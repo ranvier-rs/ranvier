@@ -148,7 +148,7 @@ where
 
 // Exact framework IAM failure labels are reserved; ordinary application Emit
 // events retain their existing representation. Discard untrusted failure payloads.
-pub(crate) fn iam_failure_response(event: &str) -> Option<Response<Full<Bytes>>> {
+fn iam_failure_response(event: &str) -> Option<Response<Full<Bytes>>> {
     let (status, message) = match event {
         "iam.missing_token" => (StatusCode::UNAUTHORIZED, "Authentication required"),
         "iam.verification_failed" => (StatusCode::UNAUTHORIZED, "Authentication failed"),
@@ -183,7 +183,7 @@ pub(crate) fn iam_failure_response(event: &str) -> Option<Response<Full<Bytes>>>
 }
 
 /// Reserved pre-effect Saga initialization failure; no raw stack or payload data.
-pub(crate) fn saga_failure_response(event: &str) -> Option<Response<Full<Bytes>>> {
+fn saga_failure_response(event: &str) -> Option<Response<Full<Bytes>>> {
     if event != "saga.context_readonly" {
         return None;
     }
@@ -196,6 +196,34 @@ pub(crate) fn saga_failure_response(event: &str) -> Option<Response<Full<Bytes>>
         http::HeaderValue::from_static("no-store"),
     );
     Some(response)
+}
+
+/// An execution without a trace store whose effect may have run. With a store
+/// the execution report answers before the outcome is looked at.
+fn effect_unknown_response(event: &str) -> Option<Response<Full<Bytes>>> {
+    if event != ranvier_core::outcome::EFFECT_UNKNOWN {
+        return None;
+    }
+    let mut response = json_value_response(
+        StatusCode::CONFLICT,
+        serde_json::json!({
+            "kind": "execution", "event_type": event,
+            "error": "The effect may have run", "reconciliation_required": true
+        }),
+    );
+    response.headers_mut().insert(
+        http::header::CACHE_CONTROL,
+        http::HeaderValue::from_static("no-store"),
+    );
+    Some(response)
+}
+
+/// Response to an event that Ranvier itself reserves, before any mapper of the
+/// route sees the outcome.
+pub(crate) fn reserved_event_response(event: &str) -> Option<Response<Full<Bytes>>> {
+    iam_failure_response(event)
+        .or_else(|| saga_failure_response(event))
+        .or_else(|| effect_unknown_response(event))
 }
 
 fn domain_response_mapper<Out, E>(outcome: Outcome<Out, E>, _bus: &Bus) -> Response<Full<Bytes>>
@@ -219,9 +247,7 @@ where
             )
         }
         Outcome::Emit(event_type, payload) => {
-            if let Some(response) =
-                iam_failure_response(&event_type).or_else(|| saga_failure_response(&event_type))
-            {
+            if let Some(response) = reserved_event_response(&event_type) {
                 response
             } else {
                 json_value_response(

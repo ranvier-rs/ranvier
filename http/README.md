@@ -114,6 +114,33 @@ the generated schema consumed by OpenAPI, Orval, Zod, or similar tools. Custom
 or cross-field validators may remain server-only when they cannot be expressed
 as JSON Schema constraints.
 
+## Errors in your own format
+
+The `*_with_error` routes map the Axon's error to a response; `route_method_typed_with_error` does the same for a
+route with a typed JSON body. Ranvier's own errors (a guard rejection, a body that cannot be parsed or is too large, a
+deadline) carry `ErrorMessage` as a response extension, so one layer gives them the same format.
+
+<!-- docs-snippet
+fn _example() {
+@@block@@
+let _ = ingress;
+}
+-->
+```rust
+use ranvier_http::prelude::*;
+use ranvier_http::{Body, Json};
+use tower::util::MapResponseLayer;
+
+let own_format = MapResponseLayer::new(|response: http::Response<Body>| {
+    let Some(ErrorMessage(message)) = response.extensions().get() else {
+        return response;
+    };
+    let body = Json(serde_json::json!({ "success": false, "message": message }));
+    (response.status(), body).into_response().map(Body::new)
+});
+let ingress = Ranvier::http::<()>().layer(own_format);
+```
+
 ## Layers
 
 `layer` takes any tower layer. The layer added last is the outermost one: it sees the request first and the response

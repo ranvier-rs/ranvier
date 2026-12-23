@@ -71,6 +71,27 @@ Ranvier::http::<AppState>()
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
+fn _example() {
+use ranvier_http::prelude::*;
+use ranvier_http::{Body, Json};
+use tower::util::MapResponseLayer;
+
+let own_format = MapResponseLayer::new(|response: http::Response<Body>| {
+    let Some(ErrorMessage(message)) = response.extensions().get() else {
+        return response;
+    };
+    let body = Json(serde_json::json!({ "success": false, "message": message }));
+    (response.status(), body).into_response().map(Body::new)
+});
+let ingress = Ranvier::http::<()>().layer(own_format);
+let _ = ingress;
+}
+}
+
+// ranvier/http/README.md block 04
+#[rustfmt::skip]
+mod b04 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {
 use http::StatusCode;
 use ranvier_http::prelude::*;
@@ -94,9 +115,9 @@ let _ = ingress;
 }
 }
 
-// ranvier/http/README.md block 04
+// ranvier/http/README.md block 05
 #[rustfmt::skip]
-mod b04 {
+mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_http::prelude::*;
 fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {

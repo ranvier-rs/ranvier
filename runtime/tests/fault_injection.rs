@@ -189,6 +189,112 @@ async fn timeout_during_effect_is_unconfirmed_result_without_cleanup() {
     }
 }
 
+/// The request left and no answer came back.
+#[derive(Clone)]
+struct SendWithoutAnswer(Arc<AtomicUsize>);
+
+#[async_trait::async_trait]
+impl Transition<u32, u32> for SendWithoutAnswer {
+    type Error = String;
+    type Resources = ();
+
+    async fn run(&self, _: u32, _: &(), _: &mut Bus) -> Outcome<u32, String> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Outcome::effect_unknown()
+    }
+}
+
+// A transition that reports an unknown effect stops like the timeout above,
+// in every way a step can be attached.
+#[tokio::test(start_paused = true)]
+async fn unknown_effect_is_unconfirmed_result_without_retry_or_cleanup() {
+    type Pipeline = Axon<u32, u32, String, ()>;
+    let start = |effects: &Arc<AtomicUsize>, attach: &str| -> Pipeline {
+        let step = SendWithoutAnswer(effects.clone());
+        let axon = Pipeline::new("unknown-effect");
+        match attach {
+            "then" => axon.then(step),
+            "retry" => axon.then_with_retry(
+                step,
+                ranvier_runtime::RetryPolicy::fixed(3, Duration::from_millis(1)),
+            ),
+            "compensated" => axon.then_compensated(step, Undo),
+            "parallel" => axon.parallel(
+                vec![Arc::new(step)],
+                ranvier_runtime::ParallelStrategy::AllMustSucceed,
+            ),
+            _ => unreachable!(),
+        }
+    };
+    for attach in ["then", "retry", "compensated", "parallel"] {
+        let store = InMemoryPersistenceStore::new();
+        let effects = Arc::new(AtomicUsize::new(0));
+        let hooks = Arc::new(AtomicUsize::new(0));
+        let dead_letters = Arc::new(AtomicUsize::new(0));
+        let later = Arc::new(AtomicUsize::new(0));
+        let mut bus = Bus::new();
+        bus.insert(PersistenceTraceId::new(attach));
+        bus.insert(PersistenceHandle::from_store(store.clone()));
+        bus.insert(CompensationHandle::from_hook(CountCompensation(
+            hooks.clone(),
+        )));
+        let axon = start(&effects, attach)
+            .then(Count(later.clone()))
+            .with_dlq_policy(DlqPolicy::RetryThenDlq {
+                max_attempts: 3,
+                backoff_ms: 1,
+            })
+            .with_dlq_sink(CountDlq(dead_letters.clone()));
+
+        let report = axon.execute(1, &(), &mut bus).await;
+        assert!(
+            matches!(
+                &report,
+                ExecutionReport::Unconfirmed {
+                    result,
+                    operation: PersistenceOperation::Result,
+                    effect: EffectBoundary::MayHaveRun,
+                    ..
+                } if !result.is_next()
+            ),
+            "{attach}: {report:?}"
+        );
+        for (count, expected) in [(&effects, 1), (&hooks, 0), (&dead_letters, 0), (&later, 0)] {
+            assert_eq!(count.load(Ordering::SeqCst), expected, "{attach}");
+        }
+        let trace = store.load(attach).await.unwrap().unwrap();
+        assert_eq!(kinds(&trace), vec!["Enter", "Intent"], "{attach}");
+        assert_eq!(trace.completion, None);
+
+        let again = axon.execute(1, &(), &mut bus).await;
+        assert!(
+            matches!(
+                &again,
+                ExecutionReport::BlockedBeforeEffect {
+                    operation: PersistenceOperation::PendingIntent,
+                    ..
+                }
+            ),
+            "{attach}: {again:?}"
+        );
+        assert_eq!(effects.load(Ordering::SeqCst), 1, "{attach}");
+    }
+}
+
+/// Compensation that must not run.
+#[derive(Clone)]
+struct Undo;
+
+#[async_trait::async_trait]
+impl Transition<u32, ()> for Undo {
+    type Error = String;
+    type Resources = ();
+
+    async fn run(&self, _: u32, _: &(), _: &mut Bus) -> Outcome<(), String> {
+        panic!("compensation of an unknown effect")
+    }
+}
+
 // X3 without a trace store: nothing is journaled, so the timeout stays an
 // ordinary Fault and the report says the run was unpersisted.
 #[tokio::test(start_paused = true)]

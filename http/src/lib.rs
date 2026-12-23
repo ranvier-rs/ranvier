@@ -64,9 +64,9 @@ pub use ingress::{
 };
 pub use layer::{Body, BoxError, Route};
 pub use response::{
-    Html, HttpResponse, IntoProblemDetail, IntoResponse, ProblemDetail, json_error_response,
-    outcome_to_json_problem_response, outcome_to_json_response, outcome_to_problem_response,
-    outcome_to_response, outcome_to_response_with_error,
+    ErrorMessage, Html, HttpResponse, IntoProblemDetail, IntoResponse, ProblemDetail,
+    json_error_response, outcome_to_json_problem_response, outcome_to_json_response,
+    outcome_to_problem_response, outcome_to_response, outcome_to_response_with_error,
 };
 pub use service::RanvierService;
 pub use sse::{Sse, SseEvent, from_event_source, from_event_source_cancellable};
@@ -118,9 +118,9 @@ pub mod prelude {
         PathParams, QueryParams, Ranvier, RawIngressService, RequestId, RouteGroup,
     };
     pub use crate::response::{
-        Html, HttpResponse, IntoProblemDetail, IntoResponse, ProblemDetail, json_error_response,
-        outcome_to_json_problem_response, outcome_to_json_response, outcome_to_problem_response,
-        outcome_to_response, outcome_to_response_with_error,
+        ErrorMessage, Html, HttpResponse, IntoProblemDetail, IntoResponse, ProblemDetail,
+        json_error_response, outcome_to_json_problem_response, outcome_to_json_response,
+        outcome_to_problem_response, outcome_to_response, outcome_to_response_with_error,
     };
     pub use crate::service::RanvierService;
     pub use crate::sse::{Sse, SseEvent, from_event_source, from_event_source_cancellable};

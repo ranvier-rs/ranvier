@@ -1,11 +1,14 @@
+//! The two guards of `ranvier-http` are reachable through the facade alone.
+
+use ranvier::guard::{AuthGuard, IdempotencyGuard};
 use ranvier::prelude::*;
 
-fn verify_guard_policy_provider_contract(config: &ResolvedRuntimeConfig) {
-    let guard = RateLimitGuard::<String>::new(100, 60_000)
-        .with_bucket_ttl(std::time::Duration::from_secs(15 * 60));
-    let _report = config.validate_startup(&[&guard]);
+fn guarded_ingress() -> HttpIngress<()> {
+    Ranvier::http::<()>()
+        .guard(AuthGuard::<()>::bearer(vec!["token".to_string()]))
+        .guard(IdempotencyGuard::<()>::ttl_5min())
 }
 
 fn main() {
-    let _provider_contract: fn(&ResolvedRuntimeConfig) = verify_guard_policy_provider_contract;
+    let _contract: fn() -> HttpIngress<()> = guarded_ingress;
 }

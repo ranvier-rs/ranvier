@@ -83,14 +83,38 @@ pub(crate) fn build_response(
     }
 }
 
+/// Message of an error response made with [`json_error_response`], kept as a
+/// response extension.
+///
+/// Ranvier makes its own errors this way: a rejection by a guard, a request
+/// body that is too large or cannot be parsed, a request that ran out of time.
+/// A layer finds them by this extension and can answer in the application's
+/// own format.
+///
+/// # Example
+///
+/// ```rust,ignore
+/// Ranvier::http().layer(MapResponseLayer::new(|response: HttpResponse| {
+///     match response.extensions().get::<ErrorMessage>() {
+///         Some(ErrorMessage(message)) => my_error(response.status(), message),
+///         None => response,
+///     }
+/// }))
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ErrorMessage(pub String);
+
 pub fn json_error_response(status: StatusCode, message: impl Into<String>) -> HttpResponse {
-    let payload = serde_json::json!({ "error": message.into() });
-    build_response(
+    let message = message.into();
+    let payload = serde_json::json!({ "error": message });
+    let mut response = build_response(
         Response::builder()
             .status(status)
             .header(CONTENT_TYPE, "application/json"),
         boxed_body(payload.to_string()),
-    )
+    );
+    response.extensions_mut().insert(ErrorMessage(message));
+    response
 }
 
 /// HTML response wrapper.

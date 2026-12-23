@@ -68,7 +68,26 @@ pub enum Outcome<T, E> {
     Fault(E),
 }
 
+/// Event of an outcome made with [`Outcome::effect_unknown`].
+pub const EFFECT_UNKNOWN: &str = "execution.effect_unknown";
+
 impl<T, E> Outcome<T, E> {
+    /// The transition started its effect and cannot tell whether it took hold,
+    /// for example because a request was sent and no answer came back.
+    ///
+    /// Return `Fault` only for a failure that is certain. In an execution with
+    /// a trace store this outcome is not recorded as a result: the effect's
+    /// intent stays open, the report is `Unconfirmed`, and no retry, DLQ
+    /// delivery or compensation follows until an operator reconciles the trace.
+    pub fn effect_unknown() -> Self {
+        Outcome::Emit(EFFECT_UNKNOWN.to_string(), None)
+    }
+
+    /// Whether this outcome was made with [`effect_unknown`](Self::effect_unknown).
+    pub fn is_effect_unknown(&self) -> bool {
+        matches!(self, Outcome::Emit(event, _) if event == EFFECT_UNKNOWN)
+    }
+
     /// Map the success value through a function.
     ///
     /// Preserves control flow variants (Branch, Jump, Emit, Fault) unchanged.
