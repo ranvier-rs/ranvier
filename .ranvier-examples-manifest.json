@@ -1,6 +1,6 @@
 {
   "$schema": "https://ranvier.dev/schemas/examples-manifest-v1.json",
-  "version": "0.55.0",
+  "version": "0.56.0",
   "generated": "2026-12-02",
   "description": "Machine-parseable manifest of all Ranvier examples. Used by AI agents, CI pipelines, and documentation tooling.",
   "portfolioPolicy": {

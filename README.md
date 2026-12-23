@@ -10,9 +10,10 @@ safely. Its thin HTTP ingress can serve one whole backend.
 
 > Ranvier is a single-maintainer project. Security response is best-effort; see [SECURITY.md](docs/SECURITY.md).
 
-**Current workspace: v0.55.0 release** — latest published: v0.55.0, 13 crates on [crates.io](https://crates.io/crates/ranvier)
+**Current workspace: v0.56.0 release** — latest published: v0.56.0, 11 crates on [crates.io](https://crates.io/crates/ranvier)
 
-- **v0.55**: shared approval stores for operator actions (PostgreSQL, Redis); `chrono` replaced by `time`; dependency majors (`redis` 1.x, `validator` 0.21); notices for what 0.56 removes (see [What 0.56 removed](#what-056-removed)).
+- **v0.56**: `ranvier-http` takes tower layers and a fallback service; the Inspector runs on hyper and tower; an Axon with a store records its own executions; `Outcome::effect_unknown()`; cookie credentials. What tower does better is gone (see [What 0.56 removed](#what-056-removed)).
+- **v0.55**: shared approval stores for operator actions (PostgreSQL, Redis); `chrono` replaced by `time`; dependency majors (`redis` 1.x, `validator` 0.21).
 - **v0.54**: operator actions — the persistence runbook's reconciliation procedures as atomic, revision-bound actions with dry run and second-person approval (Inspector, `ranvier ops act`, MCP `request_action`); per-principal Inspector credentials, with the shared token refused in production; workflow version separate from the Schematic format and stable node ids.
 - **v0.53**: an operations layer for durable workflows — OTLP workflow signals (resume links, unconfirmed-effect and open-workflow metrics), the open-workflow list and read-only diagnosis (Inspector endpoints, `ranvier ops` with an MCP server), and `ranvier-observe` published; a smaller surface (12 examples, 24 guides, 3 CLI templates; `ranvier-test`, `ranvier-compliance` and the experimental modules deprecated).
 - **v0.52**: durable execution with a versioned store format, typed resume from stored checkpoints, revision-bound interventions, Schematic 2.0 source metadata, and the Inspector state query and authenticated relay (see [CHANGELOG](docs/CHANGELOG.md))
@@ -88,7 +89,7 @@ See the 12 maintained examples: [Examples Explorer](https://ranvier.studio/docs/
 ## Quickstart
 
 ```bash
-cargo add ranvier@0.55.0
+cargo add ranvier@0.56.0
 cargo add tokio@1 --features macros,rt-multi-thread
 ```
 

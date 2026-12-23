@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.56.0] — 2026-12-24
+
 ### Added
 
 - **Tower layers (ranvier-http):** `HttpIngress::layer` takes any tower layer around the whole service, unmatched requests and health endpoints included; the layer added last is the outermost. `HttpIngress::fallback_service` answers what no route matched with a tower service such as `tower_http::services::ServeDir`. `RawIngressService` is a tower `Service` for any request body as well as a hyper one. New types `Body`, `BoxError` and `Route`.

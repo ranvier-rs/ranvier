@@ -33,8 +33,6 @@ function Get-RustFiles {
         "core/src",
         "runtime/src",
         "http/src",
-        "guard/src",
-        "std/src",
         "kit/src"
     )
 

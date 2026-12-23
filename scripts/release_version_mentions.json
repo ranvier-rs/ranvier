@@ -24,8 +24,7 @@
         "examples/README.md",
         "docs/DESIGN_PRINCIPLES.md",
         "docs/PHILOSOPHY.md",
-        "docs/PHILOSOPHY.ko.md",
-        "guard/src/distributed.rs"
+        "docs/PHILOSOPHY.ko.md"
       ]
     },
     {
@@ -50,7 +49,6 @@
         "docs/CHANGELOG.md",
         "docs/KNOWN_ISSUES.md",
         "extensions/inspector/README.md",
-        "guard/README.md",
         "runtime/src/axon/mod.rs",
         "runtime/src/axon/parallel.rs",
         "runtime/src/persistence.rs",

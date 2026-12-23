@@ -317,7 +317,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "ranvier"
-version = "0.55.0"
+version = "0.56.0"
 dependencies = [
  "ranvier-core",
  "ranvier-macros",
@@ -326,7 +326,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-core"
-version = "0.55.0"
+version = "0.56.0"
 dependencies = [
  "ahash",
  "anyhow",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-macros"
-version = "0.55.0"
+version = "0.56.0"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-runtime"
-version = "0.55.0"
+version = "0.56.0"
 dependencies = [
  "anyhow",
  "async-trait",

@@ -51,7 +51,7 @@ test('one package command selects exactly the policy cohort', () => {
   const policy = JSON.parse(readFileSync(new URL('../.ranvier-supply-chain-policy.json', import.meta.url), 'utf8'));
   const names = policy.provenance.publishable_crates;
   const args = packageCohortArgs(names);
-  assert.equal(names.length, 13);
+  assert.equal(names.length, 11);
   assert.deepEqual(args.slice(0, 3), ['package', '--locked', '--no-verify']);
   assert.deepEqual(args.slice(3), names.flatMap(name => ['-p', name]));
   assert.equal(args.filter(value => value === 'package').length, 1);
