@@ -6,14 +6,14 @@
     "rustdoc_mode": "all features; JSON generated with stable rustdoc plus RUSTC_BOOTSTRAP=1 until JSON output is stable",
     "policy": ".ranvier-api-policy.json"
   },
-  "product_version": "0.54.0",
+  "product_version": "0.55.0",
   "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
   "rustdoc_format_versions": [
     57
   ],
   "input_sha256": {
-    ".ranvier-api-policy.json": "64204272c5b10360473a62265f3c2050b5eb70877bbbf5174d970dd29c3e1d4a",
-    "Cargo.toml": "92fed1ec766dfe1f57896de15b5c7b39d2f00a54092e38456c8903d63cb7aa22",
+    ".ranvier-api-policy.json": "48e8f58df1ef33f0681abdd5f5752734945e2fb3ee83c438767d4868b99822c5",
+    "Cargo.toml": "82f28f86e94d14224b4969b3809ce6945d0ae86a9629224fecb9dd2fb045da70",
     "core/Cargo.toml": "61fe887ca3352b7036c8d4316984f96a5956afe3b9fb2be87419adaa47d89161",
     "extensions/audit/Cargo.toml": "baa7d31664194b2c1b287509897e1715b7e247825be5b3cc34e0a329787c2a52",
     "extensions/compliance/Cargo.toml": "22caea940f0038307f69b4888638db6ef6cee84b8db0ab3026a03dc04e9cb772",
@@ -26,7 +26,7 @@
     "macros/Cargo.toml": "a579fd78e794f2dc210f1ab67887d59c46273decab6ec291b992bb3fd8815fbd",
     "runtime/Cargo.toml": "42223af4dfc4e477ca61c0b5187c240d2ed629645f94a14be5fbee895bead00b",
     "std/Cargo.toml": "1d37105662958228d70886b85af9b4b4c0698fa558da291dfea6ba045344427d",
-    "testing/Cargo.toml": "8049765410877e760d5171acdcc7b2b100c39263d2256ce66981e044735e8847"
+    "testing/Cargo.toml": "8ad664f13db40e85b4ddb02b60ac072c24299dc12c81468b7e631024430201ce"
   },
   "product_crate_count": 13,
   "public_item_count": 3341,
@@ -39,7 +39,7 @@
     {
       "package": "ranvier",
       "crate_root": "ranvier",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "kit/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "developer-tooling",
@@ -890,7 +890,7 @@
     {
       "package": "ranvier-audit",
       "crate_root": "ranvier_audit",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "extensions/audit/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "security-ops",
@@ -2854,7 +2854,7 @@
     {
       "package": "ranvier-compliance",
       "crate_root": "ranvier_compliance",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "extensions/compliance/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "security-ops",
@@ -3863,7 +3863,7 @@
     {
       "package": "ranvier-core",
       "crate_root": "ranvier_core",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "core/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "runtime-core",
@@ -14423,7 +14423,7 @@
     {
       "package": "ranvier-guard",
       "crate_root": "ranvier_guard",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "guard/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "security-ops",
@@ -18177,7 +18177,7 @@
     {
       "package": "ranvier-http",
       "crate_root": "ranvier_http",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "http/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "http-adapters",
@@ -25736,7 +25736,7 @@
     {
       "package": "ranvier-inspector",
       "crate_root": "ranvier_inspector",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "extensions/inspector/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "security-ops",
@@ -31853,7 +31853,7 @@
     {
       "package": "ranvier-macros",
       "crate_root": "ranvier_macros",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "macros/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "developer-tooling",
@@ -31919,7 +31919,7 @@
     {
       "package": "ranvier-observe",
       "crate_root": "ranvier_observe",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "extensions/observe/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "security-ops",
@@ -32662,7 +32662,7 @@
     {
       "package": "ranvier-openapi",
       "crate_root": "ranvier_openapi",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "extensions/openapi/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "http-adapters",
@@ -33679,7 +33679,7 @@
     {
       "package": "ranvier-runtime",
       "crate_root": "ranvier_runtime",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "runtime/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "runtime-core",
@@ -46511,7 +46511,7 @@
     {
       "package": "ranvier-std",
       "crate_root": "ranvier_std",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "std/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "developer-tooling",
@@ -47866,7 +47866,7 @@
     {
       "package": "ranvier-test",
       "crate_root": "ranvier_test",
-      "version": "0.54.0",
+      "version": "0.55.0",
       "manifest": "testing/Cargo.toml",
       "default_stability": "Experimental",
       "owner": "developer-tooling",
