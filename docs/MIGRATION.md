@@ -25,7 +25,7 @@ store format and the operations routes of the Inspector do not change. The [CHAN
 | `RequestSizeLimitGuard::new(n)` | `.layer(RequestBodyLimitLayer::new(n))` |
 | `RequestIdGuard`, `.request_id_layer()` | `.layer(PropagateRequestIdLayer::x_request_id())` and, added after it, `.layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))` |
 | `SecurityHeadersGuard` | `.layer(SetResponseHeaderLayer::overriding(name, value))` per header |
-| `AccessLogGuard` | `.layer(TraceLayer::new_for_http())` |
+| `AccessLogGuard` | `.layer(TraceLayer::new_for_http())`, which logs at `DEBUG`; set `make_span_with` and `on_response` to `Level::INFO` for the old level |
 | `TimeoutGuard` | `.timeout_layer(duration)`, Ranvier's own cooperative limit |
 | `RateLimitGuard`, `IpFilterGuard` | the proxy in front, or a layer of your own |
 

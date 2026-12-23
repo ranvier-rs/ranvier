@@ -147,6 +147,8 @@ let ingress = Ranvier::http::<()>()
     .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid));
 ```
 
+- **`TraceLayer::new_for_http()` logs at `DEBUG`.** For an access log at `INFO`, set the level with
+  `make_span_with(DefaultMakeSpan::new().level(Level::INFO))` and `on_response(DefaultOnResponse::new().level(Level::INFO))`.
 - **`timeout_layer` is Ranvier's own.** It cancels cooperatively, so a workflow stopped by the limit still reports how
   far it got (`408`, or `409` when an effect is unconfirmed). `tower_http::timeout::TimeoutLayer` drops the running
   circuit without that report; use it only as an outer limit that is longer.

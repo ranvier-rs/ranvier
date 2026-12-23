@@ -143,7 +143,8 @@ async fn business_logic() -> ranvier_core::Outcome<String, String> {
 use ranvier::prelude::*;
 use ranvier_core::config::RanvierConfig;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
-use tower_http::trace::TraceLayer;
+use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
+use tracing::Level;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -162,7 +163,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .readiness_liveness_default()       // /ready + /live
         .get("/api", api)
         .layer(PropagateRequestIdLayer::x_request_id())
-        .layer(TraceLayer::new_for_http())  // access log
+        // access log (the default level is DEBUG)
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
         .on_start(|| println!("Ranvier is ready"))
         .on_shutdown(|| println!("Shutdown complete"))
