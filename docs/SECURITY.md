@@ -4,8 +4,8 @@
 
 | Version | Supported |
 |---------|-----------|
-| 0.54.x  | ✅ Current stable line; security and correctness fixes |
-| < 0.54  | ❌ No active maintenance promise |
+| 0.55.x  | ✅ Current stable line; security and correctness fixes |
+| < 0.55  | ❌ No active maintenance promise |
 
 Ranvier is a **single-maintainer project**. Only the latest 0.x minor line is
 supported. Earlier minor lines may receive a best-effort patch for data loss or

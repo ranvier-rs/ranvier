@@ -2,7 +2,7 @@
 
 Procedural macros for defining Ranvier transitions.
 
-This README describes `ranvier-macros` 0.54.0. Facade users get the macros
+This README describes `ranvier-macros` 0.55.0. Facade users get the macros
 through `ranvier::prelude::*`.
 
 `#[transition]` accepts free async functions with owned input, borrowed resources,

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.55.0] — 2026-12-23
+
 ### Deprecated
 
 Notices only: nothing below changes in 0.55 and no `#[deprecated]` attribute was added. Everything in this list is removed in 0.56, the next minor release (`VERSION_POLICY` deprecation window for notices from 0.55 on). Items announced in 0.53 keep their longer window. Streaming (`StreamingAxon`, `post_sse*`) and SSE are not deprecated.
