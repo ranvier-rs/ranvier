@@ -3,6 +3,14 @@
 //! This crate provides the **Hyper 1.0 native boundary layer** for Ranvier.
 //! It implements `Ranvier::http()` as an Ingress Circuit Builder (Discussion 193).
 //!
+//! ## Removed in 0.56 (announced in 0.55)
+//!
+//! HTTP/3, htmx, askama templates, static file and SPA serving, multipart,
+//! WebSocket sessions, pagination, `request_id_layer` and
+//! `compression_layer`. 0.56 accepts tower layers and a fallback tower
+//! service instead. JSON routes, extraction, validation, SSE, streaming,
+//! health endpoints and the cooperative `timeout_layer` stay.
+//!
 //! ## Key Components
 //!
 //! - `Ranvier::http()` - Entry point for building HTTP ingress

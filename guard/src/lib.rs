@@ -1,5 +1,11 @@
 //! # ranvier-guard — HTTP Security/Policy Guard Nodes
 //!
+//! **Deprecated in 0.55; 0.55 is the last line of this crate.** In 0.56
+//! `AuthGuard` and `IdempotencyGuard` move to `ranvier_http::guard` and the
+//! other guards are removed: `ranvier-http` accepts tower layers there, and
+//! `tower-http` covers most of them. The changelog names the replacement of
+//! each guard.
+//!
 //! Guard nodes are typed Transition nodes that enforce security and policy
 //! constraints as visible, traceable pipeline steps — replacing hidden Tower
 //! middleware layers.

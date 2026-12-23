@@ -1,4 +1,7 @@
-//! Ranvier facade crate.
+//! Ranvier facade crate: typed, journaled business workflows in Rust.
+//!
+//! Write a multi-step workflow as a chain of typed steps, journal its
+//! execution, and, when it stops, judge how far it got and act on it safely.
 //!
 //! This crate re-exports core, runtime, http, and std crates with a single entry point.
 //! `Ranvier::http()` remains an ingress builder, not a web server.

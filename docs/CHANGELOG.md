@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Deprecated
+
+Notices only: nothing below changes in 0.55 and no `#[deprecated]` attribute was added. Everything in this list is removed in 0.56, the next minor release (`VERSION_POLICY` deprecation window for notices from 0.55 on). Items announced in 0.53 keep their longer window. Streaming (`StreamingAxon`, `post_sse*`) and SSE are not deprecated.
+
+- **Guards other than `AuthGuard` and `IdempotencyGuard` (ranvier-guard):** in 0.56 `ranvier-http` accepts tower layers around the whole service, and cross-cutting request handling moves there.
+
+  | Guard | Use in 0.56 |
+  |---|---|
+  | `CorsGuard` | `tower_http::cors::CorsLayer` |
+  | `CompressionGuard` | `tower_http::compression::CompressionLayer` |
+  | `DecompressionGuard` | `tower_http::decompression::RequestDecompressionLayer` |
+  | `RequestSizeLimitGuard` | `tower_http::limit::RequestBodyLimitLayer` |
+  | `RequestIdGuard` | `tower_http::request_id::SetRequestIdLayer` and `PropagateRequestIdLayer` |
+  | `SecurityHeadersGuard` | `tower_http::set_header::SetResponseHeaderLayer`, one per header |
+  | `AccessLogGuard` | `tower_http::trace::TraceLayer` |
+  | `TimeoutGuard` | `HttpIngress::timeout_layer`, which stays: it cancels cooperatively, so a stopped Axon still reports its durability. `tower_http`'s `TimeoutLayer` drops the running Axon without that report |
+  | `RedirectGuard` | `tower_http::services::Redirect` or application code |
+  | `ConditionalRequestGuard` | none for dynamic responses; `tower_http::services::ServeDir` for files |
+  | `ContentTypeGuard` | none; typed JSON routes already reject a malformed body |
+  | `IpFilterGuard` | none; filter at the proxy or in an application layer |
+  | `RateLimitGuard`, `DistributedRateLimitGuard` | none; limit at the proxy or in an application layer |
+
+- **`ranvier-guard` crate:** the two remaining guards move to `ranvier_http::guard`; 0.55 is the crate's last line.
+- **`ranvier-std` crate:** removed without a replacement. Write the step as an ordinary `Transition`.
+- **`ranvier-http` surfaces:** HTTP/3 (`http3` feature), `htmx`, `askama` templates, `multer` multipart, WebSocket sessions (`HttpIngress::ws`), pagination (`PageParams`, `Paginated`), and `request_id_layer` / `compression_layer`. Static file and SPA serving (`serve_dir`, `serve_assets`, `serve_spa_shell`, `spa_fallback` and their options) is replaced by a fallback tower service such as `tower_http::services::ServeDir`.
+- **Inspector development-time routes (ranvier-inspector):** `/trace/public`, `/trace/internal`, `/events` and `/api/v1/events`, `/debug/*`, `/api/v1/breakpoints*`, `/api/v1/routes*`, `/api/v1/relay`, `/api/v1/metrics*`, `/api/v1/traces`, `/api/v1/traces/diff`, `/inspector/*` and `/quick-view*`. These stay: `/healthz`, `/schematic`, `/metrics`, `/api/v1/state/:trace_id` (and `/resume`), `/api/v1/open`, `/api/v1/diagnosis/:trace_id`, `/api/v1/actions/:trace_id`, `/api/v1/approvals` (and approve/reject), `/api/v1/stalls`, `/api/v1/dlq`, `/api/v1/traces/stored` and `/api/v1/lineage/:trace_id`.
+- **`ranvier_core::debug` (`DebugControl`):** its only callers are the removed `/debug/*` and breakpoint routes.
+- **Axum types in `ranvier-inspector`'s public API:** the Inspector moves from Axum to hyper and tower; `axum::http` and `axum::Json` types become `http` types.
+- **VS Code extension:** it depends on the removed Inspector routes and supports Ranvier up to 0.55.
+
 ### Added
 - **Shared approval stores (ranvier-inspector, ranvier-runtime):** `approval::ApprovalStore` decides where pending operator-action requests are kept; `Inspector::with_approval_store` sets it. The in-memory `ApprovalQueue` stays the default. ranvier-runtime adds `PostgresApprovalStore` (table `{prefix}_approvals`, `ensure_schema()`) and `RedisApprovalStore` (one key per request plus a sorted index): requests survive a restart and are shared by every Inspector instance on the same store, and approval checks and removes a request atomically (one transaction, one script), so it is applied once. `approval::approval_store_contract` checks a custom store.
 

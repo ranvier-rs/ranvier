@@ -63,7 +63,7 @@ homepage = "https://ranvier.studio"
 edition = "2024"
 rust-version = "1.93.0"
 version = "0.54.0"
-keywords = ["automation", "workflow", "decision-engine", "circuit", "async"]
+keywords = ["workflow", "journal", "automation", "typed", "async"]
 categories = ["asynchronous", "development-tools", "web-programming"]
 
 [workspace.dependencies]

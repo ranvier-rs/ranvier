@@ -1,3 +1,9 @@
+//! Development-time execution control (pause, step, breakpoints).
+//!
+//! **Deprecated in 0.55; removed in 0.56** together with the Inspector debug
+//! routes that use it. Operator actions on a stopped workflow are separate and
+//! stay.
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::Arc;

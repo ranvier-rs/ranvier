@@ -2,6 +2,11 @@
 
 Built-in Inspector REST + WebSocket server for runtime observability and debugging.
 
+> **Removed in 0.56 (announced in 0.55):** the development-time routes — relay, breakpoints, `/debug/*`, quick view,
+> live events, trace projections, per-node metrics API, and route schema and samples. The operations routes (open list,
+> diagnosis, actions, approvals, state), `/healthz`, `/schematic`, `/metrics`, stalls, DLQ, stored traces and lineage stay.
+> See the [CHANGELOG](../../docs/CHANGELOG.md).
+
 ## Features
 
 - **Schematic & Trace APIs**: Expose `/schematic`, `/trace/public`, `/trace/internal`, `/events` endpoints.

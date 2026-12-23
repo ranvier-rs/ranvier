@@ -2,6 +2,11 @@
 
 > **The Ingress:** Hyper 1.0 native HTTP adapter for Ranvier.
 
+> **Removed in 0.56 (announced in 0.55):** HTTP/3, htmx, askama templates, static file and SPA serving, multipart,
+> WebSocket sessions, pagination, `request_id_layer` and `compression_layer`. 0.56 accepts tower layers and a fallback
+> tower service instead. JSON routes, extraction, validation, SSE, streaming, health endpoints and the cooperative
+> `timeout_layer` stay. See the [CHANGELOG](../docs/CHANGELOG.md).
+
 ## 🎯 Purpose
 
 `ranvier-http` bridges the gap between raw HTTP requests and Ranvier `Axon` circuits. It allows you to expose your business logic as a high-performance HTTP service with minimal boilerplate.
@@ -60,7 +65,7 @@ before it reaches a `Transition`:
 ```toml
 [dependencies]
 ranvier-http = { version = "0.54", features = ["validation"] }
-validator = { version = "0.20", features = ["derive"] }
+validator = { version = "0.21", features = ["derive"] }
 ```
 
 <!-- docs-snippet

@@ -4,7 +4,7 @@ This document describes Ranvier's security model, recommended practices for prod
 
 ## Security Model Overview
 
-Ranvier is a **Typed Decision Engine** — it orchestrates business logic through Transitions, Outcomes, and Schematics. Security enforcement is the application developer's responsibility, but Ranvier provides building blocks to make it straightforward:
+Ranvier is a library for typed, journaled business workflows — it orchestrates business logic through Transitions, Outcomes, and Schematics. Security enforcement is the application developer's responsibility, but Ranvier provides building blocks to make it straightforward:
 
 | Layer | Mechanism | Crate |
 |---|---|---|

@@ -1,5 +1,7 @@
 # ranvier-guard
 
+> **Deprecated in 0.55.** 0.55 is the last line of this crate. In 0.56 `AuthGuard` and `IdempotencyGuard` move to `ranvier_http::guard` and the other guards are removed: `ranvier-http` accepts tower layers, and `tower-http` covers most of them. See the [CHANGELOG](../docs/CHANGELOG.md) for the replacement of each guard.
+
 **Pipeline-first middleware for Ranvier** — 15 Guard Transition nodes that replace Tower middleware with visible, traceable, schematic-aware security and policy enforcement.
 
 Guards are `Transition<T, T>` nodes: they read from the Bus, either pass through or fault with a typed rejection. Every Guard appears in the Schematic and Inspector Timeline.

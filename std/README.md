@@ -1,5 +1,7 @@
 # Ranvier Std (`ranvier-std`)
 
+> **Deprecated in 0.55.** This crate is removed in 0.56 without a replacement. Write the step as an ordinary `Transition`.
+
 Standard transition nodes and utility helpers for Ranvier circuits.
 
 ## Guard Transition Nodes

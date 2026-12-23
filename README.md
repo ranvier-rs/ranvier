@@ -1,10 +1,10 @@
-# Ranvier — Rust Web Backend for Complex Business Logic
+# Ranvier — Typed, Journaled Business Workflows in Rust
 
-**Every decision visible. Every branch auditable.**
+**Know how far a stopped workflow got, and act on it safely.**
 
-Ranvier is a Rust web backend framework for services where business logic is too complex
-for simple request-response handlers. Build multi-step workflows with typed Axon chains,
-extract Schematics for CI diff, and keep every Outcome explicit — no hidden middleware.
+Ranvier is a Rust library for writing multi-step business workflows as chains of typed steps,
+journaling their execution, and — when a workflow stops — judging how far it got and acting on it
+safely. Its thin HTTP ingress can serve one whole backend.
 
 ---
 
@@ -38,6 +38,24 @@ extract Schematics for CI diff, and keep every Outcome explicit — no hidden mi
 | Simple CRUD REST API | **No** | Axum or actix-web is simpler for basic CRUD |
 | High-throughput proxy/gateway | **No** | Axum + Tower has less per-request overhead |
 | Existing Axum app + complex workflow | **Both** | [Use Ranvier inside Axum handlers](https://ranvier.studio/docs/integration-axum) |
+
+---
+
+## Deprecations: what 0.56 removes
+
+Announced in 0.55. Nothing changes in 0.55 itself, and no `#[deprecated]` attribute was added.
+The [CHANGELOG](docs/CHANGELOG.md) lists every item with its replacement.
+
+- **Guards** other than `AuthGuard` and `IdempotencyGuard`. In 0.56 `ranvier-http` accepts tower layers, and
+  `tower-http` covers CORS, compression, body limits, request ids, security headers and access logs.
+- **Crates:** `ranvier-guard` moves into `ranvier-http` (`ranvier_http::guard`); `ranvier-std` is removed.
+- **`ranvier-http` features:** HTTP/3, htmx, askama templates, static file and SPA serving, multipart,
+  WebSocket sessions and pagination.
+- **Inspector development-time routes:** relay, breakpoints, `/debug/*`, quick view, live events, and route samples.
+  The operations routes (open list, diagnosis, actions, approvals, state) stay.
+- **VS Code extension:** supports Ranvier up to 0.55.
+
+Streaming and SSE stay.
 
 ---
 
@@ -204,17 +222,17 @@ Read the full philosophy: [PHILOSOPHY.md](docs/PHILOSOPHY.md)
 1. `core/` — protocol-agnostic contracts (Transition, Outcome, Bus, Schematic)
 2. `runtime/` — Axon execution engine, saga compensation, persistence
 3. `http/` — Ingress/Egress adapter boundary (Hyper 1.0 native)
-4. `std/` — standard transitions: utilities
-5. `guard/` — 15 Guard nodes: pipeline-first middleware (replaces Tower)
+4. `std/` — standard transitions: utilities (deprecated, removed in 0.56)
+5. `guard/` — 15 Guard nodes (13 are removed in 0.56; the crate then moves into `http/`)
 6. `macros/` — `#[transition]`, `#[streaming_transition]`
-7. `testing/` — TestBus, TestAxon, assertion macros
+7. `testing/` — TestBus, TestAxon, assertion macros (deprecated in 0.53)
 8. `kit/` — facade crate (re-exports all as `ranvier`)
 9. `extensions/inspector/` — runtime observability server
 10. `extensions/audit/` — audit trail logging
-11. `extensions/compliance/` — PII detection, data classification
+11. `extensions/compliance/` — PII detection, data classification (deprecated in 0.53)
 12. `extensions/openapi/` — OpenAPI spec generation
 13. `extensions/observe/` — OTLP traces and metrics adapter (`ranvier::observe` with the `otlp` feature)
-14. `examples/` — 71 published + 4 experimental reference apps
+14. `examples/` — 12 maintained examples
 
 ---
 

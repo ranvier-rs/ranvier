@@ -4,7 +4,7 @@
 
 ## 🎯 Purpose
 
-`ranvier-core` is the foundation of the entire framework. It defines the abstract concepts required to build a "Circuit-First" decision engine. It is designed to be:
+`ranvier-core` is the foundation of the entire framework. It defines the abstract concepts required to write a business workflow as a chain of typed steps. It is designed to be:
 
 - **Protocol Agnostic:** Does not depend on Hyper, HTTP, or any specific transport.
 - **Circuit-Based:** Everything is an `Axon` or a `Transition`.

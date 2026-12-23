@@ -1,3 +1,10 @@
+//! Inspector: read a workflow's state and history, and act on a stopped one.
+//!
+//! **Removed in 0.56 (announced in 0.55):** the development-time routes (live
+//! events, debug control, breakpoints, relay, route samples) and the `axum`
+//! types in this crate's public API. The changelog lists the routes that go
+//! and the routes that stay.
+
 pub mod alert;
 pub mod approval;
 pub mod auth;

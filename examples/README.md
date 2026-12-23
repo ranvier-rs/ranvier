@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-02
 **Workspace:** v0.54.0 release — 13 crates, Hyper 1.0 native (no tower/tower-http)
-**Purpose:** Keep examples aligned with the Typed Decision Engine direction:
+**Purpose:** Keep examples aligned with the direction of the library (typed, journaled business workflows):
 1. Axon execution is explicit.
 2. Schematic is analysis data, not an executable graph.
 3. Protocol concerns stay in adapter layers.

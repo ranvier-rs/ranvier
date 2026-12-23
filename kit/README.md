@@ -1,6 +1,9 @@
 # ranvier
 
-**Ranvier** is a Typed Decision Engine for Rust.
+Ranvier is a Rust library for writing multi-step business workflows as chains of typed steps,
+journaling their execution, and — when a workflow stops — judging how far it got and acting on it
+safely. Its thin HTTP ingress can serve one whole backend.
+
 This crate is the facade entry point that re-exports the core, runtime, and HTTP ingress layers.
 
 ## Install
@@ -81,11 +84,11 @@ for your own input types). The `tests/compile/facade-only` and
 |------|-------|---------|
 | T0 | `ranvier-core` | Kernel: Transition, Outcome, Bus, Schematic, iam, tenant |
 | T0 | `ranvier-macros` | Proc macros: `#[transition]` attribute |
-| T1 | `ranvier-guard` | Request and decision-boundary policy guards |
+| T1 | `ranvier-guard` | Request and decision-boundary policy guards (deprecated in 0.55; `AuthGuard` and `IdempotencyGuard` move to `ranvier-http` in 0.56) |
 | T1 | `ranvier-audit` | Audit trail persistence |
 | T1 | `ranvier-compliance` | Regulatory compliance checks (deprecated in 0.53) |
 | T1 | `ranvier-inspector` | Schema registry + relay API |
-| T1 | `ranvier-std` | Standard library: Filter, Switch, Log, etc. |
+| T1 | `ranvier-std` | Standard library: Filter, Switch, Log, etc. (deprecated in 0.55) |
 | T2 | `ranvier-runtime` | Async Axon execution engine |
 | T3 | `ranvier-http` | Hyper 1.0 native HTTP ingress adapter |
 | T4 | `ranvier-openapi` | OpenAPI spec generation |

@@ -7,7 +7,7 @@ homepage.workspace = true
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Protocol-agnostic core for Ranvier - Typed Decision Engine"
+description = "Protocol-agnostic core of Ranvier: typed workflow steps, outcomes and schematics"
 
 [dependencies]
 uuid = { workspace = true }
