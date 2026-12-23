@@ -117,3 +117,71 @@ async fn axon_lists_and_diagnoses_its_own_traces() {
         StateQueryError::NotConfigured
     );
 }
+
+#[tokio::test]
+async fn an_axon_with_a_store_records_its_executions() {
+    let store = InMemoryPersistenceStore::new();
+    let axon = Axon::<u32, u32, String>::new("payments")
+        .then(Charge)
+        .with_persistence_store(store.clone());
+    let mut bus = Bus::new();
+    bus.insert(PersistenceTraceId::new("pay-1"));
+    let report = axon.execute(1, &(), &mut bus).await;
+    assert!(
+        matches!(
+            report,
+            ranvier_runtime::ExecutionReport::Recorded {
+                result: Outcome::Next(2),
+                ..
+            }
+        ),
+        "{report:?}"
+    );
+    let trace = store.load("pay-1").await.unwrap().unwrap();
+    assert_eq!(trace.completion, Some(CompletionState::Success));
+
+    // The store does not stay on the Bus: another Axon records nothing.
+    assert!(!bus.has::<PersistenceHandle>());
+    bus.insert(PersistenceTraceId::new("ref-1"));
+    let _ = Axon::<u32, u32, String>::new("refunds")
+        .then(Charge)
+        .execute(1, &(), &mut bus)
+        .await;
+    assert!(store.load("ref-1").await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_lost_write_to_the_axons_own_store_is_reported() {
+    let backing = InMemoryPersistenceStore::new();
+    let axon = Axon::<u32, u32, String>::new("payments")
+        .then(Charge)
+        .with_persistence_store(LoseResult {
+            inner: backing.clone(),
+            armed: Mutex::new(true),
+        });
+    let mut bus = Bus::new();
+    bus.insert(PersistenceTraceId::new("pay-1"));
+    let report = axon.execute(1, &(), &mut bus).await;
+    assert!(
+        matches!(report, ranvier_runtime::ExecutionReport::Unconfirmed { .. }),
+        "{report:?}"
+    );
+    let trace = backing.load("pay-1").await.unwrap().unwrap();
+    assert_eq!(trace.completion, None);
+}
+
+#[tokio::test]
+async fn a_store_on_the_bus_takes_precedence_over_the_axons_own() {
+    let own = InMemoryPersistenceStore::new();
+    let given = InMemoryPersistenceStore::new();
+    let axon = Axon::<u32, u32, String>::new("payments")
+        .then(Charge)
+        .with_persistence_store(own.clone());
+    let mut bus = Bus::new();
+    bus.insert(PersistenceTraceId::new("pay-1"));
+    bus.insert(PersistenceHandle::from_store(given.clone()));
+    let _ = axon.execute(1, &(), &mut bus).await;
+    assert!(given.load("pay-1").await.unwrap().is_some());
+    assert!(own.load("pay-1").await.unwrap().is_none());
+    assert!(bus.has::<PersistenceHandle>());
+}

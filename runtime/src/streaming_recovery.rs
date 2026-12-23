@@ -888,7 +888,10 @@ where
         observation.phase(SupervisorPhase::Initializing);
         let mut context = self.inner.context.lock().await;
         let (resources, bus) = &mut *context;
-        let mut owner = crate::execution_observation::InvocationOwner::begin(bus);
+        let mut owner = crate::execution_observation::InvocationOwner::begin_with_store(
+            bus,
+            self.inner.graph.persistence_store.as_ref(),
+        );
         let parent_admission = owner.bus().read::<ParentStreamCustody>().cloned();
         let parent_client = owner
             .bus()

@@ -60,7 +60,7 @@ pub use guard::{
 pub use ingress::RetainedStream;
 pub use ingress::{
     HttpGuardDescriptor, HttpGuardScope, HttpIngress, HttpRouteDescriptor, HttpTaskDrainReport,
-    PathParams, QueryParams, Ranvier, RawIngressService, RequestId, RouteGroup,
+    PathParams, PeerAddr, QueryParams, Ranvier, RawIngressService, RequestId, RouteGroup,
 };
 pub use layer::{Body, BoxError, Route};
 pub use response::{
@@ -115,7 +115,7 @@ pub mod prelude {
     pub use crate::ingress::RetainedStream;
     pub use crate::ingress::{
         HttpGuardDescriptor, HttpGuardScope, HttpIngress, HttpRouteDescriptor, HttpTaskDrainReport,
-        PathParams, QueryParams, Ranvier, RawIngressService, RequestId, RouteGroup,
+        PathParams, PeerAddr, QueryParams, Ranvier, RawIngressService, RequestId, RouteGroup,
     };
     pub use crate::response::{
         ErrorMessage, Html, HttpResponse, IntoProblemDetail, IntoResponse, ProblemDetail,

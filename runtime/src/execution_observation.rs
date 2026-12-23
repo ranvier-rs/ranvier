@@ -1202,6 +1202,8 @@ pub(crate) struct InvocationOwner<'a> {
     manual_jump: Option<crate::axon::ManualJump>,
     /// A parent invocation's span, restored when this invocation ends.
     parent_span: Option<CircuitSpan>,
+    /// The Axon's own store was put on the Bus for this invocation only.
+    own_store: bool,
 }
 
 /// Value of the `ranvier.persistence.report` span attribute.
@@ -1265,7 +1267,17 @@ fn observe_report<T>(
 }
 
 impl<'a> InvocationOwner<'a> {
+    #[cfg(any(test, feature = "streaming"))]
     pub(crate) fn begin(bus: &'a mut Bus) -> Self {
+        Self::begin_with_store(bus, None)
+    }
+    /// Begin an invocation that records in the Axon's own store
+    /// (`Axon::with_persistence_store`) unless the Bus already holds a
+    /// `PersistenceHandle`.
+    pub(crate) fn begin_with_store(
+        bus: &'a mut Bus,
+        store: Option<&Arc<dyn PersistenceStore>>,
+    ) -> Self {
         // Framework setup cannot run under a caller transition's guard. Own the
         // exact suspended guard and restore it only after all framework cleanup.
         let control = ControlScope::begin(bus);
@@ -1276,6 +1288,14 @@ impl<'a> InvocationOwner<'a> {
         // invocation, but restore it if persisted intervention replaces it.
         let manual_jump = bus.read::<crate::axon::ManualJump>().cloned();
         let parent_span = bus.remove::<CircuitSpan>();
+        // Before the session, which observes the store's writes.
+        let own_store = match store {
+            Some(store) if !bus.has::<PersistenceHandle>() => {
+                bus.insert(PersistenceHandle::from_arc(store.clone()));
+                true
+            }
+            _ => false,
+        };
         let session = Session::begin(bus);
         Self {
             bus,
@@ -1286,6 +1306,7 @@ impl<'a> InvocationOwner<'a> {
             resumption,
             manual_jump,
             parent_span,
+            own_store,
         }
     }
     pub(crate) fn bus(&mut self) -> &mut Bus {
@@ -1321,6 +1342,9 @@ impl Drop for InvocationOwner<'_> {
     fn drop(&mut self) {
         if let Some(session) = self.session.take() {
             session.restore(self.bus);
+        }
+        if self.own_store {
+            let _ = self.bus.remove::<PersistenceHandle>();
         }
         let _ = self.bus.remove::<crate::axon::StartStep>();
         let _ = self.bus.remove::<crate::axon::ResumptionState>();

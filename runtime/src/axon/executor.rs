@@ -220,7 +220,10 @@ where
         bus: &mut Bus,
         token: CancellationToken,
     ) -> crate::ExecutionReport<ExecutionTerminal<Out, E>> {
-        let mut owner = crate::execution_observation::InvocationOwner::begin(bus);
+        let mut owner = crate::execution_observation::InvocationOwner::begin_with_store(
+            bus,
+            self.persistence_store.as_ref(),
+        );
         let selected;
         let graph = match self.select_owned_child(resources, owner.bus()) {
             Ok(Some(graph)) => {
@@ -319,7 +322,10 @@ where
                 Resources = Res,
             >,
     {
-        let mut owner = crate::execution_observation::InvocationOwner::begin(bus);
+        let mut owner = crate::execution_observation::InvocationOwner::begin_with_store(
+            bus,
+            self.persistence_store.as_ref(),
+        );
         self.initialize_stream_in_scope_with_cleanup_grace(
             input,
             resources,
@@ -675,7 +681,10 @@ where
         resources: &Res,
         bus: &mut Bus,
     ) -> crate::ExecutionReport<Outcome<Out, E>> {
-        let mut owner = crate::execution_observation::InvocationOwner::begin(bus);
+        let mut owner = crate::execution_observation::InvocationOwner::begin_with_store(
+            bus,
+            self.persistence_store.as_ref(),
+        );
         let selected;
         let graph = match self.select_owned_child(resources, owner.bus()) {
             Ok(Some(graph)) => {

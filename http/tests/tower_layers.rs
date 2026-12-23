@@ -403,6 +403,55 @@ async fn layer_values_request_id_and_path_reach_the_bus() {
     assert_eq!(response.body().as_ref(), br#"["acme","req-7","kim"]"#);
 }
 
+#[derive(Clone)]
+struct Caller;
+
+#[async_trait::async_trait]
+impl Transition<(), String> for Caller {
+    type Error = String;
+    type Resources = ();
+    async fn run(&self, _: (), _: &(), bus: &mut Bus) -> Outcome<String, String> {
+        Outcome::next(match bus.read::<PeerAddr>() {
+            Some(PeerAddr(address)) => address.to_string(),
+            None => "unknown".to_string(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn the_server_tells_who_is_calling() {
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = free.local_addr().unwrap();
+    drop(free);
+    let (started, is_started) = tokio::sync::oneshot::channel();
+    let started = std::sync::Mutex::new(Some(started));
+    let stop = ranvier_core::CancellationToken::new();
+    let ingress = Ranvier::http::<()>()
+        .bind(address.to_string())
+        .on_start(move || {
+            let _ = started.lock().unwrap().take().unwrap().send(());
+        })
+        .bus_from_extension::<PeerAddr>()
+        .get("/caller", Axon::simple::<String>("caller").then(Caller));
+    let server = tokio::spawn(ingress.run_with_cancellation((), stop.clone()));
+    is_started.await.unwrap();
+
+    let stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let own_address = stream.local_addr().unwrap().to_string();
+    let (mut client, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+        .await
+        .unwrap();
+    tokio::spawn(connection);
+    let request = get("/caller").body(Full::<Bytes>::default()).unwrap();
+    let response = client.send_request(request).await.unwrap();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(body.as_ref(), own_address.as_bytes());
+
+    drop(client);
+    stop.cancel(ranvier_core::CancellationReason::OperatorShutdown);
+    server.await.unwrap().unwrap();
+}
+
 /// Waits until the execution is cancelled.
 #[derive(Clone)]
 struct WaitForCancel;

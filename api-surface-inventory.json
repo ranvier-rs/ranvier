@@ -27,10 +27,10 @@
     "testing/Cargo.toml": "8ad664f13db40e85b4ddb02b60ac072c24299dc12c81468b7e631024430201ce"
   },
   "product_crate_count": 11,
-  "public_item_count": 2748,
+  "public_item_count": 2754,
   "counts_by_stability": {
     "Deprecated": 150,
-    "Experimental": 2406,
+    "Experimental": 2412,
     "Stable Candidate": 192
   },
   "crates": [
@@ -14177,26 +14177,26 @@
         "tls",
         "validation"
       ],
-      "public_item_count": 470,
+      "public_item_count": 476,
       "counts_by_kind": {
         "assoc_const": 1,
         "constant": 3,
         "enum": 12,
-        "function": 235,
+        "function": 237,
         "macro": 1,
         "module": 10,
-        "struct": 113,
-        "struct_field": 35,
+        "struct": 116,
+        "struct_field": 36,
         "trait": 18,
         "type_alias": 16,
         "variant": 26
       },
       "counts_by_stability": {
-        "Experimental": 446,
+        "Experimental": 452,
         "Stable Candidate": 24
       },
       "facade_reexport_count": 0,
-      "boundary_item_count": 470,
+      "boundary_item_count": 476,
       "items": [
         {
           "path": "ranvier_http",
@@ -17671,6 +17671,34 @@
           }
         },
         {
+          "path": "ranvier_http::ingress::PeerAddr",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/ingress.rs"
+          }
+        },
+        {
+          "path": "ranvier_http::ingress::PeerAddr::0",
+          "kind": "struct_field",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/ingress.rs"
+          }
+        },
+        {
           "path": "ranvier_http::ingress::QueryParams",
           "kind": "struct",
           "origin": "direct",
@@ -18217,6 +18245,34 @@
           }
         },
         {
+          "path": "ranvier_http::ingress::RouteGroup::route_method_typed_with_error",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/ingress.rs"
+          }
+        },
+        {
+          "path": "ranvier_http::ingress::RouteGroup::route_method_with_error",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/ingress.rs"
+          }
+        },
+        {
           "path": "ranvier_http::IntoProblemDetail",
           "kind": "trait",
           "origin": "reexport",
@@ -18445,6 +18501,20 @@
           "kind": "struct",
           "origin": "reexport",
           "target": "ingress::PathParams",
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_http::PeerAddr",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "ingress::PeerAddr",
           "stability": "Experimental",
           "owner": "http-adapters",
           "boundary": "runtime-validated-protocol-boundary",
@@ -19019,6 +19089,20 @@
           "kind": "struct",
           "origin": "reexport",
           "target": "crate::ingress::PathParams",
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_http::prelude::PeerAddr",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "crate::ingress::PeerAddr",
           "stability": "Experimental",
           "owner": "http-adapters",
           "boundary": "runtime-validated-protocol-boundary",

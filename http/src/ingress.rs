@@ -98,6 +98,15 @@ impl RequestId {
     }
 }
 
+/// The other end of the connection, as a request extension.
+///
+/// Set by the server that [`HttpIngress::run`] and its variants start; a layer
+/// reads it from the request and [`HttpIngress::bus_from_extension`] brings it
+/// to the Bus. An embedding server inserts it itself. Behind a proxy this is
+/// the address of the proxy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PeerAddr(pub SocketAddr);
+
 #[derive(Clone)]
 struct RequestCancellationToken(CancellationToken);
 
@@ -1429,6 +1438,10 @@ where
     ///
     /// Use this to bridge adapter-layer context (request extensions/headers)
     /// into explicit Bus resources consumed by Transitions.
+    ///
+    /// Like a guard, an injector applies to the routes registered **after**
+    /// it. [`bus_from_extension`](Self::bus_from_extension) applies to every
+    /// route.
     pub fn bus_injector<F>(mut self, injector: F) -> Self
     where
         F: Fn(&http::request::Parts, &mut Bus) + Send + Sync + 'static,
@@ -2965,9 +2978,10 @@ where
                     break;
                 }
                 accept_result = listener.accept() => {
-                    let (stream, _) = accept_result?;
+                    let (stream, peer) = accept_result?;
 
-                    let service = service.clone();
+                    let mut service = service.clone();
+                    service.peer = Some(PeerAddr(peer));
                     #[cfg(feature = "tls")]
                     let tls_acceptor = tls_acceptor.clone();
 
@@ -3054,6 +3068,7 @@ where
                 .fold(service, |inner, layer| layer(inner)),
             root_cancellation: CancellationToken::new(),
             task_registry,
+            peer: None,
             _resources: std::marker::PhantomData,
         }
     }
@@ -3426,6 +3441,8 @@ pub struct RawIngressService<R> {
     service: Route,
     root_cancellation: CancellationToken,
     task_registry: ManagedTaskRegistry,
+    /// Set on the clone that serves one connection.
+    peer: Option<PeerAddr>,
     _resources: std::marker::PhantomData<fn() -> R>,
 }
 
@@ -3443,6 +3460,9 @@ impl<R> RawIngressService<R> {
     {
         let mut request = request.map(Body::new);
         let extensions = request.extensions_mut();
+        if let Some(peer) = self.peer {
+            extensions.insert(peer);
+        }
         if extensions.get::<RequestCancellationToken>().is_none() {
             extensions.insert(RequestCancellationToken(
                 self.root_cancellation.child_token(),
@@ -3588,6 +3608,54 @@ where
             ingress,
             prefix: my_prefix,
         }
+    }
+
+    // ── Routes with a custom error mapping ──
+
+    /// [`HttpIngress::route_method_with_error`] under the group prefix.
+    pub fn route_method_with_error<Out, E, H>(
+        mut self,
+        method: Method,
+        path: impl Into<String>,
+        circuit: Axon<(), Out, E, R>,
+        error_handler: H,
+    ) -> Self
+    where
+        Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
+        E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
+        H: Fn(&E) -> HttpResponse + Send + Sync + 'static,
+    {
+        let full = self.prefixed(path);
+        self.ingress = self
+            .ingress
+            .route_method_with_error(method, full, circuit, error_handler);
+        self
+    }
+
+    /// [`HttpIngress::route_method_typed_with_error`] under the group prefix.
+    pub fn route_method_typed_with_error<T, Out, E, H>(
+        mut self,
+        method: Method,
+        path: impl Into<String>,
+        circuit: Axon<T, Out, E, R>,
+        error_handler: H,
+    ) -> Self
+    where
+        T: serde::de::DeserializeOwned
+            + Send
+            + Sync
+            + serde::Serialize
+            + schemars::JsonSchema
+            + 'static,
+        Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
+        E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
+        H: Fn(&E) -> HttpResponse + Send + Sync + 'static,
+    {
+        let full = self.prefixed(path);
+        self.ingress =
+            self.ingress
+                .route_method_typed_with_error(method, full, circuit, error_handler);
+        self
     }
 
     // ── Bodyless routes with JSON auto-serialization ──

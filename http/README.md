@@ -180,7 +180,8 @@ let ingress = Ranvier::http::<()>()
   far it got (`408`, or `409` when an effect is unconfirmed). `tower_http::timeout::TimeoutLayer` drops the running
   circuit without that report; use it only as an outer limit that is longer.
 - **Values from a layer:** `bus_from_extension::<T>()` copies the request extension `T` to the Bus of every route.
-  `RequestId` is always on the Bus: the `x-request-id` header, or a new UUID.
+  `RequestId` is always on the Bus: the `x-request-id` header, or a new UUID. `PeerAddr`, the address of the other end
+  of the connection, is a request extension: `bus_from_extension::<PeerAddr>()`.
 - **Order inside a route:** guards run before the body is read and parsed, so an unauthenticated request with a broken
   body gets `401`.
 

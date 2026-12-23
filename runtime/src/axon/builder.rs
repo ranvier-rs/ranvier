@@ -237,7 +237,13 @@ where
         self
     }
 
-    /// Attach a persistence store to enable state inspection via the Inspector.
+    /// Record every execution of this Axon in `store`, and let the Inspector
+    /// list, diagnose and continue its traces.
+    ///
+    /// A `PersistenceHandle` on the Bus takes precedence over this store for
+    /// that execution. An Axon executed inside a transition of this one finds
+    /// this store on the Bus and records there. The trace id is the
+    /// `PersistenceTraceId` on the Bus, or a generated one.
     pub fn with_persistence_store<S>(mut self, store: S) -> Self
     where
         S: crate::persistence::PersistenceStore + 'static,

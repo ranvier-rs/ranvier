@@ -12,11 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Tower layers (ranvier-http):** `HttpIngress::layer` takes any tower layer around the whole service, unmatched requests and health endpoints included; the layer added last is the outermost. `HttpIngress::fallback_service` answers what no route matched with a tower service such as `tower_http::services::ServeDir`. `RawIngressService` is a tower `Service` for any request body as well as a hyper one. New types `Body`, `BoxError` and `Route`.
-- **Bus values from the request (ranvier-http):** `bus_from_extension::<T>()` copies a request extension set by a layer to the Bus of every route, and `RequestId` is always on the Bus (the `x-request-id` header, or a new UUID). `PathParams` no longer needs an injector.
+- **Bus values from the request (ranvier-http):** `bus_from_extension::<T>()` copies a request extension set by a layer to the Bus of every route, and `RequestId` is always on the Bus (the `x-request-id` header, or a new UUID). `PeerAddr`, the address of the other end of the connection, is a request extension. `PathParams` no longer needs an injector.
 - **Cookie credentials (ranvier-http, ranvier-openapi):** `AuthGuard::from_cookie(name)` and `or_cookie(name)`; `AuthGuard::with_security_scheme(name)` names the OpenAPI scheme. `OpenApiGenerator` gains `with_cookie_auth(name)` and `with_security_scheme(name, scheme)`, and `SecurityScheme` the fields `name` and `location` with the constructors `bearer`, `cookie` and `header`.
 
 - **An effect whose outcome is unknown (ranvier-core, ranvier-runtime):** a transition that sent a request and got no answer returns `Outcome::effect_unknown()`. With a trace store the effect's intent stays open and the report is `Unconfirmed { operation: Result, effect: MayHaveRun }`, as for a timeout while the effect runs: no retry, DLQ delivery or compensation, and the trace is listed by `ranvier ops open`. Over HTTP it is a `409`. Until now a transition could only report such a call as a fault, which allowed a retry.
-- **Errors in the application's format (ranvier-http):** `route_method_typed_with_error` maps the Axon's error on a route with a typed JSON body, and `ErrorMessage` is a response extension on every error Ranvier writes itself (guard rejection, unreadable or oversized body, deadline), so that one layer can rewrite them.
+- **Errors in the application's format (ranvier-http):** `route_method_typed_with_error` maps the Axon's error on a route with a typed JSON body, route groups have both `*_with_error` registrations, and `ErrorMessage` is a response extension on every error Ranvier writes itself (guard rejection, unreadable or oversized body, deadline), so that one layer can rewrite them.
 
 ### Removed
 
@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking — an Axon with a store records its executions (ranvier-runtime):** `Axon::with_persistence_store` was read only by the Inspector, and an execution was recorded only if the Bus held a `PersistenceHandle`; an Axon with nothing but its own store ran its effects without a trace. Now `execute`, `execute_cancellable` and streams record in the Axon's own store. A `PersistenceHandle` on the Bus still takes precedence, so an application that sets both is unchanged.
 - **Breaking — guards run before the body (ranvier-http):** a guard rejection now comes before the body is read and parsed, so a request without a credential and with a broken body gets `401` instead of `400`. The body limit of a layer answers `413`, also for a body without `Content-Length`.
 - **Breaking — a registered guard (ranvier-http):** `RegisteredGuard` is built with `RegisteredGuard::new(exec)` and `inject`, `extract` and `transform_body` instead of a struct literal, a body transform receives the response head as well, and a guard names its own label and security scheme.
 - **Breaking — `IdempotencyGuard`:** only a `2xx` response is remembered, with its status and content type, and a key counts within one method, path and authenticated subject. Before, a stored failure was replayed as a `200`, and the same key could return another route's or another user's response.
