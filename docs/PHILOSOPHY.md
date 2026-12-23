@@ -11,7 +11,7 @@
 
 Ranvier is a Rust framework for building event-driven systems with a clear design philosophy: **Opinionated Core, Flexible Edges**. This document explains what that means, why it matters, and how to apply this philosophy when building with Ranvier.
 
-**TL;DR**: Ranvier enforces a specific paradigm (Transition/Outcome/Bus/Schematic) for its internal architecture but gives you complete freedom to integrate with other Rust ecosystem tools (Tower, actix, Axum, etc.) at the boundaries.
+**TL;DR**: Ranvier enforces a specific paradigm (Transition/Outcome/Bus/Schematic) for its internal architecture but gives you complete freedom to integrate with other Rust ecosystem tools (Tower, actix, etc.) at the boundaries.
 
 ---
 
@@ -283,7 +283,7 @@ Ranvier's core is deliberately opinionated for three strategic reasons. While "o
 
 ### 2.1. Identity: What Makes Ranvier, Ranvier?
 
-**Problem**: Rust has many web frameworks (Actix, Axum, Rocket, Warp, Tide...). Why another one?
+**Problem**: Rust has many web frameworks (Actix, Rocket, Warp, Tide...). Why another one?
 
 **Answer**: Ranvier is not "another web framework" — it's a **schematic-first, event-driven framework**. The Transition/Outcome/Bus/Schematic paradigm is our unique value proposition.
 
@@ -296,7 +296,6 @@ If we made Transition optional or Bus configurable, we would lose our identity a
 
 **Analogy**:
 - **Actix** = "actor model for web apps"
-- **Axum** = "ergonomic routing with Tower middleware"
 - **Ranvier** = "schematic-first, visualizable data flows"
 
 Each has a clear identity. Ranvier's opinionated core IS that identity.
@@ -383,7 +382,7 @@ While the core is opinionated, Ranvier embraces the Rust ecosystem at its bounda
 - This approach is unsustainable and isolates Ranvier from the broader Rust community.
 
 **Solution**: Ranvier's core (Transition/Bus/Schematic) is protocol-agnostic. At the edges, use whatever you want:
-- **HTTP**: Hyper 1.0, Tower, actix-web, Axum, warp
+- **HTTP**: Hyper 1.0, Tower, actix-web, warp
 - **Database**: sqlx, diesel, sea-orm, mongodb
 - **Caching**: redis, memcached, in-memory
 - **Metrics**: Prometheus, OpenTelemetry, statsd
@@ -513,21 +512,15 @@ let app = ServiceBuilder::new()
 **Autonomy examples**:
 
 **Example 1: HTTP Server**
-- Ranvier doesn't dictate Hyper vs actix-web vs Axum
-- Use `ranvier-http` (Hyper-based) for simplicity
-- Or integrate Ranvier into your existing Axum app:
+- `ranvier-http` serves HTTP on hyper, and tower layers cover cross-cutting concerns
+- With another server, run the Axon from a handler. An Axon is an ordinary value:
   <!-- docs-snippet
   use ranvier::prelude::*;
-  use axum::extract::State;
-  use std::sync::Arc;
   -->
 
   ```rust
-  // Axum route that calls Ranvier
-  async fn axum_handler(
-      State(pipeline): State<Arc<Axon<String, String, String>>>,
-      body: String,
-  ) -> String {
+  // Callable from a handler of any HTTP server
+  async fn reply(pipeline: &Axon<String, String, String>, body: String) -> String {
       let mut bus = Bus::new();
       match pipeline.execute(body, &(), &mut bus).await {
           ExecutionReport::Unpersisted { result: Outcome::Next(reply), .. } => reply,
@@ -674,7 +667,7 @@ These can use any Rust library or pattern:
 
 | Domain | Flexibility | Examples |
 |--------|-------------|----------|
-| **HTTP server** | Any | Hyper, Tower, Axum, actix-web, warp |
+| **HTTP server** | Any | Hyper, Tower, actix-web, warp |
 | **Database** | Any | sqlx, diesel, sea-orm, mongodb, postgres |
 | **Caching** | Any | redis, memcached, moka, dashmap |
 | **Serialization** | Any | serde_json, bincode, msgpack, protobuf |
@@ -832,7 +825,7 @@ async fn load_config(path: PathBuf) -> Outcome<Config, AppError> {
 
 #### Gray Zone 3: State Management
 
-**Question**: Should I use Bus or framework-specific state (e.g., Axum `State`)?
+**Question**: Should I use Bus or framework-specific state (e.g., actix-web `web::Data`)?
 
 **Answer**:
 - **Request-scoped data** (auth, tenant): Bus (visualized in Schematic)
@@ -840,8 +833,6 @@ async fn load_config(path: PathBuf) -> Outcome<Config, AppError> {
 
 <!-- docs-snippet
 use ranvier::prelude::*;
-use axum::extract::State;
-use std::sync::Arc;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -851,8 +842,6 @@ impl Response {
 }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized }
-#[derive(Clone)]
-struct AppState { pool: sqlx::PgPool, pipeline: Arc<Axon<Request, Response, AppError>> }
 -->
 
 ```rust
@@ -866,11 +855,11 @@ async fn handler(req: Request, bus: &mut Bus) -> Outcome<Response, AppError> {
     Outcome::next(Response::new(format!("{} @ {}", auth.subject, tenant.as_str())))
 }
 
-// Global shared: Axum State (same for all requests)
-async fn axum_route(State(state): State<AppState>) -> String {
-    // pool, pipeline shared across requests
-    let AppState { pool, pipeline } = state;
-    format!("pool size: {}", pool.size())
+// Global shared: the Axon's Resources (same for all requests)
+#[transition]
+async fn count_orders(_input: Request, pool: &sqlx::PgPool) -> Outcome<i64, String> {
+    let count = try_outcome!(sqlx::query_scalar("SELECT count(*) FROM orders").fetch_one(pool).await);
+    Outcome::next(count)
 }
 ```
 
@@ -897,7 +886,7 @@ Ask these questions in order. The first "Yes" determines your approach:
 | **2** | **Do I need to see it in the Schematic graph?**<br/>(debug complex flows, document for team) | Ranvier way | Only Transitions appear in Circuit view |
 | **3** | **Is this pure infrastructure?**<br/>(CORS, TLS, rate limiting, circuit breaking) | Ecosystem way | Reuse battle-tested libraries (Tower) |
 | **4** | **Am I migrating from an existing codebase?**<br/>(Tower app, actix service) | Hybrid | Start with ecosystem, gradually adopt Ranvier |
-| **5** | **Does my team already know tool X?**<br/>(Tower, Axum, diesel) | Ecosystem way → Ranvier | Use existing knowledge, wrap in Transition later |
+| **5** | **Does my team already know tool X?**<br/>(Tower, diesel) | Ecosystem way → Ranvier | Use existing knowledge, wrap in Transition later |
 | **6** | **Is this a one-off utility?**<br/>(config parser, CLI arg handler) | `Result<T,E>` | Don't force Transition on non-pipeline code |
 
 ### 5.2. Example Scenarios
@@ -1218,7 +1207,7 @@ graph TD
     Q2 -->|YES| Q3{Tower app?}
     Q2 -->|NO| Q4{Other framework?}
     Q3 -->|YES| HY["Hybrid (Tower + Ranvier)<br/>✅ Start:<br/>- Keep Tower layers<br/>- Add Ranvier for new features"]
-    Q3 -->|NO| Q5{actix/Axum?}
+    Q3 -->|NO| Q5{actix?}
     Q5 -->|YES| EM[Embed in actix]
     Q5 -->|NO| CW[Custom wrap]
     Q4 --> ST[Standalone service?]
@@ -1332,9 +1321,9 @@ async fn new_feature(_input: ()) -> Outcome<Response, Error> {
 
 ---
 
-#### Path 3: actix-web or Axum Integration 🔌
+#### Path 3: actix-web Integration 🔌
 
-**Situation**: Using actix-web or Axum, want Ranvier's visualization/composition.
+**Situation**: Using actix-web, want Ranvier's visualization/composition.
 
 **Recommendation**: **Embed Ranvier transitions inside framework handlers**
 
@@ -1370,41 +1359,8 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-**Axum example**:
-<!-- docs-snippet
-use ranvier::prelude::*;
-#[transition]
-async fn process(body: String) -> Outcome<String, String> { todo!(); }
--->
-
-```rust
-use axum::{Router, routing::post, extract::State};
-use std::sync::Arc;
-
-// Ranvier pipeline as shared state
-#[tokio::main]
-async fn main() -> std::io::Result<()> {
-    let pipeline = Arc::new(Axon::typed::<String, String>("uppercase").then(process));
-
-    let app = Router::new()
-        .route("/", post(axum_handler))
-        .with_state(pipeline);
-
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await?;
-    axum::serve(listener, app).await
-}
-
-async fn axum_handler(State(pipeline): State<Arc<Axon<String, String, String>>>, body: String) -> String {
-    let mut bus = Bus::new();
-    match pipeline.execute(body, &(), &mut bus).await {
-        ExecutionReport::Unpersisted { result: Outcome::Next(result), .. } => result,
-        _ => "pipeline did not complete".to_string(),
-    }
-}
-```
-
 **Benefits**:
-- ✅ Keep actix/Axum routing, middleware, extractors
+- ✅ Keep actix routing, middleware, extractors
 - ✅ Use Ranvier for complex business logic (visualized)
 - ✅ Best of both worlds
 
@@ -1470,7 +1426,6 @@ let order_pipeline = Axon::typed::<Order, String>("order")
 
 // Serve with any HTTP framework
 // - Hyper: ranvier-http
-// - Axum: State(Arc::new(order_pipeline))
 // - actix: web::Data<Axon<..>>
 // - Tower: ServiceBuilder::service(ranvier_adapter)
 ```
@@ -1481,7 +1436,7 @@ let order_pipeline = Axon::typed::<Order, String>("order")
 
 #### Case A: "I just need CORS/auth, not complex workflows"
 
-**Answer**: Use **Tower/actix/Axum directly** (don't use Ranvier)
+**Answer**: Use **Tower/actix directly** (don't use Ranvier)
 
 Ranvier adds value when you have:
 - Multi-step workflows
@@ -1538,7 +1493,7 @@ impl<S> Service<Request> for MyService<S> {
 
 ```mermaid
 graph TD
-    GW["API Gateway (Tower/Axum)<br/>← Simple routing"] --> ORC["Orchestrator (Ranvier)<br/>← Complex workflows, visualized<br/>- Multi-service calls<br/>- Saga pattern<br/>- Compensation logic"]
+    GW["API Gateway (Tower)<br/>← Simple routing"] --> ORC["Orchestrator (Ranvier)<br/>← Complex workflows, visualized<br/>- Multi-service calls<br/>- Saga pattern<br/>- Compensation logic"]
     ORC --> U[User]
     ORC --> P[Pay]
     ORC --> S[Ship]
@@ -1558,10 +1513,10 @@ graph TD
 | **New project, complex workflows** | ✅ YES | Pure Ranvier (Transition) |
 | **New project, simple CRUD** | ⚠️ Maybe | Ranvier if you want visualization; otherwise simpler frameworks OK |
 | **Existing Tower app** | ✅ YES | Hybrid (keep Tower, add Ranvier for new features) |
-| **Existing actix/Axum app** | ✅ YES | Embed Ranvier in handlers |
+| **Existing actix app** | ✅ YES | Embed Ranvier in handlers |
 | **Microservice orchestration** | ✅ YES | Ranvier for orchestrator |
 | **Leaf CRUD services** | ❌ NO | Use simpler frameworks |
-| **Just need CORS/basic auth** | ❌ NO | Tower/actix/Axum middleware is simpler |
+| **Just need CORS/basic auth** | ❌ NO | Tower/actix middleware is simpler |
 | **Multi-step state machines** | ✅ YES | Ranvier's sweet spot |
 | **Team new to Rust ecosystem** | ✅ YES | Learn Ranvier (simpler than Tower) |
 | **Team expert in Tower** | ⚠️ Hybrid | Start with Tower + Ranvier hybrid |
@@ -1897,7 +1852,7 @@ authenticate → parse_order → check_inventory → calculate_tax → apply_dis
 - This is Ranvier's identity and value proposition
 
 **Flexible Edges**:
-- Integrate with Tower, actix, Axum, or any Rust library
+- Integrate with Tower, actix, or any Rust library
 - Gradual migration and ecosystem compatibility
 
 **When in doubt**: Start with the Ranvier way (Transition-based). If you hit a specific limitation or have existing infrastructure, integrate ecosystem tools.
@@ -1909,7 +1864,7 @@ authenticate → parse_order → check_inventory → calculate_tax → apply_dis
 - [DESIGN_PRINCIPLES.md](DESIGN_PRINCIPLES.md) — Architecture decision records (ADR)
 - [Examples Explorer](https://ranvier.studio/docs/examples-interactive) — browse runnable example packages including auth flows
 - [Auth Comparison](https://ranvier.studio/docs/auth-comparison) — Transition vs Tower comparison
-- [Web Integration Guides](https://ranvier.rs/guides/integration) — Tower/actix/Axum guides
+- [Web Integration Guides](https://ranvier.rs/guides/integration) — Tower/actix guides
 
 ---
 

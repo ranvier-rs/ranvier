@@ -368,7 +368,7 @@ async fn handler(_input: (), _res: &(), bus: &mut Bus) -> Outcome<String, AppErr
 2. **Team Knowledge Transfer**
    - If your team knows Tower, they can apply that knowledge directly
    - Minimal learning curve for Tower-based auth
-   - Familiar patterns from other Rust web frameworks (Axum, Tonic)
+   - Familiar patterns from other Rust web frameworks (Tonic)
 
 3. **Gradual Migration Path**
    - **Stage 1**: Keep existing Tower app, add one Ranvier endpoint
@@ -444,7 +444,7 @@ async fn handler(_input: (), _res: &(), bus: &mut Bus) -> Outcome<String, AppErr
 - ✅ You have an **existing Tower app** and want to add Ranvier gradually
 - ✅ Your team **already knows Tower** and wants to leverage that
 - ✅ You need **specific Tower middleware** (CORS, RateLimit, Trace)
-- ✅ You're **migrating from another framework** (Axum, Tonic) that uses Tower
+- ✅ You're **migrating from another framework** (Tonic) that uses Tower
 - ✅ You want **battle-tested middleware** without reimplementation
 
 ### Hybrid Approach

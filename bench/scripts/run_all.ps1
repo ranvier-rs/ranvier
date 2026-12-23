@@ -45,11 +45,6 @@ if (-not $SkipBuild -and -not $CriterionOnly) {
         "scenario2_server",
         "scenario3_server",
         "scenario4_server",
-        # Axum comparison servers
-        "axum_scenario1",
-        "axum_scenario2",
-        "axum_scenario3",
-        "axum_scenario4",
         # Actix-web comparison servers
         "actix_scenario1",
         "actix_scenario2",
@@ -124,9 +119,6 @@ $servers = @(
     @{ Name = "Ranvier  Scenario 1 (Hello World)";    Bin = "scenario1_server";  Port = 3000 },
     @{ Name = "Ranvier  Scenario 2 (Auth Flow)";      Bin = "scenario2_server";  Port = 3001 },
     @{ Name = "Ranvier  Scenario 3 (Workflow)";        Bin = "scenario3_server";  Port = 3002 },
-    @{ Name = "Axum     Scenario 1 (Hello World)";     Bin = "axum_scenario1";    Port = 4000 },
-    @{ Name = "Axum     Scenario 2 (Auth Flow)";       Bin = "axum_scenario2";    Port = 4001 },
-    @{ Name = "Axum     Scenario 3 (Workflow)";         Bin = "axum_scenario3";    Port = 4002 },
     @{ Name = "Actix    Scenario 1 (Hello World)";     Bin = "actix_scenario1";   Port = 5000 },
     @{ Name = "Actix    Scenario 2 (Auth Flow)";       Bin = "actix_scenario2";   Port = 5001 },
     @{ Name = "Actix    Scenario 3 (Workflow)";         Bin = "actix_scenario3";   Port = 5002 }
@@ -144,18 +136,15 @@ Write-Host "  ---- Run Load Tests (wrk) ----" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  # Scenario 1: Hello World"
 Write-Host "  wrk -t12 -c400 -d30s http://127.0.0.1:3000/"
-Write-Host "  wrk -t12 -c400 -d30s http://127.0.0.1:4000/"
 Write-Host "  wrk -t12 -c400 -d30s http://127.0.0.1:5000/"
 Write-Host ""
 Write-Host "  # Scenario 2: Auth Flow (generate token first)"
 Write-Host '  $TOKEN = cargo run --release --bin scenario2_server -- gen-token'
 Write-Host '  oha -c 400 -z 30s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:3001/protected'
-Write-Host '  oha -c 400 -z 30s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:4001/protected'
 Write-Host '  oha -c 400 -z 30s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:5001/protected'
 Write-Host ""
 Write-Host "  # Scenario 3: Multi-step Workflow"
 Write-Host "  wrk -t12 -c400 -d30s http://127.0.0.1:3002/workflow"
-Write-Host "  wrk -t12 -c400 -d30s http://127.0.0.1:4002/workflow"
 Write-Host "  wrk -t12 -c400 -d30s http://127.0.0.1:5002/workflow"
 Write-Host ""
 
@@ -165,12 +154,10 @@ Write-Host "  ---- Alternative: oha ----" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  # Scenario 1"
 Write-Host "  oha -c 400 -z 30s http://127.0.0.1:3000/"
-Write-Host "  oha -c 400 -z 30s http://127.0.0.1:4000/"
 Write-Host "  oha -c 400 -z 30s http://127.0.0.1:5000/"
 Write-Host ""
 Write-Host "  # Scenario 3"
 Write-Host "  oha -c 400 -z 30s http://127.0.0.1:3002/workflow"
-Write-Host "  oha -c 400 -z 30s http://127.0.0.1:4002/workflow"
 Write-Host "  oha -c 400 -z 30s http://127.0.0.1:5002/workflow"
 Write-Host ""
 
@@ -179,7 +166,6 @@ Write-Host ""
 Write-Host "  ---- Port Allocation ----" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Ranvier    3000 - 3003"
-Write-Host "  Axum       4000 - 4003"
 Write-Host "  Actix-web  5000 - 5003"
 Write-Host ""
 

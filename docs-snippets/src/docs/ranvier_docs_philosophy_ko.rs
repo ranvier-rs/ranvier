@@ -284,13 +284,8 @@ let app = ServiceBuilder::new()
 mod b08 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
-use axum::extract::State;
-use std::sync::Arc;
-// Ranvier를 호출하는 Axum 라우트
-async fn axum_handler(
-    State(pipeline): State<Arc<Axon<String, String, String>>>,
-    body: String,
-) -> String {
+// 어떤 HTTP 서버의 핸들러에서든 부를 수 있는 함수
+async fn reply(pipeline: &Axon<String, String, String>, body: String) -> String {
     let mut bus = Bus::new();
     match pipeline.execute(body, &(), &mut bus).await {
         ExecutionReport::Unpersisted { result: Outcome::Next(reply), .. } => reply,
@@ -512,8 +507,6 @@ async fn load_config(path: PathBuf) -> Outcome<Config, AppError> {
 mod b15 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
-use axum::extract::State;
-use std::sync::Arc;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -523,8 +516,6 @@ impl Response {
 }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized }
-#[derive(Clone)]
-struct AppState { pool: sqlx::PgPool, pipeline: Arc<Axon<Request, Response, AppError>> }
 // 요청 범위: Bus (요청마다 변경됨)
 #[transition]
 async fn handler(req: Request, bus: &mut Bus) -> Outcome<Response, AppError> {
@@ -535,11 +526,11 @@ async fn handler(req: Request, bus: &mut Bus) -> Outcome<Response, AppError> {
     Outcome::next(Response::new(format!("{} @ {}", auth.subject, tenant.as_str())))
 }
 
-// 전역 공유: Axum State (모든 요청에 대해 동일)
-async fn axum_route(State(state): State<AppState>) -> String {
-    // pool, pipeline shared across requests
-    let AppState { pool, pipeline } = state;
-    format!("pool size: {}", pool.size())
+// 전역 공유: Axon의 Resources (모든 요청에 대해 동일)
+#[transition]
+async fn count_orders(_input: Request, pool: &sqlx::PgPool) -> Outcome<i64, String> {
+    let count = try_outcome!(sqlx::query_scalar("SELECT count(*) FROM orders").fetch_one(pool).await);
+    Outcome::next(count)
 }
 }
 
@@ -805,38 +796,6 @@ async fn main() -> std::io::Result<()> {
 mod b23 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
-#[transition]
-async fn process(body: String) -> Outcome<String, String> { todo!(); }
-use axum::{Router, routing::post, extract::State};
-use std::sync::Arc;
-
-// 공유 상태로서의 Ranvier 파이프라인
-#[tokio::main]
-async fn main() -> std::io::Result<()> {
-    let pipeline = Arc::new(Axon::typed::<String, String>("uppercase").then(process));
-
-    let app = Router::new()
-        .route("/", post(axum_handler))
-        .with_state(pipeline);
-
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await?;
-    axum::serve(listener, app).await
-}
-
-async fn axum_handler(State(pipeline): State<Arc<Axon<String, String, String>>>, body: String) -> String {
-    let mut bus = Bus::new();
-    match pipeline.execute(body, &(), &mut bus).await {
-        ExecutionReport::Unpersisted { result: Outcome::Next(result), .. } => result,
-        _ => "pipeline did not complete".to_string(),
-    }
-}
-}
-
-// ranvier/docs/PHILOSOPHY.ko.md block 24
-#[rustfmt::skip]
-mod b24 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-use ranvier::prelude::*;
 use std::sync::Arc;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Order;
@@ -872,15 +831,14 @@ let order_pipeline = Axon::typed::<Order, String>("order")
 
 // 모든 HTTP 프레임워크로 요청 처리
 // - Hyper: ranvier-http
-// - Axum: State(Arc::new(order_pipeline))
 // - actix: web::Data<Axon<..>>
 // - Tower: ServiceBuilder::service(ranvier_adapter)
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md block 25
+// ranvier/docs/PHILOSOPHY.ko.md block 24
 #[rustfmt::skip]
-mod b25 {
+mod b24 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, validate_request::ValidateRequestHeaderLayer};
@@ -898,9 +856,9 @@ let app = ServiceBuilder::new()
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md block 27
+// ranvier/docs/PHILOSOPHY.ko.md block 26
 #[rustfmt::skip]
-mod b27 {
+mod b26 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request { authorization: Option<String>, path: String }
@@ -996,9 +954,9 @@ fn main() {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md block 28
+// ranvier/docs/PHILOSOPHY.ko.md block 27
 #[rustfmt::skip]
-mod b28 {
+mod b27 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
@@ -1042,9 +1000,9 @@ fn main() {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md block 29
+// ranvier/docs/PHILOSOPHY.ko.md block 28
 #[rustfmt::skip]
-mod b29 {
+mod b28 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -1083,9 +1041,9 @@ let app = ServiceBuilder::new()
 }
 }
 
-// ranvier/docs/PHILOSOPHY.ko.md block 30
+// ranvier/docs/PHILOSOPHY.ko.md block 29
 #[rustfmt::skip]
-mod b30 {
+mod b29 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]

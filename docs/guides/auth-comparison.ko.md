@@ -368,7 +368,7 @@ async fn handler(_input: (), _res: &(), bus: &mut Bus) -> Outcome<String, AppErr
 2. **팀 지식 전이**
    - 팀이 Tower를 알고 있다면 그 지식을 직접 적용 가능
    - Tower 기반 인증에 최소한의 학습 곡선
-   - 다른 Rust 웹 프레임워크(Axum, Tonic)의 익숙한 패턴
+   - 다른 Rust 웹 프레임워크(Tonic)의 익숙한 패턴
 
 3. **점진적 마이그레이션 경로**
    - **1단계**: 기존 Tower 앱 유지, Ranvier 엔드포인트 하나 추가
@@ -444,7 +444,7 @@ async fn handler(_input: (), _res: &(), bus: &mut Bus) -> Outcome<String, AppErr
 - ✅ **기존 Tower 앱**이 있고 Ranvier를 점진적으로 추가하고 싶을 때
 - ✅ 팀이 **이미 Tower를 알고** 있고 그것을 활용하고 싶을 때
 - ✅ **특정 Tower 미들웨어**가 필요할 때 (CORS, RateLimit, Trace)
-- ✅ Tower를 사용하는 **다른 프레임워크에서 마이그레이션** 중일 때 (Axum, Tonic)
+- ✅ Tower를 사용하는 **다른 프레임워크에서 마이그레이션** 중일 때 (Tonic)
 - ✅ 재구현 없이 **검증된 미들웨어**를 원할 때
 
 ### 하이브리드 접근법

@@ -10,7 +10,7 @@
   ],
   "owners": {
     "runtime-core": "Transition, Outcome, Bus, Schematic, and Axon contracts",
-    "http-adapters": "native HTTP and Tower/Axum integration contracts",
+    "http-adapters": "native HTTP and tower integration contracts",
     "developer-tooling": "macros, testing helpers, and facade ergonomics",
     "security-ops": "guards, audit, Inspector, compliance, and operational extensions"
   },

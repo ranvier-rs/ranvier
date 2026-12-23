@@ -42,12 +42,6 @@ mod docs_03_guides_deprecation_workflow;
 #[path = "docs/docs_03_guides_inspector_production.rs"]
 mod docs_03_guides_inspector_production;
 #[rustfmt::skip]
-#[path = "docs/docs_03_guides_integration_axum.rs"]
-mod docs_03_guides_integration_axum;
-#[rustfmt::skip]
-#[path = "docs/docs_03_guides_integration_axum_ko.rs"]
-mod docs_03_guides_integration_axum_ko;
-#[rustfmt::skip]
 #[path = "docs/docs_03_guides_intro.rs"]
 mod docs_03_guides_intro;
 #[rustfmt::skip]

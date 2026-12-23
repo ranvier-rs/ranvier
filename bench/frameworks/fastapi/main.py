@@ -12,7 +12,7 @@ app4 = FastAPI()
 
 # -------------------------------------------------------------
 # Scenario 1: Simple CRUD
-# Matches axum_scenario1.rs and scenario1_server.rs
+# Matches scenario1_server.rs
 # -------------------------------------------------------------
 @app1.get("/")
 async def root():
@@ -20,7 +20,7 @@ async def root():
 
 # -------------------------------------------------------------
 # Scenario 2: Complex Auth Flow
-# Matches axum_scenario2.rs and scenario2_server.rs
+# Matches scenario2_server.rs
 # -------------------------------------------------------------
 SECRET_KEY = "bench-secret-key-for-hs256-32-bytes"
 
@@ -46,7 +46,7 @@ async def protected(payload: dict = Depends(verify_token)):
 
 # -------------------------------------------------------------
 # Scenario 3: Multi-step Workflow
-# Matches axum_scenario3.rs and scenario3_server.rs
+# Matches scenario3_server.rs
 # -------------------------------------------------------------
 @app3.get("/workflow")
 async def workflow():
@@ -67,7 +67,7 @@ async def workflow():
 
 # -------------------------------------------------------------
 # Scenario 4: High Concurrency
-# Matches axum_scenario4.rs and scenario4_server.rs
+# Matches scenario4_server.rs
 # -------------------------------------------------------------
 @app4.get("/concurrency")
 async def concurrency():

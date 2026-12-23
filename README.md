@@ -36,9 +36,9 @@ safely. Its thin HTTP ingress can serve one whole backend.
 | KYC/AML cascade screening | **Yes** | Sequential fail-fast filter pipeline with audit trail |
 | AI agent pipeline (classify → tool → execute) | **Yes** | Typed state progression across stages |
 | CI diff of execution paths before deploy | **Yes** | Schematic extraction — diff without running code |
-| Simple CRUD REST API | **No** | Axum or actix-web is simpler for basic CRUD |
-| High-throughput proxy/gateway | **No** | Axum + Tower has less per-request overhead |
-| Existing Axum app + complex workflow | **Both** | [Use Ranvier inside Axum handlers](https://ranvier.studio/docs/integration-axum) |
+| Backend whose core is such workflows | **Yes** | `Ranvier::http()` serves its other endpoints too |
+| Simple CRUD REST API | **No** | A general web framework is simpler when no step needs to be recorded or undone |
+| High-throughput proxy/gateway | **No** | Per-step recording is overhead a proxy does not need |
 
 ---
 
@@ -117,10 +117,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
 Continue with the maintained `outcome-variants-demo`, `order-processing-demo`, and
 `persistence-production-demo` workflows documented in the
-[Quickstart](https://ranvier.studio/docs/quickstart). Then choose either native
-`Ranvier::http()` ingress for a new workflow service or the
-[Axum hybrid](https://ranvier.studio/docs/integration-axum) for an existing
-Axum application.
+[Quickstart](https://ranvier.studio/docs/quickstart). An Axon is an ordinary
+value: besides `Ranvier::http()`, any program can run it with `Axon::execute`.
 
 After that stable path, the CLI can scaffold a new project from one of three
 templates:
@@ -134,13 +132,13 @@ ranvier new my-svc    --template observability  # Structured tracing
 
 ---
 
-## Using with Axum
+## A workflow behind an HTTP route
 
-Axum serves HTTP, Ranvier processes complex logic:
+Each step that has an effect names the step that undoes it:
 
 <!-- docs-snippet
-use ranvier_core::prelude::*;
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+use ranvier::prelude::*;
+#[derive(Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 struct OrderRequest { id: String }
 #[ranvier_macros::transition]
 async fn validate_order(input: OrderRequest) -> Outcome<OrderRequest, String> {
@@ -172,38 +170,28 @@ async fn complete_order(input: OrderRequest) -> Outcome<serde_json::Value, Strin
     let _ = ();
     Outcome::next(serde_json::json!({ "id": input.id }))
 }
-fn _example() {
+async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 @@block@@
+Ok(())
 }
 -->
 
 ```rust
-use axum::{Router, Json, routing::post};
-use ranvier_runtime::{Axon, ExecutionReport};
-use ranvier_core::prelude::*;
+use ranvier::prelude::*;
 
-async fn handle_order(Json(req): Json<OrderRequest>) -> Json<serde_json::Value> {
-    let pipeline = Axon::typed::<OrderRequest, String>("order-saga")
-        .with_saga_policy(SagaPolicy::Enabled)
-        .then(validate_order)
-        .then_compensated(reserve_inventory, release_inventory)
-        .then_compensated(charge_payment, refund_payment)
-        .then(complete_order);
+let orders = Axon::typed::<OrderRequest, String>("order-saga")
+    .with_saga_policy(SagaPolicy::Enabled)
+    .then(validate_order)
+    .then_compensated(reserve_inventory, release_inventory)
+    .then_compensated(charge_payment, refund_payment)
+    .then(complete_order);
 
-    let mut bus = Bus::new();
-    match pipeline.execute(req, &(), &mut bus).await {
-        ExecutionReport::Unpersisted { result: Outcome::Next(result), .. } => Json(result),
-        ExecutionReport::Unpersisted { result: Outcome::Fault(err), .. } => {
-            Json(serde_json::json!({"error": err}))
-        }
-        _ => Json(serde_json::json!({"error": "unexpected"})),
-    }
-}
-
-let app: Router = Router::new().route("/api/orders", post(handle_order));
+Ranvier::http()
+    .bind("127.0.0.1:3000")
+    .post_typed("/api/orders", orders)
+    .run(())
+    .await?;
 ```
-
-Read the full guide: [Axum Integration](https://ranvier.studio/docs/integration-axum) | [Ranvier vs Axum](https://ranvier.studio/docs/ranvier-vs-axum)
 
 ---
 
@@ -212,7 +200,7 @@ Read the full guide: [Axum Integration](https://ranvier.studio/docs/integration-
 **Opinionated Core, Flexible Edges**
 
 - **Opinionated Core**: Ranvier enforces Transition/Outcome/Bus/Schematic for internal architecture. This is what makes Ranvier, Ranvier.
-- **Flexible Edges**: At boundaries, use any Rust tool — Tower, Axum, sqlx, diesel, redis. Integrate with the ecosystem you already know.
+- **Flexible Edges**: At boundaries, use any Rust tool — tower, sqlx, diesel, redis. Integrate with the ecosystem you already know.
 
 Read the full philosophy: [PHILOSOPHY.md](docs/PHILOSOPHY.md)
 

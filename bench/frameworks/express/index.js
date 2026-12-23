@@ -22,7 +22,7 @@ function startApp(app, port, name) {
 
 // -------------------------------------------------------------
 // Scenario 1: Simple CRUD (Port 3000)
-// Matches axum_scenario1.rs and scenario1_server.rs
+// Matches scenario1_server.rs
 // -------------------------------------------------------------
 const app1 = express();
 app1.get('/', (req, res) => {
@@ -34,7 +34,7 @@ if (process.env.SCENARIO === "1" || !process.env.SCENARIO) {
 
 // -------------------------------------------------------------
 // Scenario 2: Complex Auth Flow (Port 3001)
-// Matches axum_scenario2.rs and scenario2_server.rs
+// Matches scenario2_server.rs
 // -------------------------------------------------------------
 const app2 = express();
 
@@ -69,7 +69,7 @@ if (process.env.SCENARIO === "2" || !process.env.SCENARIO) {
 
 // -------------------------------------------------------------
 // Scenario 3: Multi-step Workflow (Port 3002)
-// Matches axum_scenario3.rs and scenario3_server.rs
+// Matches scenario3_server.rs
 // -------------------------------------------------------------
 const app3 = express();
 app3.get('/workflow', (req, res) => {
@@ -95,7 +95,7 @@ if (process.env.SCENARIO === "3" || !process.env.SCENARIO) {
 
 // -------------------------------------------------------------
 // Scenario 4: High Concurrency (Port 3003)
-// Matches axum_scenario4.rs and scenario4_server.rs
+// Matches scenario4_server.rs
 // -------------------------------------------------------------
 const app4 = express();
 app4.get('/concurrency', async (req, res) => {

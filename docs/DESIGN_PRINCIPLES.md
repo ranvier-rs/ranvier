@@ -171,7 +171,7 @@ let app = ServiceBuilder::new()
 - ✅ **Lighter dependencies**: No tower/tower-http unless user opts in
 - ✅ **Hyper 1.0 native**: Leverage Hyper's async fn improvements
 - ✅ **Clearer boundaries**: HTTP is at Ingress/Egress, not core paradigm
-- ✅ **Flexible integration**: Users can wrap Ranvier with Tower/Axum/actix if needed
+- ✅ **Flexible integration**: Users can wrap Ranvier with tower or call an Axon from any program
 
 **Negative**:
 - ⚠️ **Breaking change**: v0.20 users must update code (but migration is straightforward)
@@ -220,7 +220,7 @@ Early Ranvier versions (v0.1–v0.17) experimented with various levels of flexib
 **Problems**:
 1. **Inconsistent codebases**: Some projects used Transition, others used free functions, fragmenting the ecosystem
 2. **Tooling impossible**: The VSCode extension could not assume a Schematic existed, breaking Circuit view
-3. **Lost identity**: "What makes Ranvier different from Axum/Actix?" had no clear answer
+3. **Lost identity**: "What makes Ranvier different from a web framework?" had no clear answer
 4. **Documentation burden**: Every guide had to explain "you can do X or Y or Z"
 
 **Question**: Should Ranvier be flexible (support multiple patterns) or opinionated (enforce one paradigm)?
@@ -242,7 +242,7 @@ Early Ranvier versions (v0.1–v0.17) experimented with various levels of flexib
 - **Tooling**: VSCode extension can assume Schematic exists → reliable Circuit view
 
 **What remains flexible**:
-- HTTP server choice (Hyper, actix, Axum) — Ingress/Egress
+- HTTP server choice (hyper, actix) — Ingress/Egress
 - Database choice (sqlx, diesel, sea-orm) — wrapped in Transitions
 - Async runtime (tokio, async-std) — Ranvier is runtime-agnostic
 - Deployment (Docker, K8s, Lambda) — Ranvier is just Rust code
@@ -260,8 +260,8 @@ See [PHILOSOPHY](https://ranvier.studio/docs/philosophy) for full "Opinionated C
 
 **Negative**:
 - ⚠️ **Less flexible**: Users who want `Result` or free functions must wrap in Transition
-- ⚠️ **Higher barrier**: "Just use Axum" is simpler for trivial apps than learning the Transition paradigm
-- ⚠️ **Migration from Actix/Axum**: Requires adopting the Transition paradigm; not a drop-in replacement
+- ⚠️ **Higher barrier**: A web framework is simpler for trivial apps than learning the Transition paradigm
+- ⚠️ **Migration from a web framework**: Requires adopting the Transition paradigm; not a drop-in replacement
 
 **Mitigation**:
 - **Hybrid approach**: Users can embed Ranvier in existing apps (see [PHILOSOPHY](https://ranvier.studio/docs/philosophy))
@@ -360,7 +360,6 @@ Specifically:
 ### References
 
 - `docs/discussion/223_fullstack_sample_repo_strategy.md`
-- `docs/discussion/249_when_to_use_ranvier_vs_axum.md`
 - `docs/discussion/250_static_asset_serving_boundary.md`
 - `docs/03_guides/cookbook_http_ingress.md`
 - `docs/03_guides/use_cases.md`

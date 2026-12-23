@@ -9,7 +9,7 @@
 
 Ranvier는 이벤트 기반 시스템 구축을 위한 Rust 프레임워크로, 명확한 설계 철학을 가지고 있습니다: **의견이 분명한 핵심, 유연한 경계(Opinionated Core, Flexible Edges)**. 이 문서는 이것이 무엇을 의미하는지, 왜 중요한지, 그리고 Ranvier로 개발할 때 이 철학을 어떻게 적용하는지 설명합니다.
 
-**TL;DR**: Ranvier는 내부 아키텍처에 대해 특정 패러다임(Transition/Outcome/Bus/Schematic)을 강제하지만, 경계에서는 다른 Rust 생태계 도구(Tower, actix, Axum 등)와의 통합에 완전한 자유를 제공합니다.
+**TL;DR**: Ranvier는 내부 아키텍처에 대해 특정 패러다임(Transition/Outcome/Bus/Schematic)을 강제하지만, 경계에서는 다른 Rust 생태계 도구(Tower, actix 등)와의 통합에 완전한 자유를 제공합니다.
 
 ---
 
@@ -281,7 +281,7 @@ Ranvier의 핵심은 세 가지 전략적 이유로 의도적으로 의견이 �
 
 ### 2.1. 정체성: Ranvier를 Ranvier답게 만드는 것은 무엇인가?
 
-**문제**: Rust에는 많은 웹 프레임워크가 있습니다 (Actix, Axum, Rocket, Warp, Tide...). 왜 또 다른 프레임워크가 필요한가요?
+**문제**: Rust에는 많은 웹 프레임워크가 있습니다 (Actix, Rocket, Warp, Tide...). 왜 또 다른 프레임워크가 필요한가요?
 
 **답변**: Ranvier는 "또 다른 웹 프레임워크"가 아닙니다 — **schematic 우선, 이벤트 기반 프레임워크**입니다. Transition/Outcome/Bus/Schematic 패러다임이 우리의 고유한 가치 제안입니다.
 
@@ -294,7 +294,6 @@ Transition을 선택 사항으로 만들거나 Bus를 구성 가능하게 만들
 
 **비유**:
 - **Actix** = "웹 앱을 위한 액터 모델"
-- **Axum** = "Tower 미들웨어를 사용한 인체공학적 라우팅"
 - **Ranvier** = "schematic 우선, 시각화 가능한 데이터 흐름"
 
 각각은 명확한 정체성을 가지고 있습니다. Ranvier의 의견이 분명한 핵심이 바로 그 정체성입니다.
@@ -381,7 +380,7 @@ src/
 - 이것은 지속 불가능하며, Ranvier를 Rust 커뮤니티에서 고립시킵니다.
 
 **해결책**: Ranvier의 핵심(Transition/Bus/Schematic)은 프로토콜에 구애받지 않습니다. 경계에서는 원하는 것을 사용하세요:
-- **HTTP**: Hyper 1.0, Tower, actix-web, Axum, warp
+- **HTTP**: Hyper 1.0, Tower, actix-web, warp
 - **데이터베이스**: sqlx, diesel, sea-orm, mongodb
 - **캐싱**: redis, memcached, in-memory
 - **메트릭**: Prometheus, OpenTelemetry, statsd
@@ -511,21 +510,15 @@ let app = ServiceBuilder::new()
 **자율성 예제**:
 
 **예제 1: HTTP 서버**
-- Ranvier는 Hyper vs actix-web vs Axum을 지시하지 않습니다
-- 단순성을 위해 `ranvier-http` (Hyper 기반)를 사용하세요
-- 또는 기존 Axum 앱에 Ranvier를 통합하세요:
+- `ranvier-http`가 hyper 위에서 HTTP를 제공하고, 횡단 관심사는 tower 계층으로 얹습니다
+- 다른 서버를 쓴다면 핸들러에서 Axon을 직접 실행하세요. Axon은 평범한 값입니다:
   <!-- docs-snippet
   use ranvier::prelude::*;
-  use axum::extract::State;
-  use std::sync::Arc;
   -->
 
   ```rust
-  // Ranvier를 호출하는 Axum 라우트
-  async fn axum_handler(
-      State(pipeline): State<Arc<Axon<String, String, String>>>,
-      body: String,
-  ) -> String {
+  // 어떤 HTTP 서버의 핸들러에서든 부를 수 있는 함수
+  async fn reply(pipeline: &Axon<String, String, String>, body: String) -> String {
       let mut bus = Bus::new();
       match pipeline.execute(body, &(), &mut bus).await {
           ExecutionReport::Unpersisted { result: Outcome::Next(reply), .. } => reply,
@@ -672,7 +665,7 @@ static AUTH: Mutex<Option<AuthContext>> = Mutex::new(None);
 
 | 도메인 | 유연성 | 예제 |
 |--------|-------------|----------|
-| **HTTP 서버** | 모든 것 | Hyper, Tower, Axum, actix-web, warp |
+| **HTTP 서버** | 모든 것 | Hyper, Tower, actix-web, warp |
 | **데이터베이스** | 모든 것 | sqlx, diesel, sea-orm, mongodb, postgres |
 | **캐싱** | 모든 것 | redis, memcached, moka, dashmap |
 | **직렬화** | 모든 것 | serde_json, bincode, msgpack, protobuf |
@@ -830,7 +823,7 @@ async fn load_config(path: PathBuf) -> Outcome<Config, AppError> {
 
 #### 회색 지대 3: 상태 관리
 
-**질문**: Bus를 사용해야 할까요, 프레임워크별 상태(예: Axum `State`)를 사용해야 할까요?
+**질문**: Bus를 사용해야 할까요, 프레임워크별 상태(예: actix-web `web::Data`)를 사용해야 할까요?
 
 **답변**:
 - **요청 범위 데이터** (auth, tenant): Bus (Schematic에서 시각화됨)
@@ -838,8 +831,6 @@ async fn load_config(path: PathBuf) -> Outcome<Config, AppError> {
 
 <!-- docs-snippet
 use ranvier::prelude::*;
-use axum::extract::State;
-use std::sync::Arc;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -849,8 +840,6 @@ impl Response {
 }
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum AppError { Unauthorized }
-#[derive(Clone)]
-struct AppState { pool: sqlx::PgPool, pipeline: Arc<Axon<Request, Response, AppError>> }
 -->
 
 ```rust
@@ -864,11 +853,11 @@ async fn handler(req: Request, bus: &mut Bus) -> Outcome<Response, AppError> {
     Outcome::next(Response::new(format!("{} @ {}", auth.subject, tenant.as_str())))
 }
 
-// 전역 공유: Axum State (모든 요청에 대해 동일)
-async fn axum_route(State(state): State<AppState>) -> String {
-    // pool, pipeline shared across requests
-    let AppState { pool, pipeline } = state;
-    format!("pool size: {}", pool.size())
+// 전역 공유: Axon의 Resources (모든 요청에 대해 동일)
+#[transition]
+async fn count_orders(_input: Request, pool: &sqlx::PgPool) -> Outcome<i64, String> {
+    let count = try_outcome!(sqlx::query_scalar("SELECT count(*) FROM orders").fetch_one(pool).await);
+    Outcome::next(count)
 }
 ```
 
@@ -895,7 +884,7 @@ async fn axum_route(State(state): State<AppState>) -> String {
 | **2** | **Schematic 그래프에서 보아야 합니까?**<br/>(복잡한 흐름 디버그, 팀을 위한 문서) | Ranvier 방식 | Transition만 Circuit 뷰에 표시됨 |
 | **3** | **이것이 순수 인프라입니까?**<br/>(CORS, TLS, 속도 제한, 회로 차단) | 생태계 방식 | 검증된 라이브러리 재사용 (Tower) |
 | **4** | **기존 코드베이스에서 마이그레이션하고 있습니까?**<br/>(Tower 앱, actix 서비스) | 하이브리드 | 생태계로 시작, 점진적으로 Ranvier 채택 |
-| **5** | **팀이 이미 도구 X를 알고 있습니까?**<br/>(Tower, Axum, diesel) | 생태계 방식 → Ranvier | 기존 지식 사용, 나중에 Transition으로 래핑 |
+| **5** | **팀이 이미 도구 X를 알고 있습니까?**<br/>(Tower, diesel) | 생태계 방식 → Ranvier | 기존 지식 사용, 나중에 Transition으로 래핑 |
 | **6** | **이것이 일회성 유틸리티입니까?**<br/>(구성 파서, CLI 인수 핸들러) | `Result<T,E>` | 파이프라인이 아닌 코드에 Transition을 강요하지 마세요 |
 
 ### 5.2. 예제 시나리오
@@ -1216,7 +1205,7 @@ graph TD
     Q2 -->|예| Q3{Tower 앱?}
     Q2 -->|아니요| Q4{다른 프레임워크?}
     Q3 -->|예| HY["하이브리드 (Tower + Ranvier)<br/>✅ 시작:<br/>- Tower 레이어 유지<br/>- 새 기능에 Ranvier 추가"]
-    Q3 -->|아니요| Q5{actix/Axum?}
+    Q3 -->|아니요| Q5{actix?}
     Q5 -->|예| EM[actix에 임베드]
     Q5 -->|아니요| CW[사용자 정의 래핑]
     Q4 --> ST[독립형 서비스?]
@@ -1330,9 +1319,9 @@ async fn new_feature(_input: ()) -> Outcome<Response, Error> {
 
 ---
 
-#### 경로 3: actix-web 또는 Axum 통합 🔌
+#### 경로 3: actix-web 통합 🔌
 
-**상황**: actix-web 또는 Axum 사용, Ranvier의 시각화/조합을 원함.
+**상황**: actix-web 사용, Ranvier의 시각화/조합을 원함.
 
 **권장 사항**: **프레임워크 핸들러 내부에 Ranvier transition 임베드**
 
@@ -1368,41 +1357,8 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-**Axum 예제**:
-<!-- docs-snippet
-use ranvier::prelude::*;
-#[transition]
-async fn process(body: String) -> Outcome<String, String> { todo!(); }
--->
-
-```rust
-use axum::{Router, routing::post, extract::State};
-use std::sync::Arc;
-
-// 공유 상태로서의 Ranvier 파이프라인
-#[tokio::main]
-async fn main() -> std::io::Result<()> {
-    let pipeline = Arc::new(Axon::typed::<String, String>("uppercase").then(process));
-
-    let app = Router::new()
-        .route("/", post(axum_handler))
-        .with_state(pipeline);
-
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await?;
-    axum::serve(listener, app).await
-}
-
-async fn axum_handler(State(pipeline): State<Arc<Axon<String, String, String>>>, body: String) -> String {
-    let mut bus = Bus::new();
-    match pipeline.execute(body, &(), &mut bus).await {
-        ExecutionReport::Unpersisted { result: Outcome::Next(result), .. } => result,
-        _ => "pipeline did not complete".to_string(),
-    }
-}
-```
-
 **이점**:
-- ✅ actix/Axum 라우팅, 미들웨어, 추출기 유지
+- ✅ actix 라우팅, 미들웨어, 추출기 유지
 - ✅ 복잡한 비즈니스 로직에 Ranvier 사용 (시각화됨)
 - ✅ 양쪽의 장점
 
@@ -1468,7 +1424,6 @@ let order_pipeline = Axon::typed::<Order, String>("order")
 
 // 모든 HTTP 프레임워크로 요청 처리
 // - Hyper: ranvier-http
-// - Axum: State(Arc::new(order_pipeline))
 // - actix: web::Data<Axon<..>>
 // - Tower: ServiceBuilder::service(ranvier_adapter)
 ```
@@ -1479,7 +1434,7 @@ let order_pipeline = Axon::typed::<Order, String>("order")
 
 #### 사례 A: "CORS/auth만 필요하고 복잡한 워크플로우는 필요 없음"
 
-**답변**: **Tower/actix/Axum을 직접 사용** (Ranvier 사용하지 마세요)
+**답변**: **Tower/actix를 직접 사용** (Ranvier 사용하지 마세요)
 
 Ranvier는 다음이 있을 때 가치를 추가합니다:
 - 다단계 워크플로우
@@ -1536,7 +1491,7 @@ impl<S> Service<Request> for MyService<S> {
 
 ```mermaid
 graph TD
-    GW["API Gateway (Tower/Axum)<br/>← 간단한 라우팅"] --> ORC["Orchestrator (Ranvier)<br/>← 복잡한 워크플로우, 시각화됨<br/>- 다중 서비스 호출<br/>- Saga 패턴<br/>- 보상 로직"]
+    GW["API Gateway (Tower)<br/>← 간단한 라우팅"] --> ORC["Orchestrator (Ranvier)<br/>← 복잡한 워크플로우, 시각화됨<br/>- 다중 서비스 호출<br/>- Saga 패턴<br/>- 보상 로직"]
     ORC --> U[User]
     ORC --> P[Pay]
     ORC --> S[Ship]
@@ -1556,10 +1511,10 @@ graph TD
 | **새 프로젝트, 복잡한 워크플로우** | ✅ 예 | 순수 Ranvier (Transition) |
 | **새 프로젝트, 간단한 CRUD** | ⚠️ 아마도 | 시각화를 원하면 Ranvier; 그렇지 않으면 더 간단한 프레임워크 OK |
 | **기존 Tower 앱** | ✅ 예 | 하이브리드 (Tower 유지, 새 기능에 Ranvier 추가) |
-| **기존 actix/Axum 앱** | ✅ 예 | 핸들러에 Ranvier 임베드 |
+| **기존 actix 앱** | ✅ 예 | 핸들러에 Ranvier 임베드 |
 | **마이크로서비스 오케스트레이션** | ✅ 예 | 오케스트레이터에 Ranvier |
 | **리프 CRUD 서비스** | ❌ 아니요 | 더 간단한 프레임워크 사용 |
-| **CORS/기본 인증만 필요** | ❌ 아니요 | Tower/actix/Axum 미들웨어가 더 간단 |
+| **CORS/기본 인증만 필요** | ❌ 아니요 | Tower/actix 미들웨어가 더 간단 |
 | **다단계 상태 머신** | ✅ 예 | Ranvier의 스위트 스팟 |
 | **Rust 생태계에 새로운 팀** | ✅ 예 | Ranvier 학습 (Tower보다 간단) |
 | **Tower 전문가 팀** | ⚠️ 하이브리드 | Tower + Ranvier 하이브리드로 시작 |
@@ -1895,7 +1850,7 @@ authenticate → parse_order → check_inventory → calculate_tax → apply_dis
 - 이것이 Ranvier의 정체성이자 가치 제안입니다
 
 **유연한 경계**:
-- Tower, actix, Axum 또는 모든 Rust 라이브러리와 통합
+- Tower, actix 또는 모든 Rust 라이브러리와 통합
 - 점진적 마이그레이션 및 생태계 호환성
 
 **확실하지 않을 때**: Ranvier 방식(Transition 기반)으로 시작하세요. 특정 제한이나 기존 인프라가 있는 경우 생태계 도구를 통합하세요.
@@ -1907,7 +1862,7 @@ authenticate → parse_order → check_inventory → calculate_tax → apply_dis
 - [DESIGN_PRINCIPLES.md](DESIGN_PRINCIPLES.md) — 아키텍처 결정 기록 (ADR)
 - [예제 탐색기](https://ranvier.studio/ko/docs/examples-interactive) — 인증 흐름을 포함한 실행 가능한 예제를 둘러볼 수 있습니다
 - [인증 비교](https://ranvier.studio/ko/docs/auth-comparison) — Transition vs Tower 비교
-- [Web Integration Guides](https://ranvier.rs/guides/integration) — Tower/actix/Axum 가이드
+- [Web Integration Guides](https://ranvier.rs/guides/integration) — Tower/actix 가이드
 
 ---
 

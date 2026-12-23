@@ -55,7 +55,6 @@ futures-core = { workspace = true }
 actix-web = { version = "4", default-features = false, features = ["macros", "compress-brotli", "compress-gzip", "compress-zstd", "unicode", "compat", "ws"] }
 async-graphql = "7"
 async-stream = "0.3"
-axum = "0.8"
 futures = "0.3"
 hex = "0.4"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }

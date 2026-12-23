@@ -175,7 +175,7 @@ pub struct CircuitMetricsRetentionSnapshot {
 /// Collects per-node execution metrics using a sliding time window.
 ///
 /// Thread-safe: wrapped in Arc<Mutex<>> and shared between InspectorLayer
-/// (recording) and Axum handlers (reading).
+/// (recording) and the HTTP handlers (reading).
 pub struct MetricsCollector {
     /// node_id -> NodeBucket
     buckets: HashMap<String, NodeBucket>,
