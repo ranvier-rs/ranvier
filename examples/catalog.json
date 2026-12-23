@@ -111,7 +111,7 @@
     {
       "name": "inspector-demo",
       "tier": "B",
-      "description": "Runtime observability with metrics, payload capture, and stall detection",
+      "description": "Inspector next to an Axon: circuit structure, node metrics and stall detection",
       "tags": [
         "inspector",
         "observability",

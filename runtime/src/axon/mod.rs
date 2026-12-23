@@ -733,36 +733,6 @@ fn stable_trace_id(bus: &Bus) -> Option<String> {
         })
 }
 
-/// Registers the Bus's `DebugControl` with the Inspector under the trace id
-/// for the duration of one execution, so debug commands sent for a trace in
-/// the Inspector's list reach this execution. A nested execution that finds
-/// the id already registered leaves the registration to the outer one.
-#[cfg(feature = "inspector")]
-struct DebugRegistration {
-    trace_id: String,
-    control: ranvier_core::debug::DebugControl,
-}
-
-#[cfg(feature = "inspector")]
-impl DebugRegistration {
-    fn attach(trace_id: &str, bus: &Bus) -> Option<Self> {
-        let control = bus.read::<ranvier_core::debug::DebugControl>()?.clone();
-        ranvier_inspector::register_debug_control_if_absent(trace_id, &control).then(|| Self {
-            trace_id: trace_id.to_string(),
-            control,
-        })
-    }
-}
-
-#[cfg(feature = "inspector")]
-impl Drop for DebugRegistration {
-    fn drop(&mut self) {
-        // Only our own registration: an application or another execution may
-        // have registered under the same id.
-        ranvier_inspector::unregister_debug_control_if_same(&self.trace_id, &self.control);
-    }
-}
-
 fn persistence_auto_complete(bus: &Bus) -> bool {
     bus.read::<PersistenceAutoComplete>()
         .map(|v| v.0)
@@ -1247,34 +1217,6 @@ where
         .last()
         .unwrap_or("unknown");
 
-    // Debug pausing
-    let should_pause = if let Some(debug) = bus.read::<ranvier_core::debug::DebugControl>() {
-        debug.should_pause(node_id)
-    } else {
-        false
-    };
-
-    if should_pause {
-        let trace_id = persistence_trace_id(bus);
-        tracing::event!(
-            target: "ranvier.debugger",
-            tracing::Level::INFO,
-            trace_id = %trace_id,
-            node_id = %node_id,
-            "Node paused"
-        );
-
-        if let Some(timeline) = bus.read_mut::<Timeline>() {
-            timeline.push(TimelineEvent::NodePaused {
-                node_id: node_id.to_string(),
-                timestamp: now_ms(),
-            });
-        }
-        if let Some(debug) = bus.read::<ranvier_core::debug::DebugControl>() {
-            debug.wait().await;
-        }
-    }
-
     let enter_ts = now_ms();
     if let Some(timeline) = bus.read_mut::<Timeline>() {
         timeline.push(TimelineEvent::NodeEnter {
@@ -1582,34 +1524,6 @@ where
     }
     let label = trans.label();
 
-    // Debug pausing
-    let should_pause = if let Some(debug) = bus.read::<ranvier_core::debug::DebugControl>() {
-        debug.should_pause(node_id)
-    } else {
-        false
-    };
-
-    if should_pause {
-        let trace_id = persistence_trace_id(bus);
-        tracing::event!(
-            target: "ranvier.debugger",
-            tracing::Level::INFO,
-            trace_id = %trace_id,
-            node_id = %node_id,
-            "Node paused (compensated)"
-        );
-
-        if let Some(timeline) = bus.read_mut::<Timeline>() {
-            timeline.push(TimelineEvent::NodePaused {
-                node_id: node_id.to_string(),
-                timestamp: now_ms(),
-            });
-        }
-        if let Some(debug) = bus.read::<ranvier_core::debug::DebugControl>() {
-            debug.wait().await;
-        }
-    }
-
     let enter_ts = now_ms();
     if let Some(timeline) = bus.read_mut::<Timeline>() {
         timeline.push(TimelineEvent::NodeEnter {
@@ -1647,16 +1561,19 @@ where
         "Node",
         ranvier.node = %label,
         ranvier.step = step_idx,
-        ranvier.compensation = false
+        ranvier.compensation = false,
+        ranvier.outcome_kind = tracing::field::Empty
     );
+    let started = std::time::Instant::now();
     bus.set_access_policy(label.clone(), bus_policy.clone());
     let result = trans
         .run(state.clone(), res, bus)
-        .instrument(node_span)
+        .instrument(node_span.clone())
         .await;
     bus.clear_access_policy();
+    node_span.record("ranvier.outcome_kind", outcome_kind_name(&result));
 
-    let duration_ms = 0; // Simplified
+    let duration_ms = started.elapsed().as_millis() as u64;
     let exit_ts = now_ms();
 
     if let Some(timeline) = bus.read_mut::<Timeline>() {
@@ -3155,61 +3072,6 @@ mod tests {
         assert_eq!(snapshot.revision, 1);
         assert_eq!(snapshot.reconciliation, StateReconciliation::Open);
         assert_eq!(snapshot.trace["trace_id"], "state-query");
-    }
-
-    /// M428 TRACE-ID-ALIGNMENT-01: with a caller-fixed trace id, the Bus's
-    /// DebugControl is reachable through the Inspector under that id while the
-    /// execution runs, and is removed when it ends.
-    #[cfg(feature = "inspector")]
-    #[tokio::test]
-    async fn debug_control_is_registered_under_the_trace_id_during_execution() {
-        use ranvier_core::debug::{DebugControl, DebugState};
-
-        let trace_id = "debug-registration-1";
-        let axon = Axon::<i32, i32, TestInfallible>::start("DebugRegistration").then(AddOne);
-        let control = DebugControl::new();
-        control.pause();
-        let mut bus = Bus::new();
-        bus.insert(PersistenceTraceId::new(trace_id));
-        bus.insert(control.clone());
-        let task = tokio::spawn(async move { axon.execute(1, &(), &mut bus).await });
-
-        for _ in 0..400 {
-            if control.state() == DebugState::Paused {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        }
-        assert_eq!(
-            control.state(),
-            DebugState::Paused,
-            "paused at the first node"
-        );
-        let registered = ranvier_inspector::get_debug_control_for_trace(trace_id)
-            .expect("the paused execution is reachable by its trace id");
-        registered.resume();
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(10), task)
-            .await
-            .expect("the resumed execution finishes")
-            .expect("execution task");
-        assert!(
-            ranvier_inspector::get_debug_control_for_trace(trace_id).is_none(),
-            "the registration ends with the execution"
-        );
-
-        // A registration made by the application under the same id is neither
-        // replaced nor removed by an execution.
-        let own = DebugControl::new();
-        ranvier_inspector::register_debug_control(trace_id.to_string(), own.clone());
-        let axon = Axon::<i32, i32, TestInfallible>::start("DebugRegistration").then(AddOne);
-        let mut bus = Bus::new();
-        bus.insert(PersistenceTraceId::new(trace_id));
-        bus.insert(DebugControl::new());
-        let _ = axon.execute(1, &(), &mut bus).await;
-        let still = ranvier_inspector::get_debug_control_for_trace(trace_id)
-            .expect("the application's registration survives");
-        assert!(still.same_as(&own));
-        ranvier_inspector::unregister_debug_control(trace_id);
     }
 
     #[cfg(feature = "inspector")]

@@ -24,11 +24,10 @@ let inspector = Inspector::new(schematic, 3001)
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-use ranvier::prelude::*;
-fn _example(schematic: Schematic) {
-let inspector = Inspector::new(schematic, 3001)
-    .with_mode("prod")
-    .with_auth_enforcement(true)
-    .with_require_tenant_for_internal(true);
+use tracing_subscriber::prelude::*;
+fn _example() {
+tracing_subscriber::registry()
+    .with(ranvier_inspector::layer())
+    .init();
 }
 }

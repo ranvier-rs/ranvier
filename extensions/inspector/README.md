@@ -1,36 +1,36 @@
 # Ranvier Inspector (`ranvier-inspector`)
 
-Built-in Inspector REST + WebSocket server for runtime observability and debugging.
-
-> **Removed in 0.56 (announced in 0.55):** the development-time routes — relay, breakpoints, `/debug/*`, quick view,
-> live events, trace projections, per-node metrics API, and route schema and samples. The operations routes (open list,
-> diagnosis, actions, approvals, state), `/healthz`, `/schematic`, `/metrics`, stalls, DLQ, stored traces and lineage stay.
-> See the [CHANGELOG](../../docs/CHANGELOG.md).
+HTTP endpoint for operating Ranvier workflows: list the ones that stopped, see why, and act on them with approval.
+It also serves the circuit's structure, metrics, stalled nodes, dead letters, stored traces and data lineage.
 
 ## Features
 
-- **Schematic & Trace APIs**: Expose `/schematic`, `/trace/public`, `/trace/internal`, `/events` endpoints.
-- **Schema Registry**: `/api/v1/routes` enumerates registered Axon routes. `/api/v1/routes/schema` returns JSON Schema for input/output types. `/api/v1/routes/sample` generates sample payloads via server-side faker.
-- **Request Relay**: `/api/v1/relay` proxies requests through Inspector to any registered route, capturing full circuit trace (timing, transitions, outcomes). Configure with `with_relay_target()` on the Inspector builder.
-- **Per-Node Metrics**: Sliding-window ring buffer collecting throughput, latency percentiles (p50/p95/p99), and error rate per node. Broadcast via REST and WebSocket.
-- **Bounded Event Metadata & DLQ**: The event ring stores bounded, one-hour metadata records and DLQ inspection data. The `off` / `hash` / `full` payload policy surface remains Experimental; raw payload capture is not activated by the current tracing layer.
-- **Conditional Breakpoints**: JSON path `field op value` evaluator with CRUD API for setting breakpoints on specific node conditions.
-- **Stall Detection**: Threshold-based detection for nodes exceeding configured duration (`RANVIER_INSPECTOR_STALL_THRESHOLD_MS`, default 30000ms).
-- **Auth Enforcement**: Bearer token authentication plus optional role/tenant header checks (`RANVIER_AUTH_ENFORCE`, `RANVIER_AUTH_REQUIRE_TENANT_INTERNAL`).
+- **Operations**: open workflows, diagnosis, operator actions as one atomic store call, and approvals bound to the request's hash (`Inspector::with_state_inspector`, `with_ops_surface`, `with_approval_store`).
+- **Metrics**: `ranvier_inspector::layer()` measures every node of every Axon in the process; `/metrics` exports throughput, errors and p50/p95/p99 latency for Prometheus. For traces and metrics over OTLP use `ranvier-observe`.
+- **Stall detection**: nodes that run longer than `RANVIER_INSPECTOR_STALL_THRESHOLD_MS` (default 30000).
+- **Access**: a bearer token per principal with a highest role, optional tenant header check, redaction of sensitive keys.
 
-## REST Endpoints
+## Endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/schematic` | Export current circuit schematic |
-| GET | `/trace/public` | Public trace projection |
-| GET | `/healthz` | Inspector mode/auth/CORS/route policy summary |
-| GET | `/trace/internal` | Internal trace projection |
-| GET | `/events` | WebSocket event stream |
-| GET | `/api/v1/routes` | List all registered Axon routes |
-| GET | `/api/v1/routes/schema` | JSON Schema for route input/output types |
-| GET | `/api/v1/routes/sample` | Generate sample request payload |
-| POST | `/api/v1/relay` | Relay request through Inspector to target route |
+| Method | Path | Served in production |
+|--------|------|----------------------|
+| GET | `/healthz` | yes |
+| GET | `/schematic` | yes |
+| GET | `/metrics` | yes |
+| GET | `/api/v1/open` | with `with_ops_surface()` |
+| GET | `/api/v1/diagnosis/:trace_id` | with `with_ops_surface()` |
+| POST | `/api/v1/actions/:trace_id` | with `with_ops_surface()` |
+| GET | `/api/v1/approvals` | with `with_ops_surface()` |
+| POST | `/api/v1/approvals/:id/approve`, `/api/v1/approvals/:id/reject` | with `with_ops_surface()` |
+| GET | `/api/v1/state/:trace_id` | no |
+| POST | `/api/v1/state/:trace_id/resume` | no |
+| GET | `/api/v1/dlq` | no |
+| GET | `/api/v1/stalls` | no |
+| GET | `/api/v1/traces/stored` | no |
+| GET | `/api/v1/lineage/:trace_id` | no |
+
+The development-time routes (request relay, breakpoints, `/debug/*`, quick view, live events, trace projections, per-node
+metrics API, route schema and samples) were removed in 0.56; see the [CHANGELOG](../../docs/CHANGELOG.md).
 
 ## Usage
 
@@ -58,27 +58,23 @@ let inspector = Inspector::new(Schematic::new("checkout"), 9090)
 inspector.serve().await?;
 ```
 
-The relay target points to the application server. Requests sent to `/api/v1/relay` are forwarded to the target, and the response includes the full circuit trace captured during execution.
-
 ## Production Policy
 
 - The production-aware path consumes core's exact `development` / `production` profile. Development defaults to loopback; Production requires an explicit bind address.
-- Production exposes public read-only routes and `/metrics`; internal, event, quick-view, debug/state, and relay routes are hidden.
+- Production exposes public read-only routes and `/metrics`; the operations routes are served only with `with_ops_surface()`, and the other internal routes are hidden.
 - Production requires a bearer token. `Inspector::allow_unauthenticated()` remains a legacy compatibility flag and is not a typed acknowledgement; only an applicable, reviewed, expiring core acknowledgement can authorize the validated path.
 - When a bearer token is configured, every Inspector route requires `Authorization: Bearer <token>`.
 - Empty bearer tokens are treated as disabled.
 - Development keeps permissive CORS for local browser tools; Production does not add permissive CORS headers.
-- Active and completed trace collections each have non-zero count/TTL bounds; event metadata has a 500-record, one-hour bound.
-- Relay requests are dev/internal only and are bounded by `RANVIER_INSPECTOR_RELAY_TIMEOUT_MS` and `RANVIER_INSPECTOR_RELAY_MAX_CONCURRENT`.
 
 `with_mode[_from_env]` and direct `serve()` retain the 0.51.x compatibility
 path during the migration window. New deployments should use the validated
 path above so invalid/conflicting legacy modes and unsafe policy are aggregated
-before listener bind or background-task creation.
+before listener bind.
 
 ## Examples
 
-- [`inspector-demo`](../../examples/inspector-demo/) — Runtime observability server with metrics, payload capture, stall detection, and conditional breakpoints
+- [`inspector-demo`](../../examples/inspector-demo/) — circuit structure, node metrics and stalls of a running Axon
 
 ## MSRV
 

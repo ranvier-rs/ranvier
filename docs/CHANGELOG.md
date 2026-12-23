@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking — Inspector development-time routes (ranvier-inspector):** `/trace/public`, `/trace/internal`, `/events`, `/api/v1/events`, `/debug/*`, `/api/v1/breakpoints*`, `/api/v1/routes*`, `/api/v1/relay`, `/api/v1/metrics*`, `/api/v1/traces`, `/api/v1/traces/diff`, `/inspector/*` and `/quick-view*`, as announced in 0.55. The Inspector serves fifteen routes and no WebSocket. The VS Code extension works with Ranvier up to 0.55.
+- **Breaking — Rust API behind those routes (ranvier-inspector):** modules `alert`, `breakpoint`, `payload`, `relay`, `routes` and `schema`; the trace registry (`get_trace_registry`, `ActiveTraceRegistry`, `TraceRecord`, `TraceRegistryConfig`); the `*_debug_control*` functions; and the `Inspector` methods `with_relay_target`, `with_routes`, `with_payload_capture`, `with_trace_registry_config`, `with_alert_dispatcher`, `with_public_projection`, `with_internal_projection` and `with_projection_files_from_env`. The environment variables `RANVIER_INSPECTOR_RELAY_*`, `RANVIER_INSPECTOR_METRICS_INTERVAL_MS`, `RANVIER_TRACE_PUBLIC_PATH` and `RANVIER_TRACE_INTERNAL_PATH` are no longer read.
+- **Breaking — `ranvier_core::debug` (`DebugControl`):** an Axon no longer has pause points. `TimelineEvent::NodePaused` stays so that stored timelines can be read, and is no longer written.
+- **Breaking — response fields (ranvier-inspector):** `inspector.state.v1` has no `live` field; `/healthz` has no `relay` object and no `routes.events` or `routes.quick_view`; `/metrics` has no `ranvier_event_buffer_*` and `ranvier_trace_registry_*` series.
+- `StartupPolicyCode::InspectorRetentionUnbounded` is no longer reported: there is no trace or event buffer to bound. The code still parses, so an existing acknowledgement stays valid.
+
+### Fixed
+
+- **Node latency and stalls count from the first poll (ranvier-inspector):** `InspectorLayer` restarted a node's clock whenever its future was polled again, so an async node that waited showed only its last poll in `ranvier_node_latency_ms`, and a node that waited past the threshold might not be reported as stalled. A node's time is now measured from its first poll to its end.
+- **Compensated nodes in telemetry (ranvier-runtime):** when a fault leads to compensation, the failed node's span now records `ranvier.outcome_kind`, so it counts as an error in the metrics, and its timeline exit event carries its duration instead of `0`.
+
 ---
 
 ## [0.55.0] — 2026-12-23

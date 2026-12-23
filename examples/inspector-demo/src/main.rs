@@ -1,8 +1,7 @@
 //! # Inspector Demo
 //!
-//! Demonstrates the Ranvier Inspector — a built-in runtime observability server
-//! that provides real-time metrics, payload capture, stall detection, and
-//! conditional breakpoints for Axon circuits.
+//! Demonstrates the Ranvier Inspector: an operations endpoint next to an Axon
+//! circuit, with its structure, per-node metrics and stalled nodes.
 //!
 //! ## Run
 //! ```bash
@@ -11,41 +10,23 @@
 //!
 //! ## Key APIs
 //! - `Inspector::new(schematic, port)` — create an Inspector server
-//! - `MetricsCollector` — sliding-window metrics (p50/p95/p99 latency)
-//! - `PayloadCapturePolicy` — off / hash / full payload capture
-//! - `StallDetector` — threshold-based stall detection
-//! - `ConditionalBreakpoint` — JSON path condition evaluator
+//! - `ranvier_inspector::layer()` — `tracing` layer that measures each node
+//! - `metrics::snapshot_circuit(name)` — sliding-window p50/p95/p99 latency
 //!
-//! ## Endpoints (dev mode)
-//! - `GET  /schematic`         — circuit structure as JSON
-//! - `GET  /trace/internal`    — full trace data
-//! - `GET  /quick-view`        — built-in dashboard HTML
-//! - `GET  /api/v1/metrics`    — per-node latency/throughput metrics
-//! - `GET  /api/v1/events`     — captured payload events
-//! - `GET  /api/v1/stalls`     — active stall reports
-//! - `GET  /api/v1/breakpoints`— conditional breakpoints
-//! - `POST /api/v1/breakpoints`— add a conditional breakpoint
-//! - `WS   /events`            — real-time event stream
-//!
-//! ## Try it
+//! ## Endpoints used here (development mode)
 //! ```bash
-//! # View circuit structure
+//! # Circuit structure
 //! curl http://localhost:9100/schematic | jq
 //!
-//! # Check metrics
-//! curl http://localhost:9100/api/v1/metrics | jq
+//! # Prometheus metrics: throughput, errors and latency per node
+//! curl http://localhost:9100/metrics
 //!
-//! # View captured events
-//! curl http://localhost:9100/api/v1/events?limit=10 | jq
-//!
-//! # Add a conditional breakpoint
-//! curl -X POST http://localhost:9100/api/v1/breakpoints \
-//!   -H 'Content-Type: application/json' \
-//!   -d '{"node_id": "Validate", "condition": "amount > 1000"}'
-//!
-//! # Check stalls
+//! # Nodes that run longer than the stall threshold
 //! curl http://localhost:9100/api/v1/stalls | jq
 //! ```
+//!
+//! With a persistence store the Inspector also lists open workflows, diagnoses
+//! a stopped one and applies operator actions; see the persistence runbook.
 
 use async_trait::async_trait;
 use ranvier_core::bus::Bus;
@@ -53,9 +34,9 @@ use ranvier_core::outcome::Outcome;
 use ranvier_core::transition::Transition;
 use ranvier_inspector::Inspector;
 use ranvier_inspector::metrics;
-use ranvier_inspector::payload::PayloadCapturePolicy;
 use ranvier_runtime::Axon;
 use serde::{Deserialize, Serialize};
+use tracing_subscriber::prelude::*;
 
 type DemoError = Box<dyn std::error::Error + Send + Sync>;
 fn local_demo_outcome<T, E>(
@@ -115,20 +96,12 @@ impl Transition<OrderRequest, ValidatedOrder> for ValidateOrder {
         _resources: &Self::Resources,
         _bus: &mut Bus,
     ) -> Outcome<ValidatedOrder, String> {
-        // Record metrics for this node
-        let start = std::time::Instant::now();
-
         if input.items.is_empty() {
-            metrics::record_global_node_exit("OrderPipeline", "Validate", 0, true);
             return Outcome::Fault("Order has no items".to_string());
         }
         if !input.amount.is_finite() || input.amount <= 0.0 {
-            metrics::record_global_node_exit("OrderPipeline", "Validate", 0, true);
             return Outcome::Fault("Invalid amount".to_string());
         }
-
-        let elapsed = start.elapsed().as_millis() as u64;
-        metrics::record_global_node_exit("OrderPipeline", "Validate", elapsed, false);
 
         Outcome::Next(ValidatedOrder {
             order_id: input.order_id,
@@ -154,21 +127,15 @@ impl Transition<ValidatedOrder, ProcessedOrder> for ProcessOrder {
         _resources: &Self::Resources,
         _bus: &mut Bus,
     ) -> Outcome<ProcessedOrder, String> {
-        let start = std::time::Instant::now();
-
         if !input.validated
             || !input.amount.is_finite()
             || input.amount <= 0.0
             || input.items.is_empty()
         {
-            metrics::record_global_node_exit("OrderPipeline", "Process", 0, true);
             return Outcome::Fault("Invalid validated order".into());
         }
         // Simulate processing delay
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-
-        let elapsed = start.elapsed().as_millis() as u64;
-        metrics::record_global_node_exit("OrderPipeline", "Process", elapsed, false);
 
         Outcome::Next(ProcessedOrder {
             order_id: input.order_id,
@@ -182,6 +149,11 @@ impl Transition<ValidatedOrder, ProcessedOrder> for ProcessOrder {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // The layer measures every node of every Axon that runs in this process.
+    tracing_subscriber::registry()
+        .with(ranvier_inspector::layer())
+        .init();
+
     // Build the Axon circuit
     let axon = Axon::<OrderRequest, OrderRequest, String>::new("OrderPipeline")
         .then(ValidateOrder)
@@ -190,20 +162,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Clone the schematic for Inspector before running
     let schematic = axon.schematic().clone();
 
-    // Start Inspector server on port 9100 (dev mode, payload hash capture)
+    // Start Inspector server on port 9100 (development mode)
     let inspector = Inspector::new(schematic, 9100)
         .with_mode("dev")
         .with_auth_enforcement(false)
-        .with_payload_capture(PayloadCapturePolicy::Hash)
         .allow_unauthenticated();
 
     println!("Inspector demo starting...");
-    println!("  Inspector UI:  http://localhost:9100/quick-view");
-    println!("  Schematic:     http://localhost:9100/schematic");
-    println!("  Metrics:       http://localhost:9100/api/v1/metrics");
-    println!("  Events:        http://localhost:9100/api/v1/events");
-    println!("  Stalls:        http://localhost:9100/api/v1/stalls");
-    println!("  Breakpoints:   http://localhost:9100/api/v1/breakpoints");
+    println!("  Schematic:  http://localhost:9100/schematic");
+    println!("  Metrics:    http://localhost:9100/metrics");
+    println!("  Stalls:     http://localhost:9100/api/v1/stalls");
     println!();
 
     // Spawn the Inspector server in the background
@@ -212,7 +180,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Give the server a moment to start
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
-    // Run sample orders to generate metrics and events
+    // Run sample orders to generate metrics
     let sample_orders = vec![
         OrderRequest {
             order_id: "ORD-001".into(),

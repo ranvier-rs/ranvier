@@ -574,11 +574,6 @@ function evaluate(policy, result, { requireFull = true } = {}) {
   addCheck(checks, 'memory.final_slope_mib_per_minute', memory.final_slope_mib_per_minute != null && memory.final_slope_mib_per_minute <= policy.memory.maximum_slope_mib_per_minute, memory.final_slope_mib_per_minute, `<= ${policy.memory.maximum_slope_mib_per_minute}`);
 
   const final = result.server_final;
-  addCheck(checks, 'trace.active_count', final?.trace?.active_count === 0, final?.trace?.active_count, '0');
-  addCheck(checks, 'trace.recent_count', final?.trace?.recent_count <= policy.retention.trace_max_count, final?.trace?.recent_count, `<= ${policy.retention.trace_max_count}`);
-  addCheck(checks, 'trace.capacity_evicted', !requireFull || final?.trace?.capacity_evicted > 0, final?.trace?.capacity_evicted, requireFull ? '> 0' : 'diagnostic');
-  addCheck(checks, 'events.current_len', final?.events?.current_len <= policy.retention.event_max_count, final?.events?.current_len, `<= ${policy.retention.event_max_count}`);
-  addCheck(checks, 'events.dropped_oldest', !requireFull || final?.events?.dropped_oldest > 0, final?.events?.dropped_oldest, requireFull ? '> 0' : 'diagnostic');
   const metricNodes = final?.metrics?.nodes ? Object.values(final.metrics.nodes) : [];
   addCheck(checks, 'metrics.node_count', metricNodes.length >= 3, metricNodes.length, '>= 3');
   addCheck(checks, 'metrics.current_samples', metricNodes.length > 0 && metricNodes.every((node) => node.current_samples <= policy.retention.metric_max_samples_per_node), metricNodes.map((node) => node.current_samples), `each <= ${policy.retention.metric_max_samples_per_node}`);
@@ -664,8 +659,6 @@ async function selfTest() {
       }
     },
     server_final: {
-      trace: { active_count: 0, recent_count: 10, capacity_evicted: 1 },
-      events: { current_len: 10, dropped_oldest: 1 },
       metrics: { nodes: {
         validate: { current_samples: 10, capacity_evicted: 1 },
         evaluate: { current_samples: 10, capacity_evicted: 1 },

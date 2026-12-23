@@ -694,9 +694,8 @@ where
     /// stays open until the owning invocation records the execution report
     /// (`ranvier.persistence.report`) and drops the span.
     async fn execute_domain(&self, input: In, resources: &Res, bus: &mut Bus) -> Outcome<Out, E> {
-        // A caller-fixed trace id is shared with observers: the Inspector's
-        // trace list, the state query and the live debugger all use it (M428
-        // TRACE-ID-ALIGNMENT-01). Without one the Inspector generates an id.
+        // Recorded only when the caller fixed a trace id: a generated one would
+        // differ from the id the store uses.
         let stable_id = stable_trace_id(bus);
         let circuit_span = tracing::info_span!(
             "Circuit",
@@ -713,7 +712,7 @@ where
             span: circuit_span.clone(),
             circuit: self.schematic.name.clone(),
         });
-        self.execute_domain_in_span(input, resources, bus, stable_id, circuit_span.clone())
+        self.execute_domain_in_span(input, resources, bus, circuit_span.clone())
             .instrument(circuit_span)
             .await
     }
@@ -723,7 +722,6 @@ where
         input: In,
         resources: &Res,
         bus: &mut Bus,
-        #[cfg_attr(not(feature = "inspector"), allow(unused_variables))] stable_id: Option<String>,
         circuit_span: tracing::Span,
     ) -> Outcome<Out, E> {
         // Consume a stream initializer's deferral only when it names this graph.
@@ -1188,10 +1186,6 @@ where
             });
         }
 
-        #[cfg(feature = "inspector")]
-        let _debug_registration = stable_id
-            .as_deref()
-            .and_then(|id| DebugRegistration::attach(id, bus));
         let outcome = {
             use futures_util::FutureExt as _;
             let fut = (self.executor)(input, resources, bus).instrument(circuit_span.clone());

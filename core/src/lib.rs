@@ -39,7 +39,6 @@ pub mod bus;
 pub mod cancellation;
 pub mod cluster;
 pub mod config;
-pub mod debug;
 pub mod error;
 pub mod event;
 pub mod iam;
@@ -79,7 +78,6 @@ pub mod prelude {
         ConfigError, InspectorConfig, LogFormat, LoggingConfig, OtlpProtocol, RanvierConfig,
         ResolvedConfigError, ResolvedRuntimeConfig, ServerConfig, TelemetryConfig, TlsConfig,
     };
-    pub use crate::debug::{DebugControl, DebugState};
     pub use crate::error::{RanvierError, TransitionErrorContext};
     pub use crate::event::{DeadLetter, DlqPolicy, DlqReader, DlqSink, EventSink, EventSource};
     pub use crate::iam::{

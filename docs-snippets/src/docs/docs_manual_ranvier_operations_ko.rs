@@ -200,26 +200,6 @@ Ok(())
 #[rustfmt::skip]
 mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-use ranvier::prelude::*;
-use std::sync::Arc;
-async fn _example(schematic: Schematic) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-use ranvier_inspector::alert::{AlertDispatcher, WebhookAlertHook};
-
-let dispatcher = AlertDispatcher::new()
-    .add_hook(WebhookAlertHook::new("https://hooks.slack.com/..."));
-
-Inspector::new(schematic, 3001)
-    .with_alert_dispatcher(Arc::new(dispatcher))
-    .serve()
-    .await?;
-Ok(())
-}
-}
-
-// docs/manual/ranvier/operations.ko.md block 14
-#[rustfmt::skip]
-mod b14 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_macros::transition;
 #[transition]
 async fn business_logic() -> ranvier_core::Outcome<String, String> {

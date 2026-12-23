@@ -7,14 +7,14 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use ranvier_audit::{AuditEvent, AuditSink, InMemoryAuditSink, RetentionPolicy};
 use ranvier_core::cancellation::{CancellationReason, CancellationToken};
 use ranvier_core::prelude::{Bus, Outcome, Transition};
 use ranvier_http::Ranvier;
-use ranvier_inspector::{get_trace_registry, metrics, payload};
+use ranvier_inspector::metrics;
 use ranvier_runtime::Axon;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -126,7 +126,6 @@ impl Transition<EvaluatedDecision, DecisionResponse> for Record {
         resources: &Self::Resources,
         _bus: &mut Bus,
     ) -> Outcome<DecisionResponse, Self::Error> {
-        let started = Instant::now();
         let id = resources.accepted.fetch_add(1, Ordering::Relaxed) + 1;
         let event = AuditEvent::new(
             format!("rq10-{id}"),
@@ -140,16 +139,6 @@ impl Transition<EvaluatedDecision, DecisionResponse> for Record {
             return Outcome::Fault(format!("audit append failed: {error}"));
         }
 
-        payload::record_event(payload::CapturedEvent {
-            timestamp: epoch_millis(),
-            event_type: "decision_recorded".to_string(),
-            node_id: Some("record".to_string()),
-            circuit: Some(CIRCUIT.to_string()),
-            duration_ms: Some(elapsed_millis(started)),
-            outcome_type: Some(if input.approved { "approved" } else { "denied" }.to_string()),
-            payload_hash: None,
-            payload_json: None,
-        });
         Outcome::Next(DecisionResponse {
             id,
             subject: input.subject,
@@ -197,28 +186,11 @@ impl Transition<(), serde_json::Value> for Stats {
     }
 }
 
-fn elapsed_millis(started: Instant) -> u64 {
-    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
-}
-
-fn epoch_millis() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX))
-        .unwrap_or_default()
-}
-
 async fn snapshot(resources: &AppState) -> serde_json::Value {
-    let trace = get_trace_registry()
-        .lock()
-        .map(|registry| registry.stats())
-        .unwrap_or_default();
     serde_json::json!({
         "schema_version": "1.0.0",
         "accepted": resources.accepted.load(Ordering::Relaxed),
         "slow_started": resources.slow_started.load(Ordering::Relaxed),
-        "trace": trace,
-        "events": payload::event_buffer_stats(),
         "metrics": metrics::retention_snapshot_circuit(CIRCUIT),
         "audit": {
             "current_len": resources.audit.len().await,

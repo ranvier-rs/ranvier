@@ -71,8 +71,6 @@
     "maximum_slope_mib_per_minute": 8
   },
   "retention": {
-    "trace_max_count": 10000,
-    "event_max_count": 500,
     "metric_max_samples_per_node": 4096,
     "audit_max_count": 512,
     "require_eviction": true

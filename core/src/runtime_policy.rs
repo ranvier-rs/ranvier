@@ -78,6 +78,8 @@ pub enum StartupPolicyCode {
     InspectorAuthMissing,
     InspectorBindImplicit,
     InspectorCorsPermissive,
+    /// Not reported since 0.56: the Inspector keeps no trace or event buffer.
+    /// Still parsed, so existing acknowledgements stay valid.
     InspectorRetentionUnbounded,
     LocalRateLimitUnbounded,
     DistributedFailureModeUnset,

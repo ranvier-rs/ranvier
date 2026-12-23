@@ -1564,7 +1564,6 @@ where
         let axon_inspector = Arc::new(self.clone());
         tokio::spawn(async move {
             if let Err(e) = ranvier_inspector::Inspector::new(schematic, port)
-                .with_projection_files_from_env()
                 .with_mode_from_env()
                 .with_auth_policy_from_env()
                 .with_bearer_token_from_env()
@@ -1598,7 +1597,6 @@ where
         let axon_inspector = Arc::new(self.clone());
         let inspector =
             ranvier_inspector::Inspector::new(schematic, runtime.config().inspector.port)
-                .with_projection_files_from_env()
                 .with_runtime_profile(runtime.profile())
                 .with_bind_address(bind_address)
                 .with_auth_policy_from_env()
@@ -1642,7 +1640,6 @@ where
         let axon_inspector = Arc::new(self.clone());
         let inspector =
             ranvier_inspector::Inspector::new(schematic, runtime.config().inspector.port)
-                .with_projection_files_from_env()
                 .with_runtime_profile(runtime.profile())
                 .with_bind_address(bind_address)
                 .with_auth_policy_from_env()

@@ -17,6 +17,8 @@ pub enum TimelineEvent {
         timestamp: u64,
     },
     /// Execution paused at a node (debugger)
+    /// Written by the debugger of 0.55 and earlier; kept so that stored
+    /// timelines stay readable.
     NodePaused { node_id: String, timestamp: u64 },
     /// A branch decision was made
     Branchtaken { branch_id: String, timestamp: u64 },

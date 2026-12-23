@@ -1,57 +1,42 @@
 //! Inspector: read a workflow's state and history, and act on a stopped one.
 //!
-//! **Removed in 0.56 (announced in 0.55):** the development-time routes (live
-//! events, debug control, breakpoints, relay, route samples) and the `axum`
-//! types in this crate's public API. The changelog lists the routes that go
-//! and the routes that stay.
+//! Routes: `/healthz`, `/schematic`, `/metrics` and, on the internal or
+//! operations surface, the `/api/v1/*` routes for stored state, open workflows,
+//! diagnosis, operator actions, approvals, stalls, dead letters, stored traces
+//! and lineage.
 
-pub mod alert;
 pub mod approval;
 pub mod auth;
 pub use auth::CredentialRole;
-pub mod breakpoint;
 pub mod lineage;
 pub mod metrics;
-pub mod payload;
 pub mod prometheus;
-pub mod relay;
-pub mod routes;
-pub mod schema;
 pub mod stall;
-mod trace_registry;
 pub mod trace_store;
-
-use trace_registry::TraceRegistryStorage;
 
 use async_trait::async_trait;
 use axum::{
     Json, Router,
-    extract::{
-        DefaultBodyLimit, FromRequestParts, Path as AxPath, Query, Request, State,
-        rejection::JsonRejection,
-        ws::{Message, WebSocket, WebSocketUpgrade},
-    },
+    extract::{FromRequestParts, Path as AxPath, Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
 };
-use futures::{SinkExt, StreamExt};
-use ranvier_core::cancellation::{CancellationReason, CancellationToken};
+use ranvier_core::cancellation::CancellationToken;
 use ranvier_core::config::ResolvedRuntimeConfig;
 use ranvier_core::event::DlqReader;
-use ranvier_core::prelude::DebugControl;
 use ranvier_core::runtime_policy::{
     PolicyComponent, PolicyField, PolicyObservation, PolicyValue, RuntimeProfile,
     StartupPolicyCode, StartupPolicyContribution, StartupPolicyError, StartupPolicyProvider,
 };
-use ranvier_core::schematic::{NodeKind, Schematic};
+use ranvier_core::schematic::Schematic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
-use std::fs;
+use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// Read and recovery access to persisted traces, served by
@@ -402,121 +387,15 @@ impl ActionError {
     }
 }
 
-use tokio::sync::broadcast;
 use tower_http::cors::CorsLayer;
-use tracing::{Event, Id, Subscriber};
-use tracing_subscriber::{Layer, layer::Context, registry::LookupSpan};
+use tracing::{Id, Subscriber};
+use tracing_subscriber::{
+    Layer,
+    layer::Context,
+    registry::{LookupSpan, SpanRef},
+};
 
-static EVENT_CHANNEL: OnceLock<broadcast::Sender<String>> = OnceLock::new();
-static TRACE_REGISTRY: OnceLock<Arc<Mutex<ActiveTraceRegistry>>> = OnceLock::new();
-static PAYLOAD_POLICY: OnceLock<payload::PayloadCapturePolicy> = OnceLock::new();
-const QUICK_VIEW_HTML: &str = include_str!("quick_view/index.html");
-const QUICK_VIEW_JS: &str = include_str!("quick_view/app.js");
-const QUICK_VIEW_CSS: &str = include_str!("quick_view/styles.css");
 const INSPECTOR_API_VERSION: &str = "1.0";
-
-#[derive(Clone, Debug, serde::Serialize)]
-pub struct TraceRecord {
-    pub trace_id: String,
-    pub circuit: String,
-    pub status: TraceStatus,
-    pub started_at: u64,
-    pub finished_at: Option<u64>,
-    pub duration_ms: Option<u64>,
-    pub outcome_type: Option<String>,
-}
-
-#[derive(Clone, Debug, serde::Serialize, Eq, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum TraceStatus {
-    Active,
-    Completed,
-    Faulted,
-}
-
-pub struct ActiveTraceRegistry {
-    storage: TraceRegistryStorage,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize)]
-pub struct TraceRegistryStats {
-    pub active_count: usize,
-    pub recent_count: usize,
-    pub max_recent: usize,
-    pub ttl_pruned: u64,
-    pub capacity_evicted: u64,
-}
-
-impl ActiveTraceRegistry {
-    fn new() -> Self {
-        Self {
-            storage: TraceRegistryStorage::new(10_000, 3_600_000),
-        }
-    }
-
-    fn with_config(max_recent: usize, trace_ttl_ms: u64) -> Self {
-        Self {
-            storage: TraceRegistryStorage::new(max_recent, trace_ttl_ms),
-        }
-    }
-
-    fn register(&mut self, circuit: String, trace_id: Option<String>) -> Option<String> {
-        self.storage.register(circuit, trace_id)
-    }
-
-    fn complete(&mut self, trace_id: &str, outcome_type: Option<String>, duration_ms: Option<u64>) {
-        self.storage.complete(trace_id, outcome_type, duration_ms);
-    }
-
-    fn list_all(&self) -> Vec<TraceRecord> {
-        self.storage.list_all()
-    }
-
-    /// Number of currently active (in-flight) traces.
-    pub fn active_count(&self) -> usize {
-        self.storage.active_count()
-    }
-
-    /// Number of recently completed traces in the ring buffer.
-    pub fn recent_count(&self) -> usize {
-        self.storage.recent_count()
-    }
-
-    pub fn stats(&self) -> TraceRegistryStats {
-        self.storage.stats()
-    }
-}
-
-pub fn get_trace_registry() -> Arc<Mutex<ActiveTraceRegistry>> {
-    TRACE_REGISTRY
-        .get_or_init(|| Arc::new(Mutex::new(ActiveTraceRegistry::new())))
-        .clone()
-}
-
-/// Initialize the trace registry with custom configuration.
-/// Must be called before `get_trace_registry()` for config to take effect.
-fn init_trace_registry(config: &TraceRegistryConfig) -> Result<(), std::io::Error> {
-    let max_traces = config.max_traces;
-    let trace_ttl_ms = duration_millis_saturating(config.trace_ttl);
-    let registry = TRACE_REGISTRY.get_or_init(|| {
-        Arc::new(Mutex::new(ActiveTraceRegistry::with_config(
-            max_traces,
-            trace_ttl_ms,
-        )))
-    });
-    let configured = registry
-        .lock()
-        .map(|registry| registry.storage.has_config(max_traces, trace_ttl_ms))
-        .unwrap_or(false);
-    if configured {
-        Ok(())
-    } else {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "Inspector trace registry was initialized with a different retention policy",
-        ))
-    }
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum LegacyInspectorMode {
@@ -551,8 +430,6 @@ fn profile_label(profile: RuntimeProfile) -> &'static str {
 #[derive(Clone, Copy, Debug)]
 struct SurfacePolicy {
     expose_internal: bool,
-    expose_events: bool,
-    expose_quick_view: bool,
     /// The operations routes (open list, diagnosis, actions, approvals).
     /// On in development; in production only with
     /// [`Inspector::with_ops_surface`] and principal credentials.
@@ -564,14 +441,10 @@ impl SurfacePolicy {
         match profile {
             RuntimeProfile::Development => Self {
                 expose_internal: true,
-                expose_events: true,
-                expose_quick_view: true,
                 expose_ops: true,
             },
             RuntimeProfile::Production => Self {
                 expose_internal: false,
-                expose_events: false,
-                expose_quick_view: false,
                 expose_ops: false,
             },
         }
@@ -625,12 +498,6 @@ impl AuthPolicy {
             require_tenant_for_internal_valid,
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ProjectionSurface {
-    Public,
-    Internal,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -716,15 +583,9 @@ impl TelemetryRedactionPolicy {
         self.valid = false;
     }
 
-    fn mode_for_surface(&self, surface: ProjectionSurface) -> RedactionMode {
-        if let Some(mode) = self.mode_override {
-            return mode;
-        }
-
-        match surface {
-            ProjectionSurface::Public => RedactionMode::Public,
-            ProjectionSurface::Internal => RedactionMode::Off,
-        }
+    /// Sensitive keys are masked unless an explicit mode says otherwise.
+    fn mode(&self) -> RedactionMode {
+        self.mode_override.unwrap_or(RedactionMode::Public)
     }
 
     fn is_sensitive_key(&self, key: &str) -> bool {
@@ -735,43 +596,11 @@ impl TelemetryRedactionPolicy {
     }
 }
 
-fn get_sender() -> &'static broadcast::Sender<String> {
-    EVENT_CHANNEL.get_or_init(|| {
-        let (tx, _rx) = broadcast::channel(100);
-        tx
-    })
-}
-
-/// Configuration for the in-memory trace registry ring buffer.
-#[derive(Clone, Debug)]
-pub struct TraceRegistryConfig {
-    /// Maximum number of traces retained in each active/recent collection.
-    /// Default: 10,000.
-    pub max_traces: usize,
-    /// Time-to-live for traces in the ring buffer.
-    /// Traces older than this are pruned on insertion.
-    /// Default: 1 hour.
-    pub trace_ttl: std::time::Duration,
-}
-
-impl Default for TraceRegistryConfig {
-    fn default() -> Self {
-        Self {
-            max_traces: 10_000,
-            trace_ttl: std::time::Duration::from_secs(3600),
-        }
-    }
-}
-
 /// Start the Inspector Server.
 pub struct Inspector {
     port: u16,
     bind_address: Option<IpAddr>,
     schematic: Arc<Mutex<Schematic>>,
-    public_projection: Arc<Mutex<Option<Value>>>,
-    internal_projection: Arc<Mutex<Option<Value>>>,
-    public_projection_path: Option<String>,
-    internal_projection_path: Option<String>,
     profile: RuntimeProfile,
     legacy_mode: Option<LegacyInspectorMode>,
     surface_policy: SurfacePolicy,
@@ -780,36 +609,20 @@ pub struct Inspector {
     state_inspector: Option<Arc<dyn StateInspector>>,
     diagnosis_request: DiagnoseRequest,
     dlq_reader: Option<Arc<dyn DlqReader>>,
-    payload_policy: payload::PayloadCapturePolicy,
-    payload_policy_valid: bool,
-    relay_state: Option<relay::RelayState>,
     bearer_auth: auth::BearerAuth,
     approval_ttl: std::time::Duration,
     approval_store: Option<Arc<dyn approval::ApprovalStore>>,
     ops_surface: bool,
     allow_unauthenticated: bool,
-    trace_registry_config: TraceRegistryConfig,
     trace_store: Option<Arc<dyn trace_store::TraceStore>>,
-    alert_dispatcher: Option<Arc<alert::AlertDispatcher>>,
 }
 
 impl Inspector {
     pub fn new(schematic: Schematic, port: u16) -> Self {
-        // Ensure channel exists
-        get_sender();
-        let public_projection = default_public_projection(&schematic);
-        let internal_projection = default_internal_projection(&schematic);
-
-        let (payload_policy, payload_policy_valid) =
-            payload::PayloadCapturePolicy::from_env_with_validity();
         Self {
             port,
             bind_address: None,
             schematic: Arc::new(Mutex::new(schematic)),
-            public_projection: Arc::new(Mutex::new(Some(public_projection))),
-            internal_projection: Arc::new(Mutex::new(Some(internal_projection))),
-            public_projection_path: None,
-            internal_projection_path: None,
             profile: RuntimeProfile::Development,
             legacy_mode: None,
             surface_policy: SurfacePolicy::for_profile(RuntimeProfile::Development),
@@ -818,53 +631,17 @@ impl Inspector {
             state_inspector: None,
             diagnosis_request: DiagnoseRequest::default(),
             dlq_reader: None,
-            payload_policy,
-            payload_policy_valid,
-            relay_state: None,
             bearer_auth: auth::BearerAuth::default(),
             approval_ttl: approval::DEFAULT_APPROVAL_TTL,
             approval_store: None,
             ops_surface: false,
             allow_unauthenticated: false,
-            trace_registry_config: TraceRegistryConfig::default(),
             trace_store: None,
-            alert_dispatcher: None,
         }
-    }
-
-    /// Configure the relay target for proxying API requests into the running application.
-    ///
-    /// When set, `/api/v1/relay` will forward requests to the specified URL via `reqwest`.
-    ///
-    /// ```rust,ignore
-    /// let inspector = Inspector::new(schematic, 9090)
-    ///     .with_relay_target("http://127.0.0.1:3111")?;
-    /// ```
-    pub fn with_relay_target(
-        mut self,
-        target_url: impl Into<String>,
-    ) -> Result<Self, relay::RelayConfigError> {
-        let config = relay::RelayConfig::new(target_url)?;
-        self.relay_state = Some(relay::RelayState::new(config)?);
-        Ok(self)
-    }
-
-    /// Register HTTP route descriptors for the `/api/v1/routes` endpoint.
-    ///
-    /// Call this with the route descriptors from your `HttpIngress`.
-    pub fn with_routes(self, route_infos: Vec<routes::RouteInfo>) -> Self {
-        routes::register_routes(route_infos);
-        self
     }
 
     pub fn with_dlq_reader(mut self, reader: Arc<dyn DlqReader>) -> Self {
         self.dlq_reader = Some(reader);
-        self
-    }
-
-    pub fn with_payload_capture(mut self, policy: payload::PayloadCapturePolicy) -> Self {
-        self.payload_policy = policy;
-        self.payload_policy_valid = true;
         self
     }
 
@@ -896,53 +673,11 @@ impl Inspector {
         self
     }
 
-    /// Attach a read-only public projection artifact.
-    pub fn with_public_projection(self, projection: Value) -> Self {
-        if let Ok(mut slot) = self.public_projection.lock() {
-            *slot = Some(projection);
-        }
-        self
-    }
-
-    /// Attach a read-only internal projection artifact.
-    pub fn with_internal_projection(self, projection: Value) -> Self {
-        if let Ok(mut slot) = self.internal_projection.lock() {
-            *slot = Some(projection);
-        }
-        self
-    }
-
-    /// Load optional projection artifacts from environment variables:
-    /// - `RANVIER_TRACE_PUBLIC_PATH`
-    /// - `RANVIER_TRACE_INTERNAL_PATH`
-    ///
-    /// Invalid files are ignored with warning logs; bootstrap projections remain active.
-    pub fn with_projection_files_from_env(self) -> Self {
-        let mut inspector = self;
-
-        if let Ok(path) = std::env::var("RANVIER_TRACE_PUBLIC_PATH") {
-            inspector.public_projection_path = Some(path.clone());
-            match read_projection_file(&path) {
-                Ok(v) => inspector = inspector.with_public_projection(v),
-                Err(e) => tracing::warn!("Failed to load public projection from {}: {}", path, e),
-            }
-        }
-
-        if let Ok(path) = std::env::var("RANVIER_TRACE_INTERNAL_PATH") {
-            inspector.internal_projection_path = Some(path.clone());
-            match read_projection_file(&path) {
-                Ok(v) => inspector = inspector.with_internal_projection(v),
-                Err(e) => tracing::warn!("Failed to load internal projection from {}: {}", path, e),
-            }
-        }
-
-        inspector
-    }
-
     /// Configure inspector route surface using `RANVIER_MODE=dev|prod`.
     ///
-    /// - `dev` (default): expose `/trace/internal`, `/events`, `/quick-view`
-    /// - `prod`: hide internal/event/quick-view routes and keep public read-only endpoints
+    /// - `dev` (default): serve the internal and operations routes
+    /// - `prod`: serve only `/healthz`, `/schematic` and `/metrics`, plus the
+    ///   operations routes with [`Inspector::with_ops_surface`]
     pub fn with_mode_from_env(mut self) -> Self {
         let mode = match std::env::var("RANVIER_MODE") {
             Ok(value) => LegacyInspectorMode::parse(&value),
@@ -1129,30 +864,6 @@ impl Inspector {
         self
     }
 
-    /// Configure the in-memory trace registry ring buffer.
-    ///
-    /// Controls the maximum number of active and recent traces kept in each
-    /// collection and their TTL.
-    /// Default: max_traces=10,000, trace_ttl=1h.
-    ///
-    /// ```rust,ignore
-    /// let inspector = Inspector::new(schematic, 9090)
-    ///     .with_trace_registry_config(TraceRegistryConfig {
-    ///         max_traces: 5_000,
-    ///         trace_ttl: std::time::Duration::from_secs(1800), // 30 minutes
-    ///     });
-    /// ```
-    pub fn with_trace_registry_config(mut self, config: TraceRegistryConfig) -> Self {
-        self.trace_registry_config = config;
-        self
-    }
-
-    /// Configure alert hooks for production monitoring.
-    pub fn with_alert_dispatcher(mut self, dispatcher: Arc<alert::AlertDispatcher>) -> Self {
-        self.alert_dispatcher = Some(dispatcher);
-        self
-    }
-
     fn validate_legacy_startup_policy(&self) -> Result<(), std::io::Error> {
         if self.profile == RuntimeProfile::Production
             && self.ops_surface
@@ -1190,25 +901,12 @@ impl Inspector {
         Ok(ValidatedInspector { inspector: self })
     }
 
-    fn prepare_runtime_state(&self) -> Result<(), std::io::Error> {
-        init_trace_registry(&self.trace_registry_config)?;
-        let payload_policy = PAYLOAD_POLICY.get_or_init(|| self.payload_policy);
-        if *payload_policy != self.payload_policy {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::AlreadyExists,
-                "Inspector payload policy was initialized with a different value",
-            ));
-        }
-        Ok(())
-    }
-
     fn validated_bind_address(&self) -> IpAddr {
         self.bind_address.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST))
     }
 
     pub async fn serve(self) -> Result<(), std::io::Error> {
         self.validate_legacy_startup_policy()?;
-        self.prepare_runtime_state()?;
         let addr = SocketAddr::new(
             self.bind_address
                 .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
@@ -1224,7 +922,6 @@ impl Inspector {
         token: CancellationToken,
     ) -> Result<(), std::io::Error> {
         self.validate_legacy_startup_policy()?;
-        self.prepare_runtime_state()?;
         let addr = SocketAddr::new(
             self.bind_address
                 .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
@@ -1240,7 +937,6 @@ impl Inspector {
         listener: tokio::net::TcpListener,
     ) -> Result<(), std::io::Error> {
         self.validate_legacy_startup_policy()?;
-        self.prepare_runtime_state()?;
         self.serve_with_listener_inner(listener).await
     }
 
@@ -1251,7 +947,6 @@ impl Inspector {
         token: CancellationToken,
     ) -> Result<(), std::io::Error> {
         self.validate_legacy_startup_policy()?;
-        self.prepare_runtime_state()?;
         self.serve_with_listener_inner_with_cancellation(listener, Some(token))
             .await
     }
@@ -1301,14 +996,8 @@ impl Inspector {
         }
 
         let lifecycle_token = cancellation.map(|token| token.child_token());
-        let sockets = Arc::new(SocketLifecycle::new(lifecycle_token.clone()));
         let state = InspectorState {
-            sockets: sockets.clone(),
             schematic: self.schematic.clone(),
-            public_projection: self.public_projection.clone(),
-            internal_projection: self.internal_projection.clone(),
-            public_projection_path: self.public_projection_path.clone(),
-            internal_projection_path: self.internal_projection_path.clone(),
             profile,
             surface_policy,
             auth_policy: self.auth_policy.effective_for(profile),
@@ -1321,71 +1010,27 @@ impl Inspector {
                 .unwrap_or_else(|| Arc::new(approval::ApprovalQueue::new(self.approval_ttl))),
             approval_ttl: self.approval_ttl,
             dlq_reader: self.dlq_reader,
-            relay_state: self.relay_state,
             bearer_auth: bearer_auth.clone(),
             allow_unauthenticated: self.allow_unauthenticated,
             trace_store: self.trace_store,
-            alert_dispatcher: self.alert_dispatcher,
         };
 
         let mut app = Router::new()
             .route("/healthz", get(get_healthz))
             .route("/schematic", get(get_schematic))
-            .route("/trace/public", get(get_public_projection))
             .route("/metrics", get(prometheus_metrics_handler));
 
         if surface_policy.expose_internal {
             app = app
-                .route("/debug/resume/:trace_id", axum::routing::post(debug_resume))
-                .route("/debug/step/:trace_id", axum::routing::post(debug_step))
-                .route("/debug/pause/:trace_id", axum::routing::post(debug_pause))
                 .route("/api/v1/state/:trace_id", get(api_get_state))
                 .route(
                     "/api/v1/state/:trace_id/resume",
                     axum::routing::post(api_post_resume),
                 )
-                .route("/trace/internal", get(get_internal_projection))
-                .route("/inspector/circuits", get(get_inspector_circuits))
-                .route(
-                    "/inspector/circuits/:name",
-                    get(get_inspector_circuit_by_name),
-                )
-                .route("/inspector/bus", get(get_inspector_bus))
-                .route(
-                    "/inspector/timeline/:request_id",
-                    get(get_inspector_timeline_by_request_id),
-                )
-                .route("/api/v1/traces", get(api_get_traces))
-                .route("/api/v1/metrics", get(api_get_metrics_all))
-                .route("/api/v1/metrics/:circuit", get(api_get_metrics))
-                .route("/api/v1/events", get(api_get_events))
                 .route("/api/v1/dlq", get(api_get_dlq))
-                .route(
-                    "/api/v1/breakpoints",
-                    get(api_get_breakpoints).post(api_post_breakpoint),
-                )
-                .route(
-                    "/api/v1/breakpoints/:bp_id",
-                    axum::routing::delete(api_delete_breakpoint).patch(api_patch_breakpoint),
-                )
                 .route("/api/v1/stalls", get(api_get_stalls))
-                .route("/api/v1/routes", get(api_get_routes))
-                .route(
-                    "/api/v1/routes/schema",
-                    axum::routing::post(api_post_routes_schema),
-                )
-                .route(
-                    "/api/v1/routes/sample",
-                    axum::routing::post(api_post_routes_sample),
-                )
-                .route(
-                    "/api/v1/relay",
-                    axum::routing::post(api_post_relay)
-                        .layer(DefaultBodyLimit::max(2 * 1024 * 1024)),
-                )
                 .route("/api/v1/traces/stored", get(api_get_stored_traces))
-                .route("/api/v1/lineage/:trace_id", get(api_get_lineage))
-                .route("/api/v1/traces/diff", get(api_get_trace_diff));
+                .route("/api/v1/lineage/:trace_id", get(api_get_lineage));
         }
 
         if surface_policy.expose_ops || surface_policy.expose_internal {
@@ -1407,17 +1052,6 @@ impl Inspector {
                 );
         }
 
-        if surface_policy.expose_events {
-            app = app.route("/events", get(ws_handler));
-        }
-
-        if surface_policy.expose_quick_view {
-            app = app
-                .route("/quick-view", get(get_quick_view_html))
-                .route("/quick-view/app.js", get(get_quick_view_js))
-                .route("/quick-view/styles.css", get(get_quick_view_css));
-        }
-
         let cors_layer = match profile {
             RuntimeProfile::Development => CorsLayer::permissive(),
             RuntimeProfile::Production => CorsLayer::new(),
@@ -1436,75 +1070,15 @@ impl Inspector {
         let addr = listener.local_addr()?;
         tracing::info!("Ranvier Inspector listening on http://{}", addr);
 
-        // Spawn periodic metrics broadcast task. The compatibility path keeps
-        // its historical detached loop; the managed path owns and joins it.
-        let metrics_task = if surface_policy.expose_events {
-            let broadcast_interval = std::env::var("RANVIER_INSPECTOR_METRICS_INTERVAL_MS")
-                .ok()
-                .and_then(|v| v.parse::<u64>().ok())
-                .unwrap_or(2000);
-            let metrics_token = lifecycle_token.clone();
-            Some(tokio::spawn(async move {
-                let mut interval =
-                    tokio::time::interval(std::time::Duration::from_millis(broadcast_interval));
-                loop {
-                    if let Some(token) = metrics_token.as_ref() {
-                        tokio::select! {
-                            biased;
-                            _ = token.cancelled() => break,
-                            _ = interval.tick() => {}
-                        }
-                    } else {
-                        interval.tick().await;
-                    }
-                    let snapshots = metrics::snapshot_all();
-                    if !snapshots.is_empty() {
-                        let msg = serde_json::json!({
-                            "type": "metrics",
-                            "circuits": snapshots,
-                            "timestamp": epoch_ms()
-                        })
-                        .to_string();
-                        let _ = get_sender().send(msg);
-                    }
-
-                    // Stall detection piggybacks on the same timer
-                    let stalls = stall::detect_stalls();
-                    if !stalls.is_empty() {
-                        let msg = serde_json::json!({
-                            "type": "stall_detected",
-                            "stalls": stalls,
-                            "timestamp": epoch_ms()
-                        })
-                        .to_string();
-                        let _ = get_sender().send(msg);
-                    }
-                }
-            }))
-        } else {
-            None
-        };
-
-        if let Some(token) = lifecycle_token {
-            let shutdown_token = token.clone();
-            let result = axum::serve(listener, app)
-                .with_graceful_shutdown(async move {
-                    shutdown_token.cancelled().await;
-                })
-                .await;
-            token.cancel(CancellationReason::Explicit);
-            sockets.join().await;
-            if let Some(task) = metrics_task
-                && let Err(error) = task.await
-            {
-                tracing::warn!(error = %error, "Inspector metrics task join failed");
+        match lifecycle_token {
+            Some(token) => {
+                axum::serve(listener, app)
+                    .with_graceful_shutdown(async move {
+                        token.cancelled().await;
+                    })
+                    .await
             }
-            result
-        } else {
-            // Preserve the existing detached metrics-loop behavior for the
-            // compatibility entrypoint.
-            drop(metrics_task);
-            axum::serve(listener, app).await
+            None => axum::serve(listener, app).await,
         }
     }
 }
@@ -1523,19 +1097,10 @@ impl StartupPolicyProvider for Inspector {
         let role_header_config_valid = PolicyField::new("role_header_config_valid");
         let tenant_required = PolicyField::new("tenant_required_for_internal");
         let tenant_config_valid = PolicyField::new("tenant_config_valid");
-        let trace_max_count = PolicyField::new("trace_collection_max_count");
-        let trace_ttl_ms = PolicyField::new("trace_ttl_ms");
-        let event_max_count = PolicyField::new("event_max_count");
-        let event_ttl_ms = PolicyField::new("event_ttl_ms");
-        let payload_capture = PolicyField::new("payload_capture");
-        let payload_capture_valid = PolicyField::new("payload_capture_valid");
         let public_redaction = PolicyField::new("public_redaction");
         let redaction_config_valid = PolicyField::new("redaction_config_valid");
         let mut violations = Vec::new();
 
-        if !self.payload_policy_valid {
-            violations.push((StartupPolicyCode::ConfigValueInvalid, payload_capture_valid));
-        }
         if !self.redaction_policy.valid {
             violations.push((
                 StartupPolicyCode::ConfigValueInvalid,
@@ -1564,10 +1129,7 @@ impl StartupPolicyProvider for Inspector {
         }
 
         let is_cors_permissive = self.profile == RuntimeProfile::Development;
-        let public_redaction_mode = self
-            .redaction_policy
-            .mode_for_surface(ProjectionSurface::Public);
-        let trace_ttl_value = duration_millis_saturating(self.trace_registry_config.trace_ttl);
+        let public_redaction_mode = self.redaction_policy.mode();
         if profile == RuntimeProfile::Production {
             // The shared token is refused in production (0.54); only
             // principal credentials count as authentication here.
@@ -1580,15 +1142,6 @@ impl StartupPolicyProvider for Inspector {
             if is_cors_permissive {
                 violations.push((StartupPolicyCode::InspectorCorsPermissive, cors_permissive));
             }
-            if self.trace_registry_config.max_traces == 0 {
-                violations.push((
-                    StartupPolicyCode::InspectorRetentionUnbounded,
-                    trace_max_count,
-                ));
-            }
-            if trace_ttl_value == 0 {
-                violations.push((StartupPolicyCode::InspectorRetentionUnbounded, trace_ttl_ms));
-            }
             if public_redaction_mode == RedactionMode::Off {
                 violations.push((StartupPolicyCode::ConfigValueInvalid, public_redaction));
             }
@@ -1599,11 +1152,6 @@ impl StartupPolicyProvider for Inspector {
             Some(address) if address.is_loopback() => "loopback",
             Some(address) if address.is_unspecified() => "wildcard",
             Some(_) => "specified",
-        };
-        let payload_capture_value = match self.payload_policy {
-            payload::PayloadCapturePolicy::Off => "off",
-            payload::PayloadCapturePolicy::Hash => "hash",
-            payload::PayloadCapturePolicy::Full => "full",
         };
         let public_redaction_value = match public_redaction_mode {
             RedactionMode::Off => "off",
@@ -1659,28 +1207,6 @@ impl StartupPolicyProvider for Inspector {
                     PolicyValue::Bool(self.auth_policy.require_tenant_for_internal_valid),
                 ),
                 PolicyObservation::new(
-                    trace_max_count,
-                    PolicyValue::Count(
-                        u64::try_from(self.trace_registry_config.max_traces).unwrap_or(u64::MAX),
-                    ),
-                ),
-                PolicyObservation::new(trace_ttl_ms, PolicyValue::DurationMs(trace_ttl_value)),
-                PolicyObservation::new(
-                    event_max_count,
-                    PolicyValue::Count(
-                        u64::try_from(payload::DEFAULT_EVENT_BUFFER_SIZE).unwrap_or(u64::MAX),
-                    ),
-                ),
-                PolicyObservation::new(
-                    event_ttl_ms,
-                    PolicyValue::DurationMs(payload::DEFAULT_EVENT_TTL_MS),
-                ),
-                PolicyObservation::new(payload_capture, PolicyValue::Label(payload_capture_value)),
-                PolicyObservation::new(
-                    payload_capture_valid,
-                    PolicyValue::Bool(self.payload_policy_valid),
-                ),
-                PolicyObservation::new(
                     public_redaction,
                     PolicyValue::Label(public_redaction_value),
                 ),
@@ -1694,10 +1220,6 @@ impl StartupPolicyProvider for Inspector {
     }
 }
 
-fn duration_millis_saturating(duration: std::time::Duration) -> u64 {
-    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
-}
-
 /// An Inspector whose effective policy was accepted by core before startup.
 #[must_use = "call serve() to start the validated Inspector"]
 pub struct ValidatedInspector {
@@ -1707,7 +1229,6 @@ pub struct ValidatedInspector {
 impl ValidatedInspector {
     /// Initialize bounded in-memory state and bind only after policy validation.
     pub async fn serve(self) -> Result<(), std::io::Error> {
-        self.inspector.prepare_runtime_state()?;
         let addr = SocketAddr::new(self.inspector.validated_bind_address(), self.inspector.port);
         let listener = tokio::net::TcpListener::bind(addr).await?;
         self.inspector.serve_with_listener_inner(listener).await
@@ -1718,7 +1239,6 @@ impl ValidatedInspector {
         self,
         token: CancellationToken,
     ) -> Result<(), std::io::Error> {
-        self.inspector.prepare_runtime_state()?;
         let addr = SocketAddr::new(self.inspector.validated_bind_address(), self.inspector.port);
         let listener = tokio::net::TcpListener::bind(addr).await?;
         self.inspector
@@ -1771,76 +1291,6 @@ async fn require_bearer_auth(
     next.run(request).await
 }
 
-fn default_public_projection(schematic: &Schematic) -> Value {
-    serde_json::json!({
-        "service_name": schematic.name,
-        "window_start": "1970-01-01T00:00:00Z",
-        "window_end": "1970-01-01T00:00:00Z",
-        "overall_status": "operational",
-        "circuits": [
-            {
-                "name": schematic.name,
-                "status": "operational",
-                "success_rate": 1.0,
-                "error_rate": 0.0,
-                "p95_latency_ms": 0.0
-            }
-        ]
-    })
-}
-
-fn default_internal_projection(schematic: &Schematic) -> Value {
-    let nodes = schematic
-        .nodes
-        .iter()
-        .map(|n| {
-            serde_json::json!({
-                "node_id": n.id,
-                "label": n.label,
-                "kind": node_kind_name(&n.kind),
-                "entered_at": "1970-01-01T00:00:00Z",
-                "exited_at": "1970-01-01T00:00:00Z",
-                "latency_ms": 0.0,
-                "outcome_type": "Next",
-                "branch_id": Value::Null,
-                "error_code": Value::Null,
-                "error_category": Value::Null
-            })
-        })
-        .collect::<Vec<_>>();
-
-    serde_json::json!({
-        "trace_id": "bootstrap",
-        "circuit_id": schematic.id,
-        "started_at": "1970-01-01T00:00:00Z",
-        "finished_at": "1970-01-01T00:00:00Z",
-        "nodes": nodes,
-        "summary": {
-            "node_count": schematic.nodes.len(),
-            "fault_count": 0,
-            "branch_count": 0
-        }
-    })
-}
-
-fn node_kind_name(kind: &NodeKind) -> &'static str {
-    match kind {
-        NodeKind::Ingress => "Ingress",
-        NodeKind::Atom => "Atom",
-        NodeKind::Synapse => "Synapse",
-        NodeKind::Egress => "Egress",
-        NodeKind::Subgraph(_) => "Subgraph",
-        NodeKind::FanOut => "FanOut",
-        NodeKind::FanIn => "FanIn",
-        NodeKind::StreamingTransition => "StreamingTransition",
-    }
-}
-
-fn read_projection_file(path: &str) -> Result<Value, String> {
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    serde_json::from_str::<Value>(&content).map_err(|e| e.to_string())
-}
-
 fn default_sensitive_patterns() -> Vec<String> {
     vec![
         "password".to_string(),
@@ -1864,13 +1314,8 @@ fn parse_csv_lower(raw: &str) -> Vec<String> {
         .collect()
 }
 
-fn apply_projection_redaction(
-    projection: Value,
-    surface: ProjectionSurface,
-    policy: &TelemetryRedactionPolicy,
-) -> Value {
-    let mode = policy.mode_for_surface(surface);
-    redact_json_value(projection, mode, policy, None)
+fn redact(value: Value, policy: &TelemetryRedactionPolicy) -> Value {
+    redact_json_value(value, policy.mode(), policy, None)
 }
 
 fn redact_json_value(
@@ -1924,54 +1369,6 @@ fn redact_json_value(
 fn is_attribute_bag_key(key: &str) -> bool {
     let lowered = key.to_ascii_lowercase();
     lowered == "attributes" || lowered.ends_with("_attributes")
-}
-
-async fn debug_resume(
-    headers: HeaderMap,
-    AxPath(trace_id): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Result<StatusCode, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    state.bearer_auth.validate(&headers)?;
-
-    if let Some(debug) = get_debug_control_for_trace(&trace_id) {
-        debug.resume();
-        Ok(StatusCode::OK)
-    } else {
-        Ok(StatusCode::NOT_FOUND)
-    }
-}
-
-async fn debug_step(
-    headers: HeaderMap,
-    AxPath(trace_id): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Result<StatusCode, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    state.bearer_auth.validate(&headers)?;
-
-    if let Some(debug) = get_debug_control_for_trace(&trace_id) {
-        debug.step();
-        Ok(StatusCode::OK)
-    } else {
-        Ok(StatusCode::NOT_FOUND)
-    }
-}
-
-async fn debug_pause(
-    headers: HeaderMap,
-    AxPath(trace_id): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Result<StatusCode, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    state.bearer_auth.validate(&headers)?;
-
-    if let Some(debug) = get_debug_control_for_trace(&trace_id) {
-        debug.pause();
-        Ok(StatusCode::OK)
-    } else {
-        Ok(StatusCode::NOT_FOUND)
-    }
 }
 
 /// `GET /api/v1/open`: one page of open (not completed) traces of this
@@ -2038,13 +1435,9 @@ async fn api_get_diagnosis(
                 if !state.diagnosis_request.include_fault {
                     *fault = Value::Null;
                 } else if !fault.is_null() {
-                    // Public-surface rules: sensitive keys are masked unless
+                    // Sensitive keys are masked unless
                     // RANVIER_TELEMETRY_REDACT_MODE explicitly says otherwise.
-                    *fault = apply_projection_redaction(
-                        fault.take(),
-                        ProjectionSurface::Public,
-                        &state.redaction_policy,
-                    );
+                    *fault = redact(fault.take(), &state.redaction_policy);
                 }
             }
             Ok(Json(diagnosis).into_response())
@@ -2087,7 +1480,6 @@ async fn api_get_state(
             "trace_id": trace_id,
             "revision": snapshot.revision,
             "reconciliation": snapshot.reconciliation,
-            "live": live_debug_state(&trace_id),
             "trace": snapshot.trace,
         }))
         .into_response()),
@@ -2100,36 +1492,16 @@ async fn api_get_state(
             ) {
                 tracing::warn!(trace_id = %trace_id, code = error.code(), "Inspector state query failed");
             }
-            // `live` needs no store, so it is reported on failures as well.
             Ok((
                 error.status(),
                 Json(serde_json::json!({
                     "kind": "inspector.state.error.v1",
                     "error": error.code(),
                     "trace_id": trace_id,
-                    "live": live_debug_state(&trace_id),
                 })),
             )
                 .into_response())
         }
-    }
-}
-
-/// The live debugger registration of a trace in this process. Separate from
-/// the stored state: `not_registered` does not mean the trace has finished
-/// (an application registers its `DebugControl` with
-/// [`register_debug_control`]). `pause_requested` means a pause or step was
-/// accepted and has not yet been taken at a node.
-fn live_debug_state(trace_id: &str) -> &'static str {
-    match get_debug_control_for_trace(trace_id) {
-        Some(control) => match control.state() {
-            ranvier_core::debug::DebugState::Paused => "paused",
-            ranvier_core::debug::DebugState::Running if control.pause_requested() => {
-                "pause_requested"
-            }
-            ranvier_core::debug::DebugState::Running => "running",
-        },
-        None => "not_registered",
     }
 }
 
@@ -2429,57 +1801,6 @@ async fn api_post_reject(
     }
 }
 
-async fn api_get_traces(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    let traces = get_trace_registry()
-        .lock()
-        .map(|r| r.list_all())
-        .unwrap_or_default();
-    Ok(inspector_envelope(
-        "inspector.traces.v1",
-        serde_json::json!({
-            "count": traces.len(),
-            "traces": traces
-        }),
-    ))
-}
-
-async fn api_get_metrics(
-    headers: HeaderMap,
-    AxPath(circuit): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    match metrics::snapshot_circuit(&circuit) {
-        Some(snap) => Ok(inspector_envelope(
-            "inspector.metrics.v1",
-            serde_json::json!(snap),
-        )),
-        None => Err((
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "No metrics for circuit", "circuit": circuit })),
-        )),
-    }
-}
-
-async fn api_get_metrics_all(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    let snapshots = metrics::snapshot_all();
-    Ok(inspector_envelope(
-        "inspector.metrics.v1",
-        serde_json::json!({
-            "count": snapshots.len(),
-            "circuits": snapshots
-        }),
-    ))
-}
-
 /// Prometheus exposition format endpoint — `GET /metrics`.
 ///
 /// Protected by BearerAuth when configured. Returns per-node execution
@@ -2492,21 +1813,6 @@ async fn prometheus_metrics_handler(
     state.bearer_auth.validate(&headers)?;
     let body = prometheus::render();
     Ok(([(header::CONTENT_TYPE, prometheus::CONTENT_TYPE)], body))
-}
-
-async fn api_get_events(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    let events = payload::list_events(200);
-    Ok(inspector_envelope(
-        "inspector.events.v1",
-        serde_json::json!({
-            "count": events.len(),
-            "events": events
-        }),
-    ))
 }
 
 async fn api_get_dlq(
@@ -2540,75 +1846,6 @@ async fn api_get_dlq(
     }
 }
 
-async fn api_get_breakpoints(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    let bps = breakpoint::list_breakpoints();
-    Ok(inspector_envelope(
-        "inspector.breakpoints.v1",
-        serde_json::json!({
-            "count": bps.len(),
-            "breakpoints": bps
-        }),
-    ))
-}
-
-#[derive(Deserialize)]
-struct CreateBreakpointPayload {
-    node_id: String,
-    condition: Option<String>,
-}
-
-async fn api_post_breakpoint(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-    Json(body): Json<CreateBreakpointPayload>,
-) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    let bp = breakpoint::add_breakpoint(body.node_id, body.condition);
-    Ok((
-        StatusCode::CREATED,
-        inspector_envelope("inspector.breakpoint.v1", serde_json::json!(bp)),
-    ))
-}
-
-async fn api_delete_breakpoint(
-    headers: HeaderMap,
-    AxPath(bp_id): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Result<StatusCode, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    if breakpoint::remove_breakpoint(&bp_id) {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(policy_error(StatusCode::NOT_FOUND, "breakpoint_not_found"))
-    }
-}
-
-#[derive(Deserialize)]
-struct PatchBreakpointPayload {
-    enabled: Option<bool>,
-    condition: Option<Option<String>>,
-}
-
-async fn api_patch_breakpoint(
-    headers: HeaderMap,
-    AxPath(bp_id): AxPath<String>,
-    State(state): State<InspectorState>,
-    Json(body): Json<PatchBreakpointPayload>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    match breakpoint::update_breakpoint(&bp_id, body.enabled, body.condition) {
-        Some(bp) => Ok(inspector_envelope(
-            "inspector.breakpoint.v1",
-            serde_json::json!(bp),
-        )),
-        None => Err(policy_error(StatusCode::NOT_FOUND, "breakpoint_not_found")),
-    }
-}
-
 async fn api_get_stalls(
     headers: HeaderMap,
     State(state): State<InspectorState>,
@@ -2624,76 +1861,9 @@ async fn api_get_stalls(
     ))
 }
 
-static DEBUG_REGISTRY: OnceLock<Arc<Mutex<HashMap<String, DebugControl>>>> = OnceLock::new();
-
-fn get_debug_registry() -> Arc<Mutex<HashMap<String, DebugControl>>> {
-    DEBUG_REGISTRY
-        .get_or_init(|| Arc::new(Mutex::new(HashMap::new())))
-        .clone()
-}
-
-pub fn get_debug_control_for_trace(trace_id: &str) -> Option<DebugControl> {
-    with_debug_registry(|registry| registry.get(trace_id).cloned())
-}
-
-pub fn register_debug_control(trace_id: String, control: DebugControl) {
-    with_debug_registry(|registry| {
-        registry.insert(trace_id, control);
-    });
-}
-
-/// Registers `control` under `trace_id` unless a control is already registered
-/// there; returns whether it was registered. One lock, so two callers cannot
-/// both register.
-pub fn register_debug_control_if_absent(trace_id: &str, control: &DebugControl) -> bool {
-    with_debug_registry(|registry| {
-        if registry.contains_key(trace_id) {
-            return false;
-        }
-        registry.insert(trace_id.to_string(), control.clone());
-        true
-    })
-}
-
-/// Removes the registration under `trace_id` only if it is `control` itself,
-/// so a caller never removes a control that someone else registered.
-pub fn unregister_debug_control_if_same(trace_id: &str, control: &DebugControl) {
-    with_debug_registry(|registry| {
-        if registry
-            .get(trace_id)
-            .is_some_and(|registered| registered.same_as(control))
-        {
-            registry.remove(trace_id);
-        }
-    });
-}
-
-pub fn unregister_debug_control(trace_id: &str) {
-    with_debug_registry(|registry| {
-        registry.remove(trace_id);
-    });
-}
-
-fn with_debug_registry<R>(op: impl FnOnce(&mut HashMap<String, DebugControl>) -> R) -> R {
-    let registry = get_debug_registry();
-    match registry.lock() {
-        Ok(mut guard) => op(&mut guard),
-        Err(poisoned) => {
-            tracing::warn!("Inspector debug registry lock was poisoned; recovering registry");
-            let mut guard = poisoned.into_inner();
-            op(&mut guard)
-        }
-    }
-}
-
 #[derive(Clone)]
 struct InspectorState {
-    sockets: Arc<SocketLifecycle>,
     schematic: Arc<Mutex<Schematic>>,
-    public_projection: Arc<Mutex<Option<Value>>>,
-    internal_projection: Arc<Mutex<Option<Value>>>,
-    public_projection_path: Option<String>,
-    internal_projection_path: Option<String>,
     profile: RuntimeProfile,
     surface_policy: SurfacePolicy,
     auth_policy: AuthPolicy,
@@ -2703,12 +1873,9 @@ struct InspectorState {
     approvals: Arc<dyn approval::ApprovalStore>,
     approval_ttl: std::time::Duration,
     dlq_reader: Option<Arc<dyn DlqReader>>,
-    relay_state: Option<relay::RelayState>,
     bearer_auth: auth::BearerAuth,
     allow_unauthenticated: bool,
     trace_store: Option<Arc<dyn trace_store::TraceStore>>,
-    #[allow(dead_code)]
-    alert_dispatcher: Option<Arc<alert::AlertDispatcher>>,
 }
 
 fn schematic_snapshot(state: &InspectorState) -> Schematic {
@@ -2725,100 +1892,54 @@ pub fn layer() -> InspectorLayer {
     InspectorLayer
 }
 
-/// Per-span data stored in span extensions by InspectorLayer.
+/// Per-span data stored in span extensions by [`InspectorLayer`].
 struct SpanData {
-    node_id: Option<String>,
-    resource_type: Option<String>,
-    circuit: Option<String>,
+    /// `ranvier.node` of a Node span, `ranvier.circuit` of a Circuit span.
+    name: Option<String>,
     outcome_kind: Option<String>,
-    outcome_target: Option<String>,
-    entered_at: Option<Instant>,
-    duration_ms: Option<u64>,
-    trace_id: Option<String>,
+    /// First entry. A span is entered again on every poll of its future, so
+    /// later entries must not move the start.
+    started_at: Option<Instant>,
 }
 
-impl SpanData {
-    fn from_visitor(v: SpanFieldExtractor) -> Self {
-        Self {
-            node_id: v.node_id,
-            resource_type: v.resource_type,
-            circuit: v.circuit,
-            outcome_kind: v.outcome_kind,
-            outcome_target: v.outcome_target,
-            entered_at: None,
-            duration_ms: None,
-            trace_id: None,
-        }
-    }
-
-    fn update_from_visitor(&mut self, v: SpanFieldExtractor) {
-        if let Some(val) = v.node_id {
-            self.node_id = Some(val);
-        }
-        if let Some(val) = v.resource_type {
-            self.resource_type = Some(val);
-        }
-        if let Some(val) = v.circuit {
-            self.circuit = Some(val);
-        }
-        if let Some(val) = v.outcome_kind {
-            self.outcome_kind = Some(val);
-        }
-        if let Some(val) = v.outcome_target {
-            self.outcome_target = Some(val);
-        }
-    }
-}
-
-struct SpanFieldExtractor {
-    node_id: Option<String>,
-    resource_type: Option<String>,
-    circuit: Option<String>,
-    outcome_kind: Option<String>,
-    outcome_target: Option<String>,
-    /// `ranvier.trace_id` on a Circuit span: the application's trace id.
-    trace_id: Option<String>,
-}
-
-impl SpanFieldExtractor {
-    fn new() -> Self {
-        Self {
-            trace_id: None,
-            node_id: None,
-            resource_type: None,
-            circuit: None,
-            outcome_kind: None,
-            outcome_target: None,
-        }
-    }
-}
-
-impl tracing::field::Visit for SpanFieldExtractor {
+impl tracing::field::Visit for SpanData {
     fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
         match field.name() {
-            "ranvier.node" => self.node_id = Some(value.to_string()),
-            "ranvier.resource_type" => self.resource_type = Some(value.to_string()),
-            "ranvier.circuit" => self.circuit = Some(value.to_string()),
-            "ranvier.trace_id" if !value.is_empty() => self.trace_id = Some(value.to_string()),
+            "ranvier.node" | "ranvier.circuit" => self.name = Some(value.to_string()),
             "ranvier.outcome_kind" => self.outcome_kind = Some(value.to_string()),
-            "ranvier.outcome_target" => self.outcome_target = Some(value.to_string()),
             _ => {}
         }
     }
 
     fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
-        // For %Display fields, the Debug impl delegates to Display
-        let s = format!("{value:?}");
-        match field.name() {
-            "ranvier.node" => self.node_id = Some(s),
-            "ranvier.resource_type" => self.resource_type = Some(s),
-            "ranvier.circuit" => self.circuit = Some(s),
-            "ranvier.trace_id" if !s.is_empty() => self.trace_id = Some(s),
-            "ranvier.outcome_kind" => self.outcome_kind = Some(s),
-            "ranvier.outcome_target" => self.outcome_target = Some(s),
-            _ => {}
-        }
+        // `%Display` fields arrive here; their Debug impl delegates to Display.
+        self.record_str(field, &format!("{value:?}"));
     }
+}
+
+/// Decrements the active-execution gauge when its Circuit span closes.
+struct ActiveCircuit;
+
+static ACTIVE_CIRCUITS: AtomicU64 = AtomicU64::new(0);
+
+/// Circuit executions in progress in this process (`ranvier_active_traces`).
+pub(crate) fn active_circuits() -> u64 {
+    ACTIVE_CIRCUITS.load(Ordering::Relaxed)
+}
+
+/// The name of the enclosing Circuit span, if [`InspectorLayer`] saw it.
+fn parent_circuit<S>(span: &SpanRef<'_, S>) -> Option<String>
+where
+    S: Subscriber + for<'a> LookupSpan<'a>,
+{
+    span.scope().skip(1).find_map(|parent| {
+        (parent.name() == "Circuit").then(|| {
+            parent
+                .extensions()
+                .get::<SpanData>()
+                .and_then(|data| data.name.clone())
+        })?
+    })
 }
 
 fn epoch_ms() -> u64 {
@@ -2828,6 +1949,8 @@ fn epoch_ms() -> u64 {
         .as_millis() as u64
 }
 
+/// `tracing` layer that feeds `/metrics` and `/api/v1/stalls` from the
+/// runtime's Circuit and Node spans.
 pub struct InspectorLayer;
 
 impl<S> Layer<S> for InspectorLayer
@@ -2835,258 +1958,91 @@ where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
     fn on_new_span(&self, attrs: &tracing::span::Attributes<'_>, id: &Id, ctx: Context<'_, S>) {
-        if let Some(span) = ctx.span(id) {
-            let name = span.name();
-            if name == "Node" || name == "Circuit" || name == "NodeRetry" {
-                let mut extractor = SpanFieldExtractor::new();
-                attrs.record(&mut extractor);
-                let requested = extractor.trace_id.take();
-                let mut data = SpanData::from_visitor(extractor);
-                if name == "Circuit"
-                    && let Some(circuit) = data.circuit.clone()
-                    && let Ok(mut registry) = get_trace_registry().lock()
-                {
-                    data.trace_id = registry.register(circuit, requested);
-                }
-                span.extensions_mut().insert(data);
-            }
+        let Some(span) = ctx.span(id) else { return };
+        if span.name() != "Node" && span.name() != "Circuit" {
+            return;
+        }
+        let mut data = SpanData {
+            name: None,
+            outcome_kind: None,
+            started_at: None,
+        };
+        attrs.record(&mut data);
+        let mut extensions = span.extensions_mut();
+        extensions.insert(data);
+        if span.name() == "Circuit" {
+            ACTIVE_CIRCUITS.fetch_add(1, Ordering::Relaxed);
+            extensions.insert(ActiveCircuit);
         }
     }
 
     fn on_record(&self, id: &Id, values: &tracing::span::Record<'_>, ctx: Context<'_, S>) {
-        if let Some(span) = ctx.span(id) {
-            let name = span.name();
-            if name == "Node" || name == "Circuit" || name == "NodeRetry" {
-                let mut extractor = SpanFieldExtractor::new();
-                values.record(&mut extractor);
-                if let Some(data) = span.extensions_mut().get_mut::<SpanData>() {
-                    data.update_from_visitor(extractor);
-                    if name == "Circuit"
-                        && data.trace_id.is_none()
-                        && let Some(circuit) = data.circuit.clone()
-                        && let Ok(mut registry) = get_trace_registry().lock()
-                    {
-                        data.trace_id = registry.register(circuit, None);
-                    }
-                }
-            }
-        }
-    }
-
-    fn on_event(&self, event: &Event<'_>, _ctx: Context<'_, S>) {
-        let metadata = event.metadata();
-        if metadata.target() == "ranvier.debugger" {
-            let mut fields = HashMap::new();
-            let mut visitor = FieldVisitor {
-                fields: &mut fields,
-            };
-            event.record(&mut visitor);
-
-            if let (Some(trace_id), Some(node_id)) = (fields.get("trace_id"), fields.get("node_id"))
-            {
-                let msg = serde_json::json!({
-                    "type": "node_paused",
-                    "trace_id": trace_id,
-                    "node_id": node_id,
-                    "timestamp": epoch_ms()
-                })
-                .to_string();
-                let _ = get_sender().send(msg);
-            }
-            return;
-        }
-
-        if metadata.target().starts_with("ranvier") {
-            let mut fields = HashMap::new();
-            let mut visitor = FieldVisitor {
-                fields: &mut fields,
-            };
-            event.record(&mut visitor);
-
-            let msg = serde_json::json!({
-                "type": "event",
-                "target": metadata.target(),
-                "level": format!("{}", metadata.level()),
-                "fields": fields,
-                "timestamp": epoch_ms()
-            })
-            .to_string();
-            let _ = get_sender().send(msg);
+        if let Some(span) = ctx.span(id)
+            && let Some(data) = span.extensions_mut().get_mut::<SpanData>()
+        {
+            values.record(data);
         }
     }
 
     fn on_enter(&self, id: &Id, ctx: Context<'_, S>) {
-        if let Some(span) = ctx.span(id) {
-            let name = span.name();
-            if name == "Node" || name == "Circuit" {
-                let mut extensions = span.extensions_mut();
-                if let Some(data) = extensions.get_mut::<SpanData>() {
-                    data.entered_at = Some(Instant::now());
-
-                    if name == "Node" {
-                        let msg = serde_json::json!({
-                            "type": "node_enter",
-                            "node_id": data.node_id,
-                            "resource_type": data.resource_type,
-                            "timestamp": epoch_ms()
-                        })
-                        .to_string();
-                        let _ = get_sender().send(msg);
-
-                        // Register for stall detection
-                        if let Some(node_id) = &data.node_id {
-                            let circuit_name = data.circuit.clone().unwrap_or_default();
-                            stall::register_node(
-                                format!("{:?}", id),
-                                node_id.clone(),
-                                circuit_name,
-                            );
-                        }
-                    }
-                }
-            }
+        let Some(span) = ctx.span(id) else { return };
+        if span.name() != "Node" {
+            return;
         }
-    }
-
-    fn on_exit(&self, id: &Id, ctx: Context<'_, S>) {
-        if let Some(span) = ctx.span(id) {
-            let name = span.name();
-            if name == "Node" || name == "Circuit" {
-                let mut extensions = span.extensions_mut();
-                if let Some(data) = extensions.get_mut::<SpanData>() {
-                    // Store duration for use in on_close (outcome fields not yet recorded)
-                    data.duration_ms = data.entered_at.map(|t| t.elapsed().as_millis() as u64);
-                }
+        let node = {
+            let mut extensions = span.extensions_mut();
+            let Some(data) = extensions.get_mut::<SpanData>() else {
+                return;
+            };
+            if data.started_at.is_some() {
+                return;
             }
+            data.started_at = Some(Instant::now());
+            data.name.clone()
+        };
+        if let Some(node) = node {
+            let circuit = parent_circuit(&span).unwrap_or_default();
+            stall::register_node(id.into_u64().to_string(), node, circuit);
         }
     }
 
     fn on_close(&self, id: Id, ctx: Context<'_, S>) {
-        if let Some(span) = ctx.span(&id) {
-            let name = span.name();
-            if name == "Node" {
-                // Unregister from stall detector
-                stall::unregister_node(&format!("{:?}", id));
-
-                let extensions = span.extensions();
-                if let Some(data) = extensions.get::<SpanData>() {
-                    let duration = data.duration_ms.unwrap_or(0);
-                    let is_error = data.outcome_kind.as_deref() == Some("Fault");
-
-                    let msg = serde_json::json!({
-                        "type": "node_exit",
-                        "node_id": data.node_id,
-                        "resource_type": data.resource_type,
-                        "outcome_type": data.outcome_kind,
-                        "outcome_target": data.outcome_target,
-                        "duration_ms": duration,
-                        "timestamp": epoch_ms()
-                    })
-                    .to_string();
-                    let _ = get_sender().send(msg);
-
-                    // Record metrics — resolve parent circuit name
-                    let circuit_name = span.parent().and_then(|p| {
-                        p.extensions()
-                            .get::<SpanData>()
-                            .and_then(|d| d.circuit.clone())
-                    });
-                    if let Some(node_id) = &data.node_id {
-                        metrics::record_global_node_exit(
-                            circuit_name.as_deref().unwrap_or("default"),
-                            node_id,
-                            duration,
-                            is_error,
-                        );
-                    }
-
-                    // Record event in ring buffer
-                    payload::record_event(payload::CapturedEvent {
-                        timestamp: epoch_ms(),
-                        event_type: "node_exit".to_string(),
-                        node_id: data.node_id.clone(),
-                        circuit: circuit_name,
-                        duration_ms: Some(duration),
-                        outcome_type: data.outcome_kind.clone(),
-                        payload_hash: None,
-                        payload_json: None,
-                    });
-                }
-            } else if name == "Circuit" {
-                let extensions = span.extensions();
-                if let Some(data) = extensions.get::<SpanData>() {
-                    let msg = serde_json::json!({
-                        "type": "circuit_exit",
-                        "circuit": data.circuit,
-                        "outcome_type": data.outcome_kind,
-                        "outcome_target": data.outcome_target,
-                        "duration_ms": data.duration_ms.unwrap_or(0),
-                        "timestamp": epoch_ms()
-                    })
-                    .to_string();
-                    let _ = get_sender().send(msg);
-
-                    // Complete trace in registry
-                    if let Some(trace_id) = &data.trace_id {
-                        if let Ok(mut registry) = get_trace_registry().lock() {
-                            registry.complete(
-                                trace_id,
-                                data.outcome_kind.clone(),
-                                data.duration_ms,
-                            );
-                        }
-                    }
-
-                    // Record circuit event
-                    payload::record_event(payload::CapturedEvent {
-                        timestamp: epoch_ms(),
-                        event_type: "circuit_exit".to_string(),
-                        node_id: None,
-                        circuit: data.circuit.clone(),
-                        duration_ms: data.duration_ms,
-                        outcome_type: data.outcome_kind.clone(),
-                        payload_hash: None,
-                        payload_json: None,
-                    });
-                }
+        let Some(span) = ctx.span(&id) else { return };
+        if span.name() == "Circuit" {
+            if span.extensions_mut().remove::<ActiveCircuit>().is_some() {
+                ACTIVE_CIRCUITS.fetch_sub(1, Ordering::Relaxed);
             }
+            return;
+        }
+        if span.name() != "Node" {
+            return;
+        }
+        stall::unregister_node(&id.into_u64().to_string());
+        let (node, duration_ms, is_error) = {
+            let extensions = span.extensions();
+            let Some(data) = extensions.get::<SpanData>() else {
+                return;
+            };
+            (
+                data.name.clone(),
+                data.started_at
+                    .map_or(0, |started| started.elapsed().as_millis() as u64),
+                data.outcome_kind.as_deref() == Some("Fault"),
+            )
+        };
+        if let Some(node) = node {
+            let circuit = parent_circuit(&span);
+            metrics::record_global_node_exit(
+                circuit.as_deref().unwrap_or("default"),
+                &node,
+                duration_ms,
+                is_error,
+            );
         }
     }
 }
 
-struct FieldVisitor<'a> {
-    fields: &'a mut HashMap<String, String>,
-}
-
-impl<'a> tracing::field::Visit for FieldVisitor<'a> {
-    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
-        self.fields
-            .insert(field.name().to_string(), format!("{:?}", value));
-    }
-
-    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
-        self.fields
-            .insert(field.name().to_string(), value.to_string());
-    }
-}
-
 async fn get_healthz(State(state): State<InspectorState>) -> Json<Value> {
-    let relay_policy = state
-        .relay_state
-        .as_ref()
-        .map(|relay| {
-            serde_json::json!({
-                "enabled": true,
-                "timeout_ms": relay.config.timeout_ms,
-                "max_concurrent": relay.config.max_concurrent
-            })
-        })
-        .unwrap_or_else(|| {
-            serde_json::json!({
-                "enabled": false
-            })
-        });
-
     inspector_envelope(
         "inspector.health.v1",
         serde_json::json!({
@@ -3109,11 +2065,8 @@ async fn get_healthz(State(state): State<InspectorState>) -> Json<Value> {
             "routes": {
                 "public": true,
                 "internal": state.surface_policy.expose_internal,
-                "events": state.surface_policy.expose_events,
-                "quick_view": state.surface_policy.expose_quick_view,
                 "ops": state.surface_policy.expose_ops || state.surface_policy.expose_internal
-            },
-            "relay": relay_policy
+            }
         }),
     )
 }
@@ -3126,451 +2079,12 @@ async fn get_schematic(
     Ok(Json(schematic_snapshot(&state)))
 }
 
-async fn get_public_projection(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_public_access(&headers, &state.auth_policy)?;
-    if let Some(path) = &state.public_projection_path
-        && let Ok(v) = read_projection_file(path)
-    {
-        return Ok(Json(apply_projection_redaction(
-            v,
-            ProjectionSurface::Public,
-            &state.redaction_policy,
-        )));
-    }
-
-    let projection = state
-        .public_projection
-        .lock()
-        .ok()
-        .and_then(|v| v.clone())
-        .unwrap_or(Value::Null);
-    Ok(Json(apply_projection_redaction(
-        projection,
-        ProjectionSurface::Public,
-        &state.redaction_policy,
-    )))
-}
-
-async fn get_internal_projection(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    if let Some(path) = &state.internal_projection_path
-        && let Ok(v) = read_projection_file(path)
-    {
-        return Ok(Json(apply_projection_redaction(
-            v,
-            ProjectionSurface::Internal,
-            &state.redaction_policy,
-        )));
-    }
-
-    let projection = state
-        .internal_projection
-        .lock()
-        .ok()
-        .and_then(|v| v.clone())
-        .unwrap_or(Value::Null);
-    Ok(Json(apply_projection_redaction(
-        projection,
-        ProjectionSurface::Internal,
-        &state.redaction_policy,
-    )))
-}
-
 fn inspector_envelope(kind: &'static str, data: Value) -> Json<Value> {
     Json(serde_json::json!({
         "api_version": INSPECTOR_API_VERSION,
         "kind": kind,
         "data": data
     }))
-}
-
-fn load_internal_projection_value(state: &InspectorState) -> Value {
-    if let Some(path) = &state.internal_projection_path
-        && let Ok(v) = read_projection_file(path)
-    {
-        return v;
-    }
-    state
-        .internal_projection
-        .lock()
-        .ok()
-        .and_then(|v| v.clone())
-        .unwrap_or(Value::Null)
-}
-
-fn latest_trace_from_projection(projection: &Value) -> Option<Value> {
-    match projection {
-        Value::Object(map) => {
-            if let Some(Value::Array(traces)) = map.get("traces") {
-                return traces.last().cloned();
-            }
-            if map.get("trace_id").is_some() {
-                return Some(projection.clone());
-            }
-            None
-        }
-        Value::Array(traces) => traces.last().cloned(),
-        _ => None,
-    }
-}
-
-fn find_trace_by_request_id(projection: &Value, request_id: &str) -> Option<Value> {
-    if request_id.eq_ignore_ascii_case("latest") {
-        return latest_trace_from_projection(projection);
-    }
-
-    match projection {
-        Value::Object(map) => {
-            if map.get("trace_id").and_then(Value::as_str) == Some(request_id) {
-                return Some(projection.clone());
-            }
-            if let Some(Value::Array(traces)) = map.get("traces") {
-                return traces
-                    .iter()
-                    .find(|trace| trace.get("trace_id").and_then(Value::as_str) == Some(request_id))
-                    .cloned();
-            }
-            None
-        }
-        Value::Array(traces) => traces
-            .iter()
-            .find(|trace| trace.get("trace_id").and_then(Value::as_str) == Some(request_id))
-            .cloned(),
-        _ => None,
-    }
-}
-
-async fn get_inspector_circuits(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    let schematic = schematic_snapshot(&state);
-    let transition_count = schematic
-        .nodes
-        .iter()
-        .filter(|node| matches!(&node.kind, NodeKind::Atom))
-        .count();
-    let has_capability_rules = schematic.nodes.iter().any(|node| {
-        node.bus_capability
-            .as_ref()
-            .map(|policy| !policy.allow.is_empty() || !policy.deny.is_empty())
-            .unwrap_or(false)
-    });
-
-    Ok(inspector_envelope(
-        "inspector.circuits.v1",
-        serde_json::json!({
-            "count": 1,
-            "items": [
-                {
-                    "id": schematic.id,
-                    "name": schematic.name,
-                    "schema_version": schematic.schema_version,
-                    "node_count": schematic.nodes.len(),
-                    "edge_count": schematic.edges.len(),
-                    "transition_count": transition_count,
-                    "has_bus_capability_rules": has_capability_rules
-                }
-            ]
-        }),
-    ))
-}
-
-async fn get_inspector_circuit_by_name(
-    headers: HeaderMap,
-    AxPath(name): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    let schematic = schematic_snapshot(&state);
-    if name != schematic.name && name != schematic.id {
-        return Err(policy_error(StatusCode::NOT_FOUND, "circuit_not_found"));
-    }
-
-    let public_projection_loaded = state
-        .public_projection
-        .lock()
-        .ok()
-        .map(|slot| slot.is_some())
-        .unwrap_or(false);
-    let internal_projection_loaded = state
-        .internal_projection
-        .lock()
-        .ok()
-        .map(|slot| slot.is_some())
-        .unwrap_or(false);
-
-    Ok(inspector_envelope(
-        "inspector.circuit.v1",
-        serde_json::json!({
-            "circuit": {
-                "id": schematic.id,
-                "name": schematic.name,
-                "schema_version": schematic.schema_version,
-                "node_count": schematic.nodes.len(),
-                "edge_count": schematic.edges.len(),
-            },
-            "runtime_state": {
-                "public_projection_loaded": public_projection_loaded,
-                "internal_projection_loaded": internal_projection_loaded,
-                "public_projection_path": state.public_projection_path,
-                "internal_projection_path": state.internal_projection_path,
-            },
-            "schematic": schematic
-        }),
-    ))
-}
-
-async fn get_inspector_bus(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    let schematic = schematic_snapshot(&state);
-
-    let mut resource_types = HashSet::new();
-    let mut transition_capabilities = Vec::new();
-
-    for node in &schematic.nodes {
-        if !node.resource_type.trim().is_empty() && node.resource_type != "()" {
-            resource_types.insert(node.resource_type.clone());
-        }
-        if !matches!(&node.kind, NodeKind::Atom) {
-            continue;
-        }
-
-        let mut allow = node
-            .bus_capability
-            .as_ref()
-            .map(|policy| policy.allow.clone())
-            .unwrap_or_default();
-        let mut deny = node
-            .bus_capability
-            .as_ref()
-            .map(|policy| policy.deny.clone())
-            .unwrap_or_default();
-        allow.sort();
-        deny.sort();
-        let access = if allow.is_empty() && deny.is_empty() {
-            "unrestricted"
-        } else {
-            "restricted"
-        };
-
-        transition_capabilities.push(serde_json::json!({
-            "transition": node.label,
-            "resource_type": node.resource_type,
-            "access": access,
-            "allow": allow,
-            "deny": deny
-        }));
-    }
-
-    let mut resources = resource_types.into_iter().collect::<Vec<_>>();
-    resources.sort();
-
-    Ok(inspector_envelope(
-        "inspector.bus.v1",
-        serde_json::json!({
-            "resource_types": resources,
-            "transition_capabilities": transition_capabilities
-        }),
-    ))
-}
-
-async fn get_inspector_timeline_by_request_id(
-    headers: HeaderMap,
-    AxPath(request_id): AxPath<String>,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    let projection = load_internal_projection_value(&state);
-    let trace = find_trace_by_request_id(&projection, &request_id)
-        .ok_or_else(|| policy_error(StatusCode::NOT_FOUND, "timeline_request_not_found"))?;
-
-    Ok(inspector_envelope(
-        "inspector.timeline.v1",
-        serde_json::json!({
-            "request_id": request_id,
-            "trace": trace
-        }),
-    ))
-}
-
-struct SocketLifecycle {
-    token: Option<CancellationToken>,
-    active: tokio::sync::watch::Sender<usize>,
-}
-
-impl SocketLifecycle {
-    fn new(token: Option<CancellationToken>) -> Self {
-        let (active, _) = tokio::sync::watch::channel(0);
-        Self { token, active }
-    }
-
-    fn acquire(self: &Arc<Self>) -> SocketLease {
-        self.active.send_modify(|active| *active += 1);
-        SocketLease(self.clone())
-    }
-
-    async fn cancelled(&self) {
-        match &self.token {
-            Some(token) => {
-                token.cancelled().await;
-            }
-            None => std::future::pending::<()>().await,
-        }
-    }
-
-    async fn join(&self) {
-        let mut active = self.active.subscribe();
-        while *active.borrow_and_update() != 0 {
-            if active.changed().await.is_err() {
-                break;
-            }
-        }
-    }
-}
-
-struct SocketLease(Arc<SocketLifecycle>);
-
-impl Drop for SocketLease {
-    fn drop(&mut self) {
-        self.0.active.send_modify(|active| *active -= 1);
-    }
-}
-
-async fn ws_handler(
-    headers: HeaderMap,
-    ws: WebSocketUpgrade,
-    State(state): State<InspectorState>,
-) -> impl IntoResponse {
-    if let Err(err) = ensure_internal_access(&headers, &state.auth_policy) {
-        return err.into_response();
-    }
-    reserve_socket_upgrade(ws, state.sockets)
-}
-
-fn reserve_socket_upgrade<F>(ws: WebSocketUpgrade<F>, lifecycle: Arc<SocketLifecycle>) -> Response
-where
-    F: axum::extract::ws::OnFailedUpgrade,
-{
-    // Reserve ownership before the upgrade response, covering late upgrade and
-    // failed-upgrade races while the managed server is draining.
-    let lease = lifecycle.acquire();
-    ws.on_upgrade(move |socket| async move {
-        let _lease = lease;
-        handle_socket(socket, lifecycle).await;
-    })
-}
-
-async fn get_quick_view_html() -> impl IntoResponse {
-    (
-        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-        QUICK_VIEW_HTML,
-    )
-}
-
-async fn get_quick_view_js() -> impl IntoResponse {
-    (
-        [(
-            header::CONTENT_TYPE,
-            "application/javascript; charset=utf-8",
-        )],
-        QUICK_VIEW_JS,
-    )
-}
-
-async fn get_quick_view_css() -> impl IntoResponse {
-    (
-        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-        QUICK_VIEW_CSS,
-    )
-}
-
-async fn handle_socket(socket: WebSocket, lifecycle: Arc<SocketLifecycle>) {
-    let (sender, incoming) = socket.split();
-    handle_socket_io(sender, incoming, lifecycle, get_sender().subscribe()).await;
-}
-
-async fn handle_socket_io<S, I, E>(
-    mut sender: S,
-    mut incoming: I,
-    lifecycle: Arc<SocketLifecycle>,
-    mut rx: broadcast::Receiver<String>,
-) where
-    S: futures::Sink<Message> + Unpin,
-    I: futures::Stream<Item = Result<Message, E>> + Unpin,
-{
-    loop {
-        let received = tokio::select! {
-            biased;
-            _ = lifecycle.cancelled() => {
-                let _ = tokio::time::timeout(std::time::Duration::from_secs(1), sender.send(Message::Close(Some(axum::extract::ws::CloseFrame {
-                    code: 1001,
-                    reason: "Inspector shutting down".into(),
-                })))).await;
-                break;
-            }
-            // Observe peer closure even when no broadcast arrives. Receiving also
-            // lets the WebSocket protocol handle control frames promptly.
-            message = incoming.next() => {
-                match message {
-                    None | Some(Err(_)) => break,
-                    Some(Ok(Message::Close(_))) => {
-                        // Flush the protocol's queued close reply before dropping
-                        // the transport, so the peer observes a normal close.
-                        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), sender.close()).await;
-                        break;
-                    }
-                    Some(Ok(_)) => continue,
-                }
-            }
-            message = receive_broadcast(&mut rx) => message,
-        };
-        match received {
-            Ok(message) => {
-                let sent = tokio::select! {
-                    biased;
-                    _ = lifecycle.cancelled() => continue,
-                    sent = tokio::time::timeout(std::time::Duration::from_secs(5), sender.send(Message::Text(message))) => sent,
-                };
-                if !matches!(sent, Ok(Ok(()))) {
-                    break;
-                }
-            }
-            Err(BroadcastReceiveEnd::Lagged(skipped)) => {
-                tracing::warn!(
-                    skipped,
-                    "Inspector event subscriber lagged; closing only this connection"
-                );
-                break;
-            }
-            Err(BroadcastReceiveEnd::Closed) => break,
-        }
-    }
-}
-
-#[derive(Debug, Eq, PartialEq)]
-enum BroadcastReceiveEnd {
-    Lagged(u64),
-    Closed,
-}
-
-async fn receive_broadcast(
-    receiver: &mut broadcast::Receiver<String>,
-) -> Result<String, BroadcastReceiveEnd> {
-    receiver.recv().await.map_err(|error| match error {
-        broadcast::error::RecvError::Lagged(skipped) => BroadcastReceiveEnd::Lagged(skipped),
-        broadcast::error::RecvError::Closed => BroadcastReceiveEnd::Closed,
-    })
 }
 
 fn env_flag_with_validity(name: &str, default: bool) -> (bool, bool) {
@@ -3657,200 +2171,6 @@ fn ensure_internal_access(
 
 // --- M201: New API endpoints ---
 
-async fn api_get_routes(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-
-    let registered = routes::list_routes();
-
-    // Also enrich from schematic node schemas
-    let schematic = schematic_snapshot(&state);
-    let mut route_list: Vec<Value> = registered
-        .iter()
-        .map(|r| {
-            // Find matching node in schematic by label
-            let node_schemas = schematic.nodes.iter().find(|n| {
-                Some(r.circuit_name.as_deref().unwrap_or(""))
-                    == Some(n.label.as_str())
-            });
-
-            serde_json::json!({
-                "method": r.method,
-                "path": r.path,
-                "circuit_name": r.circuit_name,
-                "input_schema": r.input_schema.clone().or_else(|| node_schemas.and_then(|n| n.input_schema.clone())),
-                "output_schema": r.output_schema.clone().or_else(|| node_schemas.and_then(|n| n.output_schema.clone())),
-            })
-        })
-        .collect();
-
-    // If no routes registered, build from schematic nodes
-    if route_list.is_empty() {
-        route_list = schematic
-            .nodes
-            .iter()
-            .filter(|n| n.input_schema.is_some() || n.output_schema.is_some())
-            .map(|n| {
-                serde_json::json!({
-                    "circuit_name": n.label,
-                    "input_type": n.input_type,
-                    "output_type": n.output_type,
-                    "input_schema": n.input_schema,
-                    "output_schema": n.output_schema,
-                })
-            })
-            .collect();
-    }
-
-    Ok(inspector_envelope(
-        "inspector.routes.v1",
-        serde_json::json!({
-            "count": route_list.len(),
-            "routes": route_list
-        }),
-    ))
-}
-
-async fn api_post_routes_schema(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-    Json(body): Json<routes::SchemaLookupRequest>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-
-    // Look up from route registry first
-    if let Some(route) = routes::find_route(&body.method, &body.path) {
-        if let Some(schema) = route.input_schema {
-            return Ok(inspector_envelope(
-                "inspector.route_schema.v1",
-                serde_json::json!({
-                    "method": body.method,
-                    "path": body.path,
-                    "schema": schema
-                }),
-            ));
-        }
-    }
-
-    // Fallback: look in schematic nodes
-    let schematic = schematic_snapshot(&state);
-    for node in &schematic.nodes {
-        if let Some(schema) = &node.input_schema {
-            return Ok(inspector_envelope(
-                "inspector.route_schema.v1",
-                serde_json::json!({
-                    "method": body.method,
-                    "path": body.path,
-                    "schema": schema
-                }),
-            ));
-        }
-    }
-
-    Err(policy_error(StatusCode::NOT_FOUND, "schema_not_found"))
-}
-
-async fn api_post_routes_sample(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-    Json(body): Json<routes::SampleRequest>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-
-    // Find the schema for this route
-    let schema_val = {
-        if let Some(route) = routes::find_route(&body.method, &body.path) {
-            route.input_schema
-        } else {
-            // Fallback: look in schematic nodes
-            let schematic = schematic_snapshot(&state);
-            schematic.nodes.iter().find_map(|n| n.input_schema.clone())
-        }
-    };
-
-    let Some(schema_val) = schema_val else {
-        return Err(policy_error(StatusCode::NOT_FOUND, "schema_not_found"));
-    };
-
-    let sample = match body.mode.as_str() {
-        "random" => schema::generate_sample(&schema_val),
-        _ => schema::generate_template(&schema_val),
-    };
-
-    Ok(inspector_envelope(
-        "inspector.route_sample.v1",
-        serde_json::json!({
-            "method": body.method,
-            "path": body.path,
-            "mode": body.mode,
-            "sample": sample
-        }),
-    ))
-}
-
-async fn api_post_relay(
-    headers: HeaderMap,
-    State(state): State<InspectorState>,
-    body: Result<Json<relay::RelayRequest>, JsonRejection>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-
-    // Defense in depth: the relay route is also omitted from Production.
-    if state.profile != RuntimeProfile::Development {
-        return Err(policy_error(
-            StatusCode::FORBIDDEN,
-            "relay_only_in_dev_mode",
-        ));
-    }
-
-    let Json(body) = body.map_err(|rejection| {
-        let (status, code, message) = match rejection.status() {
-            StatusCode::PAYLOAD_TOO_LARGE => (
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "request_too_large",
-                "Relay request exceeds body budget",
-            ),
-            StatusCode::UNSUPPORTED_MEDIA_TYPE => (
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                "unsupported_media_type",
-                "Relay request requires application/json",
-            ),
-            _ => (
-                StatusCode::BAD_REQUEST,
-                "invalid_request",
-                "Relay request must match the JSON request contract",
-            ),
-        };
-        (
-            status,
-            Json(serde_json::json!({ "error": code, "message": message })),
-        )
-    })?;
-
-    let Some(relay_state) = &state.relay_state else {
-        return Err((
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(serde_json::json!({
-                "error": "relay_not_configured",
-                "message": "No relay target configured. Use Inspector::with_relay_target() to enable."
-            })),
-        ));
-    };
-
-    match relay::execute_relay(relay_state, body).await {
-        Ok(response) => Ok(inspector_envelope(
-            "inspector.relay.v2",
-            serde_json::to_value(&response).unwrap_or(Value::Null),
-        )),
-        Err(err) => Err((
-            err.status_code(),
-            Json(serde_json::to_value(&err).unwrap_or(Value::Null)),
-        )),
-    }
-}
-
 async fn api_get_stored_traces(
     headers: HeaderMap,
     State(state): State<InspectorState>,
@@ -3930,462 +2250,12 @@ async fn api_get_lineage(
     }
 }
 
-#[derive(Deserialize)]
-struct TraceDiffQuery {
-    a: String,
-    b: String,
-}
-
-async fn api_get_trace_diff(
-    headers: HeaderMap,
-    Query(params): Query<TraceDiffQuery>,
-    State(state): State<InspectorState>,
-) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    ensure_internal_access(&headers, &state.auth_policy)?;
-    state.bearer_auth.validate(&headers)?;
-
-    let Some(store) = &state.trace_store else {
-        return Err((
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "no_trace_store" })),
-        ));
-    };
-
-    let trace_a = store.get(&params.a).await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": "trace_store_error", "message": e })),
-        )
-    })?;
-    let trace_b = store.get(&params.b).await.map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": "trace_store_error", "message": e })),
-        )
-    })?;
-
-    let Some(trace_a) = trace_a else {
-        return Err((
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "trace_not_found", "trace_id": params.a })),
-        ));
-    };
-    let Some(trace_b) = trace_b else {
-        return Err((
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "trace_not_found", "trace_id": params.b })),
-        ));
-    };
-
-    let lin_a = lineage::extract_lineage(&trace_a).ok_or_else(|| {
-        (
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "no_lineage_data", "trace_id": params.a })),
-        )
-    })?;
-    let lin_b = lineage::extract_lineage(&trace_b).ok_or_else(|| {
-        (
-            StatusCode::NOT_FOUND,
-            Json(serde_json::json!({ "error": "no_lineage_data", "trace_id": params.b })),
-        )
-    })?;
-
-    let diff = lineage::diff_traces(&lin_a, &lin_b);
-    Ok(inspector_envelope(
-        "inspector.trace_diff.v1",
-        serde_json::to_value(&diff).unwrap_or_default(),
-    ))
-}
-
 #[cfg(test)]
 mod tests {
-    #[tokio::test]
-    async fn blocked_socket_flush_is_cancelled_and_ownership_drains() {
-        verify_blocked_socket_cancellation(false).await;
-    }
-
-    #[tokio::test]
-    async fn blocked_socket_readiness_is_cancelled_and_ownership_drains() {
-        verify_blocked_socket_cancellation(true).await;
-    }
-
-    async fn verify_blocked_socket_cancellation(block_ready: bool) {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        struct BlockedSink {
-            waiting: Arc<tokio::sync::Notify>,
-            accepted: Arc<AtomicUsize>,
-            closes: Arc<AtomicUsize>,
-            block_ready: bool,
-            dropped: Arc<AtomicUsize>,
-        }
-        impl futures::Sink<Message> for BlockedSink {
-            type Error = std::convert::Infallible;
-            fn poll_ready(
-                self: std::pin::Pin<&mut Self>,
-                _: &mut std::task::Context<'_>,
-            ) -> std::task::Poll<Result<(), Self::Error>> {
-                if self.block_ready {
-                    self.waiting.notify_one();
-                    std::task::Poll::Pending
-                } else {
-                    std::task::Poll::Ready(Ok(()))
-                }
-            }
-            fn start_send(
-                self: std::pin::Pin<&mut Self>,
-                message: Message,
-            ) -> Result<(), Self::Error> {
-                if let Message::Close(Some(frame)) = message {
-                    assert_eq!(frame.code, 1001);
-                    assert_eq!(frame.reason, "Inspector shutting down");
-                    self.closes.fetch_add(1, Ordering::SeqCst);
-                }
-                self.accepted.fetch_add(1, Ordering::SeqCst);
-                Ok(())
-            }
-            fn poll_flush(
-                self: std::pin::Pin<&mut Self>,
-                _: &mut std::task::Context<'_>,
-            ) -> std::task::Poll<Result<(), Self::Error>> {
-                self.waiting.notify_one();
-                std::task::Poll::Pending
-            }
-            fn poll_close(
-                self: std::pin::Pin<&mut Self>,
-                _: &mut std::task::Context<'_>,
-            ) -> std::task::Poll<Result<(), Self::Error>> {
-                std::task::Poll::Pending
-            }
-        }
-        impl Drop for BlockedSink {
-            fn drop(&mut self) {
-                self.dropped.fetch_add(1, Ordering::SeqCst);
-            }
-        }
-        let cancellation = CancellationToken::new();
-        let lifecycle = Arc::new(SocketLifecycle::new(Some(cancellation.child_token())));
-        let waiting = Arc::new(tokio::sync::Notify::new());
-        let accepted = Arc::new(AtomicUsize::new(0));
-        let closes = Arc::new(AtomicUsize::new(0));
-        let dropped = Arc::new(AtomicUsize::new(0));
-        let sink = BlockedSink {
-            waiting: waiting.clone(),
-            accepted: accepted.clone(),
-            closes: closes.clone(),
-            block_ready,
-            dropped: dropped.clone(),
-        };
-        let (events, receiver) = broadcast::channel(4);
-        let lease = lifecycle.acquire();
-        let owner = lifecycle.clone();
-        let mut socket = tokio::spawn(async move {
-            let _lease = lease;
-            handle_socket_io(
-                sink,
-                futures::stream::pending::<Result<Message, ()>>(),
-                owner,
-                receiver,
-            )
-            .await;
-        });
-        events.send("blocked-fixture".into()).unwrap();
-        let blocked = tokio::time::timeout(Duration::from_secs(2), waiting.notified()).await;
-        let count_before = *lifecycle.active.borrow();
-        cancellation.cancel(CancellationReason::OperatorShutdown);
-        let joined = tokio::time::timeout(Duration::from_secs(2), &mut socket).await;
-        if joined.is_err() {
-            socket.abort();
-            let _ = socket.await;
-        }
-        blocked.expect("must reach blocked sink before cancellation");
-        joined
-            .expect("cancellation must bypass five-second send deadline")
-            .unwrap();
-        tokio::time::timeout(Duration::from_secs(1), lifecycle.join())
-            .await
-            .unwrap();
-        assert_eq!(count_before, 1);
-        assert_eq!(
-            accepted.load(Ordering::SeqCst),
-            if block_ready { 0 } else { 2 },
-            "text and bounded close attempt"
-        );
-        assert_eq!(closes.load(Ordering::SeqCst), usize::from(!block_ready));
-        assert_eq!(dropped.load(Ordering::SeqCst), 1);
-        assert_eq!(*lifecycle.active.borrow(), 0);
-    }
-
-    #[tokio::test]
-    async fn late_actual_upgrade_after_cancellation_closes_and_releases_ownership() {
-        use tokio::io::AsyncReadExt;
-        let cancellation = CancellationToken::new();
-        let lifecycle = Arc::new(SocketLifecycle::new(Some(cancellation.child_token())));
-        let reserved = Arc::new(tokio::sync::Notify::new());
-        let release = Arc::new(tokio::sync::Notify::new());
-        let app = Router::new().route(
-            "/events",
-            get({
-                let lifecycle = lifecycle.clone();
-                let reserved = reserved.clone();
-                let release = release.clone();
-                move |ws: WebSocketUpgrade| {
-                    let lifecycle = lifecycle.clone();
-                    let reserved = reserved.clone();
-                    let release = release.clone();
-                    async move {
-                        let response = reserve_socket_upgrade(ws, lifecycle);
-                        reserved.notify_one();
-                        // Hold the actual 101 until cancellation and drain have begun.
-                        release.notified().await;
-                        response
-                    }
-                }
-            }),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let stop = CancellationToken::new();
-        let server_stop = stop.clone();
-        let mut server = tokio::spawn(async move {
-            axum::serve(listener, app)
-                .with_graceful_shutdown(async move {
-                    server_stop.cancelled().await;
-                })
-                .await
-        });
-        let mut client = tokio::spawn(async move {
-            let response = reqwest::Client::builder()
-                .timeout(Duration::from_secs(2))
-                .build()
-                .unwrap()
-                .get(format!("http://{address}/events"))
-                .header(header::CONNECTION, "upgrade")
-                .header(header::UPGRADE, "websocket")
-                .header("Sec-WebSocket-Version", "13")
-                .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
-                .send()
-                .await
-                .unwrap();
-            assert_eq!(response.status(), StatusCode::SWITCHING_PROTOCOLS);
-            let mut stream = response.upgrade().await.unwrap();
-            let mut prefix = [0u8; 4];
-            stream.read_exact(&mut prefix).await.unwrap();
-            let mut reason = [0u8; 23];
-            stream.read_exact(&mut reason).await.unwrap();
-            let mut extra = [0u8; 1];
-            let eof = stream.read(&mut extra).await.unwrap();
-            (prefix, reason, eof)
-        });
-        let reservation = tokio::time::timeout(Duration::from_secs(2), reserved.notified()).await;
-        let count_before = *lifecycle.active.borrow();
-        cancellation.cancel(CancellationReason::OperatorShutdown);
-        let owner = lifecycle.clone();
-        let mut drained = tokio::spawn(async move { owner.join().await });
-        tokio::task::yield_now().await;
-        let waiting = !drained.is_finished();
-        release.notify_one();
-        let receipt = tokio::time::timeout(Duration::from_secs(2), &mut client).await;
-        if receipt.is_err() {
-            client.abort();
-            let _ = client.await;
-        }
-        let drain = tokio::time::timeout(Duration::from_secs(2), &mut drained).await;
-        if drain.is_err() {
-            drained.abort();
-            let _ = drained.await;
-        }
-        stop.cancel(CancellationReason::OperatorShutdown);
-        let joined = tokio::time::timeout(Duration::from_secs(2), &mut server).await;
-        if joined.is_err() {
-            server.abort();
-            let _ = server.await;
-        }
-        reservation.expect("reservation before cancellation");
-        assert_eq!(count_before, 1);
-        assert!(waiting, "drain must wait for held upgrade");
-        let (prefix, reason, eof) = receipt.unwrap().unwrap();
-        assert_eq!(prefix[0], 0x88, "unmasked final Close frame");
-        assert_eq!(prefix[1], 25, "unmasked bounded close payload");
-        assert_eq!(&prefix[2..], &1001u16.to_be_bytes());
-        assert_eq!(&reason, b"Inspector shutting down");
-        assert_eq!(eof, 0, "late upgraded transport must terminate");
-        drain.unwrap().unwrap();
-        joined.unwrap().unwrap().unwrap();
-        assert_eq!(*lifecycle.active.borrow(), 0);
-    }
-
-    #[tokio::test]
-    async fn failed_actual_upgrade_releases_reserved_socket_ownership() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let cancellation = CancellationToken::new();
-        let lifecycle = Arc::new(SocketLifecycle::new(Some(cancellation.child_token())));
-        let failures = Arc::new(AtomicUsize::new(0));
-        let failed = Arc::new(tokio::sync::Notify::new());
-        let reserved = Arc::new(AtomicUsize::new(0));
-        struct RefuseResponse(hyper_util::rt::TokioIo<tokio::net::TcpStream>);
-        impl hyper::rt::Read for RefuseResponse {
-            fn poll_read(
-                self: std::pin::Pin<&mut Self>,
-                cx: &mut std::task::Context<'_>,
-                buf: hyper::rt::ReadBufCursor<'_>,
-            ) -> std::task::Poll<std::io::Result<()>> {
-                hyper::rt::Read::poll_read(std::pin::Pin::new(&mut self.get_mut().0), cx, buf)
-            }
-        }
-        impl hyper::rt::Write for RefuseResponse {
-            fn poll_write(
-                self: std::pin::Pin<&mut Self>,
-                _: &mut std::task::Context<'_>,
-                _: &[u8],
-            ) -> std::task::Poll<std::io::Result<usize>> {
-                std::task::Poll::Ready(Err(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
-                    "fixture response write refused",
-                )))
-            }
-            fn poll_flush(
-                self: std::pin::Pin<&mut Self>,
-                cx: &mut std::task::Context<'_>,
-            ) -> std::task::Poll<std::io::Result<()>> {
-                hyper::rt::Write::poll_flush(std::pin::Pin::new(&mut self.get_mut().0), cx)
-            }
-            fn poll_shutdown(
-                self: std::pin::Pin<&mut Self>,
-                cx: &mut std::task::Context<'_>,
-            ) -> std::task::Poll<std::io::Result<()>> {
-                hyper::rt::Write::poll_shutdown(std::pin::Pin::new(&mut self.get_mut().0), cx)
-            }
-        }
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let mut server = tokio::spawn({
-            let lifecycle = lifecycle.clone();
-            let failures = failures.clone();
-            let failed = failed.clone();
-            let reserved = reserved.clone();
-            async move {
-                let (stream, _) = listener.accept().await.unwrap();
-                let service = hyper::service::service_fn(
-                    move |request: hyper::Request<hyper::body::Incoming>| {
-                        let lifecycle = lifecycle.clone();
-                        let failures = failures.clone();
-                        let failed = failed.clone();
-                        let reserved = reserved.clone();
-                        async move {
-                            let (mut parts, _) = request.into_parts();
-                            let ws = WebSocketUpgrade::from_request_parts(&mut parts, &())
-                                .await
-                                .unwrap();
-                            let response = reserve_socket_upgrade(
-                                ws.on_failed_upgrade(move |_| {
-                                    failures.fetch_add(1, Ordering::SeqCst);
-                                    failed.notify_one();
-                                }),
-                                lifecycle.clone(),
-                            );
-                            reserved.store(*lifecycle.active.borrow(), Ordering::SeqCst);
-                            Ok::<_, std::convert::Infallible>(response)
-                        }
-                    },
-                );
-                hyper::server::conn::http1::Builder::new()
-                    .serve_connection(
-                        RefuseResponse(hyper_util::rt::TokioIo::new(stream)),
-                        service,
-                    )
-                    .with_upgrades()
-                    .await
-            }
-        });
-        let response = reqwest::Client::builder()
-            .timeout(Duration::from_secs(2))
-            .build()
-            .unwrap()
-            .get(format!("http://{address}/events"))
-            .header(header::CONNECTION, "upgrade")
-            .header(header::UPGRADE, "websocket")
-            .header("Sec-WebSocket-Version", "13")
-            .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
-            .send()
-            .await;
-        let failure = tokio::time::timeout(Duration::from_secs(2), failed.notified()).await;
-        let drained = tokio::time::timeout(Duration::from_secs(2), lifecycle.join()).await;
-        cancellation.cancel(CancellationReason::OperatorShutdown);
-        let joined = tokio::time::timeout(Duration::from_secs(2), &mut server).await;
-        if joined.is_err() {
-            server.abort();
-            let _ = server.await;
-        }
-        assert!(
-            response.is_err(),
-            "response writer must fail before upgrade"
-        );
-        failure.expect("actual failed-upgrade callback required");
-        drained.expect("failed upgrade must release its reserved lease");
-        assert!(joined.unwrap().unwrap().is_err());
-        assert_eq!(reserved.load(Ordering::SeqCst), 1);
-        assert_eq!(failures.load(Ordering::SeqCst), 1);
-        assert_eq!(*lifecycle.active.borrow(), 0);
-    }
-    #[tokio::test]
-    async fn socket_lifecycle_join_waits_for_every_reserved_lease() {
-        let lifecycle = std::sync::Arc::new(super::SocketLifecycle::new(None));
-        let first = lifecycle.acquire();
-        let second = lifecycle.acquire();
-        let owner = lifecycle.clone();
-        let joined = tokio::spawn(async move { owner.join().await });
-        tokio::task::yield_now().await;
-        assert!(!joined.is_finished());
-        drop(first);
-        tokio::task::yield_now().await;
-        assert!(!joined.is_finished());
-        drop(second);
-        tokio::time::timeout(std::time::Duration::from_secs(1), joined)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(*lifecycle.active.borrow(), 0);
-    }
-
-    #[tokio::test]
-    async fn socket_lifecycle_observes_existing_and_future_parent_cancellation() {
-        let token = ranvier_core::cancellation::CancellationToken::new();
-        let lifecycle = super::SocketLifecycle::new(Some(token.child_token()));
-        assert!(
-            tokio::time::timeout(std::time::Duration::from_millis(5), lifecycle.cancelled())
-                .await
-                .is_err()
-        );
-        token.cancel(ranvier_core::cancellation::CancellationReason::OperatorShutdown);
-        tokio::time::timeout(std::time::Duration::from_secs(1), lifecycle.cancelled())
-            .await
-            .unwrap();
-        let late = super::SocketLifecycle::new(Some(token.child_token()));
-        tokio::time::timeout(std::time::Duration::from_secs(1), late.cancelled())
-            .await
-            .unwrap();
-    }
     use super::*;
     use async_trait::async_trait;
-    use ranvier_core::schematic::Schematic;
+    use ranvier_core::cancellation::CancellationReason;
     use std::time::Duration;
-
-    // Optional cross-language contract capture; normal tests do not write files.
-    fn capture_relay_response(name: &str, status: reqwest::StatusCode, media: &str, body: &Value) {
-        let Some(directory) = std::env::var_os("RANVIER_RELAY_CONTRACT_CAPTURE_DIR") else {
-            return;
-        };
-        let directory = std::path::PathBuf::from(directory);
-        std::fs::create_dir_all(&directory).unwrap();
-        let capture = serde_json::json!({
-            "status": status.as_u16(), "content_type": media, "body": body,
-        });
-        std::fs::write(
-            directory.join(format!("{name}.json")),
-            serde_json::to_vec_pretty(&capture).unwrap(),
-        )
-        .unwrap();
-    }
 
     #[derive(Default)]
     struct TestStateInspector {
@@ -4514,7 +2384,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn managed_cancellation_stops_server_and_metrics_owner() {
+    async fn managed_cancellation_stops_the_server() {
         let (port, listener) = reserve_listener();
         let token = CancellationToken::new();
         let inspector =
@@ -4621,40 +2491,28 @@ expires_on = "2099-01-02"
     }
 
     #[test]
-    fn production_policy_rejects_unbounded_retention_and_disabled_redaction() {
+    fn production_policy_rejects_disabled_redaction() {
         let runtime = resolved(RuntimeProfile::Production, "");
-        let mut inspector = Inspector::new(Schematic::new("unsafe-retention"), 9090)
+        let mut inspector = Inspector::new(Schematic::new("unsafe-redaction"), 9090)
             .with_runtime_profile(RuntimeProfile::Production)
             .with_bind_address(IpAddr::V4(Ipv4Addr::LOCALHOST))
-            .with_principal_credential("tester", auth::CredentialRole::Admin, "token-0123456789ab")
-            .with_trace_registry_config(TraceRegistryConfig {
-                max_traces: 0,
-                trace_ttl: Duration::ZERO,
-            });
+            .with_principal_credential("tester", auth::CredentialRole::Admin, "token-0123456789ab");
         inspector.redaction_policy.mode_override = Some(RedactionMode::Off);
         let error = runtime.validate_startup(&[&inspector]).unwrap_err();
         let codes = error.report().violation_codes().collect::<Vec<_>>();
 
-        assert_eq!(
-            codes
-                .iter()
-                .filter(|code| **code == StartupPolicyCode::InspectorRetentionUnbounded)
-                .count(),
-            2
-        );
         assert!(codes.contains(&StartupPolicyCode::ConfigValueInvalid));
     }
 
     #[test]
-    fn malformed_payload_and_redaction_configuration_fail_in_development() {
+    fn malformed_redaction_configuration_fails_in_development() {
         let runtime = resolved(RuntimeProfile::Development, "");
         let mut inspector = Inspector::new(Schematic::new("invalid-policy-env"), 9090)
             .with_runtime_profile(RuntimeProfile::Development);
-        inspector.payload_policy_valid = false;
         inspector.redaction_policy.valid = false;
         let error = runtime.validate_startup(&[&inspector]).unwrap_err();
 
-        assert_eq!(error.unacknowledged_count(), 2);
+        assert_eq!(error.unacknowledged_count(), 1);
         assert!(
             error
                 .report()
@@ -4694,16 +2552,11 @@ expires_on = "2099-01-02"
                 "tester",
                 auth::CredentialRole::Admin,
                 "sentinel-secret-token",
-            )
-            .with_public_projection(serde_json::json!({
-                "payload": "sentinel-captured-payload"
-            }));
+            );
         let report = runtime.validate_startup(&[&inspector]).unwrap();
         let serialized = serde_json::to_string(&report).unwrap();
 
         assert!(!serialized.contains("sentinel-secret-token"));
-        assert!(!serialized.contains("sentinel-captured-payload"));
-        assert!(serialized.contains("event_ttl_ms"));
         assert!(serialized.contains("public_redaction"));
     }
 
@@ -4722,19 +2575,19 @@ expires_on = "2099-01-02"
     }
 
     #[test]
-    fn redaction_defaults_public_and_internal_surfaces() {
-        let policy = TelemetryRedactionPolicy::default();
+    fn redaction_masks_sensitive_keys_unless_turned_off() {
+        let mut policy = TelemetryRedactionPolicy::default();
         let src = serde_json::json!({
             "email": "user@example.com",
             "summary": { "ok": true }
         });
 
-        let public = apply_projection_redaction(src.clone(), ProjectionSurface::Public, &policy);
-        let internal = apply_projection_redaction(src, ProjectionSurface::Internal, &policy);
+        let masked = redact(src.clone(), &policy);
+        assert_eq!(masked["email"], "[REDACTED]");
+        assert_eq!(masked["summary"]["ok"].as_bool(), Some(true));
 
-        assert_eq!(public["email"], "[REDACTED]");
-        assert_eq!(public["summary"]["ok"].as_bool(), Some(true));
-        assert_eq!(internal["email"], "user@example.com");
+        policy.mode_override = Some(RedactionMode::Off);
+        assert_eq!(redact(src, &policy)["email"], "user@example.com");
     }
 
     #[test]
@@ -4757,7 +2610,7 @@ expires_on = "2099-01-02"
             }
         });
 
-        let out = apply_projection_redaction(src, ProjectionSurface::Internal, &policy);
+        let out = redact(src, &policy);
         assert_eq!(out["attributes"]["ranvier.circuit"], "CheckoutCircuit");
         assert_eq!(out["attributes"]["api_key"], "[REDACTED]");
         assert!(out["attributes"].get("customer_id").is_none());
@@ -4773,13 +2626,13 @@ expires_on = "2099-01-02"
             "trace_id": "abc123"
         });
 
-        let out = apply_projection_redaction(src, ProjectionSurface::Public, &policy);
+        let out = redact(src, &policy);
         assert_eq!(out["tenant_id"], "[REDACTED]");
         assert_eq!(out["trace_id"], "abc123");
     }
 
     #[tokio::test]
-    async fn dev_mode_exposes_quick_view_and_internal_routes() {
+    async fn dev_mode_serves_the_kept_routes_and_not_the_removed_ones() {
         let (port, listener) = reserve_listener();
         let inspector = Inspector::new(Schematic::new("dev-test"), port).with_mode("dev");
         let handle = tokio::spawn(async move {
@@ -4788,62 +2641,54 @@ expires_on = "2099-01-02"
         wait_ready(port).await;
 
         let client = reqwest::Client::new();
-        let quick = client
-            .get(format!("http://127.0.0.1:{port}/quick-view"))
-            .send()
-            .await
-            .expect("quick-view request");
-        let internal = client
-            .get(format!("http://127.0.0.1:{port}/trace/internal"))
-            .send()
-            .await
-            .expect("internal request");
-        let events = client
-            .get(format!("http://127.0.0.1:{port}/events"))
-            .send()
-            .await
-            .expect("events request");
-        let circuits = client
-            .get(format!("http://127.0.0.1:{port}/inspector/circuits"))
-            .send()
-            .await
-            .expect("circuits request");
-        let bus = client
-            .get(format!("http://127.0.0.1:{port}/inspector/bus"))
-            .send()
-            .await
-            .expect("bus request");
-        let timeline = client
-            .get(format!(
-                "http://127.0.0.1:{port}/inspector/timeline/bootstrap"
-            ))
-            .send()
-            .await
-            .expect("timeline request");
-
-        assert_eq!(quick.status(), reqwest::StatusCode::OK);
-        assert_eq!(internal.status(), reqwest::StatusCode::OK);
-        assert_ne!(events.status(), reqwest::StatusCode::NOT_FOUND);
-        assert_eq!(circuits.status(), reqwest::StatusCode::OK);
-        assert_eq!(bus.status(), reqwest::StatusCode::OK);
-        assert_eq!(timeline.status(), reqwest::StatusCode::OK);
-        let circuits_json: Value =
-            serde_json::from_str(&circuits.text().await.expect("circuits text"))
-                .expect("circuits json");
-        let bus_json: Value =
-            serde_json::from_str(&bus.text().await.expect("bus text")).expect("bus json");
-        let timeline_json: Value =
-            serde_json::from_str(&timeline.text().await.expect("timeline text"))
-                .expect("timeline json");
-        assert_eq!(circuits_json["kind"], "inspector.circuits.v1");
-        assert_eq!(bus_json["kind"], "inspector.bus.v1");
-        assert_eq!(timeline_json["kind"], "inspector.timeline.v1");
+        for path in [
+            "/healthz",
+            "/schematic",
+            "/metrics",
+            "/api/v1/dlq",
+            "/api/v1/stalls",
+            "/api/v1/traces/stored",
+            "/api/v1/approvals",
+        ] {
+            let response = client
+                .get(format!("http://127.0.0.1:{port}{path}"))
+                .send()
+                .await
+                .expect("kept route request");
+            assert_eq!(response.status(), reqwest::StatusCode::OK, "{path}");
+        }
+        for path in REMOVED_ROUTES {
+            let response = client
+                .get(format!("http://127.0.0.1:{port}{path}"))
+                .send()
+                .await
+                .expect("removed route request");
+            assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND, "{path}");
+        }
 
         handle.abort();
     }
 
+    /// Development-time routes removed in 0.56.
+    const REMOVED_ROUTES: [&str; 14] = [
+        "/trace/public",
+        "/trace/internal",
+        "/events",
+        "/quick-view",
+        "/inspector/circuits",
+        "/inspector/bus",
+        "/inspector/timeline/latest",
+        "/debug/pause/t",
+        "/api/v1/traces",
+        "/api/v1/traces/diff",
+        "/api/v1/metrics",
+        "/api/v1/events",
+        "/api/v1/breakpoints",
+        "/api/v1/routes",
+    ];
+
     #[tokio::test]
-    async fn prod_mode_hides_quick_view_and_internal_routes() {
+    async fn prod_mode_hides_internal_routes() {
         let (port, listener) = reserve_listener();
         let inspector = Inspector::new(Schematic::new("prod-test"), port)
             .with_mode("prod")
@@ -4858,57 +2703,26 @@ expires_on = "2099-01-02"
         wait_ready(port).await;
 
         let client = reqwest::Client::new();
-        let quick = client
-            .get(format!("http://127.0.0.1:{port}/quick-view"))
-            .header("Authorization", "Bearer prod-principal-token")
-            .send()
-            .await
-            .expect("quick-view request");
-        let internal = client
-            .get(format!("http://127.0.0.1:{port}/trace/internal"))
-            .header("Authorization", "Bearer prod-principal-token")
-            .send()
-            .await
-            .expect("internal request");
-        let events = client
-            .get(format!("http://127.0.0.1:{port}/events"))
-            .header("Authorization", "Bearer prod-principal-token")
-            .send()
-            .await
-            .expect("events request");
-        let circuits = client
-            .get(format!("http://127.0.0.1:{port}/inspector/circuits"))
-            .header("Authorization", "Bearer prod-principal-token")
-            .send()
-            .await
-            .expect("circuits request");
-        let debug = client
-            .get(format!("http://127.0.0.1:{port}/debug/pause/bootstrap"))
-            .header("Authorization", "Bearer prod-principal-token")
-            .send()
-            .await
-            .expect("debug request");
-        let state = client
-            .get(format!("http://127.0.0.1:{port}/api/v1/state/bootstrap"))
-            .header("Authorization", "Bearer prod-principal-token")
-            .send()
-            .await
-            .expect("state request");
-        let public = client
-            .get(format!("http://127.0.0.1:{port}/trace/public"))
-            .header("Authorization", "Bearer prod-principal-token")
-            .header("X-Ranvier-Role", "viewer")
-            .send()
-            .await
-            .expect("public request");
-
-        assert_eq!(quick.status(), reqwest::StatusCode::NOT_FOUND);
-        assert_eq!(internal.status(), reqwest::StatusCode::NOT_FOUND);
-        assert_eq!(events.status(), reqwest::StatusCode::NOT_FOUND);
-        assert_eq!(circuits.status(), reqwest::StatusCode::NOT_FOUND);
-        assert_eq!(debug.status(), reqwest::StatusCode::NOT_FOUND);
-        assert_eq!(state.status(), reqwest::StatusCode::NOT_FOUND);
-        assert_eq!(public.status(), reqwest::StatusCode::OK);
+        for (path, expected) in [
+            ("/healthz", reqwest::StatusCode::OK),
+            ("/schematic", reqwest::StatusCode::OK),
+            ("/metrics", reqwest::StatusCode::OK),
+            ("/api/v1/state/bootstrap", reqwest::StatusCode::NOT_FOUND),
+            ("/api/v1/dlq", reqwest::StatusCode::NOT_FOUND),
+            ("/api/v1/stalls", reqwest::StatusCode::NOT_FOUND),
+            ("/api/v1/traces/stored", reqwest::StatusCode::NOT_FOUND),
+            ("/api/v1/lineage/t", reqwest::StatusCode::NOT_FOUND),
+            ("/api/v1/open", reqwest::StatusCode::NOT_FOUND),
+            ("/api/v1/approvals", reqwest::StatusCode::NOT_FOUND),
+        ] {
+            let response = client
+                .get(format!("http://127.0.0.1:{port}{path}"))
+                .header("Authorization", "Bearer prod-principal-token")
+                .send()
+                .await
+                .expect("production route request");
+            assert_eq!(response.status(), expected, "{path}");
+        }
 
         handle.abort();
     }
@@ -4943,345 +2757,6 @@ expires_on = "2099-01-02"
             .with_bearer_token("   ");
 
         assert!(inspector.validate_legacy_startup_policy().is_err());
-    }
-
-    #[tokio::test]
-    async fn authenticated_relay_route_preserves_upstream_status_and_body_failures() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        for case in ["success", "invalid-json", "invalid-status", "timeout"] {
-            let upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let upstream_address = upstream.local_addr().unwrap();
-            let backend = tokio::spawn(async move {
-                let (mut socket, _) =
-                    tokio::time::timeout(std::time::Duration::from_secs(3), upstream.accept())
-                        .await
-                        .unwrap()
-                        .unwrap();
-                let mut request = [0; 4096];
-                assert!(socket.read(&mut request).await.unwrap() > 0);
-                if case == "timeout" {
-                    socket
-                        .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
-                        .await
-                        .unwrap();
-                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                } else {
-                    let body = if case == "success" || case == "invalid-status" {
-                        "{\"reason\":\"conflict\"}"
-                    } else {
-                        "invalid"
-                    };
-                    let upstream_status = if case == "invalid-status" {
-                        "600 Invalid"
-                    } else {
-                        "409 Conflict"
-                    };
-                    let response = format!(
-                        "HTTP/1.1 {upstream_status}\r\nContent-Length: {}\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\nConnection: close\r\n\r\n{body}",
-                        body.len()
-                    );
-                    socket.write_all(response.as_bytes()).await.unwrap();
-                }
-            });
-            let (port, listener) = reserve_listener();
-            let mut inspector = Inspector::new(Schematic::new("relay-upstream"), port)
-                .with_mode("dev")
-                .with_bearer_token("fixture-token");
-            inspector.relay_state = Some(
-                relay::RelayState::new(relay::RelayConfig {
-                    target_url: format!("http://{upstream_address}"),
-                    timeout_ms: if case == "timeout" { 100 } else { 2000 },
-                    max_concurrent: 1,
-                })
-                .unwrap(),
-            );
-            let token = CancellationToken::new();
-            let server_token = token.clone();
-            let server = tokio::spawn(async move {
-                inspector
-                    .serve_with_listener_and_cancellation(listener, server_token)
-                    .await
-            });
-            wait_ready(port).await;
-            let response = reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(3))
-                .build()
-                .unwrap()
-                .post(format!("http://127.0.0.1:{port}/api/v1/relay"))
-                .bearer_auth("fixture-token")
-                .json(&serde_json::json!({"method":"GET", "path":"/"}))
-                .send()
-                .await
-                .unwrap();
-            let status = response.status();
-            let media = response.headers()["content-type"]
-                .to_str()
-                .unwrap()
-                .to_owned();
-            let body = response.json::<Value>().await.unwrap();
-            token.cancel(CancellationReason::OperatorShutdown);
-            tokio::time::timeout(std::time::Duration::from_secs(3), server)
-                .await
-                .unwrap()
-                .unwrap()
-                .unwrap();
-            backend.await.unwrap();
-            capture_relay_response(case, status, &media, &body);
-            match case {
-                "success" => {
-                    assert_eq!(status, reqwest::StatusCode::OK);
-                    assert_eq!(body["kind"], "inspector.relay.v2");
-                    assert_eq!(body["data"]["status"], 409);
-                    assert_eq!(body["data"]["body"]["reason"], "conflict");
-                    assert_eq!(
-                        body["data"]["headers"]["set-cookie"],
-                        serde_json::json!(["a=1", "b=2"])
-                    );
-                }
-                "invalid-json" | "invalid-status" => {
-                    assert_eq!(status, reqwest::StatusCode::BAD_GATEWAY);
-                    assert_eq!(body["error"], "internal_error");
-                }
-                _ => {
-                    assert_eq!(status, reqwest::StatusCode::GATEWAY_TIMEOUT);
-                    assert_eq!(body["error"], "timeout");
-                }
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn relay_route_requires_bearer_and_preserves_input_and_busy_status() {
-        let (port, listener) = reserve_listener();
-        let relay = relay::RelayState::new(relay::RelayConfig {
-            target_url: "http://127.0.0.1:1".into(),
-            timeout_ms: 100,
-            max_concurrent: 1,
-        })
-        .unwrap();
-        let semaphore = relay.semaphore.clone();
-        let mut inspector = Inspector::new(Schematic::new("relay-route"), port)
-            .with_mode("dev")
-            .with_bearer_token("fixture-relay-token");
-        inspector.relay_state = Some(relay);
-        let token = CancellationToken::new();
-        let server_token = token.clone();
-        let handle = tokio::spawn(async move {
-            inspector
-                .serve_with_listener_and_cancellation(listener, server_token)
-                .await
-        });
-        wait_ready(port).await;
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(3))
-            .build()
-            .unwrap();
-        let url = format!("http://127.0.0.1:{port}/api/v1/relay");
-        let payload = serde_json::json!({"method":"invalid method SENTINEL", "path":"/"});
-        let unauthorized = client.post(&url).json(&payload).send().await.unwrap();
-        let unauthorized_status = unauthorized.status();
-        let unauthorized_media = unauthorized.headers()["content-type"]
-            .to_str()
-            .unwrap()
-            .to_owned();
-        let unauthorized_body = unauthorized.json::<Value>().await.unwrap();
-        let authorized = client
-            .post(&url)
-            .bearer_auth("fixture-relay-token")
-            .json(&payload)
-            .send()
-            .await
-            .unwrap();
-        let authorized_status = authorized.status();
-        let authorized_media = authorized.headers()["content-type"]
-            .to_str()
-            .unwrap()
-            .to_owned();
-        let authorized_body = authorized.text().await.unwrap();
-        let malformed_unauthorized = client
-            .post(&url)
-            .header("content-type", "application/json")
-            .body("{SECRET malformed")
-            .send()
-            .await
-            .unwrap();
-        let malformed_unauthorized_status = malformed_unauthorized.status();
-        let malformed_unauthorized_media = malformed_unauthorized.headers()["content-type"]
-            .to_str()
-            .unwrap()
-            .to_owned();
-        let malformed_unauthorized_body = malformed_unauthorized.json::<Value>().await.unwrap();
-        let mut rejected_inputs = Vec::new();
-        for (payload, content_type, expected_status, expected_code) in [
-            (
-                "{SECRET malformed".to_owned(),
-                "application/json",
-                reqwest::StatusCode::BAD_REQUEST,
-                "invalid_request",
-            ),
-            (
-                r#"{"method":12,"path":"/SECRET"}"#.to_owned(),
-                "application/json",
-                reqwest::StatusCode::BAD_REQUEST,
-                "invalid_request",
-            ),
-            (
-                "SECRET".to_owned(),
-                "text/plain",
-                reqwest::StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                "unsupported_media_type",
-            ),
-            (
-                "x".repeat(2 * 1024 * 1024 + 1),
-                "application/json",
-                reqwest::StatusCode::PAYLOAD_TOO_LARGE,
-                "request_too_large",
-            ),
-        ] {
-            let response = client
-                .post(&url)
-                .bearer_auth("fixture-relay-token")
-                .header("content-type", content_type)
-                .body(payload)
-                .send()
-                .await
-                .unwrap();
-            let status = response.status();
-            let content_type = response.headers()["content-type"]
-                .to_str()
-                .unwrap()
-                .to_owned();
-            let body = response.text().await.unwrap();
-            rejected_inputs.push((status, content_type, body, expected_status, expected_code));
-        }
-        let permit = semaphore.acquire().await.unwrap();
-        let busy = client
-            .post(&url)
-            .bearer_auth("fixture-relay-token")
-            .json(&serde_json::json!({"method":"GET", "path":"/"}))
-            .send()
-            .await
-            .unwrap();
-        let busy_status = busy.status();
-        let busy_media = busy.headers()["content-type"].to_str().unwrap().to_owned();
-        let busy_body = busy.json::<Value>().await.unwrap();
-        drop(permit);
-        token.cancel(CancellationReason::OperatorShutdown);
-        tokio::time::timeout(std::time::Duration::from_secs(3), handle)
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
-        capture_relay_response(
-            "unauthorized",
-            unauthorized_status,
-            &unauthorized_media,
-            &unauthorized_body,
-        );
-        capture_relay_response(
-            "malformed-unauthorized",
-            malformed_unauthorized_status,
-            &malformed_unauthorized_media,
-            &malformed_unauthorized_body,
-        );
-        capture_relay_response(
-            "invalid-method",
-            authorized_status,
-            &authorized_media,
-            &serde_json::from_str(&authorized_body).unwrap(),
-        );
-        capture_relay_response("busy", busy_status, &busy_media, &busy_body);
-        assert_eq!(unauthorized_status, reqwest::StatusCode::UNAUTHORIZED);
-        assert_eq!(
-            malformed_unauthorized_status,
-            reqwest::StatusCode::UNAUTHORIZED
-        );
-        for (index, (status, content_type, body, expected_status, expected_code)) in
-            rejected_inputs.into_iter().enumerate()
-        {
-            assert_eq!(status, expected_status);
-            assert_eq!(content_type, "application/json");
-            assert!(!body.contains("SECRET"));
-            let body: Value = serde_json::from_str(&body).unwrap();
-            capture_relay_response(&format!("input-{index}"), status, &content_type, &body);
-            assert_eq!(body["error"], expected_code);
-            assert!(body["message"].is_string());
-        }
-        assert_eq!(authorized_status, reqwest::StatusCode::BAD_REQUEST);
-        assert!(!authorized_body.contains("SENTINEL"));
-        assert_eq!(busy_status, reqwest::StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(busy_body["error"], "concurrency_limit");
-        assert_eq!(semaphore.available_permits(), 1);
-    }
-
-    #[tokio::test]
-    async fn relay_route_header_policy_rejections_match_access_contract() {
-        let (port, listener) = reserve_listener();
-        let inspector = Inspector::new(Schematic::new("relay-access-contract"), port)
-            .with_mode("dev")
-            .with_bearer_token("fixture-token")
-            .with_auth_enforcement(true)
-            .with_require_tenant_for_internal(true);
-        let token = CancellationToken::new();
-        let server_token = token.clone();
-        let server = tokio::spawn(async move {
-            inspector
-                .serve_with_listener_and_cancellation(listener, server_token)
-                .await
-        });
-        wait_ready(port).await;
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(3))
-            .build()
-            .unwrap();
-        let mut captures = Vec::new();
-        for (name, role, expected_status, expected_code) in [
-            (
-                "access-viewer",
-                Some("viewer"),
-                reqwest::StatusCode::FORBIDDEN,
-                "role_forbidden_for_internal_endpoint",
-            ),
-            (
-                "access-missing-tenant",
-                Some("operator"),
-                reqwest::StatusCode::FORBIDDEN,
-                "missing_x_ranvier_tenant",
-            ),
-            (
-                "access-missing-role",
-                None,
-                reqwest::StatusCode::UNAUTHORIZED,
-                "missing_x_ranvier_role",
-            ),
-        ] {
-            let mut request = client
-                .post(format!("http://127.0.0.1:{port}/api/v1/relay"))
-                .bearer_auth("fixture-token")
-                .json(&serde_json::json!({"method":"GET", "path":"/"}));
-            if let Some(role) = role {
-                request = request.header("x-ranvier-role", role);
-            }
-            let response = request.send().await.unwrap();
-            let status = response.status();
-            let media = response.headers()["content-type"]
-                .to_str()
-                .unwrap()
-                .to_owned();
-            let body = response.json::<Value>().await.unwrap();
-            captures.push((name, status, media, body, expected_status, expected_code));
-        }
-        token.cancel(CancellationReason::OperatorShutdown);
-        tokio::time::timeout(Duration::from_secs(3), server)
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
-        for (name, status, media, body, expected_status, expected_code) in captures {
-            assert_eq!(status, expected_status);
-            assert_eq!(body, serde_json::json!({"error": expected_code}));
-            capture_relay_response(name, status, &media, &body);
-        }
     }
 
     #[tokio::test]
@@ -5381,42 +2856,6 @@ expires_on = "2099-01-02"
         new.abort();
     }
 
-    /// M428 TRACE-ID-ALIGNMENT-01: a Circuit span with `ranvier.trace_id`
-    /// is listed under that id; without one (or with an empty one) the
-    /// registry generates an id.
-    #[test]
-    fn trace_list_uses_the_application_trace_id() {
-        use tracing_subscriber::prelude::*;
-        let subscriber = tracing_subscriber::registry().with(layer());
-        tracing::subscriber::with_default(subscriber, || {
-            let span = tracing::info_span!(
-                "Circuit",
-                ranvier.circuit = "AlignedCircuit",
-                ranvier.trace_id = "aligned-trace-1"
-            );
-            drop(span.enter());
-            let span = tracing::info_span!(
-                "Circuit",
-                ranvier.circuit = "AlignedCircuit",
-                ranvier.trace_id = ""
-            );
-            drop(span.enter());
-        });
-        let ids: Vec<String> = get_trace_registry()
-            .lock()
-            .expect("trace registry")
-            .list_all()
-            .into_iter()
-            .filter(|record| record.circuit == "AlignedCircuit")
-            .map(|record| record.trace_id)
-            .collect();
-        assert!(ids.contains(&"aligned-trace-1".to_string()), "{ids:?}");
-        assert!(
-            ids.iter().any(|id| id.starts_with("alignedcircuit-")),
-            "an empty id falls back to a generated one: {ids:?}"
-        );
-    }
-
     #[tokio::test]
     async fn dev_mode_keeps_permissive_cors_for_local_tools() {
         let (port, listener) = reserve_listener();
@@ -5475,37 +2914,6 @@ expires_on = "2099-01-02"
                 .get("access-control-allow-origin")
                 .is_none()
         );
-
-        handle.abort();
-    }
-
-    #[tokio::test]
-    async fn production_public_projection_redacts_payload_and_token_values() {
-        let (port, listener) = reserve_listener();
-        let inspector = Inspector::new(Schematic::new("prod-redaction"), port)
-            .with_mode("prod")
-            .with_principal_credential("tester", auth::CredentialRole::Admin, "sentinel-auth-token")
-            .with_public_projection(serde_json::json!({
-                "token": "sentinel-captured-payload",
-                "summary": { "ok": true }
-            }));
-        let handle = tokio::spawn(async move {
-            let _ = inspector.serve_with_listener(listener).await;
-        });
-        wait_ready(port).await;
-
-        let response = reqwest::Client::new()
-            .get(format!("http://127.0.0.1:{port}/trace/public"))
-            .header("Authorization", "Bearer sentinel-auth-token")
-            .header("X-Ranvier-Role", "viewer")
-            .send()
-            .await
-            .expect("public projection request");
-        assert_eq!(response.status(), reqwest::StatusCode::OK);
-        let body = response.text().await.expect("public projection body");
-        assert!(!body.contains("sentinel-auth-token"));
-        assert!(!body.contains("sentinel-captured-payload"));
-        assert!(body.contains("[REDACTED]"));
 
         handle.abort();
     }
@@ -5616,30 +3024,7 @@ expires_on = "2099-01-02"
         );
         assert_eq!(body["data"]["cors"]["policy"], "no_permissive_headers");
         assert_eq!(body["data"]["routes"]["internal"].as_bool(), Some(false));
-        assert_eq!(body["data"]["routes"]["events"].as_bool(), Some(false));
-        assert_eq!(body["data"]["routes"]["quick_view"].as_bool(), Some(false));
-
-        handle.abort();
-    }
-
-    #[tokio::test]
-    async fn timeline_endpoint_returns_not_found_for_unknown_request() {
-        let (port, listener) = reserve_listener();
-        let inspector = Inspector::new(Schematic::new("timeline-test"), port).with_mode("dev");
-        let handle = tokio::spawn(async move {
-            let _ = inspector.serve_with_listener(listener).await;
-        });
-        wait_ready(port).await;
-
-        let client = reqwest::Client::new();
-        let timeline = client
-            .get(format!(
-                "http://127.0.0.1:{port}/inspector/timeline/unknown-request"
-            ))
-            .send()
-            .await
-            .expect("timeline request");
-        assert_eq!(timeline.status(), reqwest::StatusCode::NOT_FOUND);
+        assert_eq!(body["data"]["routes"]["ops"].as_bool(), Some(false));
 
         handle.abort();
     }
@@ -5815,7 +3200,7 @@ expires_on = "2099-01-02"
         let client = reqwest::Client::new();
 
         let viewer_internal = client
-            .get(format!("http://127.0.0.1:{port}/trace/internal"))
+            .get(format!("http://127.0.0.1:{port}/api/v1/stalls"))
             .header("X-Ranvier-Role", "viewer")
             .send()
             .await
@@ -5823,7 +3208,7 @@ expires_on = "2099-01-02"
         assert_eq!(viewer_internal.status(), reqwest::StatusCode::FORBIDDEN);
 
         let operator_no_tenant = client
-            .get(format!("http://127.0.0.1:{port}/trace/internal"))
+            .get(format!("http://127.0.0.1:{port}/api/v1/stalls"))
             .header("X-Ranvier-Role", "operator")
             .send()
             .await
@@ -5831,7 +3216,7 @@ expires_on = "2099-01-02"
         assert_eq!(operator_no_tenant.status(), reqwest::StatusCode::FORBIDDEN);
 
         let operator_with_tenant = client
-            .get(format!("http://127.0.0.1:{port}/trace/internal"))
+            .get(format!("http://127.0.0.1:{port}/api/v1/stalls"))
             .header("X-Ranvier-Role", "operator")
             .header("X-Ranvier-Tenant", "team-a")
             .send()
@@ -5843,8 +3228,7 @@ expires_on = "2099-01-02"
     }
 
     /// M428 `STATE-QUERY-RESULT-CONTRACT-01`: `inspector.state.v1` carries the
-    /// revision, the reconciliation class and the live debugger state, and each
-    /// failure has its own status and code without the internal reason.
+    /// revision and the reconciliation class, and each failure has its own status and code without the internal reason.
     #[tokio::test]
     async fn state_query_returns_typed_results_without_leaking_reasons() {
         async fn query(port: u16, trace_id: &str) -> (reqwest::StatusCode, Value) {
@@ -5882,25 +3266,12 @@ expires_on = "2099-01-02"
                     "step": 1,
                     "node_id": "charge"
                 },
-                "live": "not_registered",
                 "trace": {
                     "trace_id": "state-contract-trace",
                     "private_payload": "test-state"
                 }
             })
         );
-
-        let control = DebugControl::new();
-        register_debug_control("state-contract-live".to_owned(), control.clone());
-        let (_, body) = query(port, "state-contract-live").await;
-        assert_eq!(body["live"], "running");
-        control.pause();
-        let (_, body) = query(port, "state-contract-live").await;
-        assert_eq!(
-            body["live"], "pause_requested",
-            "an accepted pause not yet taken"
-        );
-        unregister_debug_control("state-contract-live");
 
         for (trace_id, status, code) in [
             ("missing", reqwest::StatusCode::NOT_FOUND, "trace_not_found"),
@@ -5922,8 +3293,7 @@ expires_on = "2099-01-02"
                 serde_json::json!({
                     "kind": "inspector.state.error.v1",
                     "error": code,
-                    "trace_id": trace_id,
-                    "live": "not_registered"
+                    "trace_id": trace_id
                 })
             );
         }
@@ -6026,7 +3396,7 @@ expires_on = "2099-01-02"
     }
 
     #[tokio::test]
-    async fn state_and_debug_routes_enforce_internal_access_policy() {
+    async fn state_routes_enforce_internal_access_policy() {
         let (port, listener) = reserve_listener();
         let state_inspector = Arc::new(TestStateInspector::default());
         let inspector = Inspector::new(Schematic::new("state-auth"), port)
@@ -6059,30 +3429,7 @@ expires_on = "2099-01-02"
                 "/api/v1/state/trace-1/resume",
                 reqwest::StatusCode::OK,
             ),
-            (
-                reqwest::Method::POST,
-                "/debug/resume/auth-test-resume",
-                reqwest::StatusCode::OK,
-            ),
-            (
-                reqwest::Method::POST,
-                "/debug/step/auth-test-step",
-                reqwest::StatusCode::OK,
-            ),
-            (
-                reqwest::Method::POST,
-                "/debug/pause/auth-test-pause",
-                reqwest::StatusCode::OK,
-            ),
         ];
-        let resume_control = DebugControl::new();
-        resume_control.pause();
-        let step_control = DebugControl::new();
-        let pause_control = DebugControl::new();
-        register_debug_control("auth-test-resume".to_owned(), resume_control.clone());
-        register_debug_control("auth-test-step".to_owned(), step_control.clone());
-        register_debug_control("auth-test-pause".to_owned(), pause_control.clone());
-
         let denied_cases = [
             (
                 "missing bearer",
@@ -6116,34 +3463,6 @@ expires_on = "2099-01-02"
 
         for (method, path, allowed_status) in routes {
             let url = format!("http://127.0.0.1:{port}{path}");
-            if path.starts_with("/debug/") {
-                for retired_method in [reqwest::Method::GET, reqwest::Method::HEAD] {
-                    let response = send_state_route_request(
-                        &client,
-                        retired_method,
-                        &url,
-                        Some("state-test-token"),
-                        Some("operator"),
-                        Some("team-a"),
-                    )
-                    .await;
-                    assert_eq!(response.status(), reqwest::StatusCode::METHOD_NOT_ALLOWED);
-                    assert_eq!(response.headers()[reqwest::header::ALLOW], "POST");
-                    match path {
-                        "/debug/resume/auth-test-resume" => {
-                            assert!(resume_control.should_pause("auth-test-node"));
-                            resume_control.pause();
-                        }
-                        "/debug/step/auth-test-step" => {
-                            assert!(!step_control.should_pause("auth-test-node"))
-                        }
-                        "/debug/pause/auth-test-pause" => {
-                            assert!(!pause_control.should_pause("auth-test-node"))
-                        }
-                        _ => unreachable!(),
-                    }
-                }
-            }
             for (case, token, role, tenant, expected_status) in denied_cases {
                 let response =
                     send_state_route_request(&client, method.clone(), &url, token, role, tenant)
@@ -6153,24 +3472,6 @@ expires_on = "2099-01-02"
                     expected_status,
                     "{case} should be rejected for {path}"
                 );
-                match path {
-                    "/debug/resume/auth-test-resume" => {
-                        assert!(
-                            resume_control.should_pause("auth-test-node"),
-                            "denied resume must leave the pending pause unchanged"
-                        );
-                        resume_control.pause();
-                    }
-                    "/debug/step/auth-test-step" => assert!(
-                        !step_control.should_pause("auth-test-node"),
-                        "denied step must not request a pause"
-                    ),
-                    "/debug/pause/auth-test-pause" => assert!(
-                        !pause_control.should_pause("auth-test-node"),
-                        "denied pause must not request a pause"
-                    ),
-                    _ => {}
-                }
             }
 
             let allowed = send_state_route_request(
@@ -6188,21 +3489,6 @@ expires_on = "2099-01-02"
                 assert_eq!(body["kind"], "inspector.state.v1");
                 assert_eq!(body["trace_id"], "trace-1");
                 assert_eq!(body["trace"]["private_payload"], "test-state");
-            }
-            match path {
-                "/debug/resume/auth-test-resume" => assert!(
-                    !resume_control.should_pause("auth-test-node"),
-                    "authorized resume clears the pending pause"
-                ),
-                "/debug/step/auth-test-step" => assert!(
-                    step_control.should_pause("auth-test-node"),
-                    "authorized step requests a pause at the next node"
-                ),
-                "/debug/pause/auth-test-pause" => assert!(
-                    pause_control.should_pause("auth-test-node"),
-                    "authorized pause requests a pause at the next node"
-                ),
-                _ => {}
             }
         }
 
@@ -6250,29 +3536,6 @@ expires_on = "2099-01-02"
             "only the authorized resume request may mutate state"
         );
 
-        unregister_debug_control("auth-test-resume");
-        unregister_debug_control("auth-test-step");
-        unregister_debug_control("auth-test-pause");
-
-        for command in ["resume", "step", "pause"] {
-            let response = send_state_route_request(
-                &client,
-                reqwest::Method::POST,
-                &format!("http://127.0.0.1:{port}/debug/{command}/auth-test-missing"),
-                Some("state-test-token"),
-                Some("operator"),
-                Some("team-a"),
-            )
-            .await;
-            assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND);
-            assert!(
-                response
-                    .bytes()
-                    .await
-                    .expect("missing trace body")
-                    .is_empty()
-            );
-        }
         assert!(cancellation.cancel(CancellationReason::OperatorShutdown));
         tokio::time::timeout(std::time::Duration::from_secs(3), handle)
             .await
@@ -6344,26 +3607,6 @@ expires_on = "2099-01-02"
         assert_eq!(correct_auth.status(), reqwest::StatusCode::OK);
 
         handle.abort();
-    }
-
-    #[tokio::test]
-    async fn lagging_event_subscriber_isolated_from_healthy_subscriber() {
-        let (sender, _receiver) = broadcast::channel(2);
-        let mut lagging = sender.subscribe();
-        let mut healthy = sender.subscribe();
-
-        for message in ["one", "two", "three"] {
-            sender.send(message.to_string()).unwrap();
-            assert_eq!(receive_broadcast(&mut healthy).await.unwrap(), message);
-        }
-
-        assert_eq!(
-            receive_broadcast(&mut lagging).await.unwrap_err(),
-            BroadcastReceiveEnd::Lagged(1)
-        );
-
-        sender.send("four".to_string()).unwrap();
-        assert_eq!(receive_broadcast(&mut healthy).await.unwrap(), "four");
     }
 
     async fn serve_echo(auth: auth::BearerAuth) -> (u16, tokio::task::JoinHandle<()>) {
@@ -6752,5 +3995,44 @@ expires_on = "2099-01-02"
             reqwest::StatusCode::NOT_FOUND
         );
         server.abort();
+    }
+
+    /// A future's span is entered on every poll. The node's latency and stall
+    /// time count from the first entry, not from the last poll.
+    #[tokio::test]
+    async fn node_time_counts_from_the_first_poll() {
+        use tracing::Instrument as _;
+        use tracing_subscriber::prelude::*;
+
+        let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer()));
+        let circuit = tracing::info_span!("Circuit", ranvier.circuit = "first-poll");
+        let before = active_circuits();
+        async {
+            let node = tracing::info_span!(
+                "Node",
+                ranvier.node = "slow",
+                ranvier.outcome_kind = tracing::field::Empty
+            );
+            async {
+                for _ in 0..4 {
+                    tokio::time::sleep(Duration::from_millis(40)).await;
+                }
+            }
+            .instrument(node.clone())
+            .await;
+            node.record("ranvier.outcome_kind", "Fault");
+        }
+        .instrument(circuit)
+        .await;
+
+        let snapshot = metrics::snapshot_circuit("first-poll").expect("circuit metrics");
+        let node = &snapshot.nodes["slow"];
+        assert_eq!((node.sample_count, node.error_count), (1, 1));
+        assert!(
+            node.latency_p50 >= 150.0,
+            "latency covers all polls: {}",
+            node.latency_p50
+        );
+        assert!(active_circuits() <= before.max(1), "the gauge goes down");
     }
 }

@@ -10,8 +10,7 @@ use ranvier_inspector::Inspector;
 
 let inspector = Inspector::new(Schematic::new("checkout"), 9090)
     .with_mode_from_env()
-    .with_bearer_token_from_env()
-    .with_trace_registry_config(Default::default());
+    .with_bearer_token_from_env();
 
 inspector.serve().await?;
 Ok(())

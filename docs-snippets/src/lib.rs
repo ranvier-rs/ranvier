@@ -57,9 +57,6 @@ mod docs_03_guides_manual_observability;
 #[path = "docs/docs_03_guides_manual_persistence.rs"]
 mod docs_03_guides_manual_persistence;
 #[rustfmt::skip]
-#[path = "docs/docs_03_guides_operational_policy.rs"]
-mod docs_03_guides_operational_policy;
-#[rustfmt::skip]
 #[path = "docs/docs_03_guides_otel_ops_playbook.rs"]
 mod docs_03_guides_otel_ops_playbook;
 #[rustfmt::skip]

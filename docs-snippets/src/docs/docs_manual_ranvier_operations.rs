@@ -131,11 +131,9 @@ Ok(())
 }
 }
 
-// docs/manual/ranvier/operations.md block 13: same code as docs/manual/ranvier/operations.ko.md block 13
-
-// docs/manual/ranvier/operations.md block 14
+// docs/manual/ranvier/operations.md block 13
 #[rustfmt::skip]
-mod b14 {
+mod b13 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_macros::transition;
 #[transition]
