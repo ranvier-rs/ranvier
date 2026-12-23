@@ -1,0 +1,535 @@
+//! The tower boundary: real `tower-http` layers and services around an ingress.
+
+use bytes::Bytes;
+use http::{Method, Request, Response, StatusCode, header};
+use http_body_util::{BodyExt, Full};
+use hyper_util::rt::TokioIo;
+use ranvier_core::iam::IamIdentity;
+use ranvier_core::{Bus, Outcome, Transition};
+use ranvier_http::guards;
+use ranvier_http::prelude::*;
+use ranvier_http::{Body, BoxError};
+use ranvier_runtime::Axon;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+use tower::ServiceBuilder;
+use tower_http::compression::CompressionLayer;
+use tower_http::cors::CorsLayer;
+use tower_http::limit::RequestBodyLimitLayer;
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::timeout::TimeoutLayer;
+use tower_http::trace::TraceLayer;
+
+/// Serve `ingress` on a real listener and return its address.
+async fn serve(ingress: HttpIngress<()>) -> std::net::SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service = ingress.into_raw_service(());
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let service = service.clone();
+            tokio::spawn(async move {
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), service)
+                    .await;
+            });
+        }
+    });
+    address
+}
+
+async fn send(address: std::net::SocketAddr, request: http::request::Builder) -> Response<Bytes> {
+    send_body(address, request, Full::<Bytes>::default()).await
+}
+
+async fn send_body<B>(
+    address: std::net::SocketAddr,
+    request: http::request::Builder,
+    body: B,
+) -> Response<Bytes>
+where
+    B: http_body::Body + Send + 'static,
+    B::Data: Send,
+    B::Error: Into<BoxError>,
+{
+    let stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+        .await
+        .unwrap();
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    let request = request
+        .header("host", "test.local")
+        .body(Box::pin(body))
+        .unwrap();
+    let response = sender.send_request(request).await.unwrap();
+    let (parts, body) = response.into_parts();
+    Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
+}
+
+fn get(path: &str) -> http::request::Builder {
+    Request::builder().uri(path)
+}
+
+#[derive(Clone)]
+struct Say(&'static str);
+
+#[async_trait::async_trait]
+impl Transition<(), String> for Say {
+    type Error = String;
+    type Resources = ();
+    async fn run(&self, _: (), _: &(), _: &mut Bus) -> Outcome<String, String> {
+        Outcome::next(self.0.to_string())
+    }
+}
+
+fn say(text: &'static str) -> Axon<(), String, String, ()> {
+    Axon::simple::<String>("say").then(Say(text))
+}
+
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+struct Note {
+    text: String,
+}
+
+#[derive(Clone)]
+struct NoteLength(Arc<AtomicUsize>);
+
+#[async_trait::async_trait]
+impl Transition<Note, usize> for NoteLength {
+    type Error = String;
+    type Resources = ();
+    async fn run(&self, note: Note, _: &(), _: &mut Bus) -> Outcome<usize, String> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Outcome::next(note.text.len())
+    }
+}
+
+fn note_length(calls: &Arc<AtomicUsize>) -> Axon<Note, usize, String, ()> {
+    Axon::typed::<Note, String>("note-length").then(NoteLength(calls.clone()))
+}
+
+#[tokio::test]
+async fn cors_layer_answers_preflight_and_marks_every_response() {
+    let address = serve(
+        Ranvier::http::<()>()
+            .get("/api", say("ok"))
+            .health_endpoint("/health")
+            .layer(CorsLayer::permissive()),
+    )
+    .await;
+
+    let preflight = send(
+        address,
+        get("/not-a-route")
+            .method(Method::OPTIONS)
+            .header("origin", "https://ui.example")
+            .header("access-control-request-method", "POST"),
+    )
+    .await;
+    assert_eq!(preflight.status(), StatusCode::OK);
+    assert_eq!(preflight.headers()["access-control-allow-origin"], "*");
+    assert_eq!(preflight.headers()["access-control-allow-methods"], "*");
+
+    for (path, status) in [("/api", 200), ("/health", 200), ("/missing", 404)] {
+        let response = send(address, get(path).header("origin", "https://ui.example")).await;
+        assert_eq!(response.status(), status, "{path}");
+        assert_eq!(response.headers()["access-control-allow-origin"], "*");
+    }
+}
+
+#[tokio::test]
+async fn service_builder_stack_and_trace_layer_fit_together() {
+    let address = serve(
+        Ranvier::http::<()>()
+            .get("/text", say(include_str!("tower_layers.rs")))
+            .timeout_layer(Duration::from_secs(30))
+            .layer(
+                ServiceBuilder::new()
+                    .layer(PropagateRequestIdLayer::x_request_id())
+                    .layer(CorsLayer::permissive())
+                    .layer(TimeoutLayer::with_status_code(
+                        StatusCode::GATEWAY_TIMEOUT,
+                        Duration::from_secs(60),
+                    ))
+                    .layer(RequestBodyLimitLayer::new(1024 * 1024))
+                    .layer(CompressionLayer::new()),
+            )
+            .layer(TraceLayer::new_for_http())
+            .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid)),
+    )
+    .await;
+
+    let plain = send(address, get("/text")).await;
+    assert_eq!(plain.status(), StatusCode::OK);
+    assert_eq!(plain.body().as_ref(), include_bytes!("tower_layers.rs"));
+    let id = plain.headers()["x-request-id"].to_str().unwrap();
+    assert!(uuid::Uuid::parse_str(id).is_ok(), "{id}");
+
+    let zipped = send(address, get("/text").header("accept-encoding", "gzip")).await;
+    assert_eq!(zipped.headers()[header::CONTENT_ENCODING], "gzip");
+    assert!(zipped.body().len() < plain.body().len() / 2);
+}
+
+#[tokio::test]
+async fn the_layer_added_last_is_the_outermost() {
+    let set = |value: &'static str| {
+        SetResponseHeaderLayer::overriding(
+            http::HeaderName::from_static("x-order"),
+            http::HeaderValue::from_static(value),
+        )
+    };
+    let address = serve(
+        Ranvier::http::<()>()
+            .get("/", say("ok"))
+            .layer(set("inner"))
+            .layer(set("outer")),
+    )
+    .await;
+    // The outer layer writes last on the way out.
+    assert_eq!(send(address, get("/")).await.headers()["x-order"], "outer");
+}
+
+#[tokio::test]
+async fn body_limit_answers_413_with_and_without_a_declared_length() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let address = serve(
+        Ranvier::http::<()>()
+            .post_typed_json_out("/notes", note_length(&calls))
+            .layer(RequestBodyLimitLayer::new(64)),
+    )
+    .await;
+    let post = || get("/notes").method(Method::POST);
+    let note = |length: usize| format!(r#"{{"text":"{}"}}"#, "x".repeat(length));
+
+    let accepted = send_body(address, post(), Full::new(Bytes::from(note(5)))).await;
+    assert_eq!(accepted.status(), StatusCode::OK);
+    assert_eq!(accepted.body().as_ref(), b"5");
+
+    let declared = send_body(address, post(), Full::new(Bytes::from(note(500)))).await;
+    assert_eq!(declared.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+    // A streamed body has no Content-Length: the limit is met while reading.
+    let frames = futures_util::stream::iter(
+        note(500)
+            .into_bytes()
+            .chunks(40)
+            .map(|chunk| {
+                Ok::<_, std::io::Error>(http_body::Frame::data(Bytes::copy_from_slice(chunk)))
+            })
+            .collect::<Vec<_>>(),
+    );
+    let chunked = send_body(address, post(), http_body_util::StreamBody::new(frames)).await;
+    assert_eq!(chunked.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_failing_layer_becomes_a_500_response() {
+    let address = serve(
+        Ranvier::http::<()>()
+            .get("/", say("ok"))
+            .layer(tower::layer::layer_fn(|_inner| {
+                tower::service_fn(|_request: Request<Body>| async {
+                    Err::<Response<Body>, _>(std::io::Error::other("private detail"))
+                })
+            })),
+    )
+    .await;
+    let response = send(address, get("/")).await;
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!String::from_utf8_lossy(response.body()).contains("private detail"));
+}
+
+#[tokio::test]
+async fn fallback_service_serves_files_and_leaves_routes_alone() {
+    let dist = tempfile::tempdir().unwrap();
+    std::fs::write(dist.path().join("index.html"), "<p>shell</p>").unwrap();
+    std::fs::write(dist.path().join("app.js"), "run()").unwrap();
+    let files = ServeDir::new(dist.path()).fallback(ServeFile::new(dist.path().join("index.html")));
+    let address = serve(
+        Ranvier::http::<()>()
+            .get("/api/ping", say("pong"))
+            .fallback_service(files),
+    )
+    .await;
+
+    assert_eq!(
+        send(address, get("/api/ping")).await.body().as_ref(),
+        b"pong"
+    );
+    let script = send(address, get("/app.js")).await;
+    assert_eq!(script.body().as_ref(), b"run()");
+    assert_eq!(script.headers()[header::CONTENT_TYPE], "text/javascript");
+    let deep_link = send(address, get("/orders/42")).await;
+    assert_eq!(deep_link.status(), StatusCode::OK);
+    assert_eq!(deep_link.body().as_ref(), b"<p>shell</p>");
+    let head = send(address, get("/app.js").method(Method::HEAD)).await;
+    assert_eq!(head.status(), StatusCode::OK);
+    assert!(head.body().is_empty());
+    let escape = send(address, get("/..%2f..%2fetc/passwd")).await;
+    assert_eq!(escape.body().as_ref(), b"<p>shell</p>");
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Tenant(String);
+
+#[derive(Clone)]
+struct TenantOfRequest;
+
+#[async_trait::async_trait]
+impl Transition<(), (String, String, String)> for TenantOfRequest {
+    type Error = String;
+    type Resources = ();
+    async fn run(&self, _: (), _: &(), bus: &mut Bus) -> Outcome<(String, String, String), String> {
+        Outcome::next((
+            bus.read::<Tenant>()
+                .map(|t| t.0.clone())
+                .unwrap_or_default(),
+            bus.read::<RequestId>()
+                .map(|id| id.0.clone())
+                .unwrap_or_default(),
+            bus.path_param::<String>("name").unwrap_or_default(),
+        ))
+    }
+}
+
+#[tokio::test]
+async fn layer_values_request_id_and_path_reach_the_bus() {
+    let tenant = tower::util::MapRequestLayer::new(|mut request: Request<Body>| {
+        request.extensions_mut().insert(Tenant("acme".into()));
+        request
+    });
+    // The bridge is registered after the route and still applies to it.
+    let address = serve(
+        Ranvier::http::<()>()
+            .get_json_out(
+                "/hello/:name",
+                Axon::simple::<String>("tenant").then(TenantOfRequest),
+            )
+            .bus_from_extension::<Tenant>()
+            .layer(tenant),
+    )
+    .await;
+    let response = send(address, get("/hello/kim").header("x-request-id", "req-7")).await;
+    assert_eq!(response.body().as_ref(), br#"["acme","req-7","kim"]"#);
+}
+
+/// Waits until the execution is cancelled.
+#[derive(Clone)]
+struct WaitForCancel;
+
+#[async_trait::async_trait]
+impl Transition<(), String> for WaitForCancel {
+    type Error = String;
+    type Resources = ();
+    async fn run(&self, _: (), _: &(), bus: &mut Bus) -> Outcome<String, String> {
+        bus.cancellation_token().cloned().unwrap().cancelled().await;
+        Outcome::fault("stopped".into())
+    }
+}
+
+/// A layer for some routes only: an ingress of their own as the fallback.
+#[tokio::test]
+async fn a_nested_ingress_has_its_own_layers_and_the_outer_deadline() {
+    let marked = SetResponseHeaderLayer::overriding(
+        http::HeaderName::from_static("x-nested"),
+        http::HeaderValue::from_static("yes"),
+    );
+    let nested = Ranvier::http::<()>()
+        .get("/nested/ok", say("inner"))
+        .get(
+            "/nested/slow",
+            Axon::simple::<String>("slow").then(WaitForCancel),
+        )
+        .layer(marked)
+        .into_raw_service(());
+    let address = serve(
+        Ranvier::http::<()>()
+            .get("/ok", say("outer"))
+            .fallback_service(nested)
+            .timeout_layer(Duration::from_millis(50)),
+    )
+    .await;
+
+    let outer = send(address, get("/ok")).await;
+    assert_eq!(outer.body().as_ref(), b"outer");
+    assert!(outer.headers().get("x-nested").is_none());
+    let inner = send(address, get("/nested/ok")).await;
+    assert_eq!(inner.body().as_ref(), b"inner");
+    assert_eq!(inner.headers()["x-nested"], "yes");
+    let slow = tokio::time::timeout(Duration::from_secs(5), send(address, get("/nested/slow")))
+        .await
+        .expect("the outer deadline reaches the nested route");
+    assert_eq!(slow.status(), StatusCode::REQUEST_TIMEOUT);
+}
+
+#[tokio::test]
+async fn query_values_are_decoded() {
+    let query = QueryParams::from_query("from=2026-12-23T09%3A00&q=a+b%26c&flag&k=1&k=2");
+    assert_eq!(query.get("from"), Some("2026-12-23T09:00"));
+    assert_eq!(query.get("q"), Some("a b&c"));
+    assert_eq!(query.get("flag"), Some(""));
+    assert_eq!(query.get("k"), Some("2"));
+}
+
+fn verify(credential: &str) -> Result<IamIdentity, String> {
+    match credential {
+        "" => Err("missing credential".into()),
+        "token-a" | "Bearer token-a" => Ok(IamIdentity::new("a")),
+        "token-b" => Ok(IamIdentity::new("b")),
+        _ => Err("unknown credential".into()),
+    }
+}
+
+#[tokio::test]
+async fn auth_guard_reads_a_cookie_and_names_its_scheme() {
+    let ingress = Ranvier::http::<()>()
+        .get_with_guards(
+            "/cookie",
+            say("in"),
+            guards![AuthGuard::<()>::custom(verify).from_cookie("ACCESS")],
+        )
+        .get_with_guards(
+            "/either",
+            say("in"),
+            guards![AuthGuard::<()>::custom(verify).or_cookie("ACCESS")],
+        )
+        .get_with_guards(
+            "/static",
+            say("in"),
+            guards![AuthGuard::<()>::bearer(vec!["token-a".into()]).from_cookie("ACCESS")],
+        )
+        .get_with_guards(
+            "/named",
+            say("in"),
+            guards![AuthGuard::<()>::custom(verify).with_security_scheme("jwt")],
+        );
+    let hints: Vec<_> = ingress
+        .route_descriptors()
+        .iter()
+        .map(|route| {
+            route.guard_descriptors()[0]
+                .security_scheme_hint()
+                .map(str::to_string)
+        })
+        .collect();
+    let named = |name: &str| Some(name.to_string());
+    assert_eq!(
+        hints,
+        [named("cookieAuth"), None, named("cookieAuth"), named("jwt")]
+    );
+
+    let address = serve(ingress).await;
+    let cookie = "theme=dark; ACCESS=token-a";
+    for path in ["/cookie", "/either", "/static"] {
+        let response = send(address, get(path).header("cookie", cookie)).await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+    }
+    let header = |path| get(path).header("authorization", "Bearer token-a");
+    assert_eq!(send(address, header("/either")).await.status(), 200);
+
+    // A cookie guard ignores the header and sends no Bearer challenge.
+    let refused = send(address, header("/cookie")).await;
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    assert!(refused.headers().get(header::WWW_AUTHENTICATE).is_none());
+    let refused = send(address, get("/named")).await;
+    assert_eq!(refused.headers()[header::WWW_AUTHENTICATE], "Bearer");
+}
+
+/// Counts runs and fails the first one.
+#[derive(Clone)]
+struct FailsOnce(Arc<AtomicUsize>);
+
+#[async_trait::async_trait]
+impl Transition<(), String> for FailsOnce {
+    type Error = String;
+    type Resources = ();
+    async fn run(&self, _: (), _: &(), _: &mut Bus) -> Outcome<String, String> {
+        match self.0.fetch_add(1, Ordering::SeqCst) {
+            0 => Outcome::fault("not yet".into()),
+            run => Outcome::next(format!("run {run}")),
+        }
+    }
+}
+
+#[tokio::test]
+async fn idempotency_replays_success_only_within_route_and_identity() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let axon = || Axon::simple::<String>("once").then(FailsOnce(runs.clone()));
+    let address = serve(
+        Ranvier::http::<()>()
+            .guard(AuthGuard::<()>::custom(verify).from_cookie("ACCESS"))
+            .guard(IdempotencyGuard::<()>::ttl_5min())
+            .post("/orders", axon())
+            .post("/refunds", axon()),
+    )
+    .await;
+    let post = |path: &str, user: &str| {
+        send(
+            address,
+            get(path)
+                .method(Method::POST)
+                .header("cookie", format!("ACCESS=token-{user}"))
+                .header("idempotency-key", "k1"),
+        )
+    };
+
+    // A failure is not remembered; the retry runs and is.
+    assert_eq!(post("/orders", "a").await.status(), 500);
+    let first = post("/orders", "a").await;
+    assert_eq!(
+        (first.status().as_u16(), first.body().as_ref()),
+        (200, &b"run 1"[..])
+    );
+    let replay = post("/orders", "a").await;
+    assert_eq!(replay.body(), first.body());
+    assert_eq!(replay.headers()["idempotency-replayed"], "true");
+    assert_eq!(
+        replay.headers()[header::CONTENT_TYPE],
+        first.headers()[header::CONTENT_TYPE]
+    );
+    // The same key from someone else, or for something else, is a new request.
+    assert_eq!(post("/orders", "b").await.body().as_ref(), b"run 2");
+    assert_eq!(post("/refunds", "a").await.body().as_ref(), b"run 3");
+    assert_eq!(runs.load(Ordering::SeqCst), 4);
+}
+
+#[tokio::test]
+async fn guards_run_before_the_body_is_parsed() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let address = serve(
+        Ranvier::http::<()>()
+            .guard(AuthGuard::<()>::bearer(vec!["token-a".into()]))
+            .post_typed_json_out("/notes", note_length(&calls)),
+    )
+    .await;
+    let broken = || Full::new(Bytes::from_static(b"{not json"));
+    let post = || get("/notes").method(Method::POST);
+    assert_eq!(send_body(address, post(), broken()).await.status(), 401);
+    let authenticated = post().header("authorization", "Bearer token-a");
+    assert_eq!(
+        send_body(address, authenticated, broken()).await.status(),
+        400
+    );
+}
+
+#[tokio::test]
+async fn the_raw_service_is_a_tower_service() {
+    use tower::ServiceExt;
+    let service = Ranvier::http::<()>()
+        .get("/", say("ok"))
+        .into_raw_service(());
+    let response = service
+        .oneshot(get("/").body(Full::<Bytes>::default()).unwrap())
+        .await
+        .unwrap();
+    let content = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(content.as_ref(), b"ok");
+}

@@ -8,13 +8,14 @@
 #![allow(deprecated)]
 
 use async_trait::async_trait;
+use ranvier::guard::{AuthGuard, AuthorizationHeader};
 use ranvier_audit::{AuditChain, AuditEvent, AuditLogger, InMemoryAuditSink};
 use ranvier_compliance::Sensitive;
 use ranvier_core::bus::Bus;
 use ranvier_core::config::RanvierConfig;
+use ranvier_core::iam::{IamIdentity, IamPolicy};
 use ranvier_core::outcome::Outcome;
 use ranvier_core::transition::Transition;
-use ranvier_guard::{AccessLogEntry, AccessLogGuard, AccessLogRequest};
 use ranvier_runtime::Axon;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -82,13 +83,13 @@ impl Transition<UserRequest, AuditedResult> for AuditingTransition {
     }
 }
 
-/// Transition that reads AccessLogRequest from Bus and writes AccessLogEntry.
-/// Crosses: ranvier-runtime × ranvier-guard × ranvier-core (Bus)
+/// Transition that needs the identity AuthGuard put on the Bus.
+/// Crosses: ranvier-runtime × ranvier-http (guard) × ranvier-core (Bus)
 #[derive(Clone)]
-struct AccessLogVerifier;
+struct IdentityVerifier;
 
 #[async_trait]
-impl Transition<UserRequest, UserRequest> for AccessLogVerifier {
+impl Transition<UserRequest, UserRequest> for IdentityVerifier {
     type Error = String;
     type Resources = ();
 
@@ -98,12 +99,12 @@ impl Transition<UserRequest, UserRequest> for AccessLogVerifier {
         _resources: &Self::Resources,
         bus: &mut Bus,
     ) -> Outcome<UserRequest, String> {
-        // Verify AccessLogEntry was written by AccessLogGuard
-        let has_entry = bus.read::<AccessLogEntry>().is_some();
+        // Verify the identity was written by AuthGuard
+        let has_entry = bus.read::<IamIdentity>().is_some();
         if !has_entry {
-            return Outcome::Fault("Required access log entry missing".into());
+            return Outcome::Fault("Required identity missing".into());
         }
-        bus.insert("access_log_verified".to_string());
+        bus.insert("identity_verified".to_string());
         Outcome::Next(input)
     }
 }
@@ -209,63 +210,53 @@ async fn test_audit_chain_integrity() {
     }
 }
 
-/// Test: AccessLogGuard (ranvier-guard) writes AccessLogEntry to Bus, which is then
-/// readable by downstream transitions in the same Axon pipeline.
+/// Test: AuthGuard (ranvier-http) writes the identity to the Bus, where the
+/// next transition of the same Axon reads it.
 ///
-/// Crosses: guard (AccessLogGuard) × runtime (Axon) × core (Bus)
+/// Crosses: guard (AuthGuard) × runtime (Axon) × core (Bus)
 #[tokio::test]
-async fn test_access_log_guard_pipeline() {
-    let axon = Axon::<UserRequest, UserRequest, String>::new("AccessLogPipeline")
-        .then(AccessLogGuard::new().redact_paths(vec!["/auth/login".into()]))
-        .then(AccessLogVerifier);
-
-    let mut bus = Bus::new();
-    bus.insert(AccessLogRequest {
-        method: "GET".into(),
-        path: "/api/users".into(),
-    });
-
+async fn test_auth_guard_pipeline() {
+    let axon = Axon::<UserRequest, UserRequest, String>::new("AuthPipeline")
+        .then(AuthGuard::bearer(vec!["secret".into()]))
+        .then(IdentityVerifier);
     let input = UserRequest {
         user_id: "user-2".into(),
         email: "test@example.com".into(),
         action: "LIST".into(),
     };
 
-    let result = axon.execute(input, &(), &mut bus).await;
+    let mut bus = Bus::new();
+    bus.insert(AuthorizationHeader("Bearer secret".into()));
+    let result = axon.execute(input.clone(), &(), &mut bus).await;
     assert!(matches!(local_result(result), Outcome::Next(_)));
-
-    // Verify AccessLogEntry was written and downstream transition saw it
-    assert!(bus.read::<AccessLogEntry>().is_some());
     let verified = bus.read::<String>().cloned();
-    assert_eq!(verified.as_deref(), Some("access_log_verified"));
+    assert_eq!(verified.as_deref(), Some("identity_verified"));
+
+    // Without a credential the chain stops at the guard.
+    let mut bus = Bus::new();
+    let result = axon.execute(input, &(), &mut bus).await;
+    assert!(matches!(local_result(result), Outcome::Fault(error) if error.starts_with("401")));
+    assert!(bus.read::<IamIdentity>().is_none());
 }
 
-/// Test: AccessLogGuard path redaction works in pipeline context.
+/// Test: AuthGuard enforces its policy in pipeline context.
 ///
-/// Crosses: guard × runtime × core (Bus)
+/// Crosses: guard × runtime × core (IAM)
 #[tokio::test]
-async fn test_access_log_redaction_in_pipeline() {
-    let axon = Axon::<UserRequest, UserRequest, String>::new("RedactPipeline")
-        .then(AccessLogGuard::new().redact_paths(vec!["/auth/login".into()]));
-
+async fn test_auth_guard_policy_in_pipeline() {
+    let axon = Axon::<UserRequest, UserRequest, String>::new("PolicyPipeline").then(
+        AuthGuard::bearer(vec!["secret".into()])
+            .with_policy(IamPolicy::RequireRole("admin".into())),
+    );
     let mut bus = Bus::new();
-    bus.insert(AccessLogRequest {
-        method: "POST".into(),
-        path: "/auth/login".into(), // This path should be redacted
-    });
-
+    bus.insert(AuthorizationHeader("Bearer secret".into()));
     let input = UserRequest {
         user_id: "user-3".into(),
         email: "admin@example.com".into(),
         action: "LOGIN".into(),
     };
-
     let result = axon.execute(input, &(), &mut bus).await;
-    assert!(matches!(local_result(result), Outcome::Next(_)));
-
-    let entry = bus.read::<AccessLogEntry>().unwrap();
-    assert_eq!(entry.path, "[redacted]");
-    assert_eq!(entry.method, "POST");
+    assert!(matches!(local_result(result), Outcome::Fault(error) if error.starts_with("403")));
 }
 
 /// Test: OpenApiGenerator (ranvier-openapi) with SecurityScheme and ProblemDetail
@@ -327,7 +318,7 @@ fn test_config_telemetry_default_no_op() {
     config.init_telemetry();
 }
 
-/// Test: Full pipeline combining AccessLogGuard + AuditLogger + Compliance types
+/// Test: Full pipeline combining AuthGuard + AuditLogger + Compliance types
 /// in a single Axon execution.
 ///
 /// Crosses: guard × audit × compliance × runtime × core
@@ -337,17 +328,14 @@ async fn test_full_operations_pipeline() {
     let sink = InMemoryAuditSink::new();
     let logger = Arc::new(AuditLogger::new(sink.clone()));
 
-    // Build pipeline: AccessLogGuard → AuditingTransition
+    // Build pipeline: AuthGuard → AuditingTransition
     let axon = Axon::<UserRequest, UserRequest, String>::new("FullOpsPipeline")
-        .then(AccessLogGuard::new())
+        .then(AuthGuard::bearer(vec!["secret".into()]))
         .then(AuditingTransition);
 
-    // Prepare Bus with access log request and audit logger
+    // Prepare Bus with the credential and the audit logger
     let mut bus = Bus::new();
-    bus.insert(AccessLogRequest {
-        method: "PUT".into(),
-        path: "/api/orders/123".into(),
-    });
+    bus.insert(AuthorizationHeader("Bearer secret".into()));
     bus.insert(logger.clone());
 
     let input = UserRequest {
@@ -359,10 +347,9 @@ async fn test_full_operations_pipeline() {
     let result = axon.execute(input, &(), &mut bus).await;
     assert!(matches!(local_result(result), Outcome::Next(_)));
 
-    // Verify access log was written
-    let entry = bus.read::<AccessLogEntry>().unwrap();
-    assert_eq!(entry.method, "PUT");
-    assert_eq!(entry.path, "/api/orders/123");
+    // Verify the identity was written
+    let identity = bus.read::<IamIdentity>().unwrap();
+    assert_eq!(identity.subject, "bearer-authenticated");
 
     // Verify audit event was recorded
     let events = sink.get_events().await;
@@ -433,11 +420,9 @@ async fn missing_operating_capabilities_fail_closed() {
         matches!(outcome, Outcome::Fault(error) if error == "Required audit capability missing")
     );
     let access =
-        Axon::<UserRequest, UserRequest, String>::new("missing-access").then(AccessLogVerifier);
+        Axon::<UserRequest, UserRequest, String>::new("missing-access").then(IdentityVerifier);
     let mut bus = Bus::new();
     let outcome = local_result(access.execute(input, &(), &mut bus).await);
-    assert!(
-        matches!(outcome, Outcome::Fault(error) if error == "Required access log entry missing")
-    );
+    assert!(matches!(outcome, Outcome::Fault(error) if error == "Required identity missing"));
     assert!(!bus.has::<String>());
 }

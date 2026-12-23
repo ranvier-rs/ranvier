@@ -1,7 +1,8 @@
 use http::StatusCode;
 use ranvier_core::prelude::{Bus, IamIdentity, Outcome, Transition};
-use ranvier_guard::prelude::{AuthGuard, AuthorizationHeader, RequestId, RequestIdGuard};
-use ranvier_http::prelude::{QueryParams, Ranvier, TestApp, TestRequest};
+use ranvier_http::prelude::{
+    AuthGuard, AuthorizationHeader, QueryParams, Ranvier, RequestId, TestApp, TestRequest,
+};
 use ranvier_runtime::prelude::{Axon, ParallelBusPolicy, ParallelStrategy};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -108,7 +109,7 @@ async fn http_context_inherits_only_explicitly_shared_values_across_parallel_bra
         )
         .then(FanInProbe);
     let ingress = Ranvier::http::<()>()
-        .guard(RequestIdGuard::<()>::new())
+        .layer(tower_http::request_id::PropagateRequestIdLayer::x_request_id())
         .guard(AuthGuard::<()>::bearer(vec!["valid-token".to_string()]))
         .get_json_out("/context", circuit);
     let app = TestApp::new(ingress, ());

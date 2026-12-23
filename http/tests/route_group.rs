@@ -5,7 +5,6 @@
 
 use http::StatusCode;
 use ranvier_core::{Bus, Outcome, Transition};
-use ranvier_guard::prelude::*;
 use ranvier_http::guards;
 use ranvier_http::prelude::*;
 use ranvier_runtime::Axon;
@@ -45,17 +44,10 @@ impl GuardIntegration for RecordingGuard {
     }
 
     fn register(self) -> RegisteredGuard {
-        RegisteredGuard {
-            bus_injectors: Vec::new(),
-            response_extractor: None,
-            response_body_transform: None,
-            exec: Arc::new(RecordingGuardExec {
-                label: self.label,
-                calls: self.calls,
-            }),
-            handles_preflight: false,
-            preflight_config: None,
-        }
+        RegisteredGuard::new(RecordingGuardExec {
+            label: self.label,
+            calls: self.calls,
+        })
     }
 }
 
@@ -313,9 +305,9 @@ async fn trailing_slash_prefix_is_normalized_by_current_builder_path_join() {
 #[tokio::test]
 async fn route_descriptors_capture_group_guard_scope_and_order() {
     let ingress = Ranvier::http::<()>()
-        .guard(AccessLogGuard::<()>::new())
+        .guard(RecordingGuard::new("outer", Arc::default()))
         .group("/api", |g| {
-            g.guard(RequestIdGuard::<()>::new())
+            g.guard(RecordingGuard::new("inner", Arc::default()))
                 .get_json_out("/status", ok_circuit())
                 .group("/admin", |nested| {
                     nested
@@ -333,7 +325,7 @@ async fn route_descriptors_capture_group_guard_scope_and_order() {
         .expect("public route descriptor should exist");
     let public_guards = public.guard_descriptors();
     assert_eq!(public_guards.len(), 1);
-    assert_eq!(public_guards[0].name(), "AccessLogGuard");
+    assert_eq!(public_guards[0].name(), "outer");
     assert!(matches!(public_guards[0].scope(), HttpGuardScope::Global));
     assert_eq!(public_guards[0].scope_path(), None);
 
@@ -343,9 +335,9 @@ async fn route_descriptors_capture_group_guard_scope_and_order() {
         .expect("group route descriptor should exist");
     let status_guards = status.guard_descriptors();
     assert_eq!(status_guards.len(), 2);
-    assert_eq!(status_guards[0].name(), "AccessLogGuard");
+    assert_eq!(status_guards[0].name(), "outer");
     assert!(matches!(status_guards[0].scope(), HttpGuardScope::Global));
-    assert_eq!(status_guards[1].name(), "RequestIdGuard");
+    assert_eq!(status_guards[1].name(), "inner");
     assert!(matches!(status_guards[1].scope(), HttpGuardScope::Group));
     assert_eq!(status_guards[1].scope_path(), Some("/api"));
 
@@ -355,9 +347,9 @@ async fn route_descriptors_capture_group_guard_scope_and_order() {
         .expect("nested group route descriptor should exist");
     let admin_guards = admin.guard_descriptors();
     assert_eq!(admin_guards.len(), 3);
-    assert_eq!(admin_guards[0].name(), "AccessLogGuard");
+    assert_eq!(admin_guards[0].name(), "outer");
     assert!(matches!(admin_guards[0].scope(), HttpGuardScope::Global));
-    assert_eq!(admin_guards[1].name(), "RequestIdGuard");
+    assert_eq!(admin_guards[1].name(), "inner");
     assert!(matches!(admin_guards[1].scope(), HttpGuardScope::Group));
     assert_eq!(admin_guards[1].scope_path(), Some("/api"));
     assert_eq!(admin_guards[2].name(), "AuthGuard");
@@ -368,12 +360,12 @@ async fn route_descriptors_capture_group_guard_scope_and_order() {
 #[tokio::test]
 async fn route_descriptors_capture_per_route_guards_without_leaking() {
     let ingress = Ranvier::http::<()>()
-        .guard(AccessLogGuard::<()>::new())
+        .guard(RecordingGuard::new("outer", Arc::default()))
         .get_with_guards(
             "/api/admin",
             ok_circuit(),
             guards![
-                RequestIdGuard::<()>::new(),
+                RecordingGuard::new("inner", Arc::default()),
                 AuthGuard::<()>::bearer(vec!["admin-token".into()]),
             ],
         )
@@ -387,9 +379,9 @@ async fn route_descriptors_capture_per_route_guards_without_leaking() {
         .expect("per-route descriptor should exist");
     let admin_guards = admin.guard_descriptors();
     assert_eq!(admin_guards.len(), 3);
-    assert_eq!(admin_guards[0].name(), "AccessLogGuard");
+    assert_eq!(admin_guards[0].name(), "outer");
     assert!(matches!(admin_guards[0].scope(), HttpGuardScope::Global));
-    assert_eq!(admin_guards[1].name(), "RequestIdGuard");
+    assert_eq!(admin_guards[1].name(), "inner");
     assert!(matches!(admin_guards[1].scope(), HttpGuardScope::Route));
     assert_eq!(admin_guards[1].scope_path(), Some("/api/admin"));
     assert_eq!(admin_guards[2].name(), "AuthGuard");
@@ -402,6 +394,6 @@ async fn route_descriptors_capture_per_route_guards_without_leaking() {
         .expect("plain route descriptor should exist");
     let public_guards = public.guard_descriptors();
     assert_eq!(public_guards.len(), 1);
-    assert_eq!(public_guards[0].name(), "AccessLogGuard");
+    assert_eq!(public_guards[0].name(), "outer");
     assert!(matches!(public_guards[0].scope(), HttpGuardScope::Global));
 }

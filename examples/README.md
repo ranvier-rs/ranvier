@@ -103,7 +103,7 @@ The following examples were removed because the crates they depended on were
 consolidated or removed (23 → 10 crate consolidation):
 
 - ~~`auth-jwt-role-demo`~~ → **restored in v0.27** using `ranvier_core::iam` + `Axon::with_iam()`
-- ~~`guard-demo`~~ → **restored in v0.27** using `ranvier_std` Guard nodes
+- ~~`guard-demo`~~ → restored in v0.27, removed again in v0.53
 - `observe-http-demo` → use `otel-concept` or `otel-ops-demo` with external OTEL crates
 - `otel-demo` → replaced by `otel-concept`
 - ~~`graphql-service-demo`~~ → **restored in v0.27** as `graphql-async-graphql-demo`

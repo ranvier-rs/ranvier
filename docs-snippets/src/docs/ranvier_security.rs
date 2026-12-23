@@ -53,13 +53,14 @@ impl Transition<HttpRequest, AuthContext> for AuthTransition {
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn _example(ingress: ranvier_http::HttpIngress<()>) {
-use ranvier_guard::prelude::*;
+use http::{HeaderValue, Method};
+use tower_http::cors::CorsLayer;
 
-let ingress = ingress.guard(CorsGuard::<()>::new(CorsConfig {
-    allowed_origins: vec!["https://your-domain.com".into()],
-    allowed_methods: vec!["GET".into(), "POST".into(), "OPTIONS".into()],
-    ..CorsConfig::default()
-}));
+let ingress = ingress.layer(
+    CorsLayer::new()
+        .allow_origin(HeaderValue::from_static("https://your-domain.com"))
+        .allow_methods([Method::GET, Method::POST]),
+);
 }
 }
 

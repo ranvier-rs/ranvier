@@ -12,8 +12,6 @@
       "ranvier-core",
       "ranvier-runtime",
       "ranvier-http",
-      "ranvier-std",
-      "ranvier-guard",
       "ranvier-macros",
       "ranvier-test",
       "ranvier-openapi",

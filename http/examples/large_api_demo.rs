@@ -7,8 +7,8 @@
 //! `cargo run -p ranvier-http --example large_api_demo`
 
 use http::StatusCode;
+use ranvier_core::iam::IamIdentity;
 use ranvier_core::{Bus, Outcome, Transition};
-use ranvier_guard::prelude::*;
 use ranvier_http::prelude::*;
 use ranvier_runtime::Axon;
 
@@ -23,6 +23,11 @@ impl Transition<(), String> for Ok200 {
     async fn run(&self, _: (), _: &(), _bus: &mut Bus) -> Outcome<String, String> {
         Outcome::next("ok".to_string())
     }
+}
+
+/// Anonymous callers are allowed here; the admin groups ask for a token.
+fn identify(_credential: &str) -> Result<IamIdentity, String> {
+    Ok(IamIdentity::new("anonymous"))
 }
 
 fn handler() -> Axon<(), String, String, ()> {
@@ -41,10 +46,10 @@ fn crud_group(group: RouteGroup<()>, prefix: &str) -> RouteGroup<()> {
 
 fn build_router() -> HttpIngress<()> {
     Ranvier::http::<()>()
-        .guard(AccessLogGuard::<()>::new())
+        .guard(AuthGuard::<()>::custom(identify))
         .get_json_out("/ping", handler())
         .group("/api/v1", |g| {
-            let g = g.guard(RequestIdGuard::<()>::new());
+            let g = g.guard(IdempotencyGuard::<()>::ttl_5min());
             let g = crud_group(g, "/users");
             let g = crud_group(g, "/orders");
             let g = crud_group(g, "/products");
@@ -57,7 +62,7 @@ fn build_router() -> HttpIngress<()> {
             })
         })
         .group("/api/v2", |g| {
-            let g = g.guard(RequestIdGuard::<()>::new());
+            let g = g.guard(IdempotencyGuard::<()>::ttl_5min());
             let g = crud_group(g, "/users");
             let g = crud_group(g, "/orders");
             g.get_json_out("/search", handler())
@@ -98,8 +103,8 @@ fn print_descriptor_summary(ingress: &HttpIngress<()>) {
         .expect("nested admin route should exist");
     assert_eq!(admin_v1.method(), &http::Method::GET);
     assert_eq!(admin_v1.guard_descriptors().len(), 3);
-    assert_eq!(admin_v1.guard_descriptors()[0].name(), "AccessLogGuard");
-    assert_eq!(admin_v1.guard_descriptors()[1].name(), "RequestIdGuard");
+    assert_eq!(admin_v1.guard_descriptors()[0].name(), "AuthGuard");
+    assert_eq!(admin_v1.guard_descriptors()[1].name(), "IdempotencyGuard");
     assert_eq!(admin_v1.guard_descriptors()[2].name(), "AuthGuard");
 
     let public_ping = descriptors
@@ -108,7 +113,7 @@ fn print_descriptor_summary(ingress: &HttpIngress<()>) {
         .expect("public ping route should exist");
     assert_eq!(public_ping.method(), &http::Method::GET);
     assert_eq!(public_ping.guard_descriptors().len(), 1);
-    assert_eq!(public_ping.guard_descriptors()[0].name(), "AccessLogGuard");
+    assert_eq!(public_ping.guard_descriptors()[0].name(), "AuthGuard");
 }
 
 #[tokio::main]

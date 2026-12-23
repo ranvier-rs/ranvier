@@ -1,22 +1,20 @@
 # Ranvier HTTP (`ranvier-http`)
 
-> **The Ingress:** Hyper 1.0 native HTTP adapter for Ranvier.
+> **The Ingress:** a thin HTTP entrance for Ranvier workflows, on hyper with tower layers.
 
-> **Removed in 0.56 (announced in 0.55):** HTTP/3, htmx, askama templates, static file and SPA serving, multipart,
-> WebSocket sessions, pagination, `request_id_layer` and `compression_layer`. 0.56 accepts tower layers and a fallback
-> tower service instead. JSON routes, extraction, validation, SSE, streaming, health endpoints and the cooperative
-> `timeout_layer` stay. See the [CHANGELOG](../docs/CHANGELOG.md).
+## Purpose
 
-## 🎯 Purpose
+`ranvier-http` connects HTTP requests to `Axon` circuits and serves the rest of one backend around them. It owns
+routing, extraction, validation, the mapping of an `Outcome` to a response, SSE, health endpoints and graceful
+shutdown. Cross-cutting request handling belongs to tower layers, which the application chooses.
 
-`ranvier-http` bridges the gap between raw HTTP requests and Ranvier `Axon` circuits. It allows you to expose your business logic as a high-performance HTTP service with minimal boilerplate.
+## Key Components
 
-## 🔑 Key Components
-
-- **`RanvierService`**: Implements `hyper::service::Service` for low-level adapter use.
-- **`Ranvier` Builder**: The entry point for the "Flat API" (`Ranvier::http()`).
-- **Input Converters**: Logic to map incoming `http::Request` to your circuit's `Input` type.
-- **Static Asset APIs**: Explicit file-backed delivery via `serve_assets()` and `serve_spa_shell()`, with `serve_dir()` / `spa_fallback()` kept as compatibility shims.
+- **`Ranvier::http()`** returns the `HttpIngress` builder: routes, groups, guards, layers, `run`.
+- **`HttpIngress::layer`** wraps the whole service, 404 and health endpoints included, in a tower layer.
+- **`HttpIngress::fallback_service`** answers what no route matched with a tower service, for example files.
+- **`ranvier_http::guard`** has the two guards that put domain facts on the Bus: `AuthGuard` and `IdempotencyGuard`.
+- **`RanvierService`** adapts one circuit to `hyper::service::Service`.
 
 ## 🚀 Usage
 
@@ -116,20 +114,59 @@ the generated schema consumed by OpenAPI, Orval, Zod, or similar tools. Custom
 or cross-field validators may remain server-only when they cannot be expressed
 as JSON Schema constraints.
 
+## Layers
+
+`layer` takes any tower layer. The layer added last is the outermost one: it sees the request first and the response
+last. A layer error that is not turned into a response becomes a plain `500`.
+
+<!-- docs-snippet
+fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {
+@@block@@
+let _ = ingress;
+}
+-->
+
+```rust
+use http::StatusCode;
+use ranvier_http::prelude::*;
+use std::time::Duration;
+use tower_http::cors::CorsLayer;
+use tower_http::limit::RequestBodyLimitLayer;
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::services::ServeDir;
+use tower_http::trace::TraceLayer;
+
+let ingress = Ranvier::http::<()>()
+    .get("/status", status_circuit)
+    .fallback_service(ServeDir::new("dist"))
+    .timeout_layer(Duration::from_secs(30))
+    .layer(PropagateRequestIdLayer::x_request_id())
+    .layer(RequestBodyLimitLayer::new(1024 * 1024))
+    .layer(CorsLayer::permissive())
+    .layer(TraceLayer::new_for_http())
+    .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid));
+```
+
+- **`timeout_layer` is Ranvier's own.** It cancels cooperatively, so a workflow stopped by the limit still reports how
+  far it got (`408`, or `409` when an effect is unconfirmed). `tower_http::timeout::TimeoutLayer` drops the running
+  circuit without that report; use it only as an outer limit that is longer.
+- **Values from a layer:** `bus_from_extension::<T>()` copies the request extension `T` to the Bus of every route.
+  `RequestId` is always on the Bus: the `x-request-id` header, or a new UUID.
+- **Order inside a route:** guards run before the body is read and parsed, so an unauthenticated request with a broken
+  body gets `401`.
+
 ## Examples
 
-- [`hello-world`](../examples/hello-world/) — HTTP ingress baseline
 - [`hello-world`](../examples/hello-world/) — HTTP ingress baseline
 - [`large_api_demo`](examples/large_api_demo.rs) — grouped-route guard visibility + `route_descriptors()` proof
 
 ## Route / Guard Introspection
 
-`route_descriptors()` now exports the effective guard stack for each route in
+`route_descriptors()` exports the effective guard stack for each route in
 execution order. This keeps guard visibility explicit even when routes are
 grouped or additional per-route guards are attached.
 
 <!-- docs-snippet
-use ranvier_guard::prelude::*;
 use ranvier_http::prelude::*;
 fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {
 @@block@@
@@ -138,9 +175,9 @@ fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {
 
 ```rust
 let ingress = Ranvier::http::<()>()
-    .guard(AccessLogGuard::<()>::new())
+    .guard(AuthGuard::<()>::bearer(vec!["token".into()]))
     .group("/api", |g| {
-        g.guard(RequestIdGuard::<()>::new())
+        g.guard(IdempotencyGuard::<()>::ttl_5min())
             .get_json_out("/status", status_circuit)
     });
 

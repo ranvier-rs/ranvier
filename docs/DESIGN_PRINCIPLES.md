@@ -71,6 +71,10 @@ We applied the **Paradigm Test**:
 
 **Result**: **23 crates → 10 crates**
 
+> **Update (2026-12, v0.56):** `ranvier-std` was removed. Its nodes were generic one-liners that no application used,
+> so "executes as a Transition" turned out to be too weak a reason to keep a crate. The guards of `ranvier-guard` went
+> the same way, except the two that put domain facts on the Bus; those live in `ranvier_http::guard`.
+
 ### Consequences
 
 **Positive**:
@@ -295,7 +299,9 @@ See [PHILOSOPHY](https://ranvier.studio/docs/philosophy) for full "Opinionated C
 
 ## DP-4: Static Assets: Edge Convenience, Not Core Identity
 
-**Status:** Accepted
+**Status:** Superseded in v0.56 (2026-12) — `ranvier-http` no longer serves files itself. It accepts tower layers and
+a fallback tower service, and `tower_http::services::ServeDir` covers a built frontend next to the API. The boundary
+below (no static hosting platform) still holds; Alternative A is what was done.
 **Date:** 2026-04
 **Version:** v0.43.0
 

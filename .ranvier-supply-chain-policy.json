@@ -51,14 +51,12 @@
       "ranvier-audit",
       "ranvier-compliance",
       "ranvier-core",
-      "ranvier-guard",
       "ranvier-http",
       "ranvier-inspector",
       "ranvier-macros",
       "ranvier-observe",
       "ranvier-openapi",
       "ranvier-runtime",
-      "ranvier-std",
       "ranvier-test"
     ]
   }

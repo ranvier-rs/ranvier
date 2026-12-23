@@ -13,21 +13,15 @@
 //!
 //! User code depth ≤ 2. Complexity is isolated, not hidden.
 
-use base64::Engine;
 use bytes::Bytes;
-use futures_util::{SinkExt, StreamExt};
 use http::{Method, Request, Response, StatusCode};
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
+use http_body_util::BodyExt;
 use hyper::server::conn::http1;
-use hyper::upgrade::Upgraded;
 use hyper_util::rt::TokioIo;
-use ranvier_core::event::{EventSink, EventSource};
 use ranvier_core::prelude::*;
 use ranvier_runtime::{Axon, ExecutionTerminal};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use sha1::{Digest, Sha1};
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::future::Future;
@@ -37,18 +31,16 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
-use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::{Error as WsWireError, Message as WsWireMessage};
 use tracing::Instrument;
 
-use crate::guard_integration::{
-    GuardExec, GuardIntegration, PreflightConfig, RegisteredGuard, ResponseBodyTransformFn,
-    ResponseExtractorFn, register_guard, registered_guard_label,
-    registered_guard_security_scheme_hint,
+use crate::guard::{
+    GuardExec, GuardIntegration, IdempotencyCachedResponse, RegisteredGuard,
+    ResponseBodyTransformFn, ResponseExtractorFn, register_guard,
 };
+use crate::layer::{Body, BoxError, LayerFn, Route, RouteFuture, erase_layer};
 use crate::response::{
     HttpResponse, IntoResponse, boxed_body, build_response, json_error_response,
-    outcome_to_json_response, outcome_to_response_with_error,
+    outcome_to_json_response, outcome_to_response, outcome_to_response_with_error,
 };
 
 /// The Ranvier Framework entry point.
@@ -67,16 +59,49 @@ impl Ranvier {
     }
 }
 
+/// What every route handler of one application shares.
+struct AppContext<R> {
+    resources: Arc<R>,
+    /// Injectors from [`HttpIngress::bus_from_extension`]: they run on every
+    /// route, wherever they were registered.
+    extension_injectors: Vec<BusInjector>,
+}
+
 /// Route handler type: boxed async function returning Response
 type RouteHandler<R> = Arc<
-    dyn Fn(http::request::Parts, &R) -> Pin<Box<dyn Future<Output = HttpResponse> + Send>>
+    dyn Fn(
+            http::request::Parts,
+            Body,
+            Arc<AppContext<R>>,
+        ) -> Pin<Box<dyn Future<Output = HttpResponse> + Send>>
         + Send
         + Sync,
 >;
 
+/// The identifier of the current request, on the Bus of every route.
+///
+/// It is the `x-request-id` request header when there is one (for example set
+/// by `tower_http::request_id::SetRequestIdLayer`), otherwise a new UUID. The
+/// request span carries the same value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct RequestId(pub String);
+
+impl RequestId {
+    fn of(parts: &http::request::Parts) -> Self {
+        let header = parts.headers.get(REQUEST_ID_HEADER);
+        Self(
+            header
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+        )
+    }
+}
+
 #[derive(Clone)]
 struct RequestCancellationToken(CancellationToken);
 
+#[cfg(feature = "streaming")]
 #[derive(Clone)]
 struct RequestTaskOwner(ManagedTaskRegistry);
 
@@ -86,6 +111,7 @@ const DEFAULT_MANAGED_TASK_CAPACITY: usize = 1024;
 struct ManagedTaskRegistry {
     tasks: Arc<Mutex<tokio::task::JoinSet<()>>>,
     closed: Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(feature = "streaming")]
     reservation_limit: usize,
     /// Owns every SSE stream's prefix, producer and cleanup, and keeps
     /// streams that need recovery review until they are released.
@@ -117,10 +143,12 @@ pub struct RetainedStream {
 type StreamRetainedHook = Arc<dyn Fn(RetainedStream) + Send + Sync>;
 
 impl ManagedTaskRegistry {
+    #[cfg_attr(not(feature = "streaming"), allow(unused_variables))]
     fn with_limit(reservation_limit: usize) -> Self {
         Self {
             tasks: Arc::new(Mutex::new(tokio::task::JoinSet::new())),
             closed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            #[cfg(feature = "streaming")]
             reservation_limit,
             #[cfg(feature = "streaming")]
             streams: Arc::new(
@@ -133,50 +161,6 @@ impl ManagedTaskRegistry {
 }
 
 #[cfg(feature = "streaming")]
-impl ManagedTaskRegistry {
-    fn with_stream_retained(mut self, hook: Option<StreamRetainedHook>) -> Self {
-        self.on_stream_retained = hook;
-        self
-    }
-}
-
-impl Default for ManagedTaskRegistry {
-    fn default() -> Self {
-        Self::with_limit(DEFAULT_MANAGED_TASK_CAPACITY)
-    }
-}
-#[derive(Debug, PartialEq, Eq)]
-enum TaskReservationError {
-    Closed,
-    Capacity,
-}
-
-type ManagedTask = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
-
-/// An admitted slot, counted by drain before request callbacks execute.
-struct ManagedTaskReservation(tokio::sync::oneshot::Sender<ManagedTask>);
-impl ManagedTaskReservation {
-    fn start<F>(self, future: F) -> Result<(), ManagedTask>
-    where
-        F: Future<Output = ()> + Send + 'static,
-    {
-        self.0.send(Box::pin(future))
-    }
-}
-
-/// Result of draining HTTP adapter-owned SSE/WebSocket tasks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HttpTaskDrainReport {
-    /// Tasks that exceeded the drain deadline and were explicitly aborted.
-    pub forced_aborts: usize,
-    /// SSE streams that finished but are still held for recovery review
-    /// (unfinished compensation or unconfirmed durability). They stay in
-    /// memory only; after the process exits, use the trace store.
-    pub streams_retained: usize,
-    /// SSE streams whose frame had not finished by the drain deadline.
-    pub streams_unsettled: usize,
-}
-
 impl ManagedTaskRegistry {
     /// Admit one slot before request callbacks. Known closed admission does not
     /// queue behind a pending drain; closure while waiting is rechecked.
@@ -210,6 +194,56 @@ impl ManagedTaskRegistry {
         self.closed.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    fn with_stream_retained(mut self, hook: Option<StreamRetainedHook>) -> Self {
+        self.on_stream_retained = hook;
+        self
+    }
+}
+
+impl Default for ManagedTaskRegistry {
+    fn default() -> Self {
+        Self::with_limit(DEFAULT_MANAGED_TASK_CAPACITY)
+    }
+}
+
+#[cfg(feature = "streaming")]
+#[derive(Debug, PartialEq, Eq)]
+enum TaskReservationError {
+    Closed,
+    Capacity,
+}
+
+#[cfg(feature = "streaming")]
+type ManagedTask = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
+
+/// An admitted slot, counted by drain before request callbacks execute.
+#[cfg(feature = "streaming")]
+struct ManagedTaskReservation(tokio::sync::oneshot::Sender<ManagedTask>);
+
+#[cfg(feature = "streaming")]
+impl ManagedTaskReservation {
+    fn start<F>(self, future: F) -> Result<(), ManagedTask>
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        self.0.send(Box::pin(future))
+    }
+}
+
+/// Result of draining HTTP adapter-owned SSE tasks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HttpTaskDrainReport {
+    /// Tasks that exceeded the drain deadline and were explicitly aborted.
+    pub forced_aborts: usize,
+    /// SSE streams that finished but are still held for recovery review
+    /// (unfinished compensation or unconfirmed durability). They stay in
+    /// memory only; after the process exits, use the trace store.
+    pub streams_retained: usize,
+    /// SSE streams whose frame had not finished by the drain deadline.
+    pub streams_unsettled: usize,
+}
+
+impl ManagedTaskRegistry {
     async fn drain_until(&self, deadline: tokio::time::Instant) -> HttpTaskDrainReport {
         let forced_aborts = self.drain_tasks_until(deadline).await;
         let (streams_retained, streams_unsettled) = self.drain_streams_until(deadline).await;
@@ -285,6 +319,7 @@ impl ManagedTaskRegistry {
     }
 }
 
+#[cfg(feature = "streaming")]
 fn task_admission_closed_response(reconciliation_required: bool) -> HttpResponse {
     build_response(
         Response::builder()
@@ -389,6 +424,7 @@ async fn settle_stream_custody<Out: Send + 'static, E: Send + 'static>(
     }
 }
 
+#[cfg(feature = "streaming")]
 fn task_capacity_response() -> HttpResponse {
     build_response(
         Response::builder().status(StatusCode::SERVICE_UNAVAILABLE)
@@ -403,6 +439,7 @@ fn install_request_cancellation(parts: &http::request::Parts, bus: &mut Bus) {
     }
 }
 
+#[cfg(feature = "streaming")]
 fn request_task_owner(parts: &http::request::Parts) -> Option<ManagedTaskRegistry> {
     parts
         .extensions
@@ -433,19 +470,7 @@ where
     E: Send + Sync + Serialize + DeserializeOwned + std::fmt::Debug + 'static,
     R: Send + Sync + 'static,
 {
-    let request_token = bus.cancellation_token().cloned().unwrap_or_default();
-    let execution_token = match bus.read::<ranvier_guard::TimeoutDeadline>() {
-        Some(deadline) => {
-            let remaining = deadline.remaining();
-            if remaining.is_zero() {
-                request_token.child_with_deadline(Duration::ZERO)
-            } else {
-                request_token.child_with_deadline(remaining)
-            }
-        }
-        None => request_token,
-    };
-
+    let execution_token = bus.cancellation_token().cloned().unwrap_or_default();
     let report = circuit
         .execute_cancellable(input, resources, bus, execution_token)
         .await;
@@ -522,6 +547,28 @@ where
     })
 }
 
+/// Read a request body. A length limit set by a layer answers `413`.
+async fn read_body(body: Body) -> Result<Bytes, HttpResponse> {
+    let error: BoxError = match body.collect().await {
+        Ok(collected) => return Ok(collected.to_bytes()),
+        Err(error) => error,
+    };
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error.as_ref());
+    while let Some(current) = cause {
+        if current.is::<http_body_util::LengthLimitError>() {
+            return Err(json_error_response(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "Request body is too large",
+            ));
+        }
+        cause = current.source();
+    }
+    Err(json_error_response(
+        StatusCode::BAD_REQUEST,
+        "Failed to read request body",
+    ))
+}
+
 fn skip_request_validation<T>(_input: &T) -> Result<(), HttpResponse> {
     Ok(())
 }
@@ -541,58 +588,163 @@ where
     crate::extract::validate_payload(input).map_err(extract_error_to_http_response)
 }
 
-/// Type-erased cloneable HTTP service (replaces tower::util::BoxCloneService).
-#[derive(Clone)]
-struct BoxService(
-    Arc<
-        dyn Fn(
-                Request<Incoming>,
-            )
-                -> Pin<Box<dyn Future<Output = Result<HttpResponse, Infallible>> + Send>>
-            + Send
-            + Sync,
-    >,
-);
+/// What runs around the Axon of a route. Each route takes a copy when it is
+/// registered, so later registrations do not change it.
+#[derive(Clone, Default)]
+struct RouteScope {
+    bus_injectors: Vec<BusInjector>,
+    guards: Vec<Arc<dyn GuardExec>>,
+    guard_descriptors: Vec<HttpGuardDescriptor>,
+    response_extractors: Vec<ResponseExtractorFn>,
+    body_transforms: Vec<ResponseBodyTransformFn>,
+}
 
-impl BoxService {
-    fn new<F, Fut>(f: F) -> Self
-    where
-        F: Fn(Request<Incoming>) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<HttpResponse, Infallible>> + Send + 'static,
-    {
-        Self(Arc::new(move |req| Box::pin(f(req))))
+impl RouteScope {
+    fn add_guard(
+        &mut self,
+        registration: RegisteredGuard,
+        describe: impl FnOnce(String) -> HttpGuardDescriptor,
+    ) {
+        let mut descriptor = describe(registration.label);
+        descriptor.security_scheme_hint = registration.security_scheme_hint;
+        self.guard_descriptors.push(descriptor);
+        self.bus_injectors.extend(registration.bus_injectors);
+        self.guards.push(registration.exec);
+        self.response_extractors
+            .extend(registration.response_extractor);
+        self.body_transforms
+            .extend(registration.response_body_transform);
     }
 
-    fn call(
+    /// Build the Bus of one request and run the guards.
+    ///
+    /// The `Err` response is final: a rejection, or the replay of an
+    /// idempotent request.
+    async fn enter<R>(
         &self,
-        req: Request<Incoming>,
-    ) -> Pin<Box<dyn Future<Output = Result<HttpResponse, Infallible>> + Send>> {
-        (self.0)(req)
+        parts: &http::request::Parts,
+        request_id: RequestId,
+        app: &AppContext<R>,
+    ) -> Result<Bus, HttpResponse> {
+        let mut bus = Bus::new();
+        install_request_cancellation(parts, &mut bus);
+        bus.insert_shared(request_id);
+        inject_query_params(parts, &mut bus);
+        if let Some(params) = parts.extensions.get::<PathParams>() {
+            bus.insert_shared(params.clone());
+        }
+        for injector in app.extension_injectors.iter().chain(&self.bus_injectors) {
+            injector(parts, &mut bus);
+        }
+        for guard in &self.guards {
+            if let Err(rejection) = guard.exec_guard(&mut bus).await {
+                let response = json_error_response(rejection.status, &rejection.message);
+                return Err(self.decorate(&bus, response));
+            }
+        }
+        if let Some(cached) = bus.read::<IdempotencyCachedResponse>() {
+            let mut response = build_response(
+                Response::builder().status(cached.status),
+                boxed_body(cached.body.clone()),
+            );
+            if let Some(content_type) = &cached.content_type {
+                response
+                    .headers_mut()
+                    .insert(http::header::CONTENT_TYPE, content_type.clone());
+            }
+            return Err(self.decorate(&bus, response));
+        }
+        Ok(bus)
+    }
+
+    /// Let the guards write their response headers.
+    fn decorate(&self, bus: &Bus, mut response: HttpResponse) -> HttpResponse {
+        for extractor in &self.response_extractors {
+            extractor(bus, response.headers_mut());
+        }
+        response
+    }
+
+    /// [`decorate`](Self::decorate), then hand the body to the guards that
+    /// asked for it. Without such a guard the body is not collected.
+    async fn finish(&self, bus: &Bus, response: HttpResponse) -> HttpResponse {
+        let response = self.decorate(bus, response);
+        if self.body_transforms.is_empty() {
+            return response;
+        }
+        let (parts, body) = response.into_parts();
+        let mut content = match body.collect().await {
+            Ok(collected) => collected.to_bytes(),
+            Err(never) => match never {},
+        };
+        for transform in &self.body_transforms {
+            content = transform(bus, &parts, content);
+        }
+        Response::from_parts(parts, boxed_body(content))
     }
 }
 
-impl hyper::service::Service<Request<Incoming>> for BoxService {
-    type Response = HttpResponse;
-    type Error = Infallible;
-    type Future = Pin<Box<dyn Future<Output = Result<HttpResponse, Infallible>> + Send>>;
-
-    fn call(&self, req: Request<Incoming>) -> Self::Future {
-        (self.0)(req)
-    }
+/// Build the handler of one route: guards, body, Axon, response.
+///
+/// The body is read after the guards accepted the request.
+fn axon_handler<In, Out, E, R, D, W>(
+    scope: RouteScope,
+    label: (String, String),
+    circuit: Axon<In, Out, E, R>,
+    needs_body: bool,
+    decode: D,
+    respond: W,
+) -> RouteHandler<R>
+where
+    In: Send + Sync + Serialize + DeserializeOwned + 'static,
+    Out: Send + Sync + Serialize + DeserializeOwned + 'static,
+    E: Send + Sync + Serialize + DeserializeOwned + std::fmt::Debug + 'static,
+    R: Send + Sync + 'static,
+    D: Fn(&[u8]) -> Result<In, HttpResponse> + Send + Sync + 'static,
+    W: Fn(Outcome<Out, E>) -> HttpResponse + Send + Sync + 'static,
+{
+    let route = Arc::new((scope, circuit, decode, respond));
+    let (method, path) = label;
+    Arc::new(move |parts, body, app| {
+        let route = route.clone();
+        let request_id = RequestId::of(&parts);
+        let span = tracing::info_span!(
+            "HTTPRequest",
+            ranvier.http.method = %method,
+            ranvier.http.path = %path,
+            ranvier.http.request_id = %request_id.0
+        );
+        Box::pin(
+            async move {
+                let (scope, circuit, decode, respond) = &*route;
+                let mut bus = match scope.enter(&parts, request_id, &app).await {
+                    Ok(bus) => bus,
+                    Err(response) => return response,
+                };
+                let content = if needs_body {
+                    read_body(body).await
+                } else {
+                    Ok(Bytes::new())
+                };
+                let input = match content.and_then(|content| decode(&content)) {
+                    Ok(input) => input,
+                    Err(response) => return scope.decorate(&bus, response),
+                };
+                match execute_http_axon(circuit, input, &*app.resources, &mut bus).await {
+                    Ok(outcome) => scope.finish(&bus, respond(outcome)).await,
+                    Err(response) => scope.decorate(&bus, response),
+                }
+            }
+            .instrument(span),
+        )
+    })
 }
 
-type BoxHttpService = BoxService;
-type ServiceLayer = Arc<dyn Fn(BoxHttpService) -> BoxHttpService + Send + Sync>;
 type LifecycleHook = Arc<dyn Fn() + Send + Sync>;
 type BusInjector = Arc<dyn Fn(&http::request::Parts, &mut Bus) + Send + Sync + 'static>;
-type WsSessionFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
-type WsSessionHandler<R> =
-    Arc<dyn Fn(WebSocketConnection, Arc<R>, Bus) -> WsSessionFuture + Send + Sync>;
 type HealthCheckFuture = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 type HealthCheckFn<R> = Arc<dyn Fn(Arc<R>) -> HealthCheckFuture + Send + Sync>;
 const REQUEST_ID_HEADER: &str = "x-request-id";
-const WS_UPGRADE_TOKEN: &str = "websocket";
-const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 fn should_suppress_incomplete_message_error() -> bool {
     matches!(
@@ -626,166 +778,6 @@ impl<R> Default for HealthConfig<R> {
     }
 }
 
-#[derive(Clone, Debug)]
-pub enum StaticAssetSource {
-    /// File-backed directory source.
-    ///
-    /// This is the explicit M382 path for built frontend artifacts. Embedded
-    /// asset packaging remains a follow-up candidate rather than part of the
-    /// current default surface.
-    Directory(String),
-}
-
-impl StaticAssetSource {
-    /// Serve files from a verified directory path on disk.
-    pub fn directory(path: impl Into<String>) -> Self {
-        Self::Directory(path.into())
-    }
-
-    fn as_directory(&self) -> &str {
-        match self {
-            Self::Directory(path) => path,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct StaticAssetPolicy {
-    cache_control: Option<String>,
-    enable_compression: bool,
-    directory_index: Option<String>,
-    immutable_cache: bool,
-    serve_precompressed: bool,
-    enable_range_requests: bool,
-}
-
-impl StaticAssetPolicy {
-    /// Conservative default policy for explicit static asset delivery.
-    pub fn locked_down() -> Self {
-        Self::default()
-    }
-
-    /// Legacy-compatible policy for public file-backed assets.
-    pub fn public_assets() -> Self {
-        Self::locked_down().cache_control("public, max-age=3600")
-    }
-
-    /// Default policy for SPA shell files such as `index.html`.
-    pub fn spa_shell() -> Self {
-        Self::locked_down().cache_control("no-store")
-    }
-
-    /// Override Cache-Control for responses served under this policy.
-    pub fn cache_control(mut self, cache_control: impl Into<String>) -> Self {
-        self.cache_control = Some(cache_control.into());
-        self
-    }
-
-    /// Set the default index filename for directory requests.
-    pub fn directory_index(mut self, filename: impl Into<String>) -> Self {
-        self.directory_index = Some(filename.into());
-        self
-    }
-
-    /// Apply immutable cache headers to hashed filenames.
-    pub fn immutable_cache(mut self) -> Self {
-        self.immutable_cache = true;
-        self
-    }
-
-    /// Prefer `.br` / `.gz` variants when the client accepts them.
-    pub fn serve_precompressed(mut self) -> Self {
-        self.serve_precompressed = true;
-        self
-    }
-
-    /// Enable HTTP Range request support.
-    pub fn enable_range_requests(mut self) -> Self {
-        self.enable_range_requests = true;
-        self
-    }
-
-    /// Enable gzip response compression for responses under this policy.
-    pub fn compression(mut self) -> Self {
-        self.enable_compression = true;
-        self
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct StaticShell {
-    file_path: String,
-    policy: StaticAssetPolicy,
-    excluded_prefixes: Vec<String>,
-}
-
-impl StaticShell {
-    /// Serve the given shell file for unmatched SPA deep links.
-    pub fn file(path: impl Into<String>) -> Self {
-        Self {
-            file_path: path.into(),
-            policy: StaticAssetPolicy::spa_shell(),
-            excluded_prefixes: vec!["/api".to_string(), "/events".to_string(), "/ws".to_string()],
-        }
-    }
-
-    /// Override Cache-Control for shell responses.
-    pub fn cache_control(mut self, cache_control: impl Into<String>) -> Self {
-        self.policy = self.policy.cache_control(cache_control);
-        self
-    }
-
-    /// Enable gzip compression for shell responses.
-    pub fn compression(mut self) -> Self {
-        self.policy = self.policy.compression();
-        self
-    }
-
-    /// Prevent SPA fallback from claiming paths under the given prefix.
-    pub fn exclude_prefix(mut self, prefix: impl Into<String>) -> Self {
-        self.excluded_prefixes
-            .push(normalize_route_path(prefix.into()));
-        self
-    }
-
-    fn excludes_path(&self, path: &str) -> bool {
-        self.excluded_prefixes
-            .iter()
-            .any(|prefix| path_matches_prefix(path, prefix))
-    }
-
-    fn with_policy(mut self, policy: StaticAssetPolicy) -> Self {
-        self.policy = policy;
-        self
-    }
-}
-
-#[derive(Clone)]
-struct StaticAssetsConfig {
-    mounts: Vec<StaticMount>,
-    spa_shell: Option<StaticShell>,
-    legacy_mount_policy: StaticAssetPolicy,
-    legacy_shell_policy: StaticAssetPolicy,
-}
-
-impl Default for StaticAssetsConfig {
-    fn default() -> Self {
-        Self {
-            mounts: Vec::new(),
-            spa_shell: None,
-            legacy_mount_policy: StaticAssetPolicy::default(),
-            legacy_shell_policy: StaticAssetPolicy::spa_shell(),
-        }
-    }
-}
-
-#[derive(Clone)]
-struct StaticMount {
-    route_prefix: String,
-    source: StaticAssetSource,
-    policy: StaticAssetPolicy,
-}
-
 /// TLS configuration for HTTPS serving.
 #[cfg(feature = "tls")]
 #[derive(Clone)]
@@ -807,59 +799,6 @@ struct HealthCheckReport {
     status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
-}
-
-fn timeout_middleware(timeout: Duration) -> ServiceLayer {
-    Arc::new(move |inner: BoxHttpService| {
-        BoxService::new(move |mut req: Request<Incoming>| {
-            let inner = inner.clone();
-            async move {
-                if let Some(parent) = req.extensions().get::<RequestCancellationToken>().cloned() {
-                    let deadline = parent.0.child_with_deadline(timeout);
-                    req.extensions_mut()
-                        .insert(RequestCancellationToken(deadline));
-                    inner.call(req).await
-                } else {
-                    // A service assembled outside the Ranvier dispatcher has
-                    // no execution token to cooperate with. Preserve the
-                    // legacy hard timeout for that compatibility escape hatch.
-                    match tokio::time::timeout(timeout, inner.call(req)).await {
-                        Ok(response) => response,
-                        Err(_) => Ok(build_response(
-                            Response::builder().status(StatusCode::REQUEST_TIMEOUT),
-                            boxed_body("Request Timeout"),
-                        )),
-                    }
-                }
-            }
-        })
-    })
-}
-
-fn request_id_middleware() -> ServiceLayer {
-    Arc::new(move |inner: BoxHttpService| {
-        BoxService::new(move |req: Request<Incoming>| {
-            let inner = inner.clone();
-            async move {
-                let mut req = req;
-                let request_id = req
-                    .headers()
-                    .get(REQUEST_ID_HEADER)
-                    .cloned()
-                    .unwrap_or_else(|| {
-                        http::HeaderValue::from_str(&uuid::Uuid::new_v4().to_string())
-                            .unwrap_or_else(|_| {
-                                http::HeaderValue::from_static("request-id-unavailable")
-                            })
-                    });
-                req.headers_mut()
-                    .insert(REQUEST_ID_HEADER, request_id.clone());
-                let mut response = inner.call(req).await?;
-                response.headers_mut().insert(REQUEST_ID_HEADER, request_id);
-                Ok(response)
-            }
-        })
-    })
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -980,200 +919,6 @@ impl HttpRouteDescriptor {
     }
 }
 
-/// Connection metadata injected into Bus for each accepted WebSocket session.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct WebSocketSessionContext {
-    connection_id: uuid::Uuid,
-    path: String,
-    query: Option<String>,
-}
-
-impl WebSocketSessionContext {
-    pub fn connection_id(&self) -> uuid::Uuid {
-        self.connection_id
-    }
-
-    pub fn path(&self) -> &str {
-        &self.path
-    }
-
-    pub fn query(&self) -> Option<&str> {
-        self.query.as_deref()
-    }
-}
-
-/// Logical WebSocket message model used by Ranvier EventSource/EventSink bridge.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum WebSocketEvent {
-    Text(String),
-    Binary(Vec<u8>),
-    Ping(Vec<u8>),
-    Pong(Vec<u8>),
-    Close,
-}
-
-impl WebSocketEvent {
-    pub fn text(value: impl Into<String>) -> Self {
-        Self::Text(value.into())
-    }
-
-    pub fn binary(value: impl Into<Vec<u8>>) -> Self {
-        Self::Binary(value.into())
-    }
-
-    pub fn json<T>(value: &T) -> Result<Self, serde_json::Error>
-    where
-        T: Serialize,
-    {
-        let text = serde_json::to_string(value)?;
-        Ok(Self::Text(text))
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum WebSocketError {
-    #[error("websocket wire error: {0}")]
-    Wire(#[from] WsWireError),
-    #[error("json serialization failed: {0}")]
-    JsonSerialize(#[source] serde_json::Error),
-    #[error("json deserialization failed: {0}")]
-    JsonDeserialize(#[source] serde_json::Error),
-    #[error("expected text or binary frame for json payload")]
-    NonDataFrame,
-}
-
-type WsServerStream = WebSocketStream<TokioIo<Upgraded>>;
-type WsServerSink = futures_util::stream::SplitSink<WsServerStream, WsWireMessage>;
-type WsServerSource = futures_util::stream::SplitStream<WsServerStream>;
-
-/// WebSocket connection adapter bridging wire frames and EventSource/EventSink traits.
-pub struct WebSocketConnection {
-    sink: Mutex<WsServerSink>,
-    source: Mutex<WsServerSource>,
-    session: WebSocketSessionContext,
-}
-
-impl WebSocketConnection {
-    fn new(stream: WsServerStream, session: WebSocketSessionContext) -> Self {
-        let (sink, source) = stream.split();
-        Self {
-            sink: Mutex::new(sink),
-            source: Mutex::new(source),
-            session,
-        }
-    }
-
-    pub fn session(&self) -> &WebSocketSessionContext {
-        &self.session
-    }
-
-    pub async fn send(&self, event: WebSocketEvent) -> Result<(), WebSocketError> {
-        let mut sink = self.sink.lock().await;
-        sink.send(event.into_wire_message()).await?;
-        Ok(())
-    }
-
-    pub async fn send_json<T>(&self, value: &T) -> Result<(), WebSocketError>
-    where
-        T: Serialize,
-    {
-        let event = WebSocketEvent::json(value).map_err(WebSocketError::JsonSerialize)?;
-        self.send(event).await
-    }
-
-    pub async fn next_json<T>(&mut self) -> Result<Option<T>, WebSocketError>
-    where
-        T: DeserializeOwned,
-    {
-        let Some(event) = self.recv_event().await? else {
-            return Ok(None);
-        };
-        match event {
-            WebSocketEvent::Text(text) => serde_json::from_str(&text)
-                .map(Some)
-                .map_err(WebSocketError::JsonDeserialize),
-            WebSocketEvent::Binary(bytes) => serde_json::from_slice(&bytes)
-                .map(Some)
-                .map_err(WebSocketError::JsonDeserialize),
-            _ => Err(WebSocketError::NonDataFrame),
-        }
-    }
-
-    async fn recv_event(&mut self) -> Result<Option<WebSocketEvent>, WsWireError> {
-        let mut source = self.source.lock().await;
-        while let Some(item) = source.next().await {
-            let message = item?;
-            if let Some(event) = WebSocketEvent::from_wire_message(message) {
-                return Ok(Some(event));
-            }
-        }
-        Ok(None)
-    }
-}
-
-impl WebSocketEvent {
-    fn from_wire_message(message: WsWireMessage) -> Option<Self> {
-        match message {
-            WsWireMessage::Text(value) => Some(Self::Text(value.to_string())),
-            WsWireMessage::Binary(value) => Some(Self::Binary(value.to_vec())),
-            WsWireMessage::Ping(value) => Some(Self::Ping(value.to_vec())),
-            WsWireMessage::Pong(value) => Some(Self::Pong(value.to_vec())),
-            WsWireMessage::Close(_) => Some(Self::Close),
-            WsWireMessage::Frame(_) => None,
-        }
-    }
-
-    fn into_wire_message(self) -> WsWireMessage {
-        match self {
-            Self::Text(value) => WsWireMessage::Text(value.into()),
-            Self::Binary(value) => WsWireMessage::Binary(value.into()),
-            Self::Ping(value) => WsWireMessage::Ping(value.into()),
-            Self::Pong(value) => WsWireMessage::Pong(value.into()),
-            Self::Close => WsWireMessage::Close(None),
-        }
-    }
-}
-
-#[async_trait::async_trait]
-impl EventSource<WebSocketEvent> for WebSocketConnection {
-    async fn next_event(&mut self) -> Option<WebSocketEvent> {
-        match self.recv_event().await {
-            Ok(event) => event,
-            Err(error) => {
-                tracing::warn!(ranvier.ws.error = %error, "websocket source read failed");
-                None
-            }
-        }
-    }
-}
-
-#[async_trait::async_trait]
-impl EventSink<WebSocketEvent> for WebSocketConnection {
-    type Error = WebSocketError;
-
-    async fn send_event(&self, event: WebSocketEvent) -> Result<(), Self::Error> {
-        self.send(event).await
-    }
-}
-
-#[async_trait::async_trait]
-impl EventSink<String> for WebSocketConnection {
-    type Error = WebSocketError;
-
-    async fn send_event(&self, event: String) -> Result<(), Self::Error> {
-        self.send(WebSocketEvent::Text(event)).await
-    }
-}
-
-#[async_trait::async_trait]
-impl EventSink<Vec<u8>> for WebSocketConnection {
-    type Error = WebSocketError;
-
-    async fn send_event(&self, event: Vec<u8>) -> Result<(), Self::Error> {
-        self.send(WebSocketEvent::Binary(event)).await
-    }
-}
-
 /// Parsed query string parameters extracted from the request URI.
 ///
 /// Automatically injected into the Bus by `HttpIngress` for every request.
@@ -1193,16 +938,13 @@ pub struct QueryParams {
 
 impl QueryParams {
     /// Create QueryParams from a raw query string (e.g. `"page=1&limit=20"`).
+    ///
+    /// Keys and values are percent-decoded and `+` is a space. When a key
+    /// repeats, its last value counts.
     pub fn from_query(query: &str) -> Self {
-        let values = query
-            .split('&')
-            .filter(|s| !s.is_empty())
-            .filter_map(|pair| {
-                let mut parts = pair.splitn(2, '=');
-                let key = parts.next()?.to_string();
-                let value = parts.next().unwrap_or("").to_string();
-                Some((key, value))
-            })
+        let values = serde_urlencoded::from_str::<Vec<(String, String)>>(query)
+            .unwrap_or_default()
+            .into_iter()
             .collect();
         Self { values }
     }
@@ -1359,25 +1101,33 @@ impl RoutePattern {
     }
 }
 
-/// Body bytes extracted from `Request<Incoming>` for typed route handlers.
-/// Stored in `Parts::extensions` so handlers can access the raw body.
-#[derive(Clone)]
-struct BodyBytes(Bytes);
+/// Marks a route that reads a JSON request body, with its schema if known.
+struct RequestBody {
+    schema: Option<serde_json::Value>,
+}
 
-#[derive(Clone)]
+impl RequestBody {
+    fn with_schema<T: schemars::JsonSchema>() -> Option<Self> {
+        Some(Self {
+            schema: serde_json::to_value(schemars::schema_for!(T)).ok(),
+        })
+    }
+}
+
 struct RouteEntry<R> {
     method: Method,
     pattern: RoutePattern,
     handler: RouteHandler<R>,
-    layers: Arc<Vec<ServiceLayer>>,
-    apply_global_layers: bool,
-    /// When true, the dispatch layer reads the request body and stores it
-    /// in `Parts::extensions` as `BodyBytes` before calling the handler.
-    needs_body: bool,
     /// Effective guard stack for this route in execution order.
     guard_descriptors: Vec<HttpGuardDescriptor>,
     /// JSON Schema for the request body type (from `post_typed` etc.).
     body_schema: Option<serde_json::Value>,
+}
+
+/// What answers a request that no route matches.
+enum Fallback<R> {
+    Axon(RouteHandler<R>),
+    Service(Route),
 }
 
 fn path_segments(path: &str) -> Vec<&str> {
@@ -1418,115 +1168,6 @@ fn find_matching_route<'a, R>(
     None
 }
 
-fn header_contains_token(
-    headers: &http::HeaderMap,
-    name: http::header::HeaderName,
-    token: &str,
-) -> bool {
-    headers
-        .get(name)
-        .and_then(|value| value.to_str().ok())
-        .map(|value| {
-            value
-                .split(',')
-                .any(|part| part.trim().eq_ignore_ascii_case(token))
-        })
-        .unwrap_or(false)
-}
-
-fn websocket_session_from_request<B>(req: &Request<B>) -> WebSocketSessionContext {
-    WebSocketSessionContext {
-        connection_id: uuid::Uuid::new_v4(),
-        path: req.uri().path().to_string(),
-        query: req.uri().query().map(str::to_string),
-    }
-}
-
-fn websocket_accept_key(client_key: &str) -> String {
-    let mut hasher = Sha1::new();
-    hasher.update(client_key.as_bytes());
-    hasher.update(WS_GUID.as_bytes());
-    let digest = hasher.finalize();
-    base64::engine::general_purpose::STANDARD.encode(digest)
-}
-
-fn websocket_bad_request(message: &'static str) -> HttpResponse {
-    Response::builder()
-        .status(StatusCode::BAD_REQUEST)
-        .body(
-            Full::new(Bytes::from(message))
-                .map_err(|never| match never {})
-                .boxed(),
-        )
-        .unwrap_or_else(|_| {
-            Response::new(
-                Full::new(Bytes::new())
-                    .map_err(|never| match never {})
-                    .boxed(),
-            )
-        })
-}
-
-fn websocket_upgrade_response<B>(
-    req: &mut Request<B>,
-) -> Result<(HttpResponse, hyper::upgrade::OnUpgrade), HttpResponse> {
-    if req.method() != Method::GET {
-        return Err(websocket_bad_request(
-            "WebSocket upgrade requires GET method",
-        ));
-    }
-
-    if !header_contains_token(req.headers(), http::header::CONNECTION, "upgrade") {
-        return Err(websocket_bad_request(
-            "Missing Connection: upgrade header for WebSocket",
-        ));
-    }
-
-    if !header_contains_token(req.headers(), http::header::UPGRADE, WS_UPGRADE_TOKEN) {
-        return Err(websocket_bad_request("Missing Upgrade: websocket header"));
-    }
-
-    if let Some(version) = req.headers().get("sec-websocket-version") {
-        if version != "13" {
-            return Err(websocket_bad_request(
-                "Unsupported Sec-WebSocket-Version (expected 13)",
-            ));
-        }
-    }
-
-    let Some(client_key) = req
-        .headers()
-        .get("sec-websocket-key")
-        .and_then(|value| value.to_str().ok())
-    else {
-        return Err(websocket_bad_request(
-            "Missing Sec-WebSocket-Key header for WebSocket",
-        ));
-    };
-
-    let accept_key = websocket_accept_key(client_key);
-    let on_upgrade = hyper::upgrade::on(req);
-    let response = Response::builder()
-        .status(StatusCode::SWITCHING_PROTOCOLS)
-        .header(http::header::UPGRADE, WS_UPGRADE_TOKEN)
-        .header(http::header::CONNECTION, "Upgrade")
-        .header("sec-websocket-accept", accept_key)
-        .body(
-            Full::new(Bytes::new())
-                .map_err(|never| match never {})
-                .boxed(),
-        )
-        .unwrap_or_else(|_| {
-            Response::new(
-                Full::new(Bytes::new())
-                    .map_err(|never| match never {})
-                    .boxed(),
-            )
-        });
-
-    Ok((response, on_upgrade))
-}
-
 /// HTTP Ingress Circuit Builder.
 ///
 /// Wires HTTP inputs to Ranvier Circuits. This is NOT a web server—it's a circuit wiring tool.
@@ -1537,10 +1178,10 @@ pub struct HttpIngress<R = ()> {
     addr: Option<String>,
     /// Routes: (Method, RoutePattern, Handler)
     routes: Vec<RouteEntry<R>>,
-    /// Fallback circuit for unmatched routes
-    fallback: Option<RouteHandler<R>>,
-    /// Global middleware layers (LIFO execution on request path).
-    layers: Vec<ServiceLayer>,
+    /// What answers unmatched requests.
+    fallback: Option<Fallback<R>>,
+    /// Layers in the order they were added; the last one is the outermost.
+    layers: Vec<LayerFn>,
     /// Lifecycle callback invoked after listener bind succeeds.
     on_start: Option<LifecycleHook>,
     /// Lifecycle callback invoked when graceful shutdown finishes.
@@ -1549,18 +1190,14 @@ pub struct HttpIngress<R = ()> {
     on_stream_retained: Option<StreamRetainedHook>,
     /// Maximum time to wait for in-flight requests to drain.
     graceful_shutdown_timeout: Duration,
-    /// Shared maximum tracked SSE/WebSocket task reservations.
+    /// Shared maximum tracked SSE task reservations.
     managed_task_capacity: usize,
-    /// Request-context to Bus injection hooks executed before each circuit run.
-    bus_injectors: Vec<BusInjector>,
-    /// Static asset serving configuration (serve_dir + SPA fallback).
-    static_assets: StaticAssetsConfig,
+    /// Injectors for every route, from `bus_from_extension`.
+    extension_injectors: Vec<BusInjector>,
+    /// Injectors and guards of the current registration scope.
+    scope: RouteScope,
     /// Built-in health endpoint configuration.
     health: HealthConfig<R>,
-    #[cfg(feature = "http3")]
-    http3_config: Option<crate::http3::Http3Config>,
-    #[cfg(feature = "http3")]
-    alt_svc_h3_port: Option<u16>,
     /// TLS configuration (feature-gated: `tls`)
     #[cfg(feature = "tls")]
     tls_config: Option<TlsAcceptorConfig>,
@@ -1568,17 +1205,6 @@ pub struct HttpIngress<R = ()> {
     active_intervention: bool,
     /// Optional policy registry for hot-reloads
     policy_registry: Option<ranvier_core::policy::PolicyRegistry>,
-    /// Guard executors registered via `guard()`.
-    guard_execs: Vec<Arc<dyn GuardExec>>,
-    /// Guard metadata in execution order for the current registration scope.
-    guard_descriptors: Vec<HttpGuardDescriptor>,
-    /// Response extractors from guard registrations.
-    guard_response_extractors: Vec<ResponseExtractorFn>,
-    /// Response body transforms from guard registrations (e.g., compression).
-    guard_body_transforms: Vec<ResponseBodyTransformFn>,
-    /// CORS preflight configuration from guards that handle preflight.
-    preflight_config: Option<PreflightConfig>,
-    _phantom: std::marker::PhantomData<R>,
 }
 
 impl<R> HttpIngress<R>
@@ -1598,27 +1224,17 @@ where
             on_stream_retained: None,
             graceful_shutdown_timeout: Duration::from_secs(30),
             managed_task_capacity: DEFAULT_MANAGED_TASK_CAPACITY,
-            bus_injectors: Vec::new(),
-            static_assets: StaticAssetsConfig::default(),
+            extension_injectors: Vec::new(),
+            scope: RouteScope::default(),
             health: HealthConfig::default(),
             #[cfg(feature = "tls")]
             tls_config: None,
-            #[cfg(feature = "http3")]
-            http3_config: None,
-            #[cfg(feature = "http3")]
-            alt_svc_h3_port: None,
             active_intervention: false,
             policy_registry: None,
-            guard_execs: Vec::new(),
-            guard_descriptors: Vec::new(),
-            guard_response_extractors: Vec::new(),
-            guard_body_transforms: Vec::new(),
-            preflight_config: None,
-            _phantom: std::marker::PhantomData,
         }
     }
 
-    /// Set the maximum live managed SSE/WebSocket task slots for this service.
+    /// Set the maximum live managed SSE task slots for this service.
     ///
     /// Default: 1024. Reservations are shared across service clones and count
     /// initialization slots as well as active producers/sessions. Zero rejects
@@ -1719,18 +1335,95 @@ where
 
     // ── Middleware Layers ──────────────────────────────────────────────────
 
-    /// Add built-in timeout middleware that returns `408 Request Timeout`
-    /// when the inner service call exceeds `timeout`.
-    pub fn timeout_layer(mut self, timeout: Duration) -> Self {
-        self.layers.push(timeout_middleware(timeout));
+    /// Wrap the whole service in a tower layer.
+    ///
+    /// A layer sees every request: routes, health endpoints, the fallback and
+    /// paths nothing matches. The layer added last is the outermost one, so it
+    /// sees the request first; inside a `tower::ServiceBuilder` the order reads
+    /// top to bottom. Layers run before the Bus exists; use
+    /// [`bus_from_extension`](Self::bus_from_extension) to hand a value on.
+    ///
+    /// An `Err` from a layer becomes a `500` response. A layer that is
+    /// configured wrongly panics when the service is assembled, at the start of
+    /// [`run`](Self::run), not in this call.
+    ///
+    /// Two layers need care:
+    ///
+    /// - Time limits: `tower_http::timeout::TimeoutLayer` drops the running
+    ///   Axon, so nothing reports where it stopped. Use
+    ///   [`timeout_layer`](Self::timeout_layer) for the limit and the
+    ///   `tower-http` one only as a longer, outer safety net.
+    /// - `tower_http::trace::TraceLayer`: add it with its own `layer` call.
+    ///   Its response body has no default value, which `CorsLayer` and
+    ///   `TimeoutLayer` need when they wrap it inside one `ServiceBuilder`.
+    ///
+    /// # Example
+    ///
+    /// ```rust,ignore
+    /// use tower::ServiceBuilder;
+    /// use tower_http::{compression::CompressionLayer, cors::CorsLayer, trace::TraceLayer};
+    ///
+    /// Ranvier::http()
+    ///     .get("/api/orders", orders)
+    ///     .layer(
+    ///         ServiceBuilder::new()
+    ///             .layer(CorsLayer::permissive())
+    ///             .layer(CompressionLayer::new()),
+    ///     )
+    ///     .layer(TraceLayer::new_for_http())
+    /// ```
+    pub fn layer<L, B>(mut self, layer: L) -> Self
+    where
+        L: tower_layer::Layer<Route> + Send + Sync + 'static,
+        L::Service: tower_service::Service<Request<Body>, Response = Response<B>>
+            + Clone
+            + Send
+            + Sync
+            + 'static,
+        <L::Service as tower_service::Service<Request<Body>>>::Error: Into<BoxError>,
+        <L::Service as tower_service::Service<Request<Body>>>::Future: Send + 'static,
+        B: http_body::Body<Data = Bytes> + Send + 'static,
+        B::Error: Into<BoxError>,
+    {
+        self.layers.push(erase_layer(layer));
         self
     }
 
-    /// Add built-in request-id middleware.
+    /// Give every request a deadline and stop its Axon cooperatively.
     ///
-    /// Ensures `x-request-id` exists on request and response headers.
-    pub fn request_id_layer(mut self) -> Self {
-        self.layers.push(request_id_middleware());
+    /// At the deadline the running Axon is cancelled and still reports where it
+    /// stopped: `408 Request Timeout`, or `409 Conflict` with
+    /// `reconciliation_required` when a step may have taken effect.
+    pub fn timeout_layer(mut self, timeout: Duration) -> Self {
+        self.layers.push(Box::new(move |inner| {
+            Route::from_fn(move |mut request| {
+                let extensions = request.extensions_mut();
+                if let Some(parent) = extensions.get::<RequestCancellationToken>() {
+                    let deadline = parent.0.child_with_deadline(timeout);
+                    extensions.insert(RequestCancellationToken(deadline));
+                }
+                inner.run(request)
+            })
+        }));
+        self
+    }
+
+    /// Copy a request extension into the Bus of every route.
+    ///
+    /// This is the bridge from tower layers to Transitions: a layer inserts a
+    /// `T` into the request extensions, and Transitions read it from the Bus.
+    /// Requests without a `T` get none. Unlike
+    /// [`bus_injector`](Self::bus_injector) it also applies to routes that were
+    /// registered before this call.
+    pub fn bus_from_extension<T>(mut self) -> Self
+    where
+        T: Clone + Send + Sync + 'static,
+    {
+        self.extension_injectors.push(Arc::new(|parts, bus| {
+            if let Some(value) = parts.extensions.get::<T>() {
+                bus.insert_shared(value.clone());
+            }
+        }));
         self
     }
 
@@ -1742,23 +1435,7 @@ where
     where
         F: Fn(&http::request::Parts, &mut Bus) + Send + Sync + 'static,
     {
-        self.bus_injectors.push(Arc::new(injector));
-        self
-    }
-
-    /// Enable htmx header integration.
-    ///
-    /// Registers a Bus injector that extracts htmx request headers
-    /// (`HX-Request`, `HX-Target`, `HX-Trigger`, `HX-Current-URL`, `HX-Boosted`)
-    /// and a response extractor that applies `HxResponseHeaders` from the Bus.
-    ///
-    /// Requires the `htmx` feature flag.
-    #[cfg(feature = "htmx")]
-    pub fn htmx_support(mut self) -> Self {
-        self.bus_injectors
-            .push(Arc::new(crate::htmx::inject_htmx_headers));
-        self.guard_response_extractors
-            .push(Arc::new(crate::htmx::extract_htmx_response_headers));
+        self.scope.bus_injectors.push(Arc::new(injector));
         self
     }
 
@@ -1772,54 +1449,17 @@ where
     /// # Example
     ///
     /// ```rust,ignore
-    /// use ranvier_guard::{CorsGuard, CorsConfig, SecurityHeadersGuard, SecurityPolicy};
+    /// use ranvier_http::guard::AuthGuard;
     ///
     /// Ranvier::http()
-    ///     .guard(CorsGuard::new(CorsConfig::default()))
-    ///     .guard(SecurityHeadersGuard::new(SecurityPolicy::default()))
+    ///     .guard(AuthGuard::<()>::bearer(vec!["secret".into()]))
     ///     .get("/api/data", data_circuit)
     ///     .run(())
     ///     .await
     /// ```
     pub fn guard(mut self, guard: impl GuardIntegration) -> Self {
-        let registration = register_guard(guard);
-        for injector in registration.bus_injectors {
-            self.bus_injectors.push(injector);
-        }
-        let guard_label = registered_guard_label(&registration.exec);
-        let security_scheme_hint = registered_guard_security_scheme_hint(&registration.exec);
-        self.guard_execs.push(registration.exec);
-        let descriptor = if let Some(security_scheme_hint) = security_scheme_hint {
-            HttpGuardDescriptor::global(guard_label).with_security_scheme_hint(security_scheme_hint)
-        } else {
-            HttpGuardDescriptor::global(guard_label)
-        };
-        self.guard_descriptors.push(descriptor);
-        if let Some(extractor) = registration.response_extractor {
-            self.guard_response_extractors.push(extractor);
-        }
-        if let Some(transform) = registration.response_body_transform {
-            self.guard_body_transforms.push(transform);
-        }
-        if registration.handles_preflight {
-            if let Some(config) = registration.preflight_config {
-                self.preflight_config = Some(config);
-            }
-        }
-        self
-    }
-
-    /// Configure HTTP/3 QUIC support.
-    #[cfg(feature = "http3")]
-    pub fn enable_http3(mut self, config: crate::http3::Http3Config) -> Self {
-        self.http3_config = Some(config);
-        self
-    }
-
-    /// Automatically injects the `Alt-Svc` header into responses to signal HTTP/3 availability.
-    #[cfg(feature = "http3")]
-    pub fn alt_svc_h3(mut self, port: u16) -> Self {
-        self.alt_svc_h3_port = Some(port);
+        self.scope
+            .add_guard(register_guard(guard), HttpGuardDescriptor::global);
         self
     }
 
@@ -1850,278 +1490,6 @@ where
         }
 
         descriptors
-    }
-
-    // ── Static Assets ────────────────────────────────────────────────────
-
-    /// Mount an explicit static asset source under a path prefix.
-    ///
-    /// Prefer this API over [`serve_dir`](Self::serve_dir) when you want the
-    /// source and policy to be visible in code. The current default surface is
-    /// intentionally file-backed; embedded asset packaging is deferred.
-    pub fn serve_assets(
-        mut self,
-        route_prefix: impl Into<String>,
-        source: StaticAssetSource,
-        policy: StaticAssetPolicy,
-    ) -> Self {
-        self.static_assets.mounts.push(StaticMount {
-            route_prefix: normalize_route_path(route_prefix.into()),
-            source,
-            policy,
-        });
-        self
-    }
-
-    /// Configure the file-backed shell served for unmatched SPA deep links.
-    ///
-    /// Prefer this API over [`spa_fallback`](Self::spa_fallback) when you want
-    /// the shell path and its delivery policy to be explicit.
-    pub fn serve_spa_shell(mut self, shell: StaticShell) -> Self {
-        self.static_assets.spa_shell = Some(shell);
-        self
-    }
-
-    /// Mount a static directory under a path prefix.
-    ///
-    /// Compatibility shim over [`serve_assets`](Self::serve_assets) with
-    /// [`StaticAssetSource::directory`] and the legacy public-assets policy.
-    ///
-    /// Example: `.serve_dir("/static", "./public")`.
-    pub fn serve_dir(
-        mut self,
-        route_prefix: impl Into<String>,
-        directory: impl Into<String>,
-    ) -> Self {
-        if self
-            .static_assets
-            .legacy_mount_policy
-            .cache_control
-            .is_none()
-        {
-            self.static_assets.legacy_mount_policy.cache_control =
-                Some("public, max-age=3600".to_string());
-        }
-        let policy = self.static_assets.legacy_mount_policy.clone();
-        self.serve_assets(
-            route_prefix,
-            StaticAssetSource::directory(directory.into()),
-            policy,
-        )
-    }
-
-    /// Configure SPA fallback file for unmatched GET/HEAD routes.
-    ///
-    /// Compatibility shim over [`serve_spa_shell`](Self::serve_spa_shell).
-    ///
-    /// Example: `.spa_fallback("./public/index.html")`.
-    pub fn spa_fallback(self, file_path: impl Into<String>) -> Self {
-        let shell = StaticShell::file(file_path.into())
-            .with_policy(self.static_assets.legacy_shell_policy.clone());
-        self.serve_spa_shell(shell)
-    }
-
-    /// Override default Cache-Control for static responses.
-    pub fn static_cache_control(mut self, cache_control: impl Into<String>) -> Self {
-        let cache_control = cache_control.into();
-        self.static_assets.legacy_mount_policy.cache_control = Some(cache_control.clone());
-        self.static_assets.legacy_shell_policy.cache_control = Some(cache_control.clone());
-        for mount in &mut self.static_assets.mounts {
-            mount.policy.cache_control = Some(cache_control.clone());
-        }
-        if let Some(shell) = &mut self.static_assets.spa_shell {
-            shell.policy.cache_control = Some(cache_control);
-        }
-        self
-    }
-
-    /// Set the default index filename for directory requests.
-    ///
-    /// When a request path ends with `/` or matches a directory, the server
-    /// appends this filename and attempts to serve the result.
-    ///
-    /// Example: `.directory_index("index.html")` causes `/static/` to serve
-    /// `/static/index.html`.
-    pub fn directory_index(mut self, filename: impl Into<String>) -> Self {
-        let filename = filename.into();
-        self.static_assets.legacy_mount_policy.directory_index = Some(filename.clone());
-        for mount in &mut self.static_assets.mounts {
-            mount.policy.directory_index = Some(filename.clone());
-        }
-        self
-    }
-
-    /// Enable immutable cache headers for hashed static filenames.
-    ///
-    /// Files matching the pattern `name.HASH.ext` (where HASH is 6+ hex chars)
-    /// receive `Cache-Control: public, max-age=31536000, immutable`.
-    pub fn immutable_cache(mut self) -> Self {
-        self.static_assets.legacy_mount_policy.immutable_cache = true;
-        for mount in &mut self.static_assets.mounts {
-            mount.policy.immutable_cache = true;
-        }
-        self
-    }
-
-    /// Serve pre-compressed static file variants (`.br`, `.gz`).
-    ///
-    /// When enabled, the server checks for Brotli (`.br`) and gzip (`.gz`)
-    /// variants of requested files, serving them with the appropriate
-    /// `Content-Encoding` header. Priority: `.br` > `.gz` > original.
-    pub fn serve_precompressed(mut self) -> Self {
-        self.static_assets.legacy_mount_policy.serve_precompressed = true;
-        for mount in &mut self.static_assets.mounts {
-            mount.policy.serve_precompressed = true;
-        }
-        self
-    }
-
-    /// Enable HTTP Range request support for static file serving.
-    ///
-    /// When enabled, the server responds with `Accept-Ranges: bytes` and
-    /// handles `Range: bytes=X-Y` requests with `206 Partial Content`.
-    pub fn enable_range_requests(mut self) -> Self {
-        self.static_assets.legacy_mount_policy.enable_range_requests = true;
-        for mount in &mut self.static_assets.mounts {
-            mount.policy.enable_range_requests = true;
-        }
-        self
-    }
-
-    /// Enable gzip response compression for static assets.
-    pub fn compression_layer(mut self) -> Self {
-        self.static_assets.legacy_mount_policy.enable_compression = true;
-        self.static_assets.legacy_shell_policy.enable_compression = true;
-        for mount in &mut self.static_assets.mounts {
-            mount.policy.enable_compression = true;
-        }
-        if let Some(shell) = &mut self.static_assets.spa_shell {
-            shell.policy.enable_compression = true;
-        }
-        self
-    }
-
-    // ── WebSocket ─────────────────────────────────────────────────────────
-
-    /// Register a WebSocket upgrade endpoint and session handler.
-    ///
-    /// The handler receives:
-    /// 1) a `WebSocketConnection` implementing `EventSource`/`EventSink`,
-    /// 2) shared resources (`Arc<R>`),
-    /// 3) a connection-scoped `Bus` with request injectors + `WebSocketSessionContext`.
-    pub fn ws<H, Fut>(mut self, path: impl Into<String>, handler: H) -> Self
-    where
-        H: Fn(WebSocketConnection, Arc<R>, Bus) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = ()> + Send + 'static,
-    {
-        let path_str: String = path.into();
-        let ws_handler: WsSessionHandler<R> = Arc::new(move |connection, resources, bus| {
-            Box::pin(handler(connection, resources, bus))
-        });
-        let bus_injectors = Arc::new(self.bus_injectors.clone());
-        let ws_guard_execs = Arc::new(self.guard_execs.clone());
-        let path_for_pattern = path_str.clone();
-        let path_for_handler = path_str;
-
-        let route_handler: RouteHandler<R> =
-            Arc::new(move |parts: http::request::Parts, res: &R| {
-                let ws_handler = ws_handler.clone();
-                let bus_injectors = bus_injectors.clone();
-                let ws_guard_execs = ws_guard_execs.clone();
-                let resources = Arc::new(res.clone());
-                let path = path_for_handler.clone();
-
-                Box::pin(async move {
-                    let request_id = uuid::Uuid::new_v4().to_string();
-                    let span = tracing::info_span!(
-                        "WebSocketUpgrade",
-                        ranvier.ws.path = %path,
-                        ranvier.ws.request_id = %request_id
-                    );
-
-                    async move {
-                        let mut bus = Bus::new();
-                        install_request_cancellation(&parts, &mut bus);
-                        let task_reservation = match request_task_owner(&parts) {
-                            Some(owner) => match owner.reserve().await {
-                                Ok(reservation) => Some(reservation),
-                                Err(TaskReservationError::Closed) => {
-                                    return task_admission_closed_response(false);
-                                }
-                                Err(TaskReservationError::Capacity) => {
-                                    return task_capacity_response();
-                                }
-                            },
-                            None => None,
-                        };
-                        inject_query_params(&parts, &mut bus);
-                        for injector in bus_injectors.iter() {
-                            injector(&parts, &mut bus);
-                        }
-                        for guard_exec in ws_guard_execs.iter() {
-                            if let Err(rejection) = guard_exec.exec_guard(&mut bus).await {
-                                return json_error_response(rejection.status, &rejection.message);
-                            }
-                        }
-
-                        // Reconstruct a dummy Request for WebSocket extraction
-                        let mut req = Request::from_parts(parts, ());
-                        let session = websocket_session_from_request(&req);
-                        bus.insert(session.clone());
-
-                        let (response, on_upgrade) = match websocket_upgrade_response(&mut req) {
-                            Ok(result) => result,
-                            Err(error_response) => return error_response,
-                        };
-
-                        let session_task = async move {
-                            match on_upgrade.await {
-                                Ok(upgraded) => {
-                                    let stream = WebSocketStream::from_raw_socket(
-                                        TokioIo::new(upgraded),
-                                        tokio_tungstenite::tungstenite::protocol::Role::Server,
-                                        None,
-                                    )
-                                    .await;
-                                    let connection = WebSocketConnection::new(stream, session);
-                                    ws_handler(connection, resources, bus).await;
-                                }
-                                Err(error) => {
-                                    tracing::warn!(
-                                        ranvier.ws.path = %path,
-                                        ranvier.ws.error = %error,
-                                        "websocket upgrade failed"
-                                    );
-                                }
-                            }
-                        };
-                        if let Some(reservation) = task_reservation {
-                            if reservation.start(session_task).is_err() {
-                                return task_admission_closed_response(true);
-                            }
-                        } else {
-                            tokio::spawn(session_task);
-                        }
-
-                        response
-                    }
-                    .instrument(span)
-                    .await
-                }) as Pin<Box<dyn Future<Output = HttpResponse> + Send>>
-            });
-
-        self.routes.push(RouteEntry {
-            method: Method::GET,
-            pattern: RoutePattern::parse(&path_for_pattern),
-            handler: route_handler,
-            layers: Arc::new(Vec::new()),
-            apply_global_layers: true,
-            needs_body: false,
-            guard_descriptors: self.guard_descriptors.clone(),
-            body_schema: None,
-        });
-
-        self
     }
 
     // ── Health & Readiness ────────────────────────────────────────────────
@@ -2204,15 +1572,10 @@ where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
-        self.route_method_with_error(method, path, circuit, |error| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Error: {:?}", error),
-            )
-                .into_response()
-        })
+        self.add_route(method, path, circuit, None, |_| Ok(()), outcome_to_response)
     }
 
+    /// Register a route with a custom mapping from the Axon's error to a response.
     pub fn route_method_with_error<Out, E, H>(
         self,
         method: Method,
@@ -2225,137 +1588,58 @@ where
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
         H: Fn(&E) -> HttpResponse + Send + Sync + 'static,
     {
-        self.route_method_with_error_and_layers(
+        self.add_route(
             method,
             path,
             circuit,
-            error_handler,
-            Arc::new(Vec::new()),
-            true,
+            None,
+            |_| Ok(()),
+            move |outcome| outcome_to_response_with_error(outcome, |error| error_handler(error)),
         )
     }
 
-    fn route_method_with_error_and_layers<Out, E, H>(
+    /// Register one route in the current scope. With a `body` the request body
+    /// is read and passed to `decode`.
+    fn add_route<In, Out, E, D, W>(
         mut self,
         method: Method,
         path: impl Into<String>,
-        circuit: Axon<(), Out, E, R>,
-        error_handler: H,
-        route_layers: Arc<Vec<ServiceLayer>>,
-        apply_global_layers: bool,
+        circuit: Axon<In, Out, E, R>,
+        body: Option<RequestBody>,
+        decode: D,
+        respond: W,
     ) -> Self
     where
-        Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
-        E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
-        H: Fn(&E) -> HttpResponse + Send + Sync + 'static,
+        In: Send + Sync + Serialize + DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + DeserializeOwned + 'static,
+        E: Send + Sync + Serialize + DeserializeOwned + std::fmt::Debug + 'static,
+        D: Fn(&[u8]) -> Result<In, HttpResponse> + Send + Sync + 'static,
+        W: Fn(Outcome<Out, E>) -> HttpResponse + Send + Sync + 'static,
     {
-        let path_str: String = path.into();
-        let circuit = Arc::new(circuit);
-        let error_handler = Arc::new(error_handler);
-        let route_bus_injectors = Arc::new(self.bus_injectors.clone());
-        let route_guard_execs = Arc::new(self.guard_execs.clone());
-        let route_response_extractors = Arc::new(self.guard_response_extractors.clone());
-        let route_body_transforms = Arc::new(self.guard_body_transforms.clone());
-        let path_for_pattern = path_str.clone();
-        let path_for_handler = path_str;
-        let method_for_pattern = method.clone();
-        let method_for_handler = method;
-
-        let handler: RouteHandler<R> = Arc::new(move |parts: http::request::Parts, res: &R| {
-            let circuit = circuit.clone();
-            let error_handler = error_handler.clone();
-            let route_bus_injectors = route_bus_injectors.clone();
-            let route_guard_execs = route_guard_execs.clone();
-            let route_response_extractors = route_response_extractors.clone();
-            let route_body_transforms = route_body_transforms.clone();
-            let res = res.clone();
-            let path = path_for_handler.clone();
-            let method = method_for_handler.clone();
-
-            Box::pin(async move {
-                let request_id = uuid::Uuid::new_v4().to_string();
-                let span = tracing::info_span!(
-                    "HTTPRequest",
-                    ranvier.http.method = %method,
-                    ranvier.http.path = %path,
-                    ranvier.http.request_id = %request_id
-                );
-
-                async move {
-                    let mut bus = Bus::new();
-                    install_request_cancellation(&parts, &mut bus);
-                    inject_query_params(&parts, &mut bus);
-                    for injector in route_bus_injectors.iter() {
-                        injector(&parts, &mut bus);
-                    }
-                    for guard_exec in route_guard_execs.iter() {
-                        if let Err(rejection) = guard_exec.exec_guard(&mut bus).await {
-                            let mut response =
-                                json_error_response(rejection.status, &rejection.message);
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    }
-                    // Idempotency cache hit → skip circuit
-                    if let Some(cached) = bus.read::<ranvier_guard::IdempotencyCachedResponse>() {
-                        let mut response = build_response(
-                            Response::builder()
-                                .status(StatusCode::OK)
-                                .header("content-type", "application/json"),
-                            boxed_body(cached.body.clone()),
-                        );
-                        for extractor in route_response_extractors.iter() {
-                            extractor(&bus, response.headers_mut());
-                        }
-                        return response;
-                    }
-                    let result = match execute_http_axon(&circuit, (), &res, &mut bus).await {
-                        Ok(result) => result,
-                        Err(mut response) => {
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    };
-                    let mut response =
-                        outcome_to_response_with_error(result, |error| error_handler(error));
-                    for extractor in route_response_extractors.iter() {
-                        extractor(&bus, response.headers_mut());
-                    }
-                    if !route_body_transforms.is_empty() {
-                        response =
-                            apply_body_transforms(response, &bus, &route_body_transforms).await;
-                    }
-                    response
-                }
-                .instrument(span)
-                .await
-            }) as Pin<Box<dyn Future<Output = HttpResponse> + Send>>
-        });
-
+        let path = path.into();
+        let handler = axon_handler(
+            self.scope.clone(),
+            (method.to_string(), path.clone()),
+            circuit,
+            body.is_some(),
+            decode,
+            respond,
+        );
         self.routes.push(RouteEntry {
-            method: method_for_pattern,
-            pattern: RoutePattern::parse(&path_for_pattern),
+            method,
+            pattern: RoutePattern::parse(&path),
             handler,
-            layers: route_layers,
-            apply_global_layers,
-            needs_body: false,
-            guard_descriptors: self.guard_descriptors.clone(),
-            body_schema: None,
+            guard_descriptors: self.scope.guard_descriptors.clone(),
+            body_schema: body.and_then(|body| body.schema),
         });
         self
     }
 
-    /// Internal: register a typed-body route. The dispatch layer reads the request
-    /// body into `BodyBytes` in `Parts::extensions`; this handler deserializes it
-    /// as `T` and passes it as the Axon input.
+    /// Internal: register a typed-body route.
     ///
     /// `T: JsonSchema` enables automatic OpenAPI request body schema generation.
     fn route_method_typed<T, Out, E>(
-        mut self,
+        self,
         method: Method,
         path: impl Into<String>,
         circuit: Axon<T, Out, E, R>,
@@ -2370,133 +1654,14 @@ where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
-        let body_schema = serde_json::to_value(schemars::schema_for!(T)).ok();
-        let path_str: String = path.into();
-        let circuit = Arc::new(circuit);
-        let route_bus_injectors = Arc::new(self.bus_injectors.clone());
-        let route_guard_execs = Arc::new(self.guard_execs.clone());
-        let route_response_extractors = Arc::new(self.guard_response_extractors.clone());
-        let route_body_transforms = Arc::new(self.guard_body_transforms.clone());
-        let path_for_pattern = path_str.clone();
-        let path_for_handler = path_str;
-        let method_for_pattern = method.clone();
-        let method_for_handler = method;
-
-        let handler: RouteHandler<R> = Arc::new(move |parts: http::request::Parts, res: &R| {
-            let circuit = circuit.clone();
-            let route_bus_injectors = route_bus_injectors.clone();
-            let route_guard_execs = route_guard_execs.clone();
-            let route_response_extractors = route_response_extractors.clone();
-            let route_body_transforms = route_body_transforms.clone();
-            let res = res.clone();
-            let path = path_for_handler.clone();
-            let method = method_for_handler.clone();
-
-            Box::pin(async move {
-                let request_id = uuid::Uuid::new_v4().to_string();
-                let span = tracing::info_span!(
-                    "HTTPRequest",
-                    ranvier.http.method = %method,
-                    ranvier.http.path = %path,
-                    ranvier.http.request_id = %request_id
-                );
-
-                async move {
-                    // Extract body bytes from extensions (set by dispatch layer)
-                    let body_bytes = parts
-                        .extensions
-                        .get::<BodyBytes>()
-                        .map(|b| b.0.clone())
-                        .unwrap_or_default();
-
-                    // Deserialize the body as T
-                    let input: T = match serde_json::from_slice(&body_bytes) {
-                        Ok(v) => v,
-                        Err(e) => {
-                            return json_error_response(
-                                StatusCode::BAD_REQUEST,
-                                format!("Invalid request body: {}", e),
-                            );
-                        }
-                    };
-
-                    let mut bus = Bus::new();
-                    install_request_cancellation(&parts, &mut bus);
-                    inject_query_params(&parts, &mut bus);
-                    for injector in route_bus_injectors.iter() {
-                        injector(&parts, &mut bus);
-                    }
-                    for guard_exec in route_guard_execs.iter() {
-                        if let Err(rejection) = guard_exec.exec_guard(&mut bus).await {
-                            let mut response =
-                                json_error_response(rejection.status, &rejection.message);
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    }
-                    // Idempotency cache hit → skip circuit
-                    if let Some(cached) = bus.read::<ranvier_guard::IdempotencyCachedResponse>() {
-                        let mut response = build_response(
-                            Response::builder()
-                                .status(StatusCode::OK)
-                                .header("content-type", "application/json"),
-                            boxed_body(cached.body.clone()),
-                        );
-                        for extractor in route_response_extractors.iter() {
-                            extractor(&bus, response.headers_mut());
-                        }
-                        return response;
-                    }
-                    let result = match execute_http_axon(&circuit, input, &res, &mut bus).await {
-                        Ok(result) => result,
-                        Err(mut response) => {
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    };
-                    let mut response = outcome_to_response_with_error(result, |error| {
-                        if cfg!(debug_assertions) {
-                            (
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                format!("Error: {:?}", error),
-                            )
-                                .into_response()
-                        } else {
-                            json_error_response(
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                "Internal server error",
-                            )
-                        }
-                    });
-                    for extractor in route_response_extractors.iter() {
-                        extractor(&bus, response.headers_mut());
-                    }
-                    if !route_body_transforms.is_empty() {
-                        response =
-                            apply_body_transforms(response, &bus, &route_body_transforms).await;
-                    }
-                    response
-                }
-                .instrument(span)
-                .await
-            }) as Pin<Box<dyn Future<Output = HttpResponse> + Send>>
-        });
-
-        self.routes.push(RouteEntry {
-            method: method_for_pattern,
-            pattern: RoutePattern::parse(&path_for_pattern),
-            handler,
-            layers: Arc::new(Vec::new()),
-            apply_global_layers: true,
-            needs_body: true,
-            guard_descriptors: self.guard_descriptors.clone(),
-            body_schema,
-        });
-        self
+        self.add_route(
+            method,
+            path,
+            circuit,
+            RequestBody::with_schema::<T>(),
+            parse_json_body,
+            outcome_to_response,
+        )
     }
 
     pub fn get<Out, E>(self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
@@ -2602,7 +1767,7 @@ where
     /// and does not generate an OpenAPI request body schema.
     /// Use `post_json`/`put_json`/`patch_json` for public access.
     fn route_method_json<T, Out, E>(
-        mut self,
+        self,
         method: Method,
         path: impl Into<String>,
         circuit: Axon<T, Out, E, R>,
@@ -2612,129 +1777,14 @@ where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
-        let path_str: String = path.into();
-        let circuit = Arc::new(circuit);
-        let route_bus_injectors = Arc::new(self.bus_injectors.clone());
-        let route_guard_execs = Arc::new(self.guard_execs.clone());
-        let route_response_extractors = Arc::new(self.guard_response_extractors.clone());
-        let route_body_transforms = Arc::new(self.guard_body_transforms.clone());
-        let path_for_pattern = path_str.clone();
-        let path_for_handler = path_str;
-        let method_for_pattern = method.clone();
-        let method_for_handler = method;
-
-        let handler: RouteHandler<R> = Arc::new(move |parts: http::request::Parts, res: &R| {
-            let circuit = circuit.clone();
-            let route_bus_injectors = route_bus_injectors.clone();
-            let route_guard_execs = route_guard_execs.clone();
-            let route_response_extractors = route_response_extractors.clone();
-            let route_body_transforms = route_body_transforms.clone();
-            let res = res.clone();
-            let path = path_for_handler.clone();
-            let method = method_for_handler.clone();
-
-            Box::pin(async move {
-                let request_id = uuid::Uuid::new_v4().to_string();
-                let span = tracing::info_span!(
-                    "HTTPRequest",
-                    ranvier.http.method = %method,
-                    ranvier.http.path = %path,
-                    ranvier.http.request_id = %request_id
-                );
-
-                async move {
-                    let body_bytes = parts
-                        .extensions
-                        .get::<BodyBytes>()
-                        .map(|b| b.0.clone())
-                        .unwrap_or_default();
-
-                    let input: T = match serde_json::from_slice(&body_bytes) {
-                        Ok(v) => v,
-                        Err(e) => {
-                            return json_error_response(
-                                StatusCode::BAD_REQUEST,
-                                format!("Invalid request body: {}", e),
-                            );
-                        }
-                    };
-
-                    let mut bus = Bus::new();
-                    install_request_cancellation(&parts, &mut bus);
-                    inject_query_params(&parts, &mut bus);
-                    for injector in route_bus_injectors.iter() {
-                        injector(&parts, &mut bus);
-                    }
-                    for guard_exec in route_guard_execs.iter() {
-                        if let Err(rejection) = guard_exec.exec_guard(&mut bus).await {
-                            let mut response =
-                                json_error_response(rejection.status, &rejection.message);
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    }
-                    if let Some(cached) = bus.read::<ranvier_guard::IdempotencyCachedResponse>() {
-                        let mut response = build_response(
-                            Response::builder()
-                                .status(StatusCode::OK)
-                                .header("content-type", "application/json"),
-                            boxed_body(cached.body.clone()),
-                        );
-                        for extractor in route_response_extractors.iter() {
-                            extractor(&bus, response.headers_mut());
-                        }
-                        return response;
-                    }
-                    let result = match execute_http_axon(&circuit, input, &res, &mut bus).await {
-                        Ok(result) => result,
-                        Err(mut response) => {
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    };
-                    let mut response = outcome_to_response_with_error(result, |error| {
-                        if cfg!(debug_assertions) {
-                            (
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                format!("Error: {:?}", error),
-                            )
-                                .into_response()
-                        } else {
-                            json_error_response(
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                "Internal server error",
-                            )
-                        }
-                    });
-                    for extractor in route_response_extractors.iter() {
-                        extractor(&bus, response.headers_mut());
-                    }
-                    if !route_body_transforms.is_empty() {
-                        response =
-                            apply_body_transforms(response, &bus, &route_body_transforms).await;
-                    }
-                    response
-                }
-                .instrument(span)
-                .await
-            }) as Pin<Box<dyn Future<Output = HttpResponse> + Send>>
-        });
-
-        self.routes.push(RouteEntry {
-            method: method_for_pattern,
-            pattern: RoutePattern::parse(&path_for_pattern),
-            handler,
-            layers: Arc::new(Vec::new()),
-            apply_global_layers: true,
-            needs_body: true,
-            guard_descriptors: self.guard_descriptors.clone(),
-            body_schema: None,
-        });
-        self
+        self.add_route(
+            method,
+            path,
+            circuit,
+            Some(RequestBody { schema: None }),
+            parse_json_body,
+            outcome_to_response,
+        )
     }
 
     /// Register a POST route with JSON body deserialization — **no `JsonSchema` required**.
@@ -2814,10 +1864,10 @@ where
 
     /// Internal: register a bodiless route with JSON auto-serialization.
     ///
-    /// Unlike `route_method_with_error_and_layers`, the `Out` type does NOT need
+    /// Unlike `route_method_with_error`, the `Out` type does NOT need
     /// `IntoResponse` — only `Serialize`. The framework serializes `Out` as JSON.
     fn route_method_json_out<Out, E>(
-        mut self,
+        self,
         method: Method,
         path: impl Into<String>,
         circuit: Axon<(), Out, E, R>,
@@ -2826,100 +1876,14 @@ where
         Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
-        let path_str: String = path.into();
-        let circuit = Arc::new(circuit);
-        let route_bus_injectors = Arc::new(self.bus_injectors.clone());
-        let route_guard_execs = Arc::new(self.guard_execs.clone());
-        let route_response_extractors = Arc::new(self.guard_response_extractors.clone());
-        let route_body_transforms = Arc::new(self.guard_body_transforms.clone());
-        let path_for_pattern = path_str.clone();
-        let path_for_handler = path_str;
-        let method_for_pattern = method.clone();
-        let method_for_handler = method;
-
-        let handler: RouteHandler<R> = Arc::new(move |parts: http::request::Parts, res: &R| {
-            let circuit = circuit.clone();
-            let route_bus_injectors = route_bus_injectors.clone();
-            let route_guard_execs = route_guard_execs.clone();
-            let route_response_extractors = route_response_extractors.clone();
-            let route_body_transforms = route_body_transforms.clone();
-            let res = res.clone();
-            let path = path_for_handler.clone();
-            let method = method_for_handler.clone();
-
-            Box::pin(async move {
-                let request_id = uuid::Uuid::new_v4().to_string();
-                let span = tracing::info_span!(
-                    "HTTPRequest",
-                    ranvier.http.method = %method,
-                    ranvier.http.path = %path,
-                    ranvier.http.request_id = %request_id
-                );
-
-                async move {
-                    let mut bus = Bus::new();
-                    install_request_cancellation(&parts, &mut bus);
-                    inject_query_params(&parts, &mut bus);
-                    for injector in route_bus_injectors.iter() {
-                        injector(&parts, &mut bus);
-                    }
-                    for guard_exec in route_guard_execs.iter() {
-                        if let Err(rejection) = guard_exec.exec_guard(&mut bus).await {
-                            let mut response =
-                                json_error_response(rejection.status, &rejection.message);
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    }
-                    if let Some(cached) = bus.read::<ranvier_guard::IdempotencyCachedResponse>() {
-                        let mut response = build_response(
-                            Response::builder()
-                                .status(StatusCode::OK)
-                                .header("content-type", "application/json"),
-                            boxed_body(cached.body.clone()),
-                        );
-                        for extractor in route_response_extractors.iter() {
-                            extractor(&bus, response.headers_mut());
-                        }
-                        return response;
-                    }
-                    let result = match execute_http_axon(&circuit, (), &res, &mut bus).await {
-                        Ok(result) => result,
-                        Err(mut response) => {
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    };
-                    let mut response = outcome_to_json_response(result);
-                    for extractor in route_response_extractors.iter() {
-                        extractor(&bus, response.headers_mut());
-                    }
-                    if !route_body_transforms.is_empty() {
-                        response =
-                            apply_body_transforms(response, &bus, &route_body_transforms).await;
-                    }
-                    response
-                }
-                .instrument(span)
-                .await
-            }) as Pin<Box<dyn Future<Output = HttpResponse> + Send>>
-        });
-
-        self.routes.push(RouteEntry {
-            method: method_for_pattern,
-            pattern: RoutePattern::parse(&path_for_pattern),
-            handler,
-            layers: Arc::new(Vec::new()),
-            apply_global_layers: true,
-            needs_body: false,
-            guard_descriptors: self.guard_descriptors.clone(),
-            body_schema: None,
-        });
-        self
+        self.add_route(
+            method,
+            path,
+            circuit,
+            None,
+            |_| Ok(()),
+            outcome_to_json_response,
+        )
     }
 
     /// Internal: register a typed-body route with JSON auto-serialization.
@@ -2927,7 +1891,7 @@ where
     /// Combines typed body deserialization (like `route_method_typed`) with
     /// JSON output serialization (like `route_method_json_out`).
     fn route_method_typed_json_out_with_validation<T, Out, E, V>(
-        mut self,
+        self,
         method: Method,
         path: impl Into<String>,
         circuit: Axon<T, Out, E, R>,
@@ -2939,121 +1903,18 @@ where
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
         V: Fn(&T) -> Result<(), HttpResponse> + Send + Sync + 'static,
     {
-        let body_schema = serde_json::to_value(schemars::schema_for!(T)).ok();
-        let path_str: String = path.into();
-        let circuit = Arc::new(circuit);
-        let validate = Arc::new(validate);
-        let route_bus_injectors = Arc::new(self.bus_injectors.clone());
-        let route_guard_execs = Arc::new(self.guard_execs.clone());
-        let route_response_extractors = Arc::new(self.guard_response_extractors.clone());
-        let route_body_transforms = Arc::new(self.guard_body_transforms.clone());
-        let path_for_pattern = path_str.clone();
-        let path_for_handler = path_str;
-        let method_for_pattern = method.clone();
-        let method_for_handler = method;
-
-        let handler: RouteHandler<R> = Arc::new(move |parts: http::request::Parts, res: &R| {
-            let circuit = circuit.clone();
-            let validate = validate.clone();
-            let route_bus_injectors = route_bus_injectors.clone();
-            let route_guard_execs = route_guard_execs.clone();
-            let route_response_extractors = route_response_extractors.clone();
-            let route_body_transforms = route_body_transforms.clone();
-            let res = res.clone();
-            let path = path_for_handler.clone();
-            let method = method_for_handler.clone();
-
-            Box::pin(async move {
-                let request_id = uuid::Uuid::new_v4().to_string();
-                let span = tracing::info_span!(
-                    "HTTPRequest",
-                    ranvier.http.method = %method,
-                    ranvier.http.path = %path,
-                    ranvier.http.request_id = %request_id
-                );
-
-                async move {
-                    let body_bytes = parts
-                        .extensions
-                        .get::<BodyBytes>()
-                        .map(|b| b.0.clone())
-                        .unwrap_or_default();
-
-                    let input: T = match parse_json_body(&body_bytes) {
-                        Ok(v) => v,
-                        Err(response) => return response,
-                    };
-
-                    let mut bus = Bus::new();
-                    install_request_cancellation(&parts, &mut bus);
-                    inject_query_params(&parts, &mut bus);
-                    for injector in route_bus_injectors.iter() {
-                        injector(&parts, &mut bus);
-                    }
-                    for guard_exec in route_guard_execs.iter() {
-                        if let Err(rejection) = guard_exec.exec_guard(&mut bus).await {
-                            let mut response =
-                                json_error_response(rejection.status, &rejection.message);
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    }
-                    if let Err(response) = validate(&input) {
-                        let mut response = response;
-                        for extractor in route_response_extractors.iter() {
-                            extractor(&bus, response.headers_mut());
-                        }
-                        return response;
-                    }
-                    if let Some(cached) = bus.read::<ranvier_guard::IdempotencyCachedResponse>() {
-                        let mut response = build_response(
-                            Response::builder()
-                                .status(StatusCode::OK)
-                                .header("content-type", "application/json"),
-                            boxed_body(cached.body.clone()),
-                        );
-                        for extractor in route_response_extractors.iter() {
-                            extractor(&bus, response.headers_mut());
-                        }
-                        return response;
-                    }
-                    let result = match execute_http_axon(&circuit, input, &res, &mut bus).await {
-                        Ok(result) => result,
-                        Err(mut response) => {
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    };
-                    let mut response = outcome_to_json_response(result);
-                    for extractor in route_response_extractors.iter() {
-                        extractor(&bus, response.headers_mut());
-                    }
-                    if !route_body_transforms.is_empty() {
-                        response =
-                            apply_body_transforms(response, &bus, &route_body_transforms).await;
-                    }
-                    response
-                }
-                .instrument(span)
-                .await
-            }) as Pin<Box<dyn Future<Output = HttpResponse> + Send>>
-        });
-
-        self.routes.push(RouteEntry {
-            method: method_for_pattern,
-            pattern: RoutePattern::parse(&path_for_pattern),
-            handler,
-            layers: Arc::new(Vec::new()),
-            apply_global_layers: true,
-            needs_body: true,
-            guard_descriptors: self.guard_descriptors.clone(),
-            body_schema,
-        });
-        self
+        self.add_route(
+            method,
+            path,
+            circuit,
+            RequestBody::with_schema::<T>(),
+            move |content| {
+                let input = parse_json_body(content)?;
+                validate(&input)?;
+                Ok(input)
+            },
+            outcome_to_json_response,
+        )
     }
 
     fn route_method_typed_json_out<T, Out, E>(
@@ -3187,29 +2048,13 @@ where
     ///     )
     /// ```
     pub fn group(self, prefix: &str, f: impl FnOnce(RouteGroup<R>) -> RouteGroup<R>) -> Self {
-        let saved_injectors_len = self.bus_injectors.len();
-        let saved_execs_len = self.guard_execs.len();
-        let saved_guard_descriptors_len = self.guard_descriptors.len();
-        let saved_extractors_len = self.guard_response_extractors.len();
-        let saved_transforms_len = self.guard_body_transforms.len();
-
-        let group = RouteGroup {
+        let saved_scope = self.scope.clone();
+        let group = f(RouteGroup {
             ingress: self,
             prefix: prefix.to_string(),
-        };
-        let group = f(group);
+        });
         let mut ingress = group.ingress;
-
-        ingress.bus_injectors.truncate(saved_injectors_len);
-        ingress.guard_execs.truncate(saved_execs_len);
-        ingress
-            .guard_descriptors
-            .truncate(saved_guard_descriptors_len);
-        ingress
-            .guard_response_extractors
-            .truncate(saved_extractors_len);
-        ingress.guard_body_transforms.truncate(saved_transforms_len);
-
+        ingress.scope = saved_scope;
         ingress
     }
 
@@ -3491,31 +2336,24 @@ where
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let path_str: String = path.into();
-        let circuit = Arc::new(circuit);
-        let route_bus_injectors = Arc::new(self.bus_injectors.clone());
-        let route_guard_execs = Arc::new(self.guard_execs.clone());
-        let route_response_extractors = Arc::new(self.guard_response_extractors.clone());
+        let route = Arc::new((self.scope.clone(), circuit));
         let path_for_pattern = path_str.clone();
         let path_for_handler = path_str;
         let method_for_pattern = method.clone();
         let method_for_handler = method;
 
-        let handler: RouteHandler<R> = Arc::new(move |parts: http::request::Parts, res: &R| {
-            let circuit = circuit.clone();
-            let route_bus_injectors = route_bus_injectors.clone();
-            let route_guard_execs = route_guard_execs.clone();
-            let route_response_extractors = route_response_extractors.clone();
-            let res = res.clone();
+        let handler: RouteHandler<R> = Arc::new(move |parts, body, app| {
+            let route = route.clone();
             let path = path_for_handler.clone();
             let method = method_for_handler.clone();
 
             Box::pin(async move {
-                let request_id = uuid::Uuid::new_v4().to_string();
+                let request_id = RequestId::of(&parts);
                 let span = tracing::info_span!(
                     "SSERequest",
                     ranvier.http.method = %method,
                     ranvier.http.path = %path,
-                    ranvier.http.request_id = %request_id
+                    ranvier.http.request_id = %request_id.0
                 );
 
                 async move {
@@ -3542,65 +2380,33 @@ where
                         Err(_) => return task_admission_closed_response(false),
                     };
 
-                    // Parse typed body if needed
-                    let input: T = if needs_body {
-                        let body_bytes = parts
-                            .extensions
-                            .get::<BodyBytes>()
-                            .map(|b| b.0.clone())
-                            .unwrap_or_default();
-
-                        match serde_json::from_slice(&body_bytes) {
-                            Ok(v) => v,
-                            Err(e) => {
-                                return json_error_response(
-                                    StatusCode::BAD_REQUEST,
-                                    format!("Invalid request body: {}", e),
-                                );
-                            }
-                        }
-                    } else {
-                        // For non-typed routes, T must be ()
-                        // This is safe because post_sse uses T=()
-                        match serde_json::from_str("null") {
-                            Ok(v) => v,
-                            Err(_) => {
-                                return json_error_response(
-                                    StatusCode::INTERNAL_SERVER_ERROR,
-                                    "Internal: failed to construct default input",
-                                );
-                            }
-                        }
+                    let (scope, circuit) = &*route;
+                    let bus = match scope.enter(&parts, request_id, &app).await {
+                        Ok(bus) => bus,
+                        Err(response) => return response,
                     };
-
-                    let mut bus = Bus::new();
-                    install_request_cancellation(&parts, &mut bus);
-                    inject_query_params(&parts, &mut bus);
-                    for injector in route_bus_injectors.iter() {
-                        injector(&parts, &mut bus);
-                    }
-                    for guard_exec in route_guard_execs.iter() {
-                        if let Err(rejection) = guard_exec.exec_guard(&mut bus).await {
-                            let mut response = json_error_response(rejection.status, &rejection.message);
-                            for extractor in route_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    }
-
+                    // Untyped routes have `T = ()`, which is JSON `null`.
+                    let content = if needs_body {
+                        read_body(body).await
+                    } else {
+                        Ok(Bytes::from_static(b"null"))
+                    };
+                    let input: T = match content.and_then(|content| parse_json_body(&content)) {
+                        Ok(input) => input,
+                        Err(response) => return scope.decorate(&bus, response),
+                    };
 
                     // Guards wrote their response values into the Bus; read them
                     // now, because the supervised stream takes ownership of it.
                     let mut extracted_headers = http::HeaderMap::new();
-                    for extractor in route_response_extractors.iter() {
+                    for extractor in &scope.response_extractors {
                         extractor(&bus, &mut extracted_headers);
                     }
                     // The supervisor owns prefix, initializer, producer and Saga
                     // cleanup under the request's cancellation owner.
                     let request_token = bus.cancellation_token().cloned().unwrap_or_default();
                     let (ticket, context) = match stream_reservation.with_context(|| {
-                        ranvier_runtime::streaming_axon::OwnedStreamContext::try_new(Arc::new(res), bus)
+                        ranvier_runtime::streaming_axon::OwnedStreamContext::try_new(app.resources.clone(), bus)
                     }) {
                         Ok(pair) => pair,
                         Err(_) => {
@@ -3610,7 +2416,7 @@ where
                             );
                         }
                     };
-                    let prepared = match ticket.prepare(&circuit, context, input, SSE_CLEANUP_GRACE, None) {
+                    let prepared = match ticket.prepare(circuit, context, input, SSE_CLEANUP_GRACE, None) {
                         Ok(prepared) => prepared,
                         Err(ranvier_runtime::streaming_supervisor::StreamPrepareError::Staging(rejected)) => {
                             let _ = rejected
@@ -3800,10 +2606,7 @@ where
             method: method_for_pattern,
             pattern: RoutePattern::parse(&path_for_pattern),
             handler,
-            layers: Arc::new(Vec::new()),
-            apply_global_layers: true,
-            needs_body,
-            guard_descriptors: self.guard_descriptors.clone(),
+            guard_descriptors: self.scope.guard_descriptors.clone(),
             body_schema: None,
         });
         self
@@ -3811,9 +2614,7 @@ where
 
     // ── Per-Route Guard API ─────────────────────────────────────────────
 
-    /// Internal: apply extra `RegisteredGuard`s, register a route, then restore
-    /// the global guard state. The route handler captures the combined
-    /// (global + per-route) guard state via `Arc::clone` at registration time.
+    /// Internal: register one route with extra guards after those in scope.
     fn route_method_with_extra_guards<Out, E>(
         mut self,
         method: Method,
@@ -3825,48 +2626,17 @@ where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
-        // Save current guard state lengths
-        let saved_injectors = self.bus_injectors.len();
-        let saved_execs = self.guard_execs.len();
-        let saved_guard_descriptors = self.guard_descriptors.len();
-        let saved_extractors = self.guard_response_extractors.len();
-        let saved_transforms = self.guard_body_transforms.len();
-        let route_path: String = path.into();
-
-        // Apply per-route guards
+        let saved_scope = self.scope.clone();
+        let path: String = path.into();
         for registration in extra_guards {
-            for injector in registration.bus_injectors {
-                self.bus_injectors.push(injector);
-            }
-            let guard_label = registered_guard_label(&registration.exec);
-            let security_scheme_hint = registered_guard_security_scheme_hint(&registration.exec);
-            self.guard_execs.push(registration.exec);
-            let descriptor = if let Some(security_scheme_hint) = security_scheme_hint {
-                HttpGuardDescriptor::route(guard_label, route_path.clone())
-                    .with_security_scheme_hint(security_scheme_hint)
-            } else {
-                HttpGuardDescriptor::route(guard_label, route_path.clone())
-            };
-            self.guard_descriptors.push(descriptor);
-            if let Some(extractor) = registration.response_extractor {
-                self.guard_response_extractors.push(extractor);
-            }
-            if let Some(transform) = registration.response_body_transform {
-                self.guard_body_transforms.push(transform);
-            }
+            let route_path = path.clone();
+            self.scope.add_guard(registration, |label| {
+                HttpGuardDescriptor::route(label, route_path)
+            });
         }
-
-        // Register route (clones current guard state into Arc)
-        self = self.route_method(method, route_path, circuit);
-
-        // Restore global guard state
-        self.bus_injectors.truncate(saved_injectors);
-        self.guard_execs.truncate(saved_execs);
-        self.guard_descriptors.truncate(saved_guard_descriptors);
-        self.guard_response_extractors.truncate(saved_extractors);
-        self.guard_body_transforms.truncate(saved_transforms);
-
-        self
+        let mut ingress = self.route_method(method, path, circuit);
+        ingress.scope = saved_scope;
+        ingress
     }
 
     /// Register a GET route with additional per-route Guards.
@@ -3878,12 +2648,12 @@ where
     ///
     /// ```rust,ignore
     /// use ranvier_http::guards;
-    /// use ranvier_guard::prelude::*;
+    /// use ranvier_http::guard::{AuthGuard, IdempotencyGuard};
     ///
     /// Ranvier::http()
-    ///     .guard(AccessLogGuard::new())  // global
+    ///     .guard(AuthGuard::<()>::custom(verify_jwt))  // global
     ///     .get_with_guards("/api/admin", admin_circuit, guards![
-    ///         AuthGuard::bearer(vec!["admin-token".into()]),
+    ///         AuthGuard::<()>::bearer(vec!["admin-token".into()]),
     ///     ])
     /// ```
     pub fn get_with_guards<Out, E>(
@@ -3902,20 +2672,19 @@ where
     /// Register a POST route with additional per-route Guards.
     ///
     /// Per-route Guards are combined with global Guards for this route only.
-    /// Ideal for applying `ContentTypeGuard` and `IdempotencyGuard` to
-    /// write endpoints without affecting read endpoints.
+    /// Ideal for applying `IdempotencyGuard` to write endpoints without
+    /// affecting read endpoints.
     ///
     /// # Example
     ///
     /// ```rust,ignore
     /// use ranvier_http::guards;
-    /// use ranvier_guard::prelude::*;
+    /// use ranvier_http::guard::{AuthGuard, IdempotencyGuard};
     ///
     /// Ranvier::http()
-    ///     .guard(AccessLogGuard::new())  // global
+    ///     .guard(AuthGuard::<()>::custom(verify_jwt))  // global
     ///     .post_with_guards("/api/orders", order_circuit, guards![
-    ///         ContentTypeGuard::json(),
-    ///         IdempotencyGuard::ttl_5min(),
+    ///         IdempotencyGuard::<()>::ttl_5min(),
     ///     ])
     ///     .get("/api/orders", list_circuit)  // no extra guards
     /// ```
@@ -3989,81 +2758,54 @@ where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
-        let circuit = Arc::new(circuit);
-        let fallback_bus_injectors = Arc::new(self.bus_injectors.clone());
-        let fallback_guard_execs = Arc::new(self.guard_execs.clone());
-        let fallback_response_extractors = Arc::new(self.guard_response_extractors.clone());
-        let fallback_body_transforms = Arc::new(self.guard_body_transforms.clone());
+        self.fallback = Some(Fallback::Axon(axon_handler(
+            self.scope.clone(),
+            ("FALLBACK".to_string(), "*".to_string()),
+            circuit,
+            false,
+            |_| Ok(()),
+            |outcome| {
+                let mut response = match outcome {
+                    Outcome::Next(output) => output.into_response(),
+                    _ => boxed_not_found(),
+                };
+                *response.status_mut() = StatusCode::NOT_FOUND;
+                response
+            },
+        )));
+        self
+    }
 
-        let handler: RouteHandler<R> = Arc::new(move |parts: http::request::Parts, res: &R| {
-            let circuit = circuit.clone();
-            let fallback_bus_injectors = fallback_bus_injectors.clone();
-            let fallback_guard_execs = fallback_guard_execs.clone();
-            let fallback_response_extractors = fallback_response_extractors.clone();
-            let fallback_body_transforms = fallback_body_transforms.clone();
-            let res = res.clone();
-            Box::pin(async move {
-                let request_id = uuid::Uuid::new_v4().to_string();
-                let span = tracing::info_span!(
-                    "HTTPRequest",
-                    ranvier.http.method = "FALLBACK",
-                    ranvier.http.request_id = %request_id
-                );
-
-                async move {
-                    let mut bus = Bus::new();
-                    install_request_cancellation(&parts, &mut bus);
-                    inject_query_params(&parts, &mut bus);
-                    for injector in fallback_bus_injectors.iter() {
-                        injector(&parts, &mut bus);
-                    }
-                    for guard_exec in fallback_guard_execs.iter() {
-                        if let Err(rejection) = guard_exec.exec_guard(&mut bus).await {
-                            let mut response =
-                                json_error_response(rejection.status, &rejection.message);
-                            for extractor in fallback_response_extractors.iter() {
-                                extractor(&bus, response.headers_mut());
-                            }
-                            return response;
-                        }
-                    }
-                    let result: ranvier_core::Outcome<Out, E> =
-                        match execute_http_axon(&circuit, (), &res, &mut bus).await {
-                            Ok(result) => result,
-                            Err(mut response) => {
-                                for extractor in fallback_response_extractors.iter() {
-                                    extractor(&bus, response.headers_mut());
-                                }
-                                return response;
-                            }
-                        };
-
-                    let mut response = match result {
-                        Outcome::Next(output) => {
-                            let mut response = output.into_response();
-                            *response.status_mut() = StatusCode::NOT_FOUND;
-                            response
-                        }
-                        _ => build_response(
-                            Response::builder().status(StatusCode::NOT_FOUND),
-                            boxed_body("Not Found"),
-                        ),
-                    };
-                    for extractor in fallback_response_extractors.iter() {
-                        extractor(&bus, response.headers_mut());
-                    }
-                    if !fallback_body_transforms.is_empty() {
-                        response =
-                            apply_body_transforms(response, &bus, &fallback_body_transforms).await;
-                    }
-                    response
-                }
-                .instrument(span)
-                .await
-            }) as Pin<Box<dyn Future<Output = HttpResponse> + Send>>
-        });
-
-        self.fallback = Some(handler);
+    /// Hand unmatched requests to a tower service, such as static files.
+    ///
+    /// It replaces an Axon set with [`fallback`](Self::fallback), and the other
+    /// way round: the last one set counts. The service gets every request that
+    /// no route or health endpoint matches, whatever the method; keep a prefix
+    /// such as `/api` out of a single-page-app fallback in the service itself.
+    /// Guards do not run for it.
+    ///
+    /// # Example
+    ///
+    /// ```rust,ignore
+    /// use tower_http::services::{ServeDir, ServeFile};
+    ///
+    /// Ranvier::http()
+    ///     .get("/api/orders", orders)
+    ///     .fallback_service(ServeDir::new("dist").fallback(ServeFile::new("dist/index.html")))
+    /// ```
+    pub fn fallback_service<S, B>(mut self, service: S) -> Self
+    where
+        S: tower_service::Service<Request<Body>, Response = Response<B>>
+            + Clone
+            + Send
+            + Sync
+            + 'static,
+        S::Error: Into<BoxError>,
+        S::Future: Send + 'static,
+        B: http_body::Body<Data = Bytes> + Send + 'static,
+        B::Error: Into<BoxError>,
+    {
+        self.fallback = Some(Fallback::Service(Route::from_service(service)));
         self
     }
 
@@ -4132,7 +2874,7 @@ where
     }
 
     async fn run_with_shutdown_signal_and_token<S>(
-        self,
+        mut self,
         resources: R,
         shutdown_signal: S,
         root_cancellation: CancellationToken,
@@ -4141,76 +2883,19 @@ where
     where
         S: Future<Output = ()> + Send,
     {
-        let addr_str = self.addr.as_deref().unwrap_or("127.0.0.1:3000");
-        let addr: SocketAddr = addr_str.parse()?;
-
-        let mut raw_routes = self.routes;
-        if self.active_intervention {
-            let handler: RouteHandler<R> = Arc::new(|_parts, _res| {
-                Box::pin(async move {
-                    build_response(
-                        Response::builder().status(StatusCode::OK),
-                        boxed_body("Intervention accepted"),
-                    )
-                }) as Pin<Box<dyn Future<Output = HttpResponse> + Send>>
-            });
-
-            raw_routes.push(RouteEntry {
-                method: Method::POST,
-                pattern: RoutePattern::parse("/_system/intervene/force_resume"),
-                handler,
-                layers: Arc::new(Vec::new()),
-                apply_global_layers: true,
-                needs_body: false,
-                guard_descriptors: self.guard_descriptors.clone(),
-                body_schema: None,
-            });
-        }
-
-        if let Some(registry) = self.policy_registry.clone() {
-            let handler: RouteHandler<R> = Arc::new(move |_parts, _res| {
-                let _registry = registry.clone();
-                Box::pin(async move {
-                    // This is a simplified reload endpoint.
-                    // In a real implementation, it would parse JSON from the body.
-                    // For now, we provide the infrastructure.
-                    build_response(
-                        Response::builder().status(StatusCode::OK),
-                        boxed_body("Policy registry active"),
-                    )
-                }) as Pin<Box<dyn Future<Output = HttpResponse> + Send>>
-            });
-
-            raw_routes.push(RouteEntry {
-                method: Method::POST,
-                pattern: RoutePattern::parse("/_system/policy/reload"),
-                handler,
-                layers: Arc::new(Vec::new()),
-                apply_global_layers: true,
-                needs_body: false,
-                guard_descriptors: self.guard_descriptors.clone(),
-                body_schema: None,
-            });
-        }
-        let routes = Arc::new(raw_routes);
-        let fallback = self.fallback;
-        let layers = Arc::new(self.layers);
-        let health = Arc::new(self.health);
-        let static_assets = Arc::new(self.static_assets);
-        let preflight_config = Arc::new(self.preflight_config);
-        let on_start = self.on_start;
-        let on_shutdown = self.on_shutdown;
+        let addr: SocketAddr = self.addr.as_deref().unwrap_or("127.0.0.1:3000").parse()?;
+        let on_start = self.on_start.take();
+        let on_shutdown = self.on_shutdown.take();
         let graceful_shutdown_timeout = self.graceful_shutdown_timeout;
-        let managed_task_capacity = self.managed_task_capacity;
-        #[cfg(feature = "streaming")]
-        let on_stream_retained = self.on_stream_retained.clone();
-        let resources = Arc::new(resources);
+        #[cfg(feature = "tls")]
+        let tls_config = self.tls_config.take();
+        let service = self.into_raw_service_with_cancellation(resources, root_cancellation.clone());
 
         let listener = TcpListener::bind(addr).await?;
 
         // Build optional TLS acceptor
         #[cfg(feature = "tls")]
-        let tls_acceptor = if let Some(ref tls_cfg) = self.tls_config {
+        let tls_acceptor = if let Some(tls_cfg) = tls_config {
             let acceptor = build_tls_acceptor(&tls_cfg.cert_path, &tls_cfg.key_path)?;
             tracing::info!("Ranvier HTTP Ingress listening on https://{}", addr);
             Some(acceptor)
@@ -4227,9 +2912,6 @@ where
 
         tokio::pin!(shutdown_signal);
         let mut connections = tokio::task::JoinSet::new();
-        let task_registry = ManagedTaskRegistry::with_limit(managed_task_capacity);
-        #[cfg(feature = "streaming")]
-        let task_registry = task_registry.with_stream_retained(on_stream_retained);
 
         loop {
             tokio::select! {
@@ -4243,92 +2925,20 @@ where
                 accept_result = listener.accept() => {
                     let (stream, _) = accept_result?;
 
-                    let routes = routes.clone();
-                    let fallback = fallback.clone();
-                    let resources = resources.clone();
-                    let layers = layers.clone();
-                    let health = health.clone();
-                    let static_assets = static_assets.clone();
-                    let preflight_config = preflight_config.clone();
-                    let connection_cancellation = root_cancellation.clone();
-                    let connection_tasks = task_registry.clone();
-                    #[cfg(feature = "http3")]
-                    let alt_svc_h3_port = self.alt_svc_h3_port;
-
+                    let service = service.clone();
                     #[cfg(feature = "tls")]
                     let tls_acceptor = tls_acceptor.clone();
 
                     connections.spawn(async move {
-                        let service_cancellation = connection_cancellation.clone();
-                        let service = build_http_service(
-                            routes,
-                            fallback,
-                            resources,
-                            layers,
-                            health,
-                            static_assets,
-                            preflight_config,
-                            service_cancellation,
-                            connection_tasks,
-                            #[cfg(feature = "http3")] alt_svc_h3_port,
-                        );
-
                         #[cfg(feature = "tls")]
                         if let Some(acceptor) = tls_acceptor {
                             match acceptor.accept(stream).await {
-                                Ok(tls_stream) => {
-                                    let io = TokioIo::new(tls_stream);
-                                    let connection = http1::Builder::new()
-                                        .serve_connection(io, service)
-                                        .with_upgrades();
-                                    tokio::pin!(connection);
-                                    let result = tokio::select! {
-                                        biased;
-                                        result = &mut connection => result,
-                                        _ = connection_cancellation.cancelled() => {
-                                            connection.as_mut().graceful_shutdown();
-                                            connection.await
-                                        }
-                                    };
-                                    if let Err(err) = result {
-                                        if err.is_incomplete_message() && should_suppress_incomplete_message_error() {
-                                            tracing::debug!("TLS connection closed before full request body was received: {:?}", err);
-                                        } else if err.is_incomplete_message() {
-                                            tracing::warn!("TLS connection closed before full request body was received: {:?}", err);
-                                        } else {
-                                            tracing::error!("Error serving TLS connection: {:?}", err);
-                                        }
-                                    }
-                                }
-                                Err(err) => {
-                                    tracing::warn!("TLS handshake failed: {:?}", err);
-                                }
+                                Ok(stream) => serve_connection(stream, service).await,
+                                Err(err) => tracing::warn!("TLS handshake failed: {:?}", err),
                             }
                             return;
                         }
-
-                        let io = TokioIo::new(stream);
-                        let connection = http1::Builder::new()
-                            .serve_connection(io, service)
-                            .with_upgrades();
-                        tokio::pin!(connection);
-                        let result = tokio::select! {
-                            biased;
-                            result = &mut connection => result,
-                            _ = connection_cancellation.cancelled() => {
-                                connection.as_mut().graceful_shutdown();
-                                connection.await
-                            }
-                        };
-                        if let Err(err) = result {
-                            if err.is_incomplete_message() && should_suppress_incomplete_message_error() {
-                                tracing::debug!("Connection closed before full request body was received: {:?}", err);
-                            } else if err.is_incomplete_message() {
-                                tracing::warn!("Connection closed before full request body was received: {:?}", err);
-                            } else {
-                                tracing::error!("Error serving connection: {:?}", err);
-                            }
-                        }
+                        serve_connection(stream, service).await;
                     });
                 }
                 Some(join_result) = connections.join_next(), if !connections.is_empty() => {
@@ -4344,7 +2954,7 @@ where
             .unwrap_or_else(tokio::time::Instant::now);
         let _connections_timed_out =
             drain_connections_until(&mut connections, drain_deadline).await;
-        let task_report = task_registry.drain_until(drain_deadline).await;
+        let task_report = service.task_registry.drain_until(drain_deadline).await;
         if task_report.forced_aborts > 0 {
             tracing::warn!(
                 forced_aborts = task_report.forced_aborts,
@@ -4352,7 +2962,7 @@ where
             );
         }
 
-        drop(resources);
+        drop(service);
         if let Some(callback) = on_shutdown.as_ref() {
             callback();
         }
@@ -4375,30 +2985,56 @@ where
     /// let raw_service = ingress.into_raw_service();
     /// // Use raw_service with existing Hyper infrastructure
     /// ```
-    pub fn into_raw_service(self, resources: R) -> RawIngressService<R> {
-        let routes = Arc::new(self.routes);
-        let fallback = self.fallback;
-        let layers = Arc::new(self.layers);
-        let health = Arc::new(self.health);
-        let static_assets = Arc::new(self.static_assets);
-        let preflight_config = Arc::new(self.preflight_config);
-        let resources = Arc::new(resources);
+    pub fn into_raw_service(mut self, resources: R) -> RawIngressService<R> {
+        self.add_system_routes();
+        let task_registry = ManagedTaskRegistry::with_limit(self.managed_task_capacity);
+        #[cfg(feature = "streaming")]
+        let task_registry = task_registry.with_stream_retained(self.on_stream_retained);
+
+        let dispatcher = Arc::new(Dispatcher {
+            routes: self.routes,
+            fallback: self.fallback,
+            health: self.health,
+            app: Arc::new(AppContext {
+                resources: Arc::new(resources),
+                extension_injectors: self.extension_injectors,
+            }),
+        });
+        let service = Route::from_fn(move |request| {
+            let dispatcher = dispatcher.clone();
+            Box::pin(async move { Ok(dispatcher.dispatch(request).await) })
+        });
 
         RawIngressService {
-            routes,
-            fallback,
-            layers,
-            health,
-            static_assets,
-            preflight_config,
-            resources,
+            service: self
+                .layers
+                .into_iter()
+                .fold(service, |inner, layer| layer(inner)),
             root_cancellation: CancellationToken::new(),
-            task_registry: {
-                let registry = ManagedTaskRegistry::with_limit(self.managed_task_capacity);
-                #[cfg(feature = "streaming")]
-                let registry = registry.with_stream_retained(self.on_stream_retained.clone());
-                registry
-            },
+            task_registry,
+            _resources: std::marker::PhantomData,
+        }
+    }
+
+    /// Routes of [`active_intervention`](Self::active_intervention) and
+    /// [`policy_registry`](Self::policy_registry).
+    fn add_system_routes(&mut self) {
+        let mut add = |path: &str, answer: &'static str| {
+            self.routes.push(RouteEntry {
+                method: Method::POST,
+                pattern: RoutePattern::parse(path),
+                handler: Arc::new(move |_parts, _body, _app| {
+                    Box::pin(async move { (StatusCode::OK, answer).into_response() })
+                }),
+                guard_descriptors: self.scope.guard_descriptors.clone(),
+                body_schema: None,
+            });
+        };
+        if self.active_intervention {
+            add("/_system/intervene/force_resume", "Intervention accepted");
+        }
+        if self.policy_registry.is_some() {
+            add("/_system/policy/reload", "Policy registry active");
         }
     }
 
@@ -4417,270 +3053,92 @@ where
     }
 }
 
-/// Apply registered body transforms (e.g., gzip compression) to the response.
-///
-/// Collects the response body into bytes, runs each transform, and rebuilds
-/// the response with the transformed body.
-async fn apply_body_transforms(
-    response: HttpResponse,
-    bus: &Bus,
-    transforms: &[ResponseBodyTransformFn],
-) -> HttpResponse {
-    use http_body_util::BodyExt;
-
-    let (parts, body) = response.into_parts();
-
-    // Collect body bytes
-    let collected = match body.collect().await {
-        Ok(c) => c.to_bytes(),
-        Err(_) => {
-            // If body collection fails, return a 500 response
-            return build_response(
-                Response::builder().status(StatusCode::INTERNAL_SERVER_ERROR),
-                boxed_body("body collection failed"),
-            );
-        }
-    };
-
-    let mut transformed = collected;
-    for transform in transforms {
-        transformed = transform(bus, transformed);
-    }
-
-    Response::from_parts(
-        parts,
-        Full::new(transformed)
-            .map_err(|never| match never {})
-            .boxed(),
+fn boxed_not_found() -> HttpResponse {
+    build_response(
+        Response::builder().status(StatusCode::NOT_FOUND),
+        boxed_body("Not Found"),
     )
 }
 
-fn build_http_service<R>(
-    routes: Arc<Vec<RouteEntry<R>>>,
-    fallback: Option<RouteHandler<R>>,
-    resources: Arc<R>,
-    layers: Arc<Vec<ServiceLayer>>,
-    health: Arc<HealthConfig<R>>,
-    static_assets: Arc<StaticAssetsConfig>,
-    preflight_config: Arc<Option<PreflightConfig>>,
-    root_cancellation: CancellationToken,
-    task_registry: ManagedTaskRegistry,
-    #[cfg(feature = "http3")] alt_svc_port: Option<u16>,
-) -> BoxHttpService
+/// The innermost service: health endpoints, routes, fallback.
+struct Dispatcher<R> {
+    routes: Vec<RouteEntry<R>>,
+    fallback: Option<Fallback<R>>,
+    health: HealthConfig<R>,
+    app: Arc<AppContext<R>>,
+}
+
+impl<R> Dispatcher<R>
 where
     R: Clone + Send + Sync + 'static,
 {
-    BoxService::new(move |req: Request<Incoming>| {
-        let routes = routes.clone();
-        let fallback = fallback.clone();
-        let resources = resources.clone();
-        let layers = layers.clone();
-        let health = health.clone();
-        let static_assets = static_assets.clone();
-        let preflight_config = preflight_config.clone();
-        let request_cancellation = root_cancellation.child_token();
-        let request_tasks = task_registry.clone();
+    async fn dispatch(&self, mut request: Request<Body>) -> Response<Body> {
+        let method = request.method().clone();
+        let path = request.uri().path().to_string();
+        let resources = self.app.resources.clone();
 
-        async move {
-            let mut req = req;
-            req.extensions_mut()
-                .insert(RequestCancellationToken(request_cancellation));
-            req.extensions_mut().insert(RequestTaskOwner(request_tasks));
-            let method = req.method().clone();
-            let path = req.uri().path().to_string();
-
-            if let Some(response) =
-                maybe_handle_health_request(&method, &path, &health, resources.clone()).await
-            {
-                return Ok::<_, Infallible>(response.into_response());
+        if let Some(response) =
+            maybe_handle_health_request(&method, &path, &self.health, resources).await
+        {
+            return response.map(Body::new);
+        }
+        let handler = match find_matching_route(&self.routes, &method, &path) {
+            Some((entry, params)) => {
+                request.extensions_mut().insert(params);
+                &entry.handler
             }
-
-            // Handle CORS preflight (OPTIONS) before route matching
-            if method == Method::OPTIONS {
-                if let Some(ref config) = *preflight_config {
-                    let origin = req
-                        .headers()
-                        .get("origin")
-                        .and_then(|v| v.to_str().ok())
-                        .unwrap_or("");
-                    let is_wildcard = config.allowed_origins.iter().any(|o| o == "*");
-                    let is_allowed =
-                        is_wildcard || config.allowed_origins.iter().any(|o| o == origin);
-
-                    if is_allowed || origin.is_empty() {
-                        let allow_origin = if is_wildcard {
-                            "*".to_string()
-                        } else {
-                            origin.to_string()
-                        };
-                        let mut response = build_response(
-                            Response::builder().status(StatusCode::NO_CONTENT),
-                            boxed_body(Bytes::new()),
-                        );
-                        let headers = response.headers_mut();
-                        if let Ok(v) = allow_origin.parse() {
-                            headers.insert("access-control-allow-origin", v);
-                        }
-                        if let Ok(v) = config.allowed_methods.parse() {
-                            headers.insert("access-control-allow-methods", v);
-                        }
-                        if let Ok(v) = config.allowed_headers.parse() {
-                            headers.insert("access-control-allow-headers", v);
-                        }
-                        if let Ok(v) = config.max_age.parse() {
-                            headers.insert("access-control-max-age", v);
-                        }
-                        if config.allow_credentials {
-                            headers.insert(
-                                "access-control-allow-credentials",
-                                http::HeaderValue::from_static("true"),
-                            );
-                        }
-                        return Ok(response);
-                    }
-                }
-            }
-
-            if let Some((entry, params)) = find_matching_route(routes.as_slice(), &method, &path) {
-                req.extensions_mut().insert(params);
-                let effective_layers = if entry.apply_global_layers {
-                    merge_layers(&layers, &entry.layers)
-                } else {
-                    entry.layers.clone()
-                };
-
-                if effective_layers.is_empty() {
-                    let (mut parts, body) = req.into_parts();
-                    if entry.needs_body {
-                        match BodyExt::collect(body).await {
-                            Ok(collected) => {
-                                parts.extensions.insert(BodyBytes(collected.to_bytes()));
-                            }
-                            Err(_) => {
-                                return Ok(json_error_response(
-                                    StatusCode::BAD_REQUEST,
-                                    "Failed to read request body",
-                                ));
-                            }
-                        }
-                    }
-                    let res = (entry.handler)(parts, &resources).await;
-                    #[cfg(feature = "http3")]
-                    let res = with_alt_svc(res, alt_svc_port);
-                    Ok::<_, Infallible>(res)
-                } else {
-                    let route_service = build_route_service(
-                        entry.handler.clone(),
-                        resources.clone(),
-                        effective_layers,
-                        entry.needs_body,
-                    );
-                    let res = route_service.call(req).await;
-                    #[cfg(feature = "http3")]
-                    let res = res.map(|res| with_alt_svc(res, alt_svc_port));
-                    res
-                }
-            } else {
-                let req =
-                    match maybe_handle_static_request(req, &method, &path, static_assets.as_ref())
-                        .await
-                    {
-                        Ok(req) => req,
-                        Err(response) => return Ok(response),
+            None => match &self.fallback {
+                Some(Fallback::Axon(handler)) => handler,
+                Some(Fallback::Service(service)) => {
+                    return match service.run(request).await {
+                        Ok(response) => response,
+                        Err(never) => match never {},
                     };
-
-                let fallback_res = if let Some(ref fb) = fallback {
-                    if layers.is_empty() {
-                        let (parts, _) = req.into_parts();
-                        Ok(fb(parts, &resources).await)
-                    } else {
-                        let fallback_service = build_route_service(
-                            fb.clone(),
-                            resources.clone(),
-                            layers.clone(),
-                            false,
-                        );
-                        fallback_service.call(req).await
-                    }
-                } else {
-                    Ok(build_response(
-                        Response::builder().status(StatusCode::NOT_FOUND),
-                        boxed_body("Not Found"),
-                    ))
-                };
-
-                #[cfg(feature = "http3")]
-                let fallback_res = fallback_res.map(|res| with_alt_svc(res, alt_svc_port));
-
-                fallback_res
-            }
-        }
-    })
-}
-
-/// Advertise the HTTP/3 endpoint on an HTTP/1.1 or HTTP/2 response.
-#[cfg(feature = "http3")]
-fn with_alt_svc<B>(mut res: Response<B>, port: Option<u16>) -> Response<B> {
-    if let Some(port) = port
-        && let Ok(val) = http::HeaderValue::from_str(&format!("h3=\":{}\"; ma=86400", port))
-    {
-        res.headers_mut().insert(http::header::ALT_SVC, val);
+                }
+                None => return boxed_not_found().map(Body::new),
+            },
+        };
+        let (parts, body) = request.into_parts();
+        handler(parts, body, self.app.clone()).await.map(Body::new)
     }
-    res
 }
 
-fn build_route_service<R>(
-    handler: RouteHandler<R>,
-    resources: Arc<R>,
-    layers: Arc<Vec<ServiceLayer>>,
-    needs_body: bool,
-) -> BoxHttpService
+/// Serve one connection until it closes or the service is cancelled.
+async fn serve_connection<I, R>(stream: I, service: RawIngressService<R>)
 where
+    I: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
     R: Clone + Send + Sync + 'static,
 {
-    let mut service = BoxService::new(move |req: Request<Incoming>| {
-        let handler = handler.clone();
-        let resources = resources.clone();
-        async move {
-            let (mut parts, body) = req.into_parts();
-            if needs_body {
-                match BodyExt::collect(body).await {
-                    Ok(collected) => {
-                        parts.extensions.insert(BodyBytes(collected.to_bytes()));
-                    }
-                    Err(_) => {
-                        return Ok(json_error_response(
-                            StatusCode::BAD_REQUEST,
-                            "Failed to read request body",
-                        ));
-                    }
-                }
-            }
-            Ok::<_, Infallible>(handler(parts, &resources).await)
+    let cancellation = service.root_cancellation.clone();
+    // Upgrades stay possible for a fallback service that wants them.
+    let connection = http1::Builder::new()
+        .serve_connection(TokioIo::new(stream), service)
+        .with_upgrades();
+    tokio::pin!(connection);
+    let result = tokio::select! {
+        biased;
+        result = &mut connection => result,
+        _ = cancellation.cancelled() => {
+            connection.as_mut().graceful_shutdown();
+            connection.await
         }
-    });
-
-    for layer in layers.iter() {
-        service = layer(service);
+    };
+    match result {
+        Ok(()) => {}
+        Err(err) if err.is_incomplete_message() && should_suppress_incomplete_message_error() => {
+            tracing::debug!(
+                "Connection closed before full request body was received: {:?}",
+                err
+            );
+        }
+        Err(err) if err.is_incomplete_message() => {
+            tracing::warn!(
+                "Connection closed before full request body was received: {:?}",
+                err
+            );
+        }
+        Err(err) => tracing::error!("Error serving connection: {:?}", err),
     }
-    service
-}
-
-fn merge_layers(
-    global_layers: &Arc<Vec<ServiceLayer>>,
-    route_layers: &Arc<Vec<ServiceLayer>>,
-) -> Arc<Vec<ServiceLayer>> {
-    if global_layers.is_empty() {
-        return route_layers.clone();
-    }
-    if route_layers.is_empty() {
-        return global_layers.clone();
-    }
-
-    let mut combined = Vec::with_capacity(global_layers.len() + route_layers.len());
-    combined.extend(global_layers.iter().cloned());
-    combined.extend(route_layers.iter().cloned());
-    Arc::new(combined)
 }
 
 async fn maybe_handle_health_request<R>(
@@ -4719,520 +3177,6 @@ where
     None
 }
 
-/// Serve a single file from the filesystem with MIME type detection and ETag.
-async fn serve_single_file(file_path: &str) -> Result<Response<Full<Bytes>>, std::io::Error> {
-    let path = std::path::Path::new(file_path);
-    let content = tokio::fs::read(path).await?;
-    let mime = guess_mime(file_path);
-    let mut response = Response::new(Full::new(Bytes::from(content)));
-    if let Ok(value) = http::HeaderValue::from_str(mime) {
-        response
-            .headers_mut()
-            .insert(http::header::CONTENT_TYPE, value);
-    }
-    if let Ok(metadata) = tokio::fs::metadata(path).await {
-        if let Ok(modified) = metadata.modified() {
-            if let Ok(duration) = modified.duration_since(std::time::UNIX_EPOCH) {
-                let etag = format!("\"{}\"", duration.as_secs());
-                if let Ok(value) = http::HeaderValue::from_str(&etag) {
-                    response.headers_mut().insert(http::header::ETAG, value);
-                }
-            }
-        }
-    }
-    Ok(response)
-}
-
-/// Serve a file from a static directory with path traversal protection.
-async fn serve_static_file(
-    source: &StaticAssetSource,
-    file_subpath: &str,
-    policy: &StaticAssetPolicy,
-    if_none_match: Option<&http::HeaderValue>,
-    accept_encoding: Option<&http::HeaderValue>,
-    range_header: Option<&http::HeaderValue>,
-) -> Result<Response<Full<Bytes>>, std::io::Error> {
-    let subpath = file_subpath.trim_start_matches('/');
-
-    // Directory index: redirect empty or trailing-slash paths to index file
-    let resolved_subpath;
-    if subpath.is_empty() || subpath.ends_with('/') {
-        if let Some(ref index) = policy.directory_index {
-            resolved_subpath = if subpath.is_empty() {
-                index.clone()
-            } else {
-                format!("{}{}", subpath, index)
-            };
-        } else {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                "empty path",
-            ));
-        }
-    } else {
-        resolved_subpath = subpath.to_string();
-    }
-
-    if contains_parent_dir(&resolved_subpath) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "path traversal detected",
-        ));
-    }
-
-    let directory = source.as_directory();
-    let full_path = std::path::Path::new(directory).join(&resolved_subpath);
-    // Path traversal protection
-    let canonical = tokio::fs::canonicalize(&full_path).await?;
-    let dir_canonical = tokio::fs::canonicalize(directory).await?;
-    if !canonical.starts_with(&dir_canonical) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "path traversal detected",
-        ));
-    }
-
-    // Compute ETag from modification time
-    let etag = if let Ok(metadata) = tokio::fs::metadata(&canonical).await {
-        metadata
-            .modified()
-            .ok()
-            .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| format!("\"{}\"", d.as_secs()))
-    } else {
-        None
-    };
-
-    // 304 Not Modified: compare If-None-Match with ETag
-    if let (Some(client_etag), Some(server_etag)) = (if_none_match, &etag) {
-        if client_etag.as_bytes() == server_etag.as_bytes() {
-            let mut response = Response::new(Full::new(Bytes::new()));
-            *response.status_mut() = StatusCode::NOT_MODIFIED;
-            if let Ok(value) = http::HeaderValue::from_str(server_etag) {
-                response.headers_mut().insert(http::header::ETAG, value);
-            }
-            return Ok(response);
-        }
-    }
-
-    // Pre-compressed file serving: check for .br / .gz variants
-    let (serve_path, content_encoding) = if policy.serve_precompressed {
-        let client_accepts = accept_encoding.and_then(|v| v.to_str().ok()).unwrap_or("");
-        let canonical_str = canonical.to_str().unwrap_or("");
-
-        if client_accepts.contains("br") {
-            let br_path = format!("{}.br", canonical_str);
-            if tokio::fs::metadata(&br_path).await.is_ok() {
-                (std::path::PathBuf::from(br_path), Some("br"))
-            } else if client_accepts.contains("gzip") {
-                let gz_path = format!("{}.gz", canonical_str);
-                if tokio::fs::metadata(&gz_path).await.is_ok() {
-                    (std::path::PathBuf::from(gz_path), Some("gzip"))
-                } else {
-                    (canonical.clone(), None)
-                }
-            } else {
-                (canonical.clone(), None)
-            }
-        } else if client_accepts.contains("gzip") {
-            let gz_path = format!("{}.gz", canonical_str);
-            if tokio::fs::metadata(&gz_path).await.is_ok() {
-                (std::path::PathBuf::from(gz_path), Some("gzip"))
-            } else {
-                (canonical.clone(), None)
-            }
-        } else {
-            (canonical.clone(), None)
-        }
-    } else {
-        (canonical.clone(), None)
-    };
-
-    let content = tokio::fs::read(&serve_path).await?;
-    // MIME type from original path, not compressed variant
-    let mime = guess_mime(canonical.to_str().unwrap_or(""));
-
-    // Range request support
-    if policy.enable_range_requests {
-        if let Some(range_val) = range_header {
-            if let Some(response) =
-                handle_range_request(range_val, &content, mime, etag.as_deref(), content_encoding)
-            {
-                return Ok(response);
-            }
-        }
-    }
-
-    let mut response = Response::new(Full::new(Bytes::from(content)));
-    if let Ok(value) = http::HeaderValue::from_str(mime) {
-        response
-            .headers_mut()
-            .insert(http::header::CONTENT_TYPE, value);
-    }
-    if let Some(ref etag_val) = etag {
-        if let Ok(value) = http::HeaderValue::from_str(etag_val) {
-            response.headers_mut().insert(http::header::ETAG, value);
-        }
-    }
-    if let Some(encoding) = content_encoding {
-        if let Ok(value) = http::HeaderValue::from_str(encoding) {
-            response
-                .headers_mut()
-                .insert(http::header::CONTENT_ENCODING, value);
-        }
-    }
-    if policy.enable_range_requests {
-        response.headers_mut().insert(
-            http::header::ACCEPT_RANGES,
-            http::HeaderValue::from_static("bytes"),
-        );
-    }
-
-    // Immutable cache for hashed filenames (e.g., app.a1b2c3d4.js)
-    if policy.immutable_cache {
-        if let Some(filename) = canonical.file_name().and_then(|n| n.to_str()) {
-            if is_hashed_filename(filename) {
-                if let Ok(value) =
-                    http::HeaderValue::from_str("public, max-age=31536000, immutable")
-                {
-                    response
-                        .headers_mut()
-                        .insert(http::header::CACHE_CONTROL, value);
-                }
-            }
-        }
-    }
-
-    Ok(response)
-}
-
-/// Handle a Range request, returning a 206 Partial Content response.
-///
-/// Returns `None` if the Range header is malformed or unsatisfiable.
-fn handle_range_request(
-    range_header: &http::HeaderValue,
-    content: &[u8],
-    mime: &str,
-    etag: Option<&str>,
-    content_encoding: Option<&str>,
-) -> Option<Response<Full<Bytes>>> {
-    let range_str = range_header.to_str().ok()?;
-    let range_spec = range_str.strip_prefix("bytes=")?;
-    let total = content.len();
-    if total == 0 {
-        return None;
-    }
-
-    let (start, end) = if let Some(suffix) = range_spec.strip_prefix('-') {
-        // bytes=-N  (last N bytes)
-        let n: usize = suffix.parse().ok()?;
-        if n == 0 || n > total {
-            return Some(range_not_satisfiable(total));
-        }
-        (total - n, total - 1)
-    } else if range_spec.ends_with('-') {
-        // bytes=N-  (from N to end)
-        let start: usize = range_spec.trim_end_matches('-').parse().ok()?;
-        if start >= total {
-            return Some(range_not_satisfiable(total));
-        }
-        (start, total - 1)
-    } else {
-        // bytes=N-M
-        let mut parts = range_spec.splitn(2, '-');
-        let start: usize = parts.next()?.parse().ok()?;
-        let end: usize = parts.next()?.parse().ok()?;
-        if start > end || start >= total {
-            return Some(range_not_satisfiable(total));
-        }
-        (start, end.min(total - 1))
-    };
-
-    let slice = &content[start..=end];
-    let content_range = format!("bytes {}-{}/{}", start, end, total);
-
-    let mut response = Response::new(Full::new(Bytes::copy_from_slice(slice)));
-    *response.status_mut() = StatusCode::PARTIAL_CONTENT;
-    if let Ok(v) = http::HeaderValue::from_str(&content_range) {
-        response
-            .headers_mut()
-            .insert(http::header::CONTENT_RANGE, v);
-    }
-    if let Ok(v) = http::HeaderValue::from_str(mime) {
-        response.headers_mut().insert(http::header::CONTENT_TYPE, v);
-    }
-    response.headers_mut().insert(
-        http::header::ACCEPT_RANGES,
-        http::HeaderValue::from_static("bytes"),
-    );
-    if let Some(etag_val) = etag {
-        if let Ok(v) = http::HeaderValue::from_str(etag_val) {
-            response.headers_mut().insert(http::header::ETAG, v);
-        }
-    }
-    if let Some(encoding) = content_encoding {
-        if let Ok(v) = http::HeaderValue::from_str(encoding) {
-            response
-                .headers_mut()
-                .insert(http::header::CONTENT_ENCODING, v);
-        }
-    }
-    Some(response)
-}
-
-/// Return a 416 Range Not Satisfiable response.
-fn range_not_satisfiable(total: usize) -> Response<Full<Bytes>> {
-    let content_range = format!("bytes */{}", total);
-    let mut response = Response::new(Full::new(Bytes::from("Range Not Satisfiable")));
-    *response.status_mut() = StatusCode::RANGE_NOT_SATISFIABLE;
-    if let Ok(v) = http::HeaderValue::from_str(&content_range) {
-        response
-            .headers_mut()
-            .insert(http::header::CONTENT_RANGE, v);
-    }
-    response
-}
-
-/// Check if a filename contains a content hash (e.g., `app.a1b2c3d4.js`).
-/// Matches the pattern: `name.HEXHASH.ext` where HEXHASH is 6+ hex chars.
-fn is_hashed_filename(filename: &str) -> bool {
-    let parts: Vec<&str> = filename.rsplitn(3, '.').collect();
-    if parts.len() < 3 {
-        return false;
-    }
-    // parts[0] = ext, parts[1] = potential hash, parts[2] = name
-    let hash_part = parts[1];
-    hash_part.len() >= 6 && hash_part.chars().all(|c| c.is_ascii_hexdigit())
-}
-
-fn guess_mime(path: &str) -> &'static str {
-    match path.rsplit('.').next().unwrap_or("") {
-        "html" | "htm" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" | "mjs" | "ts" | "tsx" => "application/javascript; charset=utf-8",
-        "json" => "application/json; charset=utf-8",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "svg" => "image/svg+xml",
-        "ico" => "image/x-icon",
-        "avif" => "image/avif",
-        "webp" => "image/webp",
-        "webm" => "video/webm",
-        "mp4" => "video/mp4",
-        "woff" => "font/woff",
-        "woff2" => "font/woff2",
-        "ttf" => "font/ttf",
-        "txt" => "text/plain; charset=utf-8",
-        "xml" => "application/xml; charset=utf-8",
-        "yaml" | "yml" => "application/yaml",
-        "wasm" => "application/wasm",
-        "pdf" => "application/pdf",
-        "map" => "application/json",
-        _ => "application/octet-stream",
-    }
-}
-
-fn apply_cache_control(
-    mut response: Response<Full<Bytes>>,
-    cache_control: Option<&str>,
-) -> Response<Full<Bytes>> {
-    if response.status() == StatusCode::OK {
-        if let Some(value) = cache_control {
-            if !response.headers().contains_key(http::header::CACHE_CONTROL) {
-                if let Ok(header_value) = http::HeaderValue::from_str(value) {
-                    response
-                        .headers_mut()
-                        .insert(http::header::CACHE_CONTROL, header_value);
-                }
-            }
-        }
-    }
-    response
-}
-
-fn apply_static_security_headers(mut response: Response<Full<Bytes>>) -> Response<Full<Bytes>> {
-    response.headers_mut().insert(
-        http::header::HeaderName::from_static("x-content-type-options"),
-        http::HeaderValue::from_static("nosniff"),
-    );
-    response
-}
-
-fn strip_body_for_head(response: Response<Full<Bytes>>) -> Response<Full<Bytes>> {
-    let (parts, _body) = response.into_parts();
-    Response::from_parts(parts, Full::new(Bytes::new()))
-}
-
-fn contains_parent_dir(path: &str) -> bool {
-    std::path::Path::new(path)
-        .components()
-        .any(|component| matches!(component, std::path::Component::ParentDir))
-}
-
-fn path_matches_prefix(path: &str, prefix: &str) -> bool {
-    let normalized_prefix = if prefix == "/" {
-        "/"
-    } else {
-        prefix.trim_end_matches('/')
-    };
-
-    if normalized_prefix == "/" {
-        return path.starts_with('/');
-    }
-
-    path == normalized_prefix || path.starts_with(&format!("{normalized_prefix}/"))
-}
-
-fn map_static_io_error(error: &std::io::Error) -> Response<Full<Bytes>> {
-    let status = match error.kind() {
-        std::io::ErrorKind::NotFound => StatusCode::NOT_FOUND,
-        std::io::ErrorKind::PermissionDenied => StatusCode::FORBIDDEN,
-        _ => StatusCode::INTERNAL_SERVER_ERROR,
-    };
-
-    let body = match status {
-        StatusCode::NOT_FOUND => "Static asset not found",
-        StatusCode::FORBIDDEN => "Static asset access denied",
-        _ => "Failed to serve static asset",
-    };
-
-    Response::builder()
-        .status(status)
-        .body(Full::new(Bytes::from(body)))
-        .unwrap_or_else(|_| Response::new(Full::new(Bytes::new())))
-}
-
-async fn maybe_handle_static_request(
-    req: Request<Incoming>,
-    method: &Method,
-    path: &str,
-    static_assets: &StaticAssetsConfig,
-) -> Result<Request<Incoming>, HttpResponse> {
-    if method != Method::GET && method != Method::HEAD {
-        return Ok(req);
-    }
-
-    if let Some(mount) = static_assets
-        .mounts
-        .iter()
-        .find(|mount| strip_mount_prefix(path, &mount.route_prefix).is_some())
-    {
-        let accept_encoding = req.headers().get(http::header::ACCEPT_ENCODING).cloned();
-        let if_none_match = req.headers().get(http::header::IF_NONE_MATCH).cloned();
-        let range_header = req.headers().get(http::header::RANGE).cloned();
-        let Some(stripped_path) = strip_mount_prefix(path, &mount.route_prefix) else {
-            return Ok(req);
-        };
-        let response = match serve_static_file(
-            &mount.source,
-            &stripped_path,
-            &mount.policy,
-            if_none_match.as_ref(),
-            accept_encoding.as_ref(),
-            range_header.as_ref(),
-        )
-        .await
-        {
-            Ok(response) => response,
-            Err(error) => {
-                let mut response = apply_static_security_headers(map_static_io_error(&error));
-                if method == Method::HEAD {
-                    response = strip_body_for_head(response);
-                }
-                let (parts, body) = response.into_parts();
-                return Err(Response::from_parts(
-                    parts,
-                    body.map_err(|never| match never {}).boxed(),
-                ));
-            }
-        };
-        let mut response = apply_cache_control(response, mount.policy.cache_control.as_deref());
-        response = maybe_compress_static_response(
-            response,
-            accept_encoding,
-            mount.policy.enable_compression,
-        );
-        response = apply_static_security_headers(response);
-        if method == Method::HEAD {
-            response = strip_body_for_head(response);
-        }
-        let (parts, body) = response.into_parts();
-        return Err(Response::from_parts(
-            parts,
-            body.map_err(|never| match never {}).boxed(),
-        ));
-    }
-
-    if let Some(shell) = static_assets.spa_shell.as_ref() {
-        if looks_like_spa_request(path)
-            && !shell.excludes_path(path)
-            && !static_assets
-                .mounts
-                .iter()
-                .any(|mount| path_matches_prefix(path, &mount.route_prefix))
-        {
-            let accept_encoding = req.headers().get(http::header::ACCEPT_ENCODING).cloned();
-            let response = match serve_single_file(&shell.file_path).await {
-                Ok(response) => response,
-                Err(_) => {
-                    let mut response = apply_static_security_headers(
-                        Response::builder()
-                            .status(StatusCode::INTERNAL_SERVER_ERROR)
-                            .body(Full::new(Bytes::from("Failed to serve SPA fallback")))
-                            .unwrap_or_else(|_| Response::new(Full::new(Bytes::new()))),
-                    );
-                    if method == Method::HEAD {
-                        response = strip_body_for_head(response);
-                    }
-                    let (parts, body) = response.into_parts();
-                    return Err(Response::from_parts(
-                        parts,
-                        body.map_err(|never| match never {}).boxed(),
-                    ));
-                }
-            };
-            let mut response = apply_cache_control(response, shell.policy.cache_control.as_deref());
-            response = maybe_compress_static_response(
-                response,
-                accept_encoding,
-                shell.policy.enable_compression,
-            );
-            response = apply_static_security_headers(response);
-            if method == Method::HEAD {
-                response = strip_body_for_head(response);
-            }
-            let (parts, body) = response.into_parts();
-            return Err(Response::from_parts(
-                parts,
-                body.map_err(|never| match never {}).boxed(),
-            ));
-        }
-    }
-
-    Ok(req)
-}
-
-fn strip_mount_prefix(path: &str, prefix: &str) -> Option<String> {
-    let normalized_prefix = if prefix == "/" {
-        "/"
-    } else {
-        prefix.trim_end_matches('/')
-    };
-
-    if normalized_prefix == "/" {
-        return Some(path.to_string());
-    }
-
-    if path == normalized_prefix {
-        return Some("/".to_string());
-    }
-
-    let with_slash = format!("{normalized_prefix}/");
-    path.strip_prefix(&with_slash)
-        .map(|stripped| format!("/{}", stripped))
-}
-
 /// Percent-decodes one matched path segment, as handlers expect (`a%3Ab`
 /// becomes `a:b`). A segment is kept as it arrived when it is not valid
 /// percent-encoded UTF-8, or when decoding would produce a path separator
@@ -5268,61 +3212,6 @@ fn percent_decode_path_segment(segment: &str) -> String {
         Ok(value) if !value.contains(['/', '\\', '\0']) && value != "." && value != ".." => value,
         _ => segment.to_string(),
     }
-}
-
-fn looks_like_spa_request(path: &str) -> bool {
-    let tail = path.rsplit('/').next().unwrap_or_default();
-    !tail.contains('.')
-}
-
-fn maybe_compress_static_response(
-    response: Response<Full<Bytes>>,
-    accept_encoding: Option<http::HeaderValue>,
-    enable_compression: bool,
-) -> Response<Full<Bytes>> {
-    if !enable_compression {
-        return response;
-    }
-
-    let Some(accept_encoding) = accept_encoding else {
-        return response;
-    };
-
-    let accept_str = accept_encoding.to_str().unwrap_or("");
-    if !accept_str.contains("gzip") {
-        return response;
-    }
-
-    let status = response.status();
-    let headers = response.headers().clone();
-    let body = response.into_body();
-
-    // Full<Bytes> resolves immediately — collect synchronously via now_or_never()
-    let data = futures_util::FutureExt::now_or_never(BodyExt::collect(body))
-        .and_then(|r| r.ok())
-        .map(|collected| collected.to_bytes())
-        .unwrap_or_default();
-
-    // Compress with gzip
-    let compressed = {
-        use flate2::Compression;
-        use flate2::write::GzEncoder;
-        use std::io::Write;
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-        let _ = encoder.write_all(&data);
-        encoder.finish().unwrap_or_default()
-    };
-
-    let mut builder = Response::builder().status(status);
-    for (name, value) in headers.iter() {
-        if name != http::header::CONTENT_LENGTH && name != http::header::CONTENT_ENCODING {
-            builder = builder.header(name, value);
-        }
-    }
-    builder
-        .header(http::header::CONTENT_ENCODING, "gzip")
-        .body(Full::new(Bytes::from(compressed)))
-        .unwrap_or_else(|_| Response::new(Full::new(Bytes::new())))
 }
 
 async fn run_named_health_checks<R>(
@@ -5486,21 +3375,42 @@ where
     }
 }
 
-/// Internal service type for `into_raw_service()`
+/// The assembled ingress as a hyper and tower service, for an embedding server.
+///
+/// Built with [`HttpIngress::into_raw_service`]. It takes any request body of
+/// `Bytes` frames and answers with [`Body`].
 #[derive(Clone)]
 pub struct RawIngressService<R> {
-    routes: Arc<Vec<RouteEntry<R>>>,
-    fallback: Option<RouteHandler<R>>,
-    layers: Arc<Vec<ServiceLayer>>,
-    health: Arc<HealthConfig<R>>,
-    static_assets: Arc<StaticAssetsConfig>,
-    preflight_config: Arc<Option<PreflightConfig>>,
-    resources: Arc<R>,
+    service: Route,
     root_cancellation: CancellationToken,
     task_registry: ManagedTaskRegistry,
+    _resources: std::marker::PhantomData<fn() -> R>,
 }
 
 impl<R> RawIngressService<R> {
+    /// The execution token and the task owner are set outside every layer, so
+    /// that layers such as the cooperative timeout can narrow the token.
+    ///
+    /// A request that comes from an outer ingress (this one is its fallback
+    /// service) keeps the token and the owner of that ingress, so the outer
+    /// timeout, shutdown and drain reach the inner routes.
+    fn handle<B>(&self, request: Request<B>) -> RouteFuture
+    where
+        B: http_body::Body<Data = Bytes> + Send + 'static,
+        B::Error: Into<BoxError>,
+    {
+        let mut request = request.map(Body::new);
+        let extensions = request.extensions_mut();
+        if extensions.get::<RequestCancellationToken>().is_none() {
+            extensions.insert(RequestCancellationToken(
+                self.root_cancellation.child_token(),
+            ));
+            #[cfg(feature = "streaming")]
+            extensions.insert(RequestTaskOwner(self.task_registry.clone()));
+        }
+        self.service.run(request)
+    }
+
     /// Return the root token owned by this raw service.
     ///
     /// The embedding runtime may cancel it to propagate shutdown or another
@@ -5516,7 +3426,7 @@ impl<R> RawIngressService<R> {
         self
     }
 
-    /// Drain adapter-owned SSE/WebSocket tasks within `timeout`.
+    /// Drain adapter-owned SSE tasks within `timeout`.
     ///
     /// The embedding runtime should stop routing new requests and cancel the
     /// root token before calling this method. Connection ownership remains
@@ -5530,41 +3440,38 @@ impl<R> RawIngressService<R> {
     }
 }
 
-impl<R> hyper::service::Service<Request<Incoming>> for RawIngressService<R>
+impl<R, B> hyper::service::Service<Request<B>> for RawIngressService<R>
 where
-    R: Clone + Send + Sync + 'static,
+    B: http_body::Body<Data = Bytes> + Send + 'static,
+    B::Error: Into<BoxError>,
 {
-    type Response = HttpResponse;
+    type Response = Response<Body>;
     type Error = Infallible;
     type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
 
-    fn call(&self, req: Request<Incoming>) -> Self::Future {
-        let routes = self.routes.clone();
-        let fallback = self.fallback.clone();
-        let layers = self.layers.clone();
-        let health = self.health.clone();
-        let static_assets = self.static_assets.clone();
-        let preflight_config = self.preflight_config.clone();
-        let resources = self.resources.clone();
-        let root_cancellation = self.root_cancellation.clone();
-        let task_registry = self.task_registry.clone();
+    fn call(&self, request: Request<B>) -> Self::Future {
+        self.handle(request)
+    }
+}
 
-        Box::pin(async move {
-            let service = build_http_service(
-                routes,
-                fallback,
-                resources,
-                layers,
-                health,
-                static_assets,
-                preflight_config,
-                root_cancellation,
-                task_registry,
-                #[cfg(feature = "http3")]
-                None,
-            );
-            service.call(req).await
-        })
+impl<R, B> tower_service::Service<Request<B>> for RawIngressService<R>
+where
+    B: http_body::Body<Data = Bytes> + Send + 'static,
+    B::Error: Into<BoxError>,
+{
+    type Response = Response<Body>;
+    type Error = Infallible;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn poll_ready(
+        &mut self,
+        _cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, request: Request<B>) -> Self::Future {
+        self.handle(request)
     }
 }
 
@@ -5609,31 +3516,12 @@ where
 
     /// Add a guard to all routes in this group.
     pub fn guard(mut self, guard: impl GuardIntegration) -> Self {
-        let registration = register_guard(guard);
-        for injector in registration.bus_injectors {
-            self.ingress.bus_injectors.push(injector);
-        }
-        let guard_label = registered_guard_label(&registration.exec);
-        let security_scheme_hint = registered_guard_security_scheme_hint(&registration.exec);
-        self.ingress.guard_execs.push(registration.exec);
-        let descriptor = if let Some(security_scheme_hint) = security_scheme_hint {
-            HttpGuardDescriptor::group(guard_label, self.prefix.clone())
-                .with_security_scheme_hint(security_scheme_hint)
-        } else {
-            HttpGuardDescriptor::group(guard_label, self.prefix.clone())
-        };
-        self.ingress.guard_descriptors.push(descriptor);
-        if let Some(extractor) = registration.response_extractor {
-            self.ingress.guard_response_extractors.push(extractor);
-        }
-        if let Some(transform) = registration.response_body_transform {
-            self.ingress.guard_body_transforms.push(transform);
-        }
-        if registration.handles_preflight {
-            if let Some(config) = registration.preflight_config {
-                self.ingress.preflight_config = Some(config);
-            }
-        }
+        let prefix = self.prefix.clone();
+        self.ingress
+            .scope
+            .add_guard(register_guard(guard), |label| {
+                HttpGuardDescriptor::group(label, prefix)
+            });
         self
     }
 
@@ -5646,28 +3534,13 @@ where
         let my_prefix = self.prefix;
         let ingress = self.ingress;
 
-        let saved_injectors_len = ingress.bus_injectors.len();
-        let saved_execs_len = ingress.guard_execs.len();
-        let saved_guard_descriptors_len = ingress.guard_descriptors.len();
-        let saved_extractors_len = ingress.guard_response_extractors.len();
-        let saved_transforms_len = ingress.guard_body_transforms.len();
-
-        let nested = RouteGroup {
+        let saved_scope = ingress.scope.clone();
+        let nested = f(RouteGroup {
             ingress,
             prefix: format!("{}{}", my_prefix, prefix),
-        };
-        let nested = f(nested);
+        });
         let mut ingress = nested.ingress;
-
-        ingress.bus_injectors.truncate(saved_injectors_len);
-        ingress.guard_execs.truncate(saved_execs_len);
-        ingress
-            .guard_descriptors
-            .truncate(saved_guard_descriptors_len);
-        ingress
-            .guard_response_extractors
-            .truncate(saved_extractors_len);
-        ingress.guard_body_transforms.truncate(saved_transforms_len);
+        ingress.scope = saved_scope;
 
         RouteGroup {
             ingress,
@@ -5980,17 +3853,12 @@ mod tests {
         drain_connections_until(connections, deadline).await
     }
     use async_trait::async_trait;
-    use futures_util::{SinkExt, StreamExt};
-    use serde::Deserialize;
-    use std::fs;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use tempfile::tempdir;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio_tungstenite::tungstenite::Message as WsClientMessage;
-    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
     /// Production admission path: reserve a slot, then hand it the task.
     /// Rejection returns the unpolled future to the caller.
+    #[cfg(feature = "streaming")]
     async fn start_managed<F>(registry: &ManagedTaskRegistry, future: F) -> Result<(), F>
     where
         F: Future<Output = ()> + Send + 'static,
@@ -6004,6 +3872,16 @@ mod tests {
             }
             Err(_) => Err(future),
         }
+    }
+
+    /// Run the handler of the first route, without the service around it.
+    #[cfg(feature = "streaming")]
+    async fn call_first_route(app: &HttpIngress<()>, parts: http::request::Parts) -> HttpResponse {
+        let context = Arc::new(AppContext {
+            resources: Arc::new(()),
+            extension_injectors: Vec::new(),
+        });
+        (app.routes[0].handler)(parts, Body::empty(), context).await
     }
 
     async fn connect_with_retry(addr: std::net::SocketAddr) -> tokio::net::TcpStream {
@@ -6022,10 +3900,11 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "http3")]
+    #[cfg(feature = "tls")]
     #[test]
     fn tls_acceptor_loads_certificate_and_private_key_pem() {
-        let directory = tempdir().expect("create TLS fixture directory");
+        use std::fs;
+        let directory = tempfile::tempdir().expect("create TLS fixture directory");
         let certificate_path = directory.path().join("certificate.pem");
         let private_key_path = directory.path().join("private-key.pem");
         let generated = rcgen::generate_simple_self_signed(vec!["localhost".to_string()])
@@ -6048,10 +3927,11 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "http3")]
+    #[cfg(feature = "tls")]
     #[test]
     fn tls_acceptor_rejects_invalid_private_key_pem() {
-        let directory = tempdir().expect("create TLS fixture directory");
+        use std::fs;
+        let directory = tempfile::tempdir().expect("create TLS fixture directory");
         let certificate_path = directory.path().join("certificate.pem");
         let private_key_path = directory.path().join("private-key.pem");
         let generated = rcgen::generate_simple_self_signed(vec!["localhost".to_string()])
@@ -6109,19 +3989,9 @@ mod tests {
         let ingress = HttpIngress::<()>::new();
         assert_eq!(ingress.graceful_shutdown_timeout, Duration::from_secs(30));
         assert!(ingress.layers.is_empty());
-        assert!(ingress.bus_injectors.is_empty());
-        assert!(ingress.static_assets.mounts.is_empty());
+        assert!(ingress.scope.bus_injectors.is_empty());
         assert!(ingress.on_start.is_none());
         assert!(ingress.on_shutdown.is_none());
-    }
-
-    #[test]
-    fn route_without_layer_keeps_empty_route_middleware_stack() {
-        let ingress =
-            HttpIngress::<()>::new().get("/ping", Axon::<(), (), String, ()>::new("Ping"));
-        assert_eq!(ingress.routes.len(), 1);
-        assert!(ingress.routes[0].layers.is_empty());
-        assert!(ingress.routes[0].apply_global_layers);
     }
 
     #[test]
@@ -6131,192 +4001,11 @@ mod tests {
     }
 
     #[test]
-    fn request_id_layer_registers_builtin_middleware() {
-        let ingress = HttpIngress::<()>::new().request_id_layer();
-        assert_eq!(ingress.layers.len(), 1);
-    }
-
-    #[test]
-    fn compression_layer_registers_builtin_middleware() {
-        let ingress = HttpIngress::<()>::new().compression_layer();
-        assert!(ingress.static_assets.legacy_mount_policy.enable_compression);
-        assert!(ingress.static_assets.legacy_shell_policy.enable_compression);
-    }
-
-    #[test]
     fn bus_injector_registration_adds_hook() {
         let ingress = HttpIngress::<()>::new().bus_injector(|_req, bus| {
             bus.insert("ok".to_string());
         });
-        assert_eq!(ingress.bus_injectors.len(), 1);
-    }
-
-    #[test]
-    fn ws_route_registers_get_route_pattern() {
-        let ingress =
-            HttpIngress::<()>::new().ws("/ws/events", |_socket, _resources, _bus| async {});
-        assert_eq!(ingress.routes.len(), 1);
-        assert_eq!(ingress.routes[0].method, Method::GET);
-        assert_eq!(ingress.routes[0].pattern.raw, "/ws/events");
-    }
-
-    #[derive(Debug, Deserialize)]
-    struct WsWelcomeFrame {
-        connection_id: String,
-        path: String,
-        tenant: String,
-    }
-
-    #[tokio::test]
-    async fn ws_route_upgrades_and_bridges_event_source_sink_with_connection_bus() {
-        let probe = std::net::TcpListener::bind("127.0.0.1:0").expect("bind probe");
-        let addr = probe.local_addr().expect("local addr");
-        drop(probe);
-
-        let ingress = HttpIngress::<()>::new()
-            .bind(addr.to_string())
-            .bus_injector(|req, bus| {
-                if let Some(value) = req.headers.get("x-tenant-id").and_then(|v| v.to_str().ok()) {
-                    bus.insert(value.to_string());
-                }
-            })
-            .ws("/ws/echo", |mut socket, _resources, bus| async move {
-                let tenant = bus
-                    .read::<String>()
-                    .cloned()
-                    .unwrap_or_else(|| "unknown".to_string());
-                if let Some(session) = bus.read::<WebSocketSessionContext>() {
-                    let welcome = serde_json::json!({
-                        "connection_id": session.connection_id().to_string(),
-                        "path": session.path(),
-                        "tenant": tenant,
-                    });
-                    let _ = socket.send_json(&welcome).await;
-                }
-
-                while let Some(event) = socket.next_event().await {
-                    match event {
-                        WebSocketEvent::Text(text) => {
-                            let _ = socket.send_event(format!("echo:{text}")).await;
-                        }
-                        WebSocketEvent::Binary(bytes) => {
-                            let _ = socket.send_event(bytes).await;
-                        }
-                        WebSocketEvent::Close => break,
-                        WebSocketEvent::Ping(_) | WebSocketEvent::Pong(_) => {}
-                    }
-                }
-            });
-
-        let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
-        let server = tokio::spawn(async move {
-            ingress
-                .run_with_shutdown_signal((), async move {
-                    let _ = shutdown_rx.await;
-                })
-                .await
-        });
-
-        let ws_uri = format!("ws://{addr}/ws/echo?room=alpha");
-        let (mut client, _response) = ws_connect_with_retry(&ws_uri, "acme").await;
-
-        let welcome = client
-            .next()
-            .await
-            .expect("welcome frame")
-            .expect("welcome frame ok");
-        let welcome_text = match welcome {
-            WsClientMessage::Text(text) => text.to_string(),
-            other => panic!("expected text welcome frame, got {other:?}"),
-        };
-        let welcome_payload: WsWelcomeFrame =
-            serde_json::from_str(&welcome_text).expect("welcome json");
-        assert_eq!(welcome_payload.path, "/ws/echo");
-        assert_eq!(welcome_payload.tenant, "acme");
-        assert!(!welcome_payload.connection_id.is_empty());
-
-        client
-            .send(WsClientMessage::Text("hello".into()))
-            .await
-            .expect("send text");
-        let echo_text = client
-            .next()
-            .await
-            .expect("echo text frame")
-            .expect("echo text frame ok");
-        assert_eq!(echo_text, WsClientMessage::Text("echo:hello".into()));
-
-        client
-            .send(WsClientMessage::Binary(vec![1, 2, 3, 4].into()))
-            .await
-            .expect("send binary");
-        let echo_binary = client
-            .next()
-            .await
-            .expect("echo binary frame")
-            .expect("echo binary frame ok");
-        assert_eq!(
-            echo_binary,
-            WsClientMessage::Binary(vec![1, 2, 3, 4].into())
-        );
-
-        client.close(None).await.expect("close websocket");
-
-        let _ = shutdown_tx.send(());
-        server
-            .await
-            .expect("server join")
-            .expect("server shutdown should succeed");
-    }
-
-    #[tokio::test]
-    async fn managed_shutdown_aborts_stuck_websocket_child_without_leak() {
-        struct DropProbe(Arc<AtomicBool>);
-
-        impl Drop for DropProbe {
-            fn drop(&mut self) {
-                self.0.store(true, Ordering::SeqCst);
-            }
-        }
-
-        let probe = std::net::TcpListener::bind("127.0.0.1:0").expect("bind probe");
-        let addr = probe.local_addr().expect("local addr");
-        drop(probe);
-        let entered = Arc::new(tokio::sync::Notify::new());
-        let dropped = Arc::new(AtomicBool::new(false));
-        let entered_for_handler = entered.clone();
-        let dropped_for_handler = dropped.clone();
-        let ingress = HttpIngress::<()>::new()
-            .bind(addr.to_string())
-            .graceful_shutdown(Duration::from_millis(50))
-            .ws("/ws/stuck", move |_socket, _resources, _bus| {
-                let entered = entered_for_handler.clone();
-                let probe = DropProbe(dropped_for_handler.clone());
-                async move {
-                    let _probe = probe;
-                    entered.notify_one();
-                    std::future::pending::<()>().await;
-                }
-            });
-        let token = CancellationToken::new();
-        let server_token = token.clone();
-        let server =
-            tokio::spawn(async move { ingress.run_with_cancellation((), server_token).await });
-
-        let ws_uri = format!("ws://{addr}/ws/stuck");
-        let (client, _response) = ws_connect_with_retry(&ws_uri, "tenant").await;
-        tokio::time::timeout(Duration::from_secs(2), entered.notified())
-            .await
-            .expect("WebSocket handler should start");
-        assert!(token.cancel(CancellationReason::OperatorShutdown));
-
-        tokio::time::timeout(Duration::from_secs(2), server)
-            .await
-            .expect("managed server should stop")
-            .expect("server join")
-            .expect("server shutdown");
-        assert!(dropped.load(Ordering::SeqCst));
-        drop(client);
+        assert_eq!(ingress.scope.bus_injectors.len(), 1);
     }
 
     #[test]
@@ -6446,249 +4135,6 @@ mod tests {
             .expect("server shutdown should succeed");
     }
 
-    #[tokio::test]
-    async fn serve_dir_serves_static_file_with_cache_and_metadata_headers() {
-        let temp = tempdir().expect("tempdir");
-        let root = temp.path().join("public");
-        fs::create_dir_all(&root).expect("create dir");
-        let file = root.join("hello.txt");
-        fs::write(&file, "hello static").expect("write file");
-
-        let ingress =
-            Ranvier::http::<()>().serve_dir("/static", root.to_string_lossy().to_string());
-        let app = crate::test_harness::TestApp::new(ingress, ());
-        let response = app
-            .send(crate::test_harness::TestRequest::get("/static/hello.txt"))
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(response.text().expect("utf8"), "hello static");
-        assert!(response.header("cache-control").is_some());
-        let has_metadata_header =
-            response.header("etag").is_some() || response.header("last-modified").is_some();
-        assert!(has_metadata_header);
-    }
-
-    #[tokio::test]
-    async fn serve_assets_with_explicit_source_and_policy_serves_file() {
-        let temp = tempdir().expect("tempdir");
-        let root = temp.path().join("public");
-        fs::create_dir_all(&root).expect("create dir");
-        let file = root.join("hello.txt");
-        fs::write(&file, "hello explicit").expect("write file");
-
-        let ingress = Ranvier::http::<()>().serve_assets(
-            "/static",
-            StaticAssetSource::directory(root.to_string_lossy().to_string()),
-            StaticAssetPolicy::public_assets().compression(),
-        );
-        let app = crate::test_harness::TestApp::new(ingress, ());
-        let response = app
-            .send(
-                crate::test_harness::TestRequest::get("/static/hello.txt")
-                    .header("accept-encoding", "gzip"),
-            )
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        assert!(response.header("cache-control").is_some());
-        assert_eq!(
-            response
-                .header("x-content-type-options")
-                .and_then(|value| value.to_str().ok()),
-            Some("nosniff")
-        );
-        assert_eq!(
-            response
-                .header("content-encoding")
-                .and_then(|value| value.to_str().ok()),
-            Some("gzip")
-        );
-    }
-
-    #[tokio::test]
-    async fn spa_fallback_returns_index_for_unmatched_path() {
-        let temp = tempdir().expect("tempdir");
-        let index = temp.path().join("index.html");
-        fs::write(&index, "<html><body>spa</body></html>").expect("write index");
-
-        let ingress = Ranvier::http::<()>().spa_fallback(index.to_string_lossy().to_string());
-        let app = crate::test_harness::TestApp::new(ingress, ());
-        let response = app
-            .send(crate::test_harness::TestRequest::get("/dashboard/settings"))
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        assert!(response.text().expect("utf8").contains("spa"));
-    }
-
-    #[tokio::test]
-    async fn missing_static_asset_returns_404_instead_of_500() {
-        let temp = tempdir().expect("tempdir");
-        let root = temp.path().join("public");
-        fs::create_dir_all(&root).expect("create dir");
-
-        let ingress = Ranvier::http::<()>().serve_assets(
-            "/static",
-            StaticAssetSource::directory(root.to_string_lossy().to_string()),
-            StaticAssetPolicy::public_assets(),
-        );
-        let app = crate::test_harness::TestApp::new(ingress, ());
-        let response = app
-            .send(crate::test_harness::TestRequest::get("/static/missing.txt"))
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        assert_eq!(
-            response
-                .header("x-content-type-options")
-                .and_then(|value| value.to_str().ok()),
-            Some("nosniff")
-        );
-        assert_ne!(response.body(), b"");
-    }
-
-    #[tokio::test]
-    async fn traversal_attempt_returns_403() {
-        let temp = tempdir().expect("tempdir");
-        let root = temp.path().join("public");
-        fs::create_dir_all(&root).expect("create dir");
-        fs::write(temp.path().join("secret.txt"), "secret").expect("write secret");
-
-        let ingress = Ranvier::http::<()>().serve_assets(
-            "/static",
-            StaticAssetSource::directory(root.to_string_lossy().to_string()),
-            StaticAssetPolicy::public_assets(),
-        );
-        let app = crate::test_harness::TestApp::new(ingress, ());
-        let response = app
-            .send(crate::test_harness::TestRequest::get(
-                "/static/../secret.txt",
-            ))
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    }
-
-    #[tokio::test]
-    async fn symlink_escape_attempt_returns_403_when_symlinks_are_supported() {
-        let temp = tempdir().expect("tempdir");
-        let root = temp.path().join("public");
-        fs::create_dir_all(&root).expect("create dir");
-        let outside = temp.path().join("secret.txt");
-        fs::write(&outside, "secret").expect("write secret");
-        let link = root.join("escape.txt");
-
-        #[cfg(unix)]
-        {
-            if std::os::unix::fs::symlink(&outside, &link).is_err() {
-                return;
-            }
-        }
-        #[cfg(windows)]
-        {
-            if std::os::windows::fs::symlink_file(&outside, &link).is_err() {
-                return;
-            }
-        }
-
-        let ingress = Ranvier::http::<()>().serve_assets(
-            "/static",
-            StaticAssetSource::directory(root.to_string_lossy().to_string()),
-            StaticAssetPolicy::public_assets(),
-        );
-        let app = crate::test_harness::TestApp::new(ingress, ());
-        let response = app
-            .send(crate::test_harness::TestRequest::get("/static/escape.txt"))
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    }
-
-    #[tokio::test]
-    async fn serve_spa_shell_uses_explicit_shell_policy() {
-        let temp = tempdir().expect("tempdir");
-        let index = temp.path().join("index.html");
-        fs::write(&index, "<html><body>shell</body></html>").expect("write index");
-
-        let ingress = Ranvier::http::<()>().serve_spa_shell(
-            StaticShell::file(index.to_string_lossy().to_string())
-                .cache_control("no-store")
-                .compression(),
-        );
-        let app = crate::test_harness::TestApp::new(ingress, ());
-        let response = app
-            .send(
-                crate::test_harness::TestRequest::get("/dashboard/settings")
-                    .header("accept-encoding", "gzip"),
-            )
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response
-                .header("x-content-type-options")
-                .and_then(|value| value.to_str().ok()),
-            Some("nosniff")
-        );
-        assert_eq!(
-            response
-                .header("cache-control")
-                .and_then(|value| value.to_str().ok()),
-            Some("no-store")
-        );
-        assert_eq!(
-            response
-                .header("content-encoding")
-                .and_then(|value| value.to_str().ok()),
-            Some("gzip")
-        );
-    }
-
-    #[tokio::test]
-    async fn legacy_serve_dir_and_spa_fallback_split_default_delivery_policy() {
-        let temp = tempdir().expect("tempdir");
-        let root = temp.path().join("public");
-        fs::create_dir_all(&root).expect("create dir");
-        fs::write(root.join("app.js"), "console.log('ok');").expect("write asset");
-        let index = root.join("index.html");
-        fs::write(&index, "<html><body>legacy-shell</body></html>").expect("write index");
-
-        let ingress = Ranvier::http::<()>()
-            .spa_fallback(index.to_string_lossy().to_string())
-            .serve_dir("/static", root.to_string_lossy().to_string())
-            .compression_layer();
-        let app = crate::test_harness::TestApp::new(ingress, ());
-        let response = app
-            .send(
-                crate::test_harness::TestRequest::get("/dashboard/settings")
-                    .header("accept-encoding", "gzip"),
-            )
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response
-                .header("cache-control")
-                .and_then(|value| value.to_str().ok()),
-            Some("no-store")
-        );
-        assert_eq!(
-            response
-                .header("content-encoding")
-                .and_then(|value| value.to_str().ok()),
-            Some("gzip")
-        );
-    }
-
     #[test]
     fn path_parameters_are_percent_decoded() {
         let pattern = RoutePattern::parse("/items/:id/*rest");
@@ -6706,376 +4152,6 @@ mod tests {
         assert_eq!(percent_decode_path_segment("%zz"), "%zz");
         assert_eq!(percent_decode_path_segment("%ff"), "%ff");
         assert_eq!(percent_decode_path_segment("plain"), "plain");
-    }
-
-    #[tokio::test]
-    async fn spa_shell_excludes_api_events_and_ws_paths() {
-        let temp = tempdir().expect("tempdir");
-        let index = temp.path().join("index.html");
-        fs::write(&index, "<html><body>shell</body></html>").expect("write index");
-
-        let ingress = Ranvier::http::<()>()
-            .serve_spa_shell(StaticShell::file(index.to_string_lossy().to_string()));
-        let app = crate::test_harness::TestApp::new(ingress, ());
-
-        for path in ["/api/users", "/events/live", "/ws/socket"] {
-            let response = app
-                .send(crate::test_harness::TestRequest::get(path))
-                .await
-                .expect("request should succeed");
-            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
-        }
-    }
-
-    async fn ws_connect_with_retry(
-        ws_uri: &str,
-        tenant_id: &str,
-    ) -> (
-        tokio_tungstenite::WebSocketStream<
-            tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
-        >,
-        http::Response<Option<Vec<u8>>>,
-    ) {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-
-        loop {
-            let mut request = ws_uri.into_client_request().expect("ws client request");
-            request.headers_mut().insert(
-                "x-tenant-id",
-                http::HeaderValue::from_str(tenant_id).expect("tenant header"),
-            );
-            match tokio_tungstenite::connect_async(request).await {
-                Ok(pair) => return pair,
-                Err(error) => {
-                    if tokio::time::Instant::now() >= deadline {
-                        panic!("websocket connect: {error}");
-                    }
-                    tokio::time::sleep(Duration::from_millis(25)).await;
-                }
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn head_static_response_returns_headers_without_body() {
-        let temp = tempdir().expect("tempdir");
-        let root = temp.path().join("public");
-        fs::create_dir_all(&root).expect("create dir");
-        fs::write(root.join("hello.txt"), "hello head").expect("write file");
-        let index = root.join("index.html");
-        fs::write(&index, "<html><body>head-shell</body></html>").expect("write index");
-
-        let ingress = Ranvier::http::<()>()
-            .serve_assets(
-                "/static",
-                StaticAssetSource::directory(root.to_string_lossy().to_string()),
-                StaticAssetPolicy::public_assets(),
-            )
-            .serve_spa_shell(StaticShell::file(index.to_string_lossy().to_string()));
-        let app = crate::test_harness::TestApp::new(ingress, ());
-
-        let asset = app
-            .send(crate::test_harness::TestRequest::head("/static/hello.txt"))
-            .await
-            .expect("request should succeed");
-        assert_eq!(asset.status(), StatusCode::OK);
-        assert_eq!(asset.body(), b"");
-        assert!(asset.header("content-type").is_some());
-        assert!(asset.header("etag").is_some());
-
-        let shell = app
-            .send(crate::test_harness::TestRequest::head(
-                "/dashboard/settings",
-            ))
-            .await
-            .expect("request should succeed");
-        assert_eq!(shell.status(), StatusCode::OK);
-        assert_eq!(shell.body(), b"");
-        assert!(shell.header("content-type").is_some());
-        assert!(shell.header("etag").is_some());
-    }
-
-    #[tokio::test]
-    async fn head_static_error_response_omits_body() {
-        let temp = tempdir().expect("tempdir");
-        let root = temp.path().join("public");
-        fs::create_dir_all(&root).expect("create dir");
-
-        let ingress = Ranvier::http::<()>().serve_assets(
-            "/static",
-            StaticAssetSource::directory(root.to_string_lossy().to_string()),
-            StaticAssetPolicy::public_assets(),
-        );
-        let app = crate::test_harness::TestApp::new(ingress, ());
-
-        let response = app
-            .send(crate::test_harness::TestRequest::head(
-                "/static/missing.txt",
-            ))
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        assert_eq!(response.body(), b"");
-        assert_eq!(
-            response
-                .header("x-content-type-options")
-                .and_then(|value| value.to_str().ok()),
-            Some("nosniff")
-        );
-    }
-
-    #[tokio::test]
-    async fn hashed_assets_and_spa_shell_use_different_cache_policies() {
-        let temp = tempdir().expect("tempdir");
-        let root = temp.path().join("public");
-        fs::create_dir_all(&root).expect("create dir");
-        let hashed = root.join("app.a1b2c3d4.js");
-        fs::write(&hashed, "console.log('hash');").expect("write hashed asset");
-        let index = root.join("index.html");
-        fs::write(&index, "<html><body>shell</body></html>").expect("write index");
-
-        let ingress = Ranvier::http::<()>()
-            .serve_assets(
-                "/static",
-                StaticAssetSource::directory(root.to_string_lossy().to_string()),
-                StaticAssetPolicy::public_assets().immutable_cache(),
-            )
-            .serve_spa_shell(StaticShell::file(index.to_string_lossy().to_string()));
-        let app = crate::test_harness::TestApp::new(ingress, ());
-
-        let asset = app
-            .send(crate::test_harness::TestRequest::get(
-                "/static/app.a1b2c3d4.js",
-            ))
-            .await
-            .expect("request should succeed");
-        assert_eq!(
-            asset
-                .header("cache-control")
-                .and_then(|value| value.to_str().ok()),
-            Some("public, max-age=31536000, immutable")
-        );
-
-        let shell = app
-            .send(crate::test_harness::TestRequest::get("/dashboard/settings"))
-            .await
-            .expect("request should succeed");
-        assert_eq!(
-            shell
-                .header("cache-control")
-                .and_then(|value| value.to_str().ok()),
-            Some("no-store")
-        );
-    }
-
-    #[tokio::test]
-    async fn react_vite_static_build_artifact_smoke() {
-        let temp = tempdir().expect("tempdir");
-        let assets = temp.path().join("dist").join("assets");
-        fs::create_dir_all(&assets).expect("create assets");
-        fs::write(
-            temp.path().join("dist").join("index.html"),
-            "<!doctype html><div id=\"root\"></div>",
-        )
-        .expect("write shell");
-        fs::write(assets.join("app.a1b2c3d4.js"), "console.log('vite');").expect("write js");
-
-        let ingress = Ranvier::http::<()>()
-            .serve_assets(
-                "/assets",
-                StaticAssetSource::directory(assets.to_string_lossy().to_string()),
-                StaticAssetPolicy::public_assets().immutable_cache(),
-            )
-            .serve_spa_shell(
-                StaticShell::file(
-                    temp.path()
-                        .join("dist")
-                        .join("index.html")
-                        .to_string_lossy()
-                        .to_string(),
-                )
-                .cache_control("no-store"),
-            );
-        let app = crate::test_harness::TestApp::new(ingress, ());
-
-        let asset = app
-            .send(crate::test_harness::TestRequest::get(
-                "/assets/app.a1b2c3d4.js",
-            ))
-            .await
-            .expect("request should succeed");
-        assert_eq!(asset.status(), StatusCode::OK);
-        assert_eq!(
-            asset.header("cache-control").and_then(|v| v.to_str().ok()),
-            Some("public, max-age=31536000, immutable")
-        );
-
-        let shell = app
-            .send(crate::test_harness::TestRequest::get("/dashboard/settings"))
-            .await
-            .expect("request should succeed");
-        assert_eq!(shell.status(), StatusCode::OK);
-        assert_eq!(
-            shell.header("cache-control").and_then(|v| v.to_str().ok()),
-            Some("no-store")
-        );
-    }
-
-    #[tokio::test]
-    async fn sveltekit_adapter_static_artifact_smoke() {
-        let temp = tempdir().expect("tempdir");
-        let app_dir = temp
-            .path()
-            .join("build")
-            .join("_app")
-            .join("immutable")
-            .join("entry");
-        fs::create_dir_all(&app_dir).expect("create _app entry");
-        fs::write(
-            temp.path().join("build").join("index.html"),
-            "<!doctype html><div id=\"svelte\"></div>",
-        )
-        .expect("write shell");
-        fs::write(
-            app_dir.join("start.a1b2c3d4.js"),
-            "console.log('sveltekit');",
-        )
-        .expect("write js");
-
-        let ingress = Ranvier::http::<()>()
-            .serve_assets(
-                "/_app/immutable",
-                StaticAssetSource::directory(
-                    temp.path()
-                        .join("build")
-                        .join("_app")
-                        .join("immutable")
-                        .to_string_lossy()
-                        .to_string(),
-                ),
-                StaticAssetPolicy::public_assets().immutable_cache(),
-            )
-            .serve_spa_shell(
-                StaticShell::file(
-                    temp.path()
-                        .join("build")
-                        .join("index.html")
-                        .to_string_lossy()
-                        .to_string(),
-                )
-                .cache_control("no-store")
-                .exclude_prefix("/api"),
-            );
-        let app = crate::test_harness::TestApp::new(ingress, ());
-
-        let asset = app
-            .send(crate::test_harness::TestRequest::get(
-                "/_app/immutable/entry/start.a1b2c3d4.js",
-            ))
-            .await
-            .expect("request should succeed");
-        assert_eq!(asset.status(), StatusCode::OK);
-        assert_eq!(
-            asset.header("cache-control").and_then(|v| v.to_str().ok()),
-            Some("public, max-age=31536000, immutable")
-        );
-
-        let shell = app
-            .send(crate::test_harness::TestRequest::get("/settings/profile"))
-            .await
-            .expect("request should succeed");
-        assert_eq!(shell.status(), StatusCode::OK);
-
-        let api = app
-            .send(crate::test_harness::TestRequest::get("/api/users"))
-            .await
-            .expect("request should succeed");
-        assert_eq!(api.status(), StatusCode::NOT_FOUND);
-    }
-
-    #[tokio::test]
-    async fn leptos_csr_prerender_artifact_smoke() {
-        let temp = tempdir().expect("tempdir");
-        let pkg = temp.path().join("site").join("pkg");
-        fs::create_dir_all(&pkg).expect("create pkg");
-        fs::write(
-            temp.path().join("site").join("index.html"),
-            "<!doctype html><div id=\"leptos\"></div>",
-        )
-        .expect("write shell");
-        fs::write(pkg.join("app_bg.wasm"), [0x00, 0x61, 0x73, 0x6d]).expect("write wasm");
-
-        let ingress = Ranvier::http::<()>()
-            .serve_assets(
-                "/pkg",
-                StaticAssetSource::directory(pkg.to_string_lossy().to_string()),
-                StaticAssetPolicy::public_assets().enable_range_requests(),
-            )
-            .serve_spa_shell(
-                StaticShell::file(
-                    temp.path()
-                        .join("site")
-                        .join("index.html")
-                        .to_string_lossy()
-                        .to_string(),
-                )
-                .cache_control("no-store"),
-            );
-        let app = crate::test_harness::TestApp::new(ingress, ());
-
-        let wasm = app
-            .send(crate::test_harness::TestRequest::get("/pkg/app_bg.wasm"))
-            .await
-            .expect("request should succeed");
-        assert_eq!(wasm.status(), StatusCode::OK);
-        assert_eq!(
-            wasm.header("content-type").and_then(|v| v.to_str().ok()),
-            Some("application/wasm")
-        );
-        assert_eq!(
-            wasm.header("accept-ranges").and_then(|v| v.to_str().ok()),
-            Some("bytes")
-        );
-
-        let shell = app
-            .send(crate::test_harness::TestRequest::get("/app/settings"))
-            .await
-            .expect("request should succeed");
-        assert_eq!(shell.status(), StatusCode::OK);
-        assert_eq!(
-            shell.header("cache-control").and_then(|v| v.to_str().ok()),
-            Some("no-store")
-        );
-    }
-
-    #[tokio::test]
-    async fn static_compression_layer_sets_content_encoding_for_gzip_client() {
-        let temp = tempdir().expect("tempdir");
-        let root = temp.path().join("public");
-        fs::create_dir_all(&root).expect("create dir");
-        let file = root.join("compressed.txt");
-        fs::write(&file, "compress me ".repeat(400)).expect("write file");
-
-        let ingress = Ranvier::http::<()>()
-            .serve_dir("/static", root.to_string_lossy().to_string())
-            .compression_layer();
-        let app = crate::test_harness::TestApp::new(ingress, ());
-        let response = app
-            .send(
-                crate::test_harness::TestRequest::get("/static/compressed.txt")
-                    .header("accept-encoding", "gzip"),
-            )
-            .await
-            .expect("request should succeed");
-
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            response
-                .header("content-encoding")
-                .and_then(|value| value.to_str().ok()),
-            Some("gzip")
-        );
     }
 
     #[tokio::test]
@@ -7102,6 +4178,7 @@ mod tests {
         assert!(connections.is_empty());
     }
 
+    #[cfg(feature = "streaming")]
     #[tokio::test]
     async fn managed_task_registry_aborts_stuck_child_at_shared_deadline() {
         let registry = ManagedTaskRegistry::default();
@@ -7116,6 +4193,7 @@ mod tests {
         assert!(registry.tasks.lock().await.is_empty());
     }
 
+    #[cfg(feature = "streaming")]
     #[tokio::test]
     async fn managed_task_registration_queued_during_drain_is_not_lost() {
         let registry = ManagedTaskRegistry::default();
@@ -7169,6 +4247,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "streaming")]
     #[tokio::test]
     async fn managed_task_closed_admission_does_not_wait_for_drain_lock() {
         let registry = ManagedTaskRegistry::default();
@@ -7186,6 +4265,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "streaming")]
     #[tokio::test]
     async fn managed_task_admission_rechecks_closure_after_waiting() {
         let registry = ManagedTaskRegistry::default();
@@ -7203,6 +4283,7 @@ mod tests {
         assert!(registry.tasks.lock().await.is_empty());
     }
 
+    #[cfg(feature = "streaming")]
     #[tokio::test]
     async fn managed_task_rejection_returns_unpolled_future_ownership() {
         struct DropProbe(Arc<std::sync::atomic::AtomicUsize>);
@@ -7241,6 +4322,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "streaming")]
     #[tokio::test]
     async fn managed_task_closed_response_is_explicit_and_not_cacheable() {
         for reconciliation in [false, true] {
@@ -7293,7 +4375,7 @@ mod tests {
             .unwrap()
             .into_parts();
         parts.extensions.insert(RequestTaskOwner(registry.clone()));
-        let response = (app.routes[0].handler)(parts, &()).await;
+        let response = call_first_route(&app, parts).await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(response.headers()["cache-control"], "no-store");
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
@@ -7414,7 +4496,7 @@ mod tests {
                 .unwrap()
                 .into_parts();
             parts.extensions.insert(RequestTaskOwner(registry.clone()));
-            (app.routes[0].handler)(parts, &()).await
+            call_first_route(app, parts).await
         }
         pub(super) async fn body_text(response: HttpResponse) -> String {
             let bytes =
@@ -7826,7 +4908,7 @@ mod tests {
             .unwrap()
             .into_parts();
         parts.extensions.insert(RequestTaskOwner(registry.clone()));
-        let response = (app.routes[0].handler)(parts, &()).await;
+        let response = call_first_route(&app, parts).await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(response.headers()["cache-control"], "no-store");
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
@@ -7841,64 +4923,7 @@ mod tests {
         assert!(registry.tasks.lock().await.is_empty());
     }
 
-    #[tokio::test]
-    async fn managed_task_closed_ws_route_rejects_before_user_callbacks() {
-        let callbacks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let calls = callbacks.clone();
-        let app = Ranvier::http::<()>()
-            .bus_injector(move |_, _| {
-                calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            })
-            .ws("/closed", |_, _, _| async {
-                panic!("closed route must not upgrade")
-            });
-        let registry = ManagedTaskRegistry::default();
-        registry.drain_until(tokio::time::Instant::now()).await;
-        let (mut parts, _) = Request::builder()
-            .uri("/closed")
-            .body(())
-            .unwrap()
-            .into_parts();
-        parts.extensions.insert(RequestTaskOwner(registry.clone()));
-        let response = (app.routes[0].handler)(parts, &()).await;
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(response.headers()["cache-control"], "no-store");
-        let bytes = response.into_body().collect().await.unwrap().to_bytes();
-        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(body["reconciliation_required"], false);
-        assert_eq!(callbacks.load(std::sync::atomic::Ordering::SeqCst), 0);
-        assert!(registry.tasks.lock().await.is_empty());
-    }
-
-    #[tokio::test]
-    async fn managed_task_capacity_ws_route_rejects_before_user_callbacks() {
-        let callbacks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let calls = callbacks.clone();
-        let app = Ranvier::http::<()>()
-            .bus_injector(move |_, _| {
-                calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            })
-            .ws("/closed", |_, _, _| async {
-                panic!("closed route must not upgrade")
-            });
-        let registry = ManagedTaskRegistry::with_limit(0);
-        let (mut parts, _) = Request::builder()
-            .uri("/closed")
-            .body(())
-            .unwrap()
-            .into_parts();
-        parts.extensions.insert(RequestTaskOwner(registry.clone()));
-        let response = (app.routes[0].handler)(parts, &()).await;
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(response.headers()["cache-control"], "no-store");
-        let bytes = response.into_body().collect().await.unwrap().to_bytes();
-        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(body["code"], "managed_task_capacity_exhausted");
-        assert_eq!(body["reconciliation_required"], false);
-        assert_eq!(callbacks.load(std::sync::atomic::Ordering::SeqCst), 0);
-        assert!(registry.tasks.lock().await.is_empty());
-    }
-
+    #[cfg(feature = "streaming")]
     #[tokio::test]
     async fn managed_task_reservation_is_counted_before_start_and_retains_rejected_work() {
         let registry = ManagedTaskRegistry::default();
@@ -7922,6 +4947,7 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "streaming")]
     #[tokio::test]
     async fn managed_task_reservation_drop_and_start_both_complete_drain() {
         for start in [false, true] {
@@ -7952,6 +4978,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "streaming")]
     #[tokio::test]
     async fn managed_task_reservation_capacity_recovers_after_slot_release() {
         let registry = ManagedTaskRegistry::with_limit(1);
@@ -7982,27 +5009,7 @@ mod tests {
         assert_eq!(report.forced_aborts, 0);
     }
 
-    #[tokio::test]
-    async fn managed_task_invalid_ws_request_releases_reserved_slot() {
-        let app = Ranvier::http::<()>().ws("/invalid", |_, _, _| async {
-            panic!("invalid request must not run session")
-        });
-        let registry = ManagedTaskRegistry::with_limit(1);
-        let (mut parts, _) = Request::builder()
-            .uri("/invalid")
-            .body(())
-            .unwrap()
-            .into_parts();
-        parts.extensions.insert(RequestTaskOwner(registry.clone()));
-        let response = (app.routes[0].handler)(parts, &()).await;
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let report = registry
-            .drain_until(tokio::time::Instant::now() + Duration::from_secs(1))
-            .await;
-        assert_eq!(report.forced_aborts, 0);
-        assert!(registry.tasks.lock().await.is_empty());
-    }
-
+    #[cfg(feature = "streaming")]
     #[tokio::test]
     async fn managed_task_capacity_configuration_is_shared_by_raw_service_clones() {
         let service = Ranvier::http::<()>()
@@ -8407,83 +5414,5 @@ Connection: close
             .expect("server shutdown");
         assert!(started.elapsed() < Duration::from_secs(2));
         assert_eq!(hooks.load(Ordering::SeqCst), 1);
-    }
-
-    // ── Range request tests ─────────────────────────────────────────
-
-    fn extract_body(response: Response<Full<Bytes>>) -> Bytes {
-        use http_body_util::BodyExt;
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap();
-        rt.block_on(async {
-            let collected = response.into_body().collect().await.unwrap();
-            collected.to_bytes()
-        })
-    }
-
-    #[test]
-    fn handle_range_bytes_start_end() {
-        let content = b"Hello, World!";
-        let range = http::HeaderValue::from_static("bytes=0-4");
-        let response =
-            super::handle_range_request(&range, content, "text/plain", None, None).unwrap();
-        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
-        assert_eq!(
-            response.headers().get(http::header::CONTENT_RANGE).unwrap(),
-            "bytes 0-4/13"
-        );
-        assert_eq!(extract_body(response), "Hello");
-    }
-
-    #[test]
-    fn handle_range_suffix() {
-        let content = b"Hello, World!";
-        let range = http::HeaderValue::from_static("bytes=-6");
-        let response =
-            super::handle_range_request(&range, content, "text/plain", None, None).unwrap();
-        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
-        assert_eq!(
-            response.headers().get(http::header::CONTENT_RANGE).unwrap(),
-            "bytes 7-12/13"
-        );
-    }
-
-    #[test]
-    fn handle_range_from_offset() {
-        let content = b"Hello, World!";
-        let range = http::HeaderValue::from_static("bytes=7-");
-        let response =
-            super::handle_range_request(&range, content, "text/plain", None, None).unwrap();
-        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
-        assert_eq!(
-            response.headers().get(http::header::CONTENT_RANGE).unwrap(),
-            "bytes 7-12/13"
-        );
-    }
-
-    #[test]
-    fn handle_range_out_of_bounds_returns_416() {
-        let content = b"Hello";
-        let range = http::HeaderValue::from_static("bytes=10-20");
-        let response =
-            super::handle_range_request(&range, content, "text/plain", None, None).unwrap();
-        assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
-        assert_eq!(
-            response.headers().get(http::header::CONTENT_RANGE).unwrap(),
-            "bytes */5"
-        );
-    }
-
-    #[test]
-    fn handle_range_includes_accept_ranges_header() {
-        let content = b"Hello, World!";
-        let range = http::HeaderValue::from_static("bytes=0-0");
-        let response =
-            super::handle_range_request(&range, content, "text/plain", None, None).unwrap();
-        assert_eq!(
-            response.headers().get(http::header::ACCEPT_RANGES).unwrap(),
-            "bytes"
-        );
     }
 }

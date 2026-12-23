@@ -9,8 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Tower layers (ranvier-http):** `HttpIngress::layer` takes any tower layer around the whole service, unmatched requests and health endpoints included; the layer added last is the outermost. `HttpIngress::fallback_service` answers what no route matched with a tower service such as `tower_http::services::ServeDir`. `RawIngressService` is a tower `Service` for any request body as well as a hyper one. New types `Body`, `BoxError` and `Route`.
+- **Bus values from the request (ranvier-http):** `bus_from_extension::<T>()` copies a request extension set by a layer to the Bus of every route, and `RequestId` is always on the Bus (the `x-request-id` header, or a new UUID). `PathParams` no longer needs an injector.
+- **Cookie credentials (ranvier-http, ranvier-openapi):** `AuthGuard::from_cookie(name)` and `or_cookie(name)`; `AuthGuard::with_security_scheme(name)` names the OpenAPI scheme. `OpenApiGenerator` gains `with_cookie_auth(name)` and `with_security_scheme(name, scheme)`, and `SecurityScheme` the fields `name` and `location` with the constructors `bearer`, `cookie` and `header`.
+
 ### Removed
 
+- **Breaking — `ranvier-guard` crate:** `AuthGuard` and `IdempotencyGuard` are in `ranvier_http::guard`; the other thirteen guards are gone, as announced in 0.55. The [table of replacements](#0550--2026-12-23) is under 0.55.0. `ranvier::guard` of the facade points to the new module and needs only the `http` feature; the facade's `guard` feature is gone.
+- **Breaking — `ranvier-std` crate**, with the facade's `std` feature and `ranvier::std`.
+- **Breaking — `ranvier-http` surfaces:** HTTP/3 (`http3`), `htmx`, `askama`, multipart, WebSocket sessions (`ws`), pagination, static file and SPA serving, `request_id_layer`, `compression_layer`, and `PreflightConfig`. The features left are `validation`, `streaming` and `tls`.
 - **Breaking — Inspector development-time routes (ranvier-inspector):** `/trace/public`, `/trace/internal`, `/events`, `/api/v1/events`, `/debug/*`, `/api/v1/breakpoints*`, `/api/v1/routes*`, `/api/v1/relay`, `/api/v1/metrics*`, `/api/v1/traces`, `/api/v1/traces/diff`, `/inspector/*` and `/quick-view*`, as announced in 0.55. The Inspector serves fifteen routes and no WebSocket. The VS Code extension works with Ranvier up to 0.55.
 - **Breaking — Rust API behind those routes (ranvier-inspector):** modules `alert`, `breakpoint`, `payload`, `relay`, `routes` and `schema`; the trace registry (`get_trace_registry`, `ActiveTraceRegistry`, `TraceRecord`, `TraceRegistryConfig`); the `*_debug_control*` functions; and the `Inspector` methods `with_relay_target`, `with_routes`, `with_payload_capture`, `with_trace_registry_config`, `with_alert_dispatcher`, `with_public_projection`, `with_internal_projection` and `with_projection_files_from_env`. The environment variables `RANVIER_INSPECTOR_RELAY_*`, `RANVIER_INSPECTOR_METRICS_INTERVAL_MS`, `RANVIER_TRACE_PUBLIC_PATH` and `RANVIER_TRACE_INTERNAL_PATH` are no longer read.
 - **Breaking — `ranvier_core::debug` (`DebugControl`):** an Axon no longer has pause points. `TimelineEvent::NodePaused` stays so that stored timelines can be read, and is no longer written.
@@ -19,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking — guards run before the body (ranvier-http):** a guard rejection now comes before the body is read and parsed, so a request without a credential and with a broken body gets `401` instead of `400`. The body limit of a layer answers `413`, also for a body without `Content-Length`.
+- **Breaking — a registered guard (ranvier-http):** `RegisteredGuard` is built with `RegisteredGuard::new(exec)` and `inject`, `extract` and `transform_body` instead of a struct literal, a body transform receives the response head as well, and a guard names its own label and security scheme.
+- **Breaking — `IdempotencyGuard`:** only a `2xx` response is remembered, with its status and content type, and a key counts within one method, path and authenticated subject. Before, a stored failure was replayed as a `200`, and the same key could return another route's or another user's response.
+- **Breaking — query values are percent-decoded (ranvier-http):** `QueryParams` returned `a%20b` where it now returns `a b`. Remove your own decoding.
+- **Breaking — fault detail (ranvier-http):** a route without a typed body answers a fault as the typed ones do: a release build returns a generic `500` without the error text. Use a `*_with_error` route to map errors.
+- `AuthGuard` sends `WWW-Authenticate: Bearer` only where a bearer header is accepted.
+- An OpenAPI operation requires a security scheme only if the document defines it (ranvier-openapi).
 - **Breaking — the Inspector runs on hyper and tower (ranvier-inspector):** Axum is no longer a dependency. In the public API of the `auth` and `approval` modules `axum::http::StatusCode` and `HeaderMap` are now those of `http` 1.x, and an error is `(http::StatusCode, serde_json::Value)` instead of `(StatusCode, axum::Json<Value>)`. Routes, status codes and JSON bodies are unchanged. The plain-text message of a malformed JSON body (400, 413, 415, 422) no longer names the path of the wrong field in front of serde's message, and access to `/api/v1/open` is checked before its query string.
 
 ### Fixed

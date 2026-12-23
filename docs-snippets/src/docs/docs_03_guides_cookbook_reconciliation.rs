@@ -548,19 +548,18 @@ impl Transition<ReconciliationReport, String> for GenerateCsvReport {
     async fn run(&self, input: ReconciliationReport, _r: &(), bus: &mut Bus) -> Outcome<String, String> { todo!() }
 }
 use ranvier_http::prelude::*;
-use ranvier_guard::prelude::*;
+use tower_http::trace::TraceLayer;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     Ranvier::http()
         .bind("0.0.0.0:8080")
-        .guard(RequestIdGuard::<()>::new())
-        .guard(AccessLogGuard::<()>::new())
         .guard(AuthGuard::<()>::bearer(vec![
             std::env::var("API_TOKEN")?,
         ]))
         .post_json("/api/reconcile", recon_pipeline())
         .post_json("/api/reconcile/csv", recon_csv_pipeline())
+        .layer(TraceLayer::new_for_http())
         .run(())
         .await?;
 

@@ -2,7 +2,6 @@
 
 use http::StatusCode;
 use ranvier_core::{Bus, Outcome, Transition};
-use ranvier_guard::prelude::{AuthGuard, RequestIdGuard};
 use ranvier_http::prelude::*;
 use ranvier_runtime::Axon;
 use schemars::JsonSchema;
@@ -188,11 +187,29 @@ async fn validated_json_out_runs_guards_before_semantic_validation() {
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
+/// Accepts every request and marks the response.
+struct StampGuard;
+
+#[async_trait::async_trait]
+impl GuardExec for StampGuard {
+    async fn exec_guard(&self, _bus: &mut Bus) -> Result<(), GuardRejection> {
+        Ok(())
+    }
+}
+
+impl GuardIntegration for StampGuard {
+    fn register(self) -> RegisteredGuard {
+        RegisteredGuard::new(self).extract(|_bus, headers| {
+            headers.insert("x-stamp", http::HeaderValue::from_static("stamped"));
+        })
+    }
+}
+
 #[tokio::test]
 async fn validated_json_out_applies_guard_response_extractors_on_validation_failure() {
     let (resources, calls) = resources();
     let ingress = Ranvier::http::<TestResources>()
-        .guard(RequestIdGuard::<TestResources>::new())
+        .guard(StampGuard)
         .guard(AuthGuard::<TestResources>::bearer(vec![
             "valid-token".to_string(),
         ]))
@@ -203,7 +220,6 @@ async fn validated_json_out_applies_guard_response_extractors_on_validation_fail
         .send(
             TestRequest::post("/users")
                 .header("authorization", "Bearer valid-token")
-                .header("x-request-id", "validation-failure-request")
                 .json(&json!({
                     "username": "ab",
                     "email": "not-an-email"
@@ -216,11 +232,9 @@ async fn validated_json_out_applies_guard_response_extractors_on_validation_fail
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         response
-            .header("x-request-id")
-            .expect("request id response header")
-            .to_str()
-            .expect("request id should be utf8"),
-        "validation-failure-request"
+            .header("x-stamp")
+            .expect("the guard writes its header on failures too"),
+        "stamped"
     );
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }

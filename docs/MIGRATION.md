@@ -2,6 +2,63 @@
 
 ---
 
+# 0.55 → 0.56
+
+0.56 hands cross-cutting HTTP handling to tower layers and removes what 0.55 announced. Workflows, the journal, the
+store format and the operations routes of the Inspector do not change. The [CHANGELOG](CHANGELOG.md) is the full list.
+
+## Step 1: Dependencies
+
+- Remove `ranvier-guard` and `ranvier-std`. In the facade, remove the features `guard` and `std`; `ranvier::guard`
+  comes with `http`.
+- Add `tower-http` 0.7 with the features you use.
+
+## Step 2: Guards to layers
+
+`AuthGuard` and `IdempotencyGuard` stay guards: change `use ranvier_guard::...` to `use ranvier_http::guard::...`.
+
+| Before | After |
+|---|---|
+| `.guard(CorsGuard::new(config))` | `.layer(CorsLayer::new()...)`; `OPTIONS` is answered by the layer |
+| `.guard(CompressionGuard::new())`, `.compression_layer()` | `.layer(CompressionLayer::new())` |
+| `DecompressionGuard` | `.layer(RequestDecompressionLayer::new())` |
+| `RequestSizeLimitGuard::new(n)` | `.layer(RequestBodyLimitLayer::new(n))` |
+| `RequestIdGuard`, `.request_id_layer()` | `.layer(PropagateRequestIdLayer::x_request_id())` and, added after it, `.layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))` |
+| `SecurityHeadersGuard` | `.layer(SetResponseHeaderLayer::overriding(name, value))` per header |
+| `AccessLogGuard` | `.layer(TraceLayer::new_for_http())` |
+| `TimeoutGuard` | `.timeout_layer(duration)`, Ranvier's own cooperative limit |
+| `RateLimitGuard`, `IpFilterGuard` | the proxy in front, or a layer of your own |
+
+A layer covers every route. For one group of routes, build the group as its own ingress and pass its
+`into_raw_service(resources)` to `fallback_service` of the outer one (its timeout and shutdown reach the inner routes),
+or keep the check in a guard of your own.
+
+## Step 3: Files
+
+<!-- docs-snippet
+fn _example(ingress: ranvier_http::HttpIngress<()>) {
+@@block@@
+let _ = ingress;
+}
+-->
+```rust
+use tower_http::services::{ServeDir, ServeFile};
+
+let ingress = ingress.fallback_service(ServeDir::new("dist").fallback(ServeFile::new("dist/index.html")));
+```
+
+`ServeDir` answers a route that does not exist with the SPA shell, so give an API a distinct prefix and check for it
+in the frontend.
+
+## Step 4: Behavior to check
+
+- An unauthenticated request with an invalid body gets `401`, not `400`.
+- `QueryParams` values arrive decoded.
+- `IdempotencyGuard` replays only successful responses, per route and user.
+- A fault on a route without a typed body no longer shows its text in a release build.
+
+---
+
 # 0.16 → 0.17
 
 This guide covers all changes needed when upgrading from Ranvier 0.16.x to 0.17.

@@ -75,17 +75,11 @@ mod docs_03_guides_security_hardening_guide_ko;
 #[path = "docs/docs_03_guides_version_migration.rs"]
 mod docs_03_guides_version_migration;
 #[rustfmt::skip]
-#[path = "docs/docs_05_operations_http3_deployment_guide.rs"]
-mod docs_05_operations_http3_deployment_guide;
-#[rustfmt::skip]
 #[path = "docs/docs_manual_00_raw_api_overview.rs"]
 mod docs_manual_00_raw_api_overview;
 #[rustfmt::skip]
 #[path = "docs/docs_manual_01_core_concepts.rs"]
 mod docs_manual_01_core_concepts;
-#[rustfmt::skip]
-#[path = "docs/docs_manual_02_standard_library.rs"]
-mod docs_manual_02_standard_library;
 #[rustfmt::skip]
 #[path = "docs/docs_manual_04_persistence.rs"]
 mod docs_manual_04_persistence;
@@ -144,9 +138,6 @@ mod ranvier_extensions_inspector_readme;
 #[path = "docs/ranvier_extensions_openapi_readme.rs"]
 mod ranvier_extensions_openapi_readme;
 #[rustfmt::skip]
-#[path = "docs/ranvier_guard_readme.rs"]
-mod ranvier_guard_readme;
-#[rustfmt::skip]
 #[path = "docs/ranvier_http_readme.rs"]
 mod ranvier_http_readme;
 #[rustfmt::skip]
@@ -158,6 +149,3 @@ mod ranvier_macros_readme;
 #[rustfmt::skip]
 #[path = "docs/ranvier_runtime_readme.rs"]
 mod ranvier_runtime_readme;
-#[rustfmt::skip]
-#[path = "docs/ranvier_std_readme.rs"]
-mod ranvier_std_readme;

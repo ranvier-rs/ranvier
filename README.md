@@ -12,7 +12,7 @@ safely. Its thin HTTP ingress can serve one whole backend.
 
 **Current workspace: v0.55.0 release** — latest published: v0.55.0, 13 crates on [crates.io](https://crates.io/crates/ranvier)
 
-- **v0.55**: shared approval stores for operator actions (PostgreSQL, Redis); `chrono` replaced by `time`; dependency majors (`redis` 1.x, `validator` 0.21); notices for what 0.56 removes (see [Deprecations](#deprecations-what-056-removes)).
+- **v0.55**: shared approval stores for operator actions (PostgreSQL, Redis); `chrono` replaced by `time`; dependency majors (`redis` 1.x, `validator` 0.21); notices for what 0.56 removes (see [What 0.56 removed](#what-056-removed)).
 - **v0.54**: operator actions — the persistence runbook's reconciliation procedures as atomic, revision-bound actions with dry run and second-person approval (Inspector, `ranvier ops act`, MCP `request_action`); per-principal Inspector credentials, with the shared token refused in production; workflow version separate from the Schematic format and stable node ids.
 - **v0.53**: an operations layer for durable workflows — OTLP workflow signals (resume links, unconfirmed-effect and open-workflow metrics), the open-workflow list and read-only diagnosis (Inspector endpoints, `ranvier ops` with an MCP server), and `ranvier-observe` published; a smaller surface (12 examples, 24 guides, 3 CLI templates; `ranvier-test`, `ranvier-compliance` and the experimental modules deprecated).
 - **v0.52**: durable execution with a versioned store format, typed resume from stored checkpoints, revision-bound interventions, Schematic 2.0 source metadata, and the Inspector state query and authenticated relay (see [CHANGELOG](docs/CHANGELOG.md))
@@ -42,21 +42,19 @@ safely. Its thin HTTP ingress can serve one whole backend.
 
 ---
 
-## Deprecations: what 0.56 removes
+## What 0.56 removed
 
-Announced in 0.55. Nothing changes in 0.55 itself, and no `#[deprecated]` attribute was added.
-The [CHANGELOG](docs/CHANGELOG.md) lists every item with its replacement.
+Announced in 0.55. The [CHANGELOG](docs/CHANGELOG.md) lists every item with its replacement, and the
+[migration notes](docs/MIGRATION.md) show the common changes.
 
-- **Guards** other than `AuthGuard` and `IdempotencyGuard`. In 0.56 `ranvier-http` accepts tower layers, and
+- **Guards** other than `AuthGuard` and `IdempotencyGuard`. `HttpIngress::layer` takes any tower layer, and
   `tower-http` covers CORS, compression, body limits, request ids, security headers and access logs.
-- **Crates:** `ranvier-guard` moves into `ranvier-http` (`ranvier_http::guard`); `ranvier-std` is removed.
+- **Crates:** `ranvier-guard` is now `ranvier_http::guard`; `ranvier-std` is gone.
 - **`ranvier-http` features:** HTTP/3, htmx, askama templates, static file and SPA serving, multipart,
-  WebSocket sessions and pagination.
+  WebSocket sessions and pagination. `HttpIngress::fallback_service` takes a tower service such as
+  `tower_http::services::ServeDir`.
 - **Inspector development-time routes:** relay, breakpoints, `/debug/*`, quick view, live events, and route samples.
-  The operations routes (open list, diagnosis, actions, approvals, state) stay.
 - **VS Code extension:** supports Ranvier up to 0.55.
-
-Streaming and SSE stay.
 
 ---
 
@@ -206,22 +204,21 @@ Read the full philosophy: [PHILOSOPHY.md](docs/PHILOSOPHY.md)
 
 ---
 
-## Workspace Structure (13 crates)
+## Workspace Structure (11 crates)
 
 1. `core/` — protocol-agnostic contracts (Transition, Outcome, Bus, Schematic)
 2. `runtime/` — Axon execution engine, saga compensation, persistence
-3. `http/` — Ingress/Egress adapter boundary (Hyper 1.0 native)
-4. `std/` — standard transitions: utilities (deprecated, removed in 0.56)
-5. `guard/` — 15 Guard nodes (13 are removed in 0.56; the crate then moves into `http/`)
-6. `macros/` — `#[transition]`, `#[streaming_transition]`
-7. `testing/` — TestBus, TestAxon, assertion macros (deprecated in 0.53)
-8. `kit/` — facade crate (re-exports all as `ranvier`)
-9. `extensions/inspector/` — runtime observability server
-10. `extensions/audit/` — audit trail logging
-11. `extensions/compliance/` — PII detection, data classification (deprecated in 0.53)
-12. `extensions/openapi/` — OpenAPI spec generation
-13. `extensions/observe/` — OTLP traces and metrics adapter (`ranvier::observe` with the `otlp` feature)
-14. `examples/` — 12 maintained examples
+3. `http/` — HTTP ingress on hyper, with tower layers and the two guards that feed the Bus
+4. `macros/` — `#[transition]`, `#[streaming_transition]`
+5. `testing/` — TestBus, TestAxon, assertion macros (deprecated in 0.53)
+6. `kit/` — facade crate (re-exports all as `ranvier`)
+7. `extensions/inspector/` — operations server: open workflows, diagnosis, actions, approvals
+8. `extensions/audit/` — audit trail logging
+9. `extensions/compliance/` — PII detection, data classification (deprecated in 0.53)
+10. `extensions/openapi/` — OpenAPI spec generation
+11. `extensions/observe/` — OTLP traces and metrics adapter (`ranvier::observe` with the `otlp` feature)
+
+`examples/` holds the 12 maintained examples.
 
 ---
 

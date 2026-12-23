@@ -31,7 +31,6 @@
       "package": "ranvier",
       "features": [
         "default",
-        "guard",
         "http",
         "inspector",
         "openapi",
@@ -39,7 +38,6 @@
         "persistence-postgres",
         "persistence-redis",
         "schema",
-        "std",
         "streaming",
         "validation"
       ],
@@ -1235,12 +1233,7 @@
     {
       "package": "ranvier-http",
       "features": [
-        "advanced",
-        "askama",
         "default",
-        "htmx",
-        "http3",
-        "multer",
         "streaming",
         "tls",
         "validation"

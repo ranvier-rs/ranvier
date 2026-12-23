@@ -13,10 +13,8 @@ keywords.workspace = true
 categories.workspace = true
 
 [features]
-default = ["http", "std", "guard"]
+default = ["http"]
 http = ["dep:ranvier-http"]
-std = ["dep:ranvier-std"]
-guard = ["dep:ranvier-guard"]
 inspector = ["dep:ranvier-inspector", "ranvier-runtime/inspector"]
 openapi = ["dep:ranvier-openapi"]
 streaming = ["ranvier-core/streaming", "ranvier-runtime/streaming", "ranvier-macros/streaming"]
@@ -31,8 +29,6 @@ ranvier-core = { workspace = true }
 ranvier-macros = { workspace = true }
 ranvier-runtime = { workspace = true }
 ranvier-http = { workspace = true, optional = true }
-ranvier-std = { workspace = true, optional = true }
-ranvier-guard = { workspace = true, optional = true }
 ranvier-inspector = { workspace = true, optional = true }
 ranvier-openapi = { workspace = true, optional = true }
 ranvier-observe = { workspace = true, optional = true }
@@ -42,7 +38,6 @@ ranvier-observe = { workspace = true, optional = true }
 [dev-dependencies]
 ranvier-audit = { workspace = true }
 ranvier-compliance = { workspace = true }
-ranvier-guard = { workspace = true }
 ranvier-openapi = { workspace = true }
 http = { workspace = true }
 async-trait = { workspace = true }

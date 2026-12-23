@@ -71,7 +71,7 @@ impl Transition<T, T> for LogRequestId {
     type Error = String;
     type Resources = ();
 async fn run(&self, input: T, _res: &(), bus: &mut Bus) -> Outcome<T, String> {
-    // RequestId(String) is inserted by RequestIdGuard: .guard(RequestIdGuard::new())
+    // Every route has it: the x-request-id header, or a new UUID when no layer set one.
     if let Ok(RequestId(request_id)) = bus.get_cloned::<RequestId>() {
         tracing::info!(%request_id, "Processing request");
     }
@@ -142,6 +142,8 @@ async fn business_logic() -> ranvier_core::Outcome<String, String> {
 }
 use ranvier::prelude::*;
 use ranvier_core::config::RanvierConfig;
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::trace::TraceLayer;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -149,20 +151,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let config = RanvierConfig::load()?;
     config.init_logging();
 
-    // Build circuit with operational guards
+    // Build the circuit
     let api = Axon::simple::<String>("api")
-        .then(AccessLogGuard::new()
-            .redact_paths(vec!["/auth/login".into()]))
-        .then(CorsGuard::<()>::permissive())
         .then(business_logic);
 
     // Launch with full operational stack
     Ranvier::http()
         .config(&config)                    // bind + shutdown + telemetry
-        .request_id_layer()                 // x-request-id propagation
         .health_endpoint("/health")         // basic health
         .readiness_liveness_default()       // /ready + /live
         .get("/api", api)
+        .layer(PropagateRequestIdLayer::x_request_id())
+        .layer(TraceLayer::new_for_http())  // access log
+        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
         .on_start(|| println!("Ranvier is ready"))
         .on_shutdown(|| println!("Shutdown complete"))
         .run(())

@@ -7,9 +7,9 @@ mod b01 {
 /// Legacy authentication trait.
 ///
 /// # Deprecation
-/// Use `ranvier_std::auth::Authenticator` instead.
+/// Use `ranvier_core::iam::IamVerifier` instead.
 /// This trait will be removed in v0.24.
-#[deprecated(since = "0.22", note = "Use ranvier_std::auth::Authenticator instead")]
+#[deprecated(since = "0.22", note = "Use ranvier_core::iam::IamVerifier instead")]
 pub trait LegacyAuth {
     fn authenticate(&self, token: &str) -> bool;
 }
@@ -23,7 +23,7 @@ mod b02 {
 ///
 /// **Deprecated since v0.22**: This API will be removed in v0.24.
 ///
-/// **Migration**: Use `ranvier_std::auth::Authenticator` instead:
+/// **Migration**: Use `ranvier_core::iam::IamVerifier` instead:
 ///
 /// ```rust
 /// // Old (deprecated)
@@ -31,11 +31,11 @@ mod b02 {
 /// auth.authenticate(&token);
 ///
 /// // New (recommended)
-/// use ranvier_std::auth::Authenticator;
+/// use ranvier_core::iam::IamVerifier;
 /// let auth = Authenticator::new();
 /// auth.verify(&token);
 /// ```
-#[deprecated(since = "0.22", note = "Use ranvier_std::auth::Authenticator")]
+#[deprecated(since = "0.22", note = "Use ranvier_core::iam::IamVerifier")]
 pub trait LegacyAuth { /* ... */ }
 }
 
@@ -102,7 +102,7 @@ impl Config {
 mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 // v0.22: Mark entire module as deprecated
-#[deprecated(since = "0.22", note = "Use ranvier_std::legacy module instead")]
+#[deprecated(since = "0.22", note = "Use ranvier_core::legacy module instead")]
 pub mod legacy {
     // Old implementations
 }

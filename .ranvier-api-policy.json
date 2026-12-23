@@ -139,14 +139,6 @@
       "default_tier": "Experimental",
       "owner": "developer-tooling"
     },
-    "ranvier-std": {
-      "default_tier": "Experimental",
-      "owner": "developer-tooling"
-    },
-    "ranvier-guard": {
-      "default_tier": "Experimental",
-      "owner": "security-ops"
-    },
     "ranvier-openapi": {
       "default_tier": "Experimental",
       "owner": "http-adapters"

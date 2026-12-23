@@ -100,8 +100,11 @@ mod b07 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 async fn _example() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+
 Ranvier::http()
-    .request_id_layer()
+    .layer(PropagateRequestIdLayer::x_request_id())
+    .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
     .run(())
     .await?;
 Ok(())
@@ -120,7 +123,7 @@ impl Transition<T, T> for LogRequestId {
     type Error = String;
     type Resources = ();
 async fn run(&self, input: T, _res: &(), bus: &mut Bus) -> Outcome<T, String> {
-    // RequestId(String)은 RequestIdGuard가 Bus에 넣습니다: .guard(RequestIdGuard::new())
+    // 인그레스는 모든 라우트의 Bus에 RequestId를 넣습니다: x-request-id 헤더, 없으면 새 UUID.
     if let Ok(RequestId(request_id)) = bus.get_cloned::<RequestId>() {
         tracing::info!(%request_id, "요청 처리 중");
     }
@@ -207,6 +210,8 @@ async fn business_logic() -> ranvier_core::Outcome<String, String> {
 }
 use ranvier::prelude::*;
 use ranvier_core::config::RanvierConfig;
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::trace::TraceLayer;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -214,20 +219,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let config = RanvierConfig::load()?;
     config.init_logging();
 
-    // 운영 가드를 포함한 회로 구성
+    // 회로 구성
     let api = Axon::simple::<String>("api")
-        .then(AccessLogGuard::new()
-            .redact_paths(vec!["/auth/login".into()]))
-        .then(CorsGuard::<()>::permissive())
         .then(business_logic);
 
     // 전체 운영 스택으로 실행
     Ranvier::http()
         .config(&config)                    // 바인드 + 셧다운 + 텔레메트리
-        .request_id_layer()                 // x-request-id 전파
         .health_endpoint("/health")         // 기본 헬스 체크
         .readiness_liveness_default()       // /ready + /live
         .get("/api", api)
+        .layer(PropagateRequestIdLayer::x_request_id())
+        .layer(TraceLayer::new_for_http())  // 접근 로그
+        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
         .on_start(|| println!("Ranvier 준비 완료"))
         .on_shutdown(|| println!("셧다운 완료"))
         .run(())

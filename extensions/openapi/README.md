@@ -51,15 +51,16 @@ let openapi = OpenApiGenerator::from_ingress(&ingress)
 - typed request body schema from `post_typed` / `put_typed` / `patch_typed`
   and the opt-in validated JSON-out variants
 - health/readiness/liveness routes exported by `HttpIngress`
-- explicit `AuthGuard` hints carried by route descriptors when `with_bearer_auth()` is enabled
+- the security requirement of a route whose `AuthGuard` names a scheme the document defines: `with_bearer_auth()`
+  (`bearerAuth`), `with_cookie_auth("ACCESS")` (`cookieAuth`) or `with_security_scheme(name, scheme)`
 
 `ranvier-openapi` does **not** infer the following automatically:
 
 - domain-specific error mappings that live outside OpenAPI-bearing examples
 - transition output schemas unless the caller patches them
 - security requirements for routes that do not expose explicit guard metadata
-- API key/custom auth strategies carried by `AuthGuard` unless the caller adds
-  explicit OpenAPI patches for them
+- the scheme of an API key or custom `AuthGuard`, or of one that accepts both a header and a cookie: name it with
+  `AuthGuard::with_security_scheme(name)` and define it with `with_security_scheme(name, scheme)`
 - arbitrary response headers or policy behavior outside the descriptor surface
 
 Use manual patches such as `summary()`, `json_request_schema()`,

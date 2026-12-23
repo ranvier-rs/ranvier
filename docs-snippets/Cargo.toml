@@ -20,12 +20,10 @@ description = "Compiles the Rust code blocks of the Ranvier documentation (gener
 doctest = false
 
 [dependencies]
-ranvier = { path = "../kit", features = ["http", "std", "guard", "inspector", "openapi", "streaming", "schema", "validation"] }
+ranvier = { path = "../kit", features = ["http", "inspector", "openapi", "streaming", "schema", "validation"] }
 ranvier-core = { workspace = true, features = ["streaming", "schema"] }
 ranvier-runtime = { workspace = true, features = ["streaming", "schema", "inspector", "persistence-postgres", "persistence-redis"] }
-ranvier-http = { workspace = true, features = ["validation", "streaming", "tls", "http3"] }
-ranvier-std = { workspace = true }
-ranvier-guard = { workspace = true, features = ["distributed"] }
+ranvier-http = { workspace = true, features = ["validation", "streaming", "tls"] }
 ranvier-macros = { workspace = true, features = ["streaming"] }
 ranvier-audit = { workspace = true, features = ["postgres"] }
 ranvier-compliance = { workspace = true }
@@ -55,10 +53,8 @@ futures-core = { workspace = true }
 actix-web = { version = "4", default-features = false, features = ["macros", "compress-brotli", "compress-gzip", "compress-zstd", "unicode", "compat", "ws"] }
 async-graphql = "7"
 async-stream = "0.3"
-futures = "0.3"
 hex = "0.4"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
-sea-orm = { version = "1.1", default-features = false, features = ["runtime-tokio-rustls", "sqlx-sqlite", "macros", "with-json"] }
 # Already in Cargo.lock as transitive dependencies; default features off so no
 # new crate or feature enters the lock.
 dotenvy = { version = "0.15", default-features = false }
@@ -67,11 +63,9 @@ regex = { version = "1", default-features = false, features = ["std"] }
 rust_decimal = { version = "1.43", default-features = false, features = ["std", "serde"] }
 sha2 = { version = "0.11", default-features = false }
 strsim = { version = "0.11", default-features = false }
-# redis follows the product crates (ranvier-runtime, ranvier-guard: 0.29), whose
-# API the docs teach, not the 0.27 that two demos still use.
 redis = { version = "1", features = ["tokio-comp", "aio", "connection-manager"] }
 tower = { version = "0.5", features = ["util", "limit"] }
-tower-http = { version = "0.7", features = ["auth", "cors", "trace", "timeout"] }
+tower-http = { version = "0.7", features = ["auth", "cors", "fs", "limit", "request-id", "set-header", "timeout", "trace"] }
 validator = { version = "0.21", features = ["derive"] }
 
 [lints]

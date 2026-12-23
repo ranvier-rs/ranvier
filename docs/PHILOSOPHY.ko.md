@@ -385,7 +385,7 @@ src/
 - **캐싱**: redis, memcached, in-memory
 - **메트릭**: Prometheus, OpenTelemetry, statsd
 - **추적**: tracing, log, slog
-- **정적 자산**: nginx, Caddy, object storage/CDN, 또는 API와 빌드된 프론트엔드를 함께 서빙해야 할 때의 `Ranvier::http().serve_dir()`
+- **정적 자산**: nginx, Caddy, object storage/CDN, 또는 API와 빌드된 프론트엔드를 함께 서빙해야 할 때의 `HttpIngress::fallback_service`와 `ServeDir`
 
 **예제**: Ranvier와 함께 Tower 미들웨어 사용
 <!-- docs-snippet
@@ -430,7 +430,7 @@ async fn business_logic(req: Request) -> Outcome<Response, AppError> {
 **이점**:
 - **기존 지식 재사용**: 팀이 Tower를 알고 있다면 Tower 레이어를 사용하세요
 - **검증된 코드 활용**: Tower의 CORS/Trace/Timeout은 프로덕션에서 검증되었습니다
-- **최신 상태 유지**: tower-http가 v0.7을 출시하면 즉시 업그레이드할 수 있습니다 ("Ranvier 지원 대기" 없음)
+- **최신 상태 유지**: tower-http의 새 버전이 나오면 즉시 업그레이드할 수 있습니다 ("Ranvier 지원 대기" 없음)
 
 정적 자산 전달도 같은 원칙을 따릅니다. Ranvier는 ingress 경계에서 빌드된
 SPA나 admin UI를 함께 서빙할 수 있지만, 순수 정적 호스팅이나 CDN 중심의
@@ -672,7 +672,7 @@ static AUTH: Mutex<Option<AuthContext>> = Mutex::new(None);
 | **메트릭** | 모든 것 | prometheus, opentelemetry, statsd |
 | **추적** | 모든 것 | tracing, log, slog, env_logger |
 | **비동기 런타임** | 모든 것 | tokio, async-std, smol (Ranvier는 런타임에 구애받지 않음) |
-| **정적 자산 전달** | 모든 것 | nginx, Caddy, object storage/CDN, `serve_dir()`, `spa_fallback()` |
+| **정적 자산 전달** | 모든 것 | nginx, Caddy, object storage/CDN, `fallback_service(ServeDir)` |
 
 정적 자산 서빙은 에지 계층의 편의 기능입니다. 자산이 애플리케이션 경계에
 붙어 있을 때는 Ranvier를 써도 되지만, 자산 전달 자체가 주된 워크로드라면
@@ -1118,46 +1118,6 @@ async fn process(input: Input) -> Outcome<Output, Error> {
 }
 ```
 
-#### 시나리오 5: WebSocket 처리
-
-**컨텍스트**: 양방향 실시간 통신이 필요합니다.
-
-**결정 트리**:
-1. **이것이 핵심 비즈니스 로직입니까?** → 부분적으로 (메시지 처리는 그렇습니다)
-2. **시각화가 필요합니까?** → 복잡한 상태 머신인 경우 예
-
-**권장 사항**: **하이브리드** — WebSocket 업그레이드는 Tower, 메시지 처리는 Transition
-
-**코드**:
-<!-- docs-snippet
-use ranvier::prelude::*;
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-struct ChatMessage { text: String }
-fn _example(message_pipeline: Axon<ChatMessage, ChatMessage, String>) {
-@@block@@
-}
--->
-
-```rust
-// HTTP ingress가 HTTP → WebSocket 업그레이드를 처리합니다
-let ingress = Ranvier::http::<()>().ws("/ws", move |mut socket, _resources, _bus| {
-    let message_pipeline = message_pipeline.clone();
-    async move {
-        // WebSocket 핸들러 내부:
-        while let Ok(Some(msg)) = socket.next_json::<ChatMessage>().await {
-            // Ranvier Transition이 각 메시지를 처리
-            let mut bus = Bus::new();
-            let report = message_pipeline.execute(msg, &(), &mut bus).await;
-            if let ExecutionReport::Unpersisted { result: Outcome::Next(reply), .. } = report {
-                if socket.send_json(&reply).await.is_err() {
-                    break;
-                }
-            }
-        }
-    }
-});
-```
-
 ### 5.3. 결정 플로차트
 
 ```mermaid
@@ -1183,7 +1143,6 @@ graph TD
 | **데이터베이스** | ✅ Transition으로 래핑 | ⚠️ 직접 사용 OK | ✅ 일반적 |
 | **메트릭** | ⚠️ 수동 | ✅ Tower 사용 | - |
 | **미들웨어** | ✅ 비즈니스 규칙용 | ✅ 인프라용 | ✅ 일반적 |
-| **WebSocket** | ✅ 메시지 처리 | ✅ 업그레이드 로직 | ✅ 권장 |
 
 **키**: ✅ 권장 | ⚠️ 허용 가능 | ❌ 안티패턴
 

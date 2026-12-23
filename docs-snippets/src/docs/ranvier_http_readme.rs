@@ -71,13 +71,39 @@ Ranvier::http::<AppState>()
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-use ranvier_guard::prelude::*;
+fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {
+use http::StatusCode;
+use ranvier_http::prelude::*;
+use std::time::Duration;
+use tower_http::cors::CorsLayer;
+use tower_http::limit::RequestBodyLimitLayer;
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::services::ServeDir;
+use tower_http::trace::TraceLayer;
+
+let ingress = Ranvier::http::<()>()
+    .get("/status", status_circuit)
+    .fallback_service(ServeDir::new("dist"))
+    .timeout_layer(Duration::from_secs(30))
+    .layer(PropagateRequestIdLayer::x_request_id())
+    .layer(RequestBodyLimitLayer::new(1024 * 1024))
+    .layer(CorsLayer::permissive())
+    .layer(TraceLayer::new_for_http())
+    .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid));
+let _ = ingress;
+}
+}
+
+// ranvier/http/README.md block 04
+#[rustfmt::skip]
+mod b04 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_http::prelude::*;
 fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {
 let ingress = Ranvier::http::<()>()
-    .guard(AccessLogGuard::<()>::new())
+    .guard(AuthGuard::<()>::bearer(vec!["token".into()]))
     .group("/api", |g| {
-        g.guard(RequestIdGuard::<()>::new())
+        g.guard(IdempotencyGuard::<()>::ttl_5min())
             .get_json_out("/status", status_circuit)
     });
 

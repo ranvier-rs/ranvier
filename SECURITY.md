@@ -109,7 +109,7 @@ impl Transition<HttpRequest, AuthContext> for AuthTransition {
 
 ### Hyper Service Integration
 
-For applications using Tower/Hyper middleware, inject `AuthContext` into the Bus via a middleware layer that runs before the Axon is executed.
+When a tower layer authenticates the request, let it insert its result as a request extension and register `bus_from_extension::<T>()` on the ingress: the value is then on the Bus before the Axon runs. `ranvier_http::guard::AuthGuard` does the same for a bearer token, an API key, a cookie or a function of your own.
 
 ## Secret Management Checklist
 
@@ -125,7 +125,7 @@ For applications using Tower/Hyper middleware, inject `AuthContext` into the Bus
 
 Ranvier does not enforce CORS at the framework level — this is the responsibility of the HTTP adapter layer.
 
-For `HttpIngress`-based applications, register a `CorsGuard` from `ranvier-guard`:
+For `HttpIngress`-based applications, add the CORS layer of `tower-http`:
 
 <!-- docs-snippet
 fn _example(ingress: ranvier_http::HttpIngress<()>) {
@@ -134,13 +134,14 @@ fn _example(ingress: ranvier_http::HttpIngress<()>) {
 -->
 
 ```rust
-use ranvier_guard::prelude::*;
+use http::{HeaderValue, Method};
+use tower_http::cors::CorsLayer;
 
-let ingress = ingress.guard(CorsGuard::<()>::new(CorsConfig {
-    allowed_origins: vec!["https://your-domain.com".into()],
-    allowed_methods: vec!["GET".into(), "POST".into(), "OPTIONS".into()],
-    ..CorsConfig::default()
-}));
+let ingress = ingress.layer(
+    CorsLayer::new()
+        .allow_origin(HeaderValue::from_static("https://your-domain.com"))
+        .allow_methods([Method::GET, Method::POST]),
+);
 ```
 
 For studio-server, set `RANVIER_CORS_ORIGINS` to a comma-separated list of allowed origins.

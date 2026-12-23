@@ -38,8 +38,49 @@ pub struct SecurityScheme {
     pub scheme: Option<String>,
     #[serde(rename = "bearerFormat", skip_serializing_if = "Option::is_none")]
     pub bearer_format: Option<String>,
+    /// Name of the header, query parameter or cookie of an `apiKey` scheme.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Where an `apiKey` scheme is sent: `header`, `query` or `cookie`.
+    #[serde(rename = "in", skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+}
+
+impl SecurityScheme {
+    /// `Authorization: Bearer` with a JWT.
+    pub fn bearer() -> Self {
+        Self {
+            scheme_type: "http".to_string(),
+            scheme: Some("bearer".to_string()),
+            bearer_format: Some("JWT".to_string()),
+            name: None,
+            location: None,
+            description: Some("Bearer token authentication".to_string()),
+        }
+    }
+
+    /// A credential in the cookie `name`.
+    pub fn cookie(name: impl Into<String>) -> Self {
+        Self::api_key(name, "cookie", "Cookie authentication")
+    }
+
+    /// A credential in the request header `name`.
+    pub fn header(name: impl Into<String>) -> Self {
+        Self::api_key(name, "header", "API key authentication")
+    }
+
+    fn api_key(name: impl Into<String>, location: &str, description: &str) -> Self {
+        Self {
+            scheme_type: "apiKey".to_string(),
+            scheme: None,
+            bearer_format: None,
+            name: Some(name.into()),
+            location: Some(location.to_string()),
+            description: Some(description.to_string()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -192,7 +233,7 @@ pub struct OpenApiGenerator {
     description: Option<String>,
     patches: HashMap<String, OperationPatch>,
     schematic: Option<SchematicMetadata>,
-    bearer_auth: bool,
+    security_schemes: BTreeMap<String, SecurityScheme>,
     problem_detail_errors: bool,
 }
 
@@ -205,7 +246,7 @@ impl OpenApiGenerator {
             description: None,
             patches: HashMap::new(),
             schematic: None,
-            bearer_auth: false,
+            security_schemes: BTreeMap::new(),
             problem_detail_errors: false,
         }
     }
@@ -305,15 +346,26 @@ impl OpenApiGenerator {
         self.json_response_schema::<T>(method, path_pattern)
     }
 
-    /// Add a Bearer token SecurityScheme (`bearerAuth`) to the spec.
+    /// Add the `bearerAuth` security scheme, the one `AuthGuard::bearer` names.
+    /// See [`with_security_scheme`](Self::with_security_scheme).
+    pub fn with_bearer_auth(self) -> Self {
+        self.with_security_scheme("bearerAuth", SecurityScheme::bearer())
+    }
+
+    /// Add the `cookieAuth` security scheme, the one `AuthGuard::from_cookie`
+    /// names, for the credential in `cookie_name`.
+    pub fn with_cookie_auth(self, cookie_name: impl Into<String>) -> Self {
+        self.with_security_scheme("cookieAuth", SecurityScheme::cookie(cookie_name))
+    }
+
+    /// Add a security scheme under `name`.
     ///
-    /// When enabled, the document exposes the `bearerAuth` security scheme.
-    ///
-    /// Operations that carry an explicit `AuthGuard` hint in route descriptors
-    /// will reference that scheme automatically. Routes without that hint keep
-    /// `security` unset unless callers patch the document explicitly.
-    pub fn with_bearer_auth(mut self) -> Self {
-        self.bearer_auth = true;
+    /// An operation requires the scheme that the `AuthGuard` of its route
+    /// names (`AuthGuard::with_security_scheme` sets another name), if the
+    /// document has a scheme of that name. Other operations keep `security`
+    /// unset unless the caller patches the document.
+    pub fn with_security_scheme(mut self, name: impl Into<String>, scheme: SecurityScheme) -> Self {
+        self.security_schemes.insert(name.into(), scheme);
         self
     }
 
@@ -439,12 +491,10 @@ impl OpenApiGenerator {
                 }
             }
 
-            if self.bearer_auth {
-                if let Some(security_scheme_name) = route_security_scheme_hint(&route) {
-                    let mut requirement = BTreeMap::new();
-                    requirement.insert(security_scheme_name, Vec::new());
-                    operation.security = Some(vec![requirement]);
-                }
+            if let Some(scheme) = route_security_scheme_hint(&route)
+                && self.security_schemes.contains_key(&scheme)
+            {
+                operation.security = Some(vec![BTreeMap::from([(scheme, Vec::new())])]);
             }
 
             paths
@@ -454,19 +504,10 @@ impl OpenApiGenerator {
         }
 
         // Build components
-        let mut components = OpenApiComponents::default();
-
-        if self.bearer_auth {
-            components.security_schemes.insert(
-                "bearerAuth".to_string(),
-                SecurityScheme {
-                    scheme_type: "http".to_string(),
-                    scheme: Some("bearer".to_string()),
-                    bearer_format: Some("JWT".to_string()),
-                    description: Some("Bearer token authentication".to_string()),
-                },
-            );
-        }
+        let mut components = OpenApiComponents {
+            security_schemes: self.security_schemes,
+            ..OpenApiComponents::default()
+        };
 
         if self.problem_detail_errors {
             components.schemas.insert(
@@ -610,7 +651,25 @@ pub mod prelude {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ranvier_core::{Bus, Outcome, Transition};
+    use ranvier_http::{Ranvier, guards};
     use schemars::JsonSchema;
+
+    #[derive(Clone)]
+    struct Ping;
+
+    #[async_trait::async_trait]
+    impl Transition<(), String> for Ping {
+        type Error = String;
+        type Resources = ();
+        async fn run(&self, _: (), _: &(), _: &mut Bus) -> Outcome<String, String> {
+            Outcome::next("pong".to_string())
+        }
+    }
+
+    fn circuit() -> ranvier_runtime::Axon<(), String, String> {
+        ranvier_runtime::Axon::simple::<String>("ping").then(Ping)
+    }
 
     #[derive(JsonSchema)]
     #[allow(dead_code)]
@@ -859,6 +918,60 @@ mod tests {
 
         let operation = doc.paths["/api-key"].get.as_ref().expect("get operation");
         assert!(operation.security.is_none());
+    }
+
+    /// The names `AuthGuard` puts on real routes match the schemes here.
+    #[test]
+    fn auth_guard_names_the_scheme_of_its_credential() {
+        use ranvier_core::iam::IamIdentity;
+        use ranvier_http::guard::AuthGuard;
+
+        let guard = || AuthGuard::<()>::custom(|_| Ok(IamIdentity::new("user")));
+        let ingress = Ranvier::http::<()>()
+            .get_with_guards(
+                "/header",
+                circuit(),
+                guards![AuthGuard::<()>::bearer(vec!["token".into()])],
+            )
+            .get_with_guards("/cookie", circuit(), guards![guard().from_cookie("ACCESS")])
+            .get_with_guards(
+                "/key",
+                circuit(),
+                guards![guard().with_security_scheme("deviceKey")],
+            )
+            .get("/public", circuit());
+        let document = || OpenApiGenerator::from_ingress(&ingress);
+
+        let doc = document()
+            .with_bearer_auth()
+            .with_cookie_auth("ACCESS")
+            .with_security_scheme("deviceKey", SecurityScheme::header("x-device-key"))
+            .build_json();
+        for (path, scheme) in [
+            ("/header", "bearerAuth"),
+            ("/cookie", "cookieAuth"),
+            ("/key", "deviceKey"),
+        ] {
+            assert_eq!(
+                doc["paths"][path]["get"]["security"],
+                json!([{ scheme: [] }]),
+                "{path}"
+            );
+        }
+        assert!(doc["paths"]["/public"]["get"].get("security").is_none());
+        let schemes = &doc["components"]["securitySchemes"];
+        assert_eq!(schemes["cookieAuth"]["type"], "apiKey");
+        assert_eq!(schemes["cookieAuth"]["in"], "cookie");
+        assert_eq!(schemes["cookieAuth"]["name"], "ACCESS");
+        assert_eq!(schemes["deviceKey"]["in"], "header");
+
+        // A requirement never names a scheme the document does not define.
+        let bearer_only = document().with_bearer_auth().build_json();
+        assert!(
+            bearer_only["paths"]["/cookie"]["get"]
+                .get("security")
+                .is_none()
+        );
     }
 
     #[test]

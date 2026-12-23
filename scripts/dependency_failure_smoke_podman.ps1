@@ -167,7 +167,6 @@ $probeName = if ($IsWindows -or $env:OS -eq "Windows_NT") {
 $targetRoot = if ($env:CARGO_TARGET_DIR) { [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR) } else { Join-Path $ranvierRoot "target" }
 $probe = Join-Path $targetRoot "debug/examples/$probeName"
 $runtimeLog = Join-Path $controlRoot "runtime-persistence-tests.log"
-$guardLog = Join-Path $controlRoot "guard-distributed-tests.log"
 $postgresOut = Join-Path $controlRoot "postgres-live.stdout.log"
 $postgresErr = Join-Path $controlRoot "postgres-live.stderr.log"
 $redisOut = Join-Path $controlRoot "redis-live.stdout.log"
@@ -217,11 +216,6 @@ try {
             -Arguments @("test", "-p", "ranvier-runtime", "--features", "persistence-postgres,persistence-redis", "persistence", "--locked") `
             -LogPath $runtimeLog `
             -Label "configured persistence tests"
-
-        Invoke-CargoGate `
-            -Arguments @("test", "-p", "ranvier-guard", "--features", "distributed", "distributed", "--locked") `
-            -LogPath $guardLog `
-            -Label "distributed Guard tests"
     } finally {
         Pop-Location
     }
@@ -357,9 +351,7 @@ external side-effect/marker crash window remains at-least-once.
 
 ## Deterministic Gates Run With the Fixture
 
-- configured Runtime PostgreSQL/Redis persistence and compensation tests: pass;
-- distributed Guard fail-open/fail-closed, bounded window, outage, and recovery
-  tests with live Redis: pass.
+- configured Runtime PostgreSQL/Redis persistence and compensation tests: pass.
 
 RQ8's Inspector, Audit, HTTP lifecycle, panic/timeout, complete workspace, API,
 and SemVer gates are recorded in the parent M419 evidence record rather than
@@ -369,7 +361,6 @@ being inferred from this external-dependency harness.
 
 - cargo build -p ranvier-runtime --example dependency_recovery_probe --features persistence-postgres,persistence-redis --locked
 - cargo test -p ranvier-runtime --features persistence-postgres,persistence-redis persistence --locked
-- cargo test -p ranvier-guard --features distributed distributed --locked
 - dependency_recovery_probe postgres-live CONTROL_DIR RUN_ID, with an actual podman stop/start between its markers
 - dependency_recovery_probe redis-live CONTROL_DIR RUN_ID, with an actual podman stop/start between its markers
 - dependency_recovery_probe postgres-crash-write RUN_ID, followed by postgres-crash-recover in a new process

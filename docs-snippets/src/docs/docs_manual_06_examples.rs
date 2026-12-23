@@ -14,18 +14,24 @@ impl UserRequest {
         true
     }
 }
-fn _example() {
-let axon = Axon::typed::<UserRequest, String>("Validation Flow")
-    // 1. Validate
-    .then(FilterNode::new(|data: &UserRequest| data.is_valid()))
-    // 2. Branch
-    .then(SwitchNode::new(|data: &UserRequest| {
-        if data.is_vip {
-            "vip_process".to_string()
-        } else {
-            "standard_process".to_string()
-        }
-    }));
+#[transition]
+async fn validate(request: UserRequest) -> Outcome<UserRequest, String> {
+    if !request.is_valid() {
+        return Outcome::fault("invalid request".to_string());
+    }
+    Outcome::next(request)
+}
+
+#[transition]
+async fn choose_track(request: UserRequest) -> Outcome<UserRequest, String> {
+    let track = if request.is_vip { "vip_process" } else { "standard_process" };
+    Outcome::branch(track, None)
+}
+
+fn validation_flow() -> Axon<UserRequest, UserRequest, String> {
+    Axon::typed::<UserRequest, String>("Validation Flow")
+        .then(validate)
+        .then(choose_track)
 }
 }
 
@@ -34,10 +40,20 @@ let axon = Axon::typed::<UserRequest, String>("Validation Flow")
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
-fn _example() {
-let axon = Axon::typed::<String, String>("Data Processing")
-    .then(StringNode::new(StringOperation::ToUpper))
-    .then(StringNode::new(StringOperation::Append("_SUFFIX".to_string())));
+#[transition]
+async fn to_upper(text: String) -> Outcome<String, String> {
+    Outcome::next(text.to_uppercase())
+}
+
+#[transition]
+async fn add_suffix(text: String) -> Outcome<String, String> {
+    Outcome::next(format!("{text}_SUFFIX"))
+}
+
+fn data_processing() -> Axon<String, String, String> {
+    Axon::typed::<String, String>("Data Processing")
+        .then(to_upper)
+        .then(add_suffix)
 }
 }
 

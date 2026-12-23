@@ -23,37 +23,21 @@ async fn load_orders(_input: (), bus: &mut Bus) -> Outcome<Vec<Order>, String> {
 }
 }
 
-// docs/03_guides/security_hardening_guide_ko.md block 02
+// docs/03_guides/security_hardening_guide_ko.md block 02: same code as docs/03_guides/security_hardening_guide.md block 02
+
+// docs/03_guides/security_hardening_guide_ko.md block 03
 #[rustfmt::skip]
-mod b02 {
+mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-fn build() {
-use ranvier_guard::prelude::*;
+fn build(ingress: ranvier_http::HttpIngress<()>) {
+use tower::limit::GlobalConcurrencyLimitLayer;
+use tower_http::limit::RequestBodyLimitLayer;
 
-let security = SecurityHeadersGuard::<()>::new(
-    SecurityPolicy::new().with_csp("default-src 'self'"),
-);
-// 포함: HSTS, X-Frame-Options: DENY, X-Content-Type-Options: nosniff,
-// X-XSS-Protection, Referrer-Policy, 위 CSP
-}
-}
-
-// docs/03_guides/security_hardening_guide_ko.md block 03: same code as docs/03_guides/security_hardening_guide.md block 03
-
-// docs/03_guides/security_hardening_guide_ko.md block 04
-#[rustfmt::skip]
-mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-fn build() {
-use ranvier_guard::prelude::*;
-
-// 속도 제한: 클라이언트(Bus의 ClientIdentity)당 분당 100개 요청
-let rate_limit = RateLimitGuard::<()>::new(100, 60_000);
-
-// 동시성 제한: 최대 50개 동시 요청 (엣지의 Tower 레이어)
-let conn_limit = tower::limit::ConcurrencyLimitLayer::new(50);
-
-// 요청 크기 제한: 2MB 초과 본문 거부 (Content-Length)
-let size_limit = RequestSizeLimitGuard::<()>::max_2mb();
+let ingress = ingress
+    // 동시에 처리하는 요청은 최대 50개
+    .layer(GlobalConcurrencyLimitLayer::new(50))
+    // 2 MiB를 넘는 본문은 413
+    .layer(RequestBodyLimitLayer::new(2 * 1024 * 1024));
+let _ = ingress;
 }
 }

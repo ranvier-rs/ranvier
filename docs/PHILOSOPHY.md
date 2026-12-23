@@ -387,7 +387,7 @@ While the core is opinionated, Ranvier embraces the Rust ecosystem at its bounda
 - **Caching**: redis, memcached, in-memory
 - **Metrics**: Prometheus, OpenTelemetry, statsd
 - **Tracing**: tracing, log, slog
-- **Static assets**: nginx, Caddy, object storage/CDN, or `Ranvier::http().serve_dir()` when one process should serve both API and a built frontend
+- **Static assets**: nginx, Caddy, object storage/CDN, or `HttpIngress::fallback_service` with `ServeDir` when one process should serve both API and a built frontend
 
 **Example**: Using Tower middleware with Ranvier
 <!-- docs-snippet
@@ -432,7 +432,7 @@ async fn business_logic(req: Request) -> Outcome<Response, AppError> {
 **Benefits**:
 - **Reuse existing knowledge**: If your team knows Tower, use Tower layers
 - **Leverage battle-tested code**: Tower's CORS/Trace/Timeout are production-hardened
-- **Stay current**: When tower-http releases v0.7, you can upgrade immediately (no "waiting for Ranvier support")
+- **Stay current**: When tower-http has a new release, you can upgrade immediately (no "waiting for Ranvier support")
 
 Static asset delivery follows the same rule. Ranvier can co-serve a built SPA or
 admin UI at the ingress boundary, but pure static hosting and CDN-style asset
@@ -674,7 +674,7 @@ These can use any Rust library or pattern:
 | **Metrics** | Any | prometheus, opentelemetry, statsd |
 | **Tracing** | Any | tracing, log, slog, env_logger |
 | **Async runtime** | Any | tokio, async-std, smol (Ranvier is runtime-agnostic) |
-| **Static asset delivery** | Any | nginx, Caddy, object storage/CDN, `serve_dir()`, `spa_fallback()` |
+| **Static asset delivery** | Any | nginx, Caddy, object storage/CDN, `fallback_service(ServeDir)` |
 
 Static asset serving is an edge convenience. Use Ranvier when the assets are
 attached to your application boundary; use dedicated servers or CDNs when asset
@@ -1120,46 +1120,6 @@ async fn process(input: Input) -> Outcome<Output, Error> {
 }
 ```
 
-#### Scenario 5: WebSocket Handling
-
-**Context**: Need bidirectional real-time communication.
-
-**Decision tree**:
-1. **Is this core business logic?** → Partially (message handling is)
-2. **Do I need visualization?** → If complex state machine, Yes
-
-**Recommendation**: **Hybrid** — Tower for WebSocket upgrade, Transition for message processing
-
-**Code**:
-<!-- docs-snippet
-use ranvier::prelude::*;
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-struct ChatMessage { text: String }
-fn _example(message_pipeline: Axon<ChatMessage, ChatMessage, String>) {
-@@block@@
-}
--->
-
-```rust
-// The HTTP ingress upgrades HTTP → WebSocket
-let ingress = Ranvier::http::<()>().ws("/ws", move |mut socket, _resources, _bus| {
-    let message_pipeline = message_pipeline.clone();
-    async move {
-        // Inside WebSocket handler:
-        while let Ok(Some(msg)) = socket.next_json::<ChatMessage>().await {
-            // Ranvier Transition processes each message
-            let mut bus = Bus::new();
-            let report = message_pipeline.execute(msg, &(), &mut bus).await;
-            if let ExecutionReport::Unpersisted { result: Outcome::Next(reply), .. } = report {
-                if socket.send_json(&reply).await.is_err() {
-                    break;
-                }
-            }
-        }
-    }
-});
-```
-
 ### 5.3. Decision Flowchart
 
 ```mermaid
@@ -1185,7 +1145,6 @@ graph TD
 | **Database** | ✅ Wrap in Transition | ⚠️ Direct use OK | ✅ Common |
 | **Metrics** | ⚠️ Manual | ✅ Use Tower | - |
 | **Middleware** | ✅ For business rules | ✅ For infrastructure | ✅ Common |
-| **WebSocket** | ✅ Message processing | ✅ Upgrade logic | ✅ Recommended |
 
 **Key**: ✅ Recommended | ⚠️ Acceptable | ❌ Anti-pattern
 

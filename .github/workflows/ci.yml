@@ -95,10 +95,6 @@ jobs:
       - run: node scripts/tiered_example_gate.mjs --lane developer --phase test
         env:
           REDIS_URL: redis://127.0.0.1:6379
-      - run: cargo test -p ranvier-guard --features distributed
-        env:
-          REDIS_URL: redis://127.0.0.1:6379
-      - run: cargo test -p ranvier-guard --features advanced
 
   clippy:
     name: Clippy

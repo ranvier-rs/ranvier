@@ -3,13 +3,13 @@
 //! This crate provides the **Hyper 1.0 native boundary layer** for Ranvier.
 //! It implements `Ranvier::http()` as an Ingress Circuit Builder (Discussion 193).
 //!
-//! ## Removed in 0.56 (announced in 0.55)
+//! ## What it does and what tower does
 //!
-//! HTTP/3, htmx, askama templates, static file and SPA serving, multipart,
-//! WebSocket sessions, pagination, `request_id_layer` and
-//! `compression_layer`. 0.56 accepts tower layers and a fallback tower
-//! service instead. JSON routes, extraction, validation, SSE, streaming,
-//! health endpoints and the cooperative `timeout_layer` stay.
+//! This crate owns routes, typed JSON input and output, health endpoints,
+//! SSE, cooperative time limits, and the two guards that put facts on the
+//! Bus. Everything that only concerns HTTP is a tower layer or service of the
+//! application's choice: see [`HttpIngress::layer`] and
+//! [`HttpIngress::fallback_service`].
 //!
 //! ## Key Components
 //!
@@ -35,17 +35,13 @@
 
 pub mod bus_ext;
 pub mod extract;
-pub mod guard_integration;
+pub mod guard;
 pub mod ingress;
-pub mod pagination;
+mod layer;
 pub mod response;
 pub mod service;
 pub mod sse;
 
-#[cfg(feature = "htmx")]
-pub mod htmx;
-#[cfg(feature = "http3")]
-pub mod http3;
 pub mod test_harness;
 
 pub use bus_ext::{BusHttpExt, json_outcome};
@@ -54,19 +50,19 @@ pub use extract::{
 };
 #[cfg(feature = "validation")]
 pub use extract::{ValidatedJson, ValidationErrorBody};
-pub use guard_integration::{
-    BusInjectorFn, GuardExec, GuardIntegration, GuardRejection, PreflightConfig, RegisteredGuard,
-    ResponseBodyTransformFn, ResponseExtractorFn, register_guard,
+pub use guard::{
+    AuthGuard, AuthStrategy, AuthorizationHeader, BusInjectorFn, GuardExec, GuardIntegration,
+    GuardRejection, IdempotencyCache, IdempotencyCacheStats, IdempotencyCachedResponse,
+    IdempotencyGuard, IdempotencyKey, RegisteredGuard, ResponseBodyTransformFn,
+    ResponseExtractorFn, register_guard,
 };
 #[cfg(feature = "streaming")]
 pub use ingress::RetainedStream;
 pub use ingress::{
     HttpGuardDescriptor, HttpGuardScope, HttpIngress, HttpRouteDescriptor, HttpTaskDrainReport,
-    PathParams, QueryParams, Ranvier, RawIngressService, RouteGroup, StaticAssetPolicy,
-    StaticAssetSource, StaticShell, WebSocketConnection, WebSocketError, WebSocketEvent,
-    WebSocketSessionContext,
+    PathParams, QueryParams, Ranvier, RawIngressService, RequestId, RouteGroup,
 };
-pub use pagination::{PageParams, Paginated};
+pub use layer::{Body, BoxError, Route};
 pub use response::{
     Html, HttpResponse, IntoProblemDetail, IntoResponse, ProblemDetail, json_error_response,
     outcome_to_json_problem_response, outcome_to_json_response, outcome_to_problem_response,
@@ -85,13 +81,12 @@ pub use test_harness::{TestApp, TestHarnessError, TestRequest, TestResponse};
 ///
 /// ```rust,ignore
 /// use ranvier_http::guards;
-/// use ranvier_guard::prelude::*;
+/// use ranvier_http::guard::{AuthGuard, IdempotencyGuard};
 ///
 /// Ranvier::http()
-///     .guard(AccessLogGuard::new())  // global guard
+///     .guard(AuthGuard::<()>::custom(verify_jwt))  // global guard
 ///     .post_with_guards("/api/orders", order_circuit, guards![
-///         ContentTypeGuard::json(),
-///         IdempotencyGuard::ttl_5min(),
+///         IdempotencyGuard::<()>::ttl_5min(),
 ///     ])
 ///     .get("/api/orders", list_circuit)  // no extra guards
 /// ```
@@ -110,19 +105,18 @@ pub mod prelude {
     };
     #[cfg(feature = "validation")]
     pub use crate::extract::{ValidatedJson, ValidationErrorBody};
-    pub use crate::guard_integration::{
-        BusInjectorFn, GuardExec, GuardIntegration, GuardRejection, PreflightConfig,
-        RegisteredGuard, ResponseBodyTransformFn, ResponseExtractorFn, register_guard,
+    pub use crate::guard::{
+        AuthGuard, AuthStrategy, AuthorizationHeader, BusInjectorFn, GuardExec, GuardIntegration,
+        GuardRejection, IdempotencyCache, IdempotencyCacheStats, IdempotencyCachedResponse,
+        IdempotencyGuard, IdempotencyKey, RegisteredGuard, ResponseBodyTransformFn,
+        ResponseExtractorFn, register_guard,
     };
     #[cfg(feature = "streaming")]
     pub use crate::ingress::RetainedStream;
     pub use crate::ingress::{
         HttpGuardDescriptor, HttpGuardScope, HttpIngress, HttpRouteDescriptor, HttpTaskDrainReport,
-        PathParams, QueryParams, Ranvier, RawIngressService, RouteGroup, StaticAssetPolicy,
-        StaticAssetSource, StaticShell, WebSocketConnection, WebSocketError, WebSocketEvent,
-        WebSocketSessionContext,
+        PathParams, QueryParams, Ranvier, RawIngressService, RequestId, RouteGroup,
     };
-    pub use crate::pagination::{PageParams, Paginated};
     pub use crate::response::{
         Html, HttpResponse, IntoProblemDetail, IntoResponse, ProblemDetail, json_error_response,
         outcome_to_json_problem_response, outcome_to_json_response, outcome_to_problem_response,

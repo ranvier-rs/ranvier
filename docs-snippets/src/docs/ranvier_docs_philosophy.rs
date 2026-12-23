@@ -696,34 +696,6 @@ async fn process(input: Input) -> Outcome<Output, Error> {
 mod b20 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-struct ChatMessage { text: String }
-fn _example(message_pipeline: Axon<ChatMessage, ChatMessage, String>) {
-// The HTTP ingress upgrades HTTP → WebSocket
-let ingress = Ranvier::http::<()>().ws("/ws", move |mut socket, _resources, _bus| {
-    let message_pipeline = message_pipeline.clone();
-    async move {
-        // Inside WebSocket handler:
-        while let Ok(Some(msg)) = socket.next_json::<ChatMessage>().await {
-            // Ranvier Transition processes each message
-            let mut bus = Bus::new();
-            let report = message_pipeline.execute(msg, &(), &mut bus).await;
-            if let ExecutionReport::Unpersisted { result: Outcome::Next(reply), .. } = report {
-                if socket.send_json(&reply).await.is_err() {
-                    break;
-                }
-            }
-        }
-    }
-});
-}
-}
-
-// ranvier/docs/PHILOSOPHY.md block 21
-#[rustfmt::skip]
-mod b21 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-use ranvier::prelude::*;
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, trace::TraceLayer, validate_request::ValidateRequestHeaderLayer};
 struct Response { body: String }
@@ -757,9 +729,9 @@ async fn new_feature(_input: ()) -> Outcome<Response, Error> {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.md block 22
+// ranvier/docs/PHILOSOPHY.md block 21
 #[rustfmt::skip]
-mod b22 {
+mod b21 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use actix_web::{web, App, HttpServer, HttpResponse};
 use ranvier::prelude::*;
@@ -791,9 +763,9 @@ async fn main() -> std::io::Result<()> {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.md block 23
+// ranvier/docs/PHILOSOPHY.md block 22
 #[rustfmt::skip]
-mod b23 {
+mod b22 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 use std::sync::Arc;
@@ -836,9 +808,9 @@ let order_pipeline = Axon::typed::<Order, String>("order")
 }
 }
 
-// ranvier/docs/PHILOSOPHY.md block 24
+// ranvier/docs/PHILOSOPHY.md block 23
 #[rustfmt::skip]
-mod b24 {
+mod b23 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, validate_request::ValidateRequestHeaderLayer};
@@ -856,9 +828,9 @@ let app = ServiceBuilder::new()
 }
 }
 
-// ranvier/docs/PHILOSOPHY.md block 26
+// ranvier/docs/PHILOSOPHY.md block 25
 #[rustfmt::skip]
-mod b26 {
+mod b25 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Request { authorization: Option<String>, path: String }
@@ -954,9 +926,9 @@ fn main() {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.md block 27
+// ranvier/docs/PHILOSOPHY.md block 26
 #[rustfmt::skip]
-mod b27 {
+mod b26 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone)]
@@ -1000,9 +972,9 @@ fn main() {
 }
 }
 
-// ranvier/docs/PHILOSOPHY.md block 28
+// ranvier/docs/PHILOSOPHY.md block 27
 #[rustfmt::skip]
-mod b28 {
+mod b27 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -1041,9 +1013,9 @@ let app = ServiceBuilder::new()
 }
 }
 
-// ranvier/docs/PHILOSOPHY.md block 29
+// ranvier/docs/PHILOSOPHY.md block 28
 #[rustfmt::skip]
-mod b29 {
+mod b28 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier::prelude::*;
 #[derive(Clone, serde::Serialize, serde::Deserialize)]

@@ -27,14 +27,23 @@ async fn load_orders(_input: (), bus: &mut Bus) -> Outcome<Vec<Order>, String> {
 #[rustfmt::skip]
 mod b02 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-fn build() {
-use ranvier_guard::prelude::*;
+fn build(ingress: ranvier_http::HttpIngress<()>) {
+use http::{HeaderName, HeaderValue, header};
+use tower_http::set_header::SetResponseHeaderLayer;
 
-let security = SecurityHeadersGuard::<()>::new(
-    SecurityPolicy::new().with_csp("default-src 'self'"),
-);
-// Includes: HSTS, X-Frame-Options: DENY, X-Content-Type-Options: nosniff,
-// X-XSS-Protection, Referrer-Policy, and the CSP above
+let csp = "default-src 'self'; img-src 'self' data: https:; \
+    connect-src 'self' https://api.example.com; frame-ancestors 'none'";
+let headers: [(HeaderName, &'static str); 5] = [
+    (header::STRICT_TRANSPORT_SECURITY, "max-age=31536000; includeSubDomains"),
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (header::X_FRAME_OPTIONS, "DENY"),
+    (header::REFERRER_POLICY, "strict-origin-when-cross-origin"),
+    (header::CONTENT_SECURITY_POLICY, csp),
+];
+let ingress = headers.into_iter().fold(ingress, |ingress, (name, value)| {
+    ingress.layer(SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value)))
+});
+let _ = ingress;
 }
 }
 
@@ -42,38 +51,15 @@ let security = SecurityHeadersGuard::<()>::new(
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-fn build() {
-use ranvier_guard::{SecurityHeadersGuard, SecurityPolicy};
+fn build(ingress: ranvier_http::HttpIngress<()>) {
+use tower::limit::GlobalConcurrencyLimitLayer;
+use tower_http::limit::RequestBodyLimitLayer;
 
-let csp = [
-    "default-src 'self'",
-    "script-src 'self' https://cdn.example.com",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https:",
-    "connect-src 'self' https://api.example.com",
-    "frame-ancestors 'none'",
-]
-.join("; ");
-
-let policy = SecurityPolicy::new().with_csp(csp);
-let guard = SecurityHeadersGuard::<()>::new(policy);
-}
-}
-
-// docs/03_guides/security_hardening_guide.md block 04
-#[rustfmt::skip]
-mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-fn build() {
-use ranvier_guard::prelude::*;
-
-// Rate limiting: 100 requests per minute per client (ClientIdentity in the Bus)
-let rate_limit = RateLimitGuard::<()>::new(100, 60_000);
-
-// Concurrency limiting: max 50 in-flight requests (Tower layer at the edge)
-let conn_limit = tower::limit::ConcurrencyLimitLayer::new(50);
-
-// Request size limiting: reject bodies over 2 MB (Content-Length)
-let size_limit = RequestSizeLimitGuard::<()>::max_2mb();
+let ingress = ingress
+    // At most 50 requests in progress
+    .layer(GlobalConcurrencyLimitLayer::new(50))
+    // Bodies over 2 MiB get 413
+    .layer(RequestBodyLimitLayer::new(2 * 1024 * 1024));
+let _ = ingress;
 }
 }

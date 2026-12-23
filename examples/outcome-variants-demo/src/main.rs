@@ -213,7 +213,7 @@ impl Transition<Ticket, Ticket> for RouteByCategory {
 //
 // CAUTION:
 //   Use sparingly. Excessive jumps make flows hard to follow.
-//   For automatic retries, consider RetryNode (ranvier-std) instead.
+//   For automatic retries, give the node a retry policy (`then_with_retry`) instead.
 
 #[derive(Clone)]
 struct CheckCompleteness;

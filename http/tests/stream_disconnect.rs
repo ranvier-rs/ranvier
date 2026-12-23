@@ -72,8 +72,10 @@ impl StreamingTransition<()> for Init {
 }
 #[tokio::test]
 async fn disconnected_peer_releases_pending_stream_without_shutdown_or_timeout() {
-    for first in [true, false] {
-        assert_disconnect(first).await;
+    for layered in [false, true] {
+        for first in [true, false] {
+            assert_disconnect(first, layered).await;
+        }
     }
 }
 /// D-STREAM-DESIGN S8: a disconnect after partial delivery is journaled as an
@@ -191,7 +193,9 @@ async fn disconnected_peer_records_abandoned_stream_under_configured_store() {
     );
 }
 
-async fn assert_disconnect(first: bool) {
+/// `layered`: tower layers around the ingress neither buffer the stream nor
+/// hide the disconnect from it.
+async fn assert_disconnect(first: bool, layered: bool) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     drop(listener);
@@ -207,6 +211,14 @@ async fn assert_disconnect(first: bool) {
     let ingress = HttpIngress::<()>::new()
         .bind(address.to_string())
         .post_sse("/stream", stream);
+    let ingress = if layered {
+        ingress
+            .timeout_layer(Duration::from_secs(30))
+            .layer(tower_http::compression::CompressionLayer::new())
+            .layer(tower_http::trace::TraceLayer::new_for_http())
+    } else {
+        ingress
+    };
     let shutdown = CancellationToken::new();
     let server_token = shutdown.clone();
     let mut server = AbortOnDrop(tokio::spawn(async move {
@@ -255,6 +267,7 @@ async fn assert_disconnect(first: bool) {
             http::Request::builder()
                 .method("POST")
                 .uri("/stream")
+                .header("accept-encoding", "gzip")
                 .header("host", "fixture")
                 .body(Full::new(Bytes::new()))
                 .unwrap(),
