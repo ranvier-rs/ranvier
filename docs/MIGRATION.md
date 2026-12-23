@@ -56,6 +56,10 @@ in the frontend.
 - `QueryParams` values arrive decoded.
 - `IdempotencyGuard` replays only successful responses, per route and user.
 - A fault on a route without a typed body no longer shows its text in a release build.
+- An `Axon` with a store records its own executions; a store handle on the `Bus` is no longer needed for that.
+- An execution whose last step has a recorded result but no end completes on the next run instead of being refused.
+- Faults of steps are logged under the target `ranvier_runtime::fault`; filter that target where refusals are ordinary.
+- `OperatorAction::RerunStep.input` is an `Option`; `None` runs the step with the input its intent recorded.
 
 ---
 

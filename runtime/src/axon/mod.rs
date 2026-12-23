@@ -848,6 +848,9 @@ pub(crate) struct ResumeOrigin {
     pub(crate) has_progress: bool,
     /// W3C traceparents recorded by earlier runs' `Enter` events, oldest first.
     pub(crate) previous_traceparents: Vec<String>,
+    /// The recorded result the trace ends with: step, node id and the
+    /// serialized outcome. `None` if the last event is not a result.
+    pub(crate) last_result: Option<(u64, Option<String>, serde_json::Value)>,
 }
 
 impl ResumeOrigin {
@@ -876,10 +879,45 @@ impl ResumeOrigin {
             .filter_map(serde_json::Value::as_str)
             .map(str::to_owned)
             .collect();
+        let last_result = trace
+            .events
+            .last()
+            .filter(|_| trace.resumed_from_step.is_none())
+            .filter(|event| event.event_type == crate::persistence::PersistenceEventType::Result)
+            .and_then(|event| Some((event.step, event.node_id.clone(), event.payload.clone()?)));
         Self {
             recorded_input,
             has_progress,
             previous_traceparents,
+            last_result,
+        }
+    }
+
+    /// The outcome of an execution whose last step has a recorded result and
+    /// which only lacks its terminal event. A recorded fault is not one: its
+    /// compensation may not have run. `Err` if the recorded result does not
+    /// have the Axon's types.
+    fn finished<Out, E>(
+        &self,
+        schematic: &ranvier_core::schematic::Schematic,
+    ) -> Result<Option<Outcome<Out, E>>, RecoveryPayloadUnavailable>
+    where
+        Out: serde::de::DeserializeOwned,
+        E: serde::de::DeserializeOwned,
+    {
+        let (Some((step, node_id, result)), Some(last)) =
+            (self.last_result.as_ref(), schematic.nodes.last())
+        else {
+            return Ok(None);
+        };
+        let last_step = schematic.nodes.len() - 1;
+        if usize::try_from(*step) != Ok(last_step) || node_id.as_ref() != Some(&last.id) {
+            return Ok(None);
+        }
+        match serde_json::from_value(result.clone()) {
+            Ok(Outcome::Fault(_)) => Ok(None),
+            Ok(outcome) => Ok(Some(outcome)),
+            Err(_) => Err(RecoveryPayloadUnavailable),
         }
     }
 
@@ -1363,7 +1401,10 @@ where
             transition_name: label.clone(),
             step_index: step_idx as usize,
         };
+        // Its own target: an application whose faults are ordinary answers
+        // (a refused request) can turn this event off alone.
         tracing::error!(
+            target: "ranvier_runtime::fault",
             pipeline = %pipeline_name,
             transition = %label,
             step = step_idx,

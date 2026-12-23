@@ -632,6 +632,67 @@ impl Fixture {
         println!("RECONCILE store={} action=record_ran PASS", self.label);
     }
 
+    /// Procedure 1 on the last step: nothing is left to run, so the next
+    /// execution records the end from the recorded result.
+    pub async fn action_record_ran_on_the_last_step(&self) {
+        for (name, result) in [("act-last", 15.into()), ("act-last-type", "x".into())] {
+            let trace_id = self.trace_id(name);
+            let calls = Arc::new(AtomicUsize::new(0));
+            let store = (self.connect)().await;
+            let axon = Axon::<u32, u32, String>::new("one-step").then(Charge {
+                calls: calls.clone(),
+                hangs: 1,
+            });
+            let execute = async || {
+                let mut bus = Bus::new();
+                bus.insert(PersistenceTraceId::new(&trace_id));
+                bus.insert(PersistenceHandle::from_arc(store.clone()));
+                let run = axon.execute(5, &(), &mut bus);
+                tokio::time::timeout(Duration::from_millis(300), run).await
+            };
+            assert!(execute().await.is_err(), "the first call hangs");
+            let result: serde_json::Value = result;
+            let typed = result.is_number();
+            let action = OperatorAction::RecordRan {
+                result: serde_json::json!({ "Next": result }),
+            };
+            self.act(&store, &trace_id, axon.schematic(), action, &[])
+                .await;
+            let report = execute().await.unwrap();
+            assert_eq!(calls.load(Ordering::SeqCst), 1, "charge is not repeated");
+            let state = store.load(&trace_id).await.unwrap().unwrap();
+            if typed {
+                assert!(
+                    matches!(
+                        &report,
+                        ExecutionReport::Recorded {
+                            result: Outcome::Next(15),
+                            ..
+                        }
+                    ),
+                    "{report:?}"
+                );
+                assert_eq!(state.completion, Some(CompletionState::Success));
+            } else {
+                assert!(
+                    matches!(
+                        &report,
+                        ExecutionReport::BlockedBeforeEffect {
+                            operation: PersistenceOperation::RecoveryPayload,
+                            ..
+                        }
+                    ),
+                    "{report:?}"
+                );
+                assert_eq!(state.completion, None);
+            }
+        }
+        println!(
+            "RECONCILE store={} action=record_ran_last_step PASS",
+            self.label
+        );
+    }
+
     /// Procedure 2 as `rerun_step`: the intent is closed and the jump is
     /// bound in the same write, with the operator recorded.
     pub async fn action_rerun_step(&self) {
@@ -642,8 +703,9 @@ impl Fixture {
         let schematic = Self::pipeline(&charges, 1, &ships).schematic;
         let (step, _) = Self::pending(&before);
         let label = schematic.nodes[step as usize].label.clone();
+        // Without an input the one recorded with the intent is used.
         let action = OperatorAction::RerunStep {
-            input: serde_json::json!(5),
+            input: None,
             fault: None,
         };
         let safe = plan_operator_action(
@@ -852,6 +914,7 @@ impl Fixture {
         self.open_compensation().await;
         self.concurrent_operators_conflict().await;
         self.action_record_ran().await;
+        self.action_record_ran_on_the_last_step().await;
         self.action_rerun_step().await;
         self.action_give_up().await;
         self.action_complete().await;

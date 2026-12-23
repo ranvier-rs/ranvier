@@ -835,6 +835,7 @@ where
         } else {
             None
         };
+        let mut finished = None;
         if let Some(handle) = persistence_handle.as_ref() {
             let (
                 mut start_step,
@@ -868,6 +869,7 @@ where
                 }
             };
             let has_persisted_trace = trace_version.is_some();
+            let same_version = trace_version.as_deref() == Some(version.as_str());
 
             // Migration and interventions do not create a new execution identity.
             // An authoritative terminal trace cannot authorize further effects.
@@ -878,7 +880,7 @@ where
             // Stored checkpoints are authoritative: a trace is continued only
             // with the input that started it. A registered version migration
             // is the owner's authority and skips this check.
-            if trace_version.as_deref() == Some(version.as_str()) {
+            if same_version {
                 if !origin.accepts(caller_input.as_ref()) {
                     if let Some(active) =
                         bus.read::<crate::execution_observation::ActiveObservation>()
@@ -1100,14 +1102,28 @@ where
             }
 
             // A cursor beyond the current graph has no node at which to resume.
-            // Falling through would replay the whole executor and may repeat
-            // effects after an unconfirmed terminal append. Preserve the trace
-            // for reconciliation until an explicit migration/intervention
-            // selects a valid checkpoint.
-            if has_persisted_trace
+            // If the last step's result is recorded and only the terminal event
+            // is missing, that result is the outcome and no node runs again.
+            // Otherwise falling through would replay the whole executor and may
+            // repeat effects. Preserve the trace for reconciliation until an
+            // explicit migration/intervention selects a valid checkpoint.
+            let beyond_the_graph = has_persisted_trace
                 && usize::try_from(start_step)
-                    .map_or(true, |step| step >= self.schematic.nodes.len())
-            {
+                    .map_or(true, |step| step >= self.schematic.nodes.len());
+            if beyond_the_graph && !defer_stream_terminal && same_version {
+                match origin.finished(&self.schematic) {
+                    Ok(outcome) => finished = outcome,
+                    Err(_) => {
+                        if let Some(active) =
+                            bus.read::<crate::execution_observation::ActiveObservation>()
+                        {
+                            active.0.block(crate::PersistenceOperation::RecoveryPayload);
+                        }
+                        return Outcome::emit("execution.persistence.load_unconfirmed", None);
+                    }
+                }
+            }
+            if beyond_the_graph && finished.is_none() {
                 if let Some(active) = bus.read::<crate::execution_observation::ActiveObservation>()
                 {
                     active.0.block(crate::PersistenceOperation::Terminal);
@@ -1195,7 +1211,10 @@ where
             });
         }
 
-        let outcome = {
+        let outcome = if let Some(finished) = finished {
+            tracing::info!(trace_id = %trace_id, "Every step has a recorded result; recording the end");
+            finished
+        } else {
             use futures_util::FutureExt as _;
             let fut = (self.executor)(input, resources, bus).instrument(circuit_span.clone());
             match AssertUnwindSafe(fut).catch_unwind().await {

@@ -1544,6 +1544,24 @@ async fn actual_execute_reports_terminal_append_ack_loss_after_domain_result() {
             Some(trace.clone())
         );
         let reentry = axon.execute(0, &(), &mut bus).await;
+        assert_eq!(effects.load(Ordering::SeqCst), 1);
+        if !apply_failed_append {
+            // The last result is recorded, so the end is recorded from it.
+            assert!(matches!(
+                reentry,
+                ExecutionReport::Recorded {
+                    result: Outcome::Next(1),
+                    ..
+                }
+            ));
+            let trace = backing.load(trace_id).await.unwrap().unwrap();
+            assert_eq!(trace.completion, Some(CompletionState::Success));
+            assert_eq!(
+                trace.events.last().map(|event| event.event_type),
+                Some(PersistenceEventType::Terminal)
+            );
+            continue;
+        }
         assert!(matches!(
             reentry,
             ExecutionReport::BlockedBeforeEffect {
@@ -1552,7 +1570,6 @@ async fn actual_execute_reports_terminal_append_ack_loss_after_domain_result() {
                 ..
             }
         ));
-        assert_eq!(effects.load(Ordering::SeqCst), 1);
         assert_eq!(writes.load(Ordering::SeqCst), 4);
         assert_eq!(backing.load(trace_id).await.unwrap().unwrap(), trace);
     }

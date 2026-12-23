@@ -41,12 +41,14 @@ pub enum OperatorAction {
     /// `RecoveryPayload`.
     RecordRan { result: Value },
     /// Procedure 2: the pending effect did not run and must run again with
-    /// `input`. The intent is closed with `fault` (default
+    /// `input`, or without one with the input recorded when the step started.
+    /// The intent is closed with `fault` (default
     /// `{"Fault": "operator: rerun_step"}`; give your error type's form when
     /// it is not a string) and a jump to the step is bound to the new
     /// revision.
     RerunStep {
-        input: Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        input: Option<Value>,
         #[serde(default)]
         fault: Option<Value>,
     },
@@ -202,6 +204,14 @@ pub fn plan_operator_action(
                 .clone()
                 .unwrap_or_else(|| serde_json::json!({ "Fault": "operator: rerun_step" }));
             outcome_kind(&fault, &["Fault"])?;
+            // An intent holds the step's input. A unit input is stored as no
+            // payload, which reads as `null`.
+            let is_intent = |e: &&PersistenceEnvelope| e.event_type == PersistenceEventType::Intent;
+            let intent = trace.events.iter().rfind(is_intent);
+            let input = input
+                .clone()
+                .or_else(|| intent?.payload.clone())
+                .unwrap_or(Value::Null);
             subject_step = Some(step);
             needs_approval = !rerun_safe.contains(&label);
             batch = batch
@@ -215,7 +225,7 @@ pub fn plan_operator_action(
                 ))
                 .with_intervention(Intervention {
                     target_node: label,
-                    payload_override: Some(input.clone()),
+                    payload_override: Some(input),
                     timestamp_ms: now_ms,
                     expected_event_sequence: revision + 1,
                     operator: operator.map(str::to_owned),
