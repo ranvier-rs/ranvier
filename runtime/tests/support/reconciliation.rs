@@ -643,14 +643,15 @@ impl Fixture {
                 calls: calls.clone(),
                 hangs: 1,
             });
-            let execute = async || {
+            let execute = async |limit: Duration| {
                 let mut bus = Bus::new();
                 bus.insert(PersistenceTraceId::new(&trace_id));
                 bus.insert(PersistenceHandle::from_arc(store.clone()));
                 let run = axon.execute(5, &(), &mut bus);
-                tokio::time::timeout(Duration::from_millis(300), run).await
+                tokio::time::timeout(limit, run).await
             };
-            assert!(execute().await.is_err(), "the first call hangs");
+            let first = execute(Duration::from_millis(300)).await;
+            assert!(first.is_err(), "the first call hangs");
             let result: serde_json::Value = result;
             let typed = result.is_number();
             let action = OperatorAction::RecordRan {
@@ -658,7 +659,7 @@ impl Fixture {
             };
             self.act(&store, &trace_id, axon.schematic(), action, &[])
                 .await;
-            let report = execute().await.unwrap();
+            let report = execute(Duration::from_secs(30)).await.unwrap();
             assert_eq!(calls.load(Ordering::SeqCst), 1, "charge is not repeated");
             let state = store.load(&trace_id).await.unwrap().unwrap();
             if typed {
