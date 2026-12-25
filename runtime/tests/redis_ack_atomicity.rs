@@ -380,12 +380,13 @@ async fn redis_result_append_ack_lost_after_tcp_eval_keeps_report_and_committed_
         let trace_id = format!("redis-result-ack-{}", uuid::Uuid::new_v4().simple());
         ensure!(reader.load(&trace_id).await?.is_none(), "unique trace id already exists");
 
-        // Execution sends EVAL #1 for Enter, #2 for the write-ahead Intent,
-        // and #3 for this transition's Next result. Drop the result reply.
-        let (proxy_url, mut dropped_reply, proxy) = start_proxy(backend_address, 3).await?;
+        // Execution sends EVAL #1 for Enter with the write-ahead Intent and #2
+        // for the first transition's Next result. Drop the result reply.
+        let (proxy_url, mut dropped_reply, proxy) = start_proxy(backend_address, 2).await?;
         let execution_store = RedisPersistenceStore::connect(&proxy_url).await?;
         let effects = Arc::new(AtomicUsize::new(0));
         let axon = Axon::<u32, u32, String, ()>::new("RedisResultAckLossFixture")
+            .then(CountEffect(effects.clone()))
             .then(CountEffect(effects.clone()));
         let mut bus = Bus::new();
         bus.insert(PersistenceHandle::from_store(execution_store));
@@ -396,7 +397,7 @@ async fn redis_result_append_ack_lost_after_tcp_eval_keeps_report_and_committed_
             .await?
             .context("Redis TCP proxy did not drop the targeted EVAL reply")?;
         ensure!(
-            observed_drop.command.eq_ignore_ascii_case("EVAL") && observed_drop.ordinal == 3,
+            observed_drop.command.eq_ignore_ascii_case("EVAL") && observed_drop.ordinal == 2,
             "proxy dropped a different Redis command"
         );
         ensure!(observed_drop.response == b":1\r\n", "Redis did not commit the targeted EVAL");
@@ -404,7 +405,7 @@ async fn redis_result_append_ack_lost_after_tcp_eval_keeps_report_and_committed_
             matches!(
                 &report,
                 ExecutionReport::Unconfirmed {
-                    result: Outcome::Next(11),
+                    result: Outcome::Emit(_, _),
                     operation: PersistenceOperation::Result,
                     effect: EffectBoundary::MayHaveRun,
                     ..
@@ -460,9 +461,9 @@ async fn redis_terminal_ack_loss_over_tcp_blocks_reentry() -> Result<()> {
         let trace_id = format!("redis-terminal-ack-{}", uuid::Uuid::new_v4().simple());
         ensure!(reader.load(&trace_id).await?.is_none(), "unique trace id already exists");
 
-        // EVAL #1 appends Enter, #2 Intent, #3 the transition result, and #4
-        // the terminal Next. Drop only the successful terminal reply.
-        let (proxy_url, mut dropped_reply, proxy) = start_proxy(backend_address, 4).await?;
+        // EVAL #1 appends Enter and Intent, #2 the transition result and the
+        // terminal Next. Drop only the successful reply to the second.
+        let (proxy_url, mut dropped_reply, proxy) = start_proxy(backend_address, 2).await?;
         let execution_store = RedisPersistenceStore::connect(&proxy_url).await?;
         let effects = Arc::new(AtomicUsize::new(0));
         let axon = Axon::<u32, u32, String, ()>::new("RedisTerminalAckLossFixture")
@@ -470,13 +471,14 @@ async fn redis_terminal_ack_loss_over_tcp_blocks_reentry() -> Result<()> {
         let mut bus = Bus::new();
         bus.insert(PersistenceHandle::from_store(execution_store));
         bus.insert(PersistenceTraceId::new(trace_id.clone()));
+        bus.insert(ranvier_runtime::persistence::PersistenceAutoComplete(false));
 
         let report = axon.execute(10, &(), &mut bus).await;
         let observed_drop = timeout(Duration::from_secs(5), dropped_reply.recv())
             .await?
             .context("Redis TCP proxy did not drop the targeted EVAL reply")?;
         ensure!(
-            observed_drop.command.eq_ignore_ascii_case("EVAL") && observed_drop.ordinal == 4,
+            observed_drop.command.eq_ignore_ascii_case("EVAL") && observed_drop.ordinal == 2,
             "proxy dropped a different Redis command"
         );
         ensure!(observed_drop.response == b":1\r\n", "Redis did not commit the targeted EVAL");
@@ -485,7 +487,7 @@ async fn redis_terminal_ack_loss_over_tcp_blocks_reentry() -> Result<()> {
                 &report,
                 ExecutionReport::Unconfirmed {
                     result: Outcome::Next(11),
-                    operation: PersistenceOperation::Terminal,
+                    operation: PersistenceOperation::Result,
                     effect: EffectBoundary::MayHaveRun,
                     ..
                 }
@@ -560,9 +562,9 @@ async fn redis_complete_ack_loss_over_tcp_reports_uncertainty_after_apply() -> R
         let trace_id = format!("redis-complete-ack-{}", uuid::Uuid::new_v4().simple());
         ensure!(reader.load(&trace_id).await?.is_none(), "unique trace id already exists");
 
-        // EVAL #1 appends Enter, #2 Intent, #3 the transition result, #4 the
-        // terminal Next, and #5 writes completion. Drop the completion reply.
-        let (proxy_url, mut dropped_reply, proxy) = start_proxy(backend_address, 5).await?;
+        // EVAL #1 appends Enter and Intent, #2 the transition result, the
+        // terminal Next and the completion. Drop the second reply.
+        let (proxy_url, mut dropped_reply, proxy) = start_proxy(backend_address, 2).await?;
         let execution_store = RedisPersistenceStore::connect(&proxy_url).await?;
         let effects = Arc::new(AtomicUsize::new(0));
         let axon = Axon::<u32, u32, String, ()>::new("RedisCompleteAckLossFixture")
@@ -576,7 +578,7 @@ async fn redis_complete_ack_loss_over_tcp_reports_uncertainty_after_apply() -> R
             .await?
             .context("Redis TCP proxy did not drop the targeted EVAL reply")?;
         ensure!(
-            observed_drop.command.eq_ignore_ascii_case("EVAL") && observed_drop.ordinal == 5,
+            observed_drop.command.eq_ignore_ascii_case("EVAL") && observed_drop.ordinal == 2,
             "proxy dropped a different Redis command"
         );
         ensure!(observed_drop.response == b":1\r\n", "Redis did not apply completion");
@@ -585,7 +587,7 @@ async fn redis_complete_ack_loss_over_tcp_reports_uncertainty_after_apply() -> R
                 &report,
                 ExecutionReport::Unconfirmed {
                     result: Outcome::Next(11),
-                    operation: PersistenceOperation::Complete,
+                    operation: PersistenceOperation::Result,
                     effect: EffectBoundary::MayHaveRun,
                     ..
                 }
@@ -719,7 +721,7 @@ async fn redis_load_ack_loss_over_tcp_blocks_before_effect_and_preserves_trace()
 
 #[tokio::test]
 #[ignore = "requires explicitly isolated unauthenticated Redis fixture URL and address"]
-async fn redis_intent_ack_loss_over_tcp_blocks_before_effect_and_preserves_enter() -> Result<()> {
+async fn redis_intent_ack_loss_over_tcp_blocks_before_effect_and_preserves_intent() -> Result<()> {
     timeout(Duration::from_secs(20), async {
         let backend_url = std::env::var("RANVIER_ATOMICITY_REDIS_URL")
             .context("explicit isolated Redis URL required")?;
@@ -783,16 +785,20 @@ async fn redis_intent_ack_loss_over_tcp_blocks_before_effect_and_preserves_enter
             .await?
             .context("committed Redis intent disappeared after its ACK was lost")?;
         ensure!(
-            after.events.len() == 1,
+            after.events.len() == 2,
             "intent ACK loss stored unexpected extra events"
         );
         ensure!(
             after.events[0].step == 0,
-            "stored intent has an unexpected step"
+            "stored entry has an unexpected step"
         );
         ensure!(
             after.events[0].outcome_kind == "Enter",
-            "stored event is not the expected Enter intent"
+            "stored event is not the expected Enter"
+        );
+        ensure!(
+            after.events[1].outcome_kind == "Intent",
+            "the effect's intent was not stored with the entry"
         );
         ensure!(
             after.completion.is_none(),
@@ -800,7 +806,7 @@ async fn redis_intent_ack_loss_over_tcp_blocks_before_effect_and_preserves_enter
         );
         proxy.stop().await?;
         println!(
-            "REDIS_TCP_INTENT_ACK_LOST eval={} reply=:1 effects=0 stored=[Enter] completion=unset",
+            "REDIS_TCP_INTENT_ACK_LOST eval={} reply=:1 effects=0 stored=[Enter,Intent] completion=unset",
             observed_drop.ordinal
         );
         Ok::<_, anyhow::Error>(())

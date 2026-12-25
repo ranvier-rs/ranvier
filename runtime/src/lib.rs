@@ -110,13 +110,14 @@ pub use operator_action::{
     OperatorAction, OperatorActionError, OperatorActionPlan, plan_operator_action,
 };
 pub use persistence::{
-    CleanupBudget, CompensationAutoTrigger, CompensationContext, CompensationHandle,
-    CompensationHook, CompensationIdempotencyHandle, CompensationIdempotencyStore,
-    CompensationRetryPolicy, CompletionState, InMemoryCompensationIdempotencyStore,
-    InMemoryPersistenceStore, OperatorBatch, OperatorBatchUnsupported, PERSISTENCE_FORMAT_VERSION,
-    PersistedTrace, PersistenceAutoComplete, PersistenceConflict, PersistenceConflictKind,
-    PersistenceEnvelope, PersistenceEventType, PersistenceHandle, PersistenceStore,
-    PersistenceTraceId, ResumeCursor, StoreFormatError, TraceReconciliation,
+    AppendBatchUnsupported, CleanupBudget, CompensationAutoTrigger, CompensationContext,
+    CompensationHandle, CompensationHook, CompensationIdempotencyHandle,
+    CompensationIdempotencyStore, CompensationRetryPolicy, CompletionState,
+    InMemoryCompensationIdempotencyStore, InMemoryPersistenceStore, OperatorBatch,
+    OperatorBatchUnsupported, PERSISTENCE_FORMAT_VERSION, PersistedTrace, PersistenceAutoComplete,
+    PersistenceConflict, PersistenceConflictKind, PersistenceEnvelope, PersistenceEventType,
+    PersistenceHandle, PersistenceStore, PersistenceTraceId, ResumeCursor, StoreFormatError,
+    TraceReconciliation,
 };
 #[cfg(feature = "persistence-postgres")]
 pub use persistence::{PostgresCompensationIdempotencyStore, PostgresPersistenceStore};

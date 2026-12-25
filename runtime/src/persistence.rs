@@ -111,27 +111,110 @@ pub(crate) fn validate_persistence_append(
     previous: &[PersistenceEnvelope],
     incoming: &PersistenceEnvelope,
 ) -> Result<()> {
-    if previous
-        .iter()
-        .any(|event| event.event_type == PersistenceEventType::Terminal)
-    {
-        return Err(conflict(
-            &incoming.trace_id,
-            PersistenceConflictKind::Terminal,
-        ));
-    }
+    validate_persistence_batch(previous, std::slice::from_ref(incoming), None)
+}
+
+/// Validate `events`, written together after `previous`, and the completion
+/// written with them. `previous` needs only the fields of the event protocol.
+fn validate_persistence_batch(
+    previous: &[PersistenceEnvelope],
+    events: &[PersistenceEnvelope],
+    completion: Option<&CompletionState>,
+) -> Result<()> {
+    let Some(first) = events.first() else {
+        return Err(anyhow!("a persistence batch needs at least one event"));
+    };
     let expected = u64::try_from(previous.len())?;
-    if incoming.event_sequence != expected {
+    if first.event_sequence != expected {
         return Err(stale_revision(
-            &incoming.trace_id,
-            incoming.event_sequence,
+            &first.trace_id,
+            first.event_sequence,
             expected,
         ));
     }
+    let mut ended = previous
+        .iter()
+        .any(|event| event.event_type == PersistenceEventType::Terminal);
+    if ended {
+        return Err(conflict(&first.trace_id, PersistenceConflictKind::Terminal));
+    }
     let mut pending = validate_event_sequence(previous, false)
         .map_err(|error| anyhow!("invalid existing persistence event stream: {error:?}"))?;
-    apply_event_to_pending(incoming, &mut pending)
-        .map_err(|error| anyhow!("invalid persistence event append: {error:?}"))
+    for (sequence, event) in (expected..).zip(events) {
+        if event.trace_id != first.trace_id || event.circuit != first.circuit {
+            return Err(anyhow!(
+                "a persistence batch belongs to one trace and circuit, trace_id {}",
+                first.trace_id
+            ));
+        }
+        if ended || event.event_sequence != sequence {
+            return Err(anyhow!(
+                "invalid persistence event append: {:?}",
+                TraceValidationError::UnsupportedFormat
+            ));
+        }
+        apply_event_to_pending(event, &mut pending)
+            .map_err(|error| anyhow!("invalid persistence event append: {error:?}"))?;
+        ended = event.event_type == PersistenceEventType::Terminal;
+    }
+    if completion.is_some() && !ended {
+        return Err(anyhow!(
+            "cannot complete persistence trace without a terminal event"
+        ));
+    }
+    Ok(())
+}
+
+/// Append `events` to `trace` and set `completion`, or change nothing.
+fn append_batch_to(
+    trace: &mut PersistedTrace,
+    events: Vec<PersistenceEnvelope>,
+    completion: Option<CompletionState>,
+) -> Result<()> {
+    if let Some(first) = events.first()
+        && trace.circuit != first.circuit
+    {
+        return Err(anyhow!(
+            "trace_id {} already exists for circuit {}, got {}",
+            trace.trace_id,
+            trace.circuit,
+            first.circuit
+        ));
+    }
+    if trace.completion.is_some() {
+        return Err(conflict(
+            &trace.trace_id,
+            PersistenceConflictKind::Completed,
+        ));
+    }
+    if trace.format_version != PERSISTENCE_FORMAT_VERSION {
+        return Err(anyhow!(
+            "trace_id {} uses unsupported persistence format {}",
+            trace.trace_id,
+            trace.format_version
+        ));
+    }
+    validate_persistence_batch(&trace.events, &events, completion.as_ref())?;
+    if let Some(last) = events.last() {
+        trace.schematic_version = last.schematic_version.clone();
+    }
+    trace.events.extend(events);
+    trace.completion = completion;
+    Ok(())
+}
+
+/// The trace a first append starts from; `None` without an event.
+fn new_trace(events: &[PersistenceEnvelope]) -> Option<PersistedTrace> {
+    events.first().map(|first| PersistedTrace {
+        trace_id: first.trace_id.clone(),
+        circuit: first.circuit.clone(),
+        format_version: PERSISTENCE_FORMAT_VERSION,
+        schematic_version: first.schematic_version.clone(),
+        events: Vec::new(),
+        interventions: Vec::new(),
+        resumed_from_step: None,
+        completion: None,
+    })
 }
 
 fn validate_event_sequence(
@@ -482,6 +565,19 @@ impl std::fmt::Display for OperatorBatchUnsupported {
 }
 
 impl std::error::Error for OperatorBatchUnsupported {}
+
+/// Returned (inside [`anyhow::Error`]) by stores that do not implement
+/// [`PersistenceStore::append_batch`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppendBatchUnsupported;
+
+impl std::fmt::Display for AppendBatchUnsupported {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("this persistence store does not support appending events as one unit")
+    }
+}
+
+impl std::error::Error for AppendBatchUnsupported {}
 
 /// Apply `batch` to `trace` with the checks every store makes. On error the
 /// trace may be partly changed: callers apply it to a copy.
@@ -1717,6 +1813,37 @@ pub trait PersistenceStore: Send + Sync {
         let _ = (trace_id, batch);
         Err(OperatorBatchUnsupported.into())
     }
+
+    /// Whether [`append_batch`](Self::append_batch) is implemented. The
+    /// runtime asks this first: with `false`, the default, it writes every
+    /// event with `append` and the completion with `complete`.
+    fn supports_append_batch(&self) -> bool {
+        false
+    }
+
+    /// Append `events`, in order, and set `completion` as one unit. All
+    /// events belong to one trace and follow each other from its current
+    /// revision; a completion needs a terminal event as the last one. The
+    /// rules are those of `append` and `complete`, and a losing or invalid
+    /// batch changes nothing ([`PersistenceConflict`] for a conflict).
+    ///
+    /// The runtime writes an execution's entry with its first effect intent,
+    /// and the last step's result with the terminal event and the completion.
+    /// An intent is still acknowledged before its effect starts, and a result
+    /// is still written directly after its effect.
+    ///
+    /// The default returns [`AppendBatchUnsupported`]. The built-in stores
+    /// implement it: in memory (one lock), PostgreSQL (one transaction) and
+    /// Redis (one compare-and-set). A store that wraps another one is asked
+    /// itself: without its own implementation it keeps seeing single writes.
+    async fn append_batch(
+        &self,
+        events: Vec<PersistenceEnvelope>,
+        completion: Option<CompletionState>,
+    ) -> Result<()> {
+        let _ = (events, completion);
+        Err(AppendBatchUnsupported.into())
+    }
 }
 
 /// Bus-insertable persistence handle used by runtime execution hooks.
@@ -1725,6 +1852,16 @@ pub struct PersistenceHandle {
     inner: Arc<dyn PersistenceStore>,
     observation: Option<Arc<crate::execution_observation::Observation>>,
     next_event_sequence: Arc<AtomicU64>,
+    held: Arc<std::sync::Mutex<HeldEvents>>,
+}
+
+/// Events of the current execution that wait for the next write, so that they
+/// are stored together with it. Always empty for a store without
+/// [`PersistenceStore::append_batch`].
+#[derive(Default)]
+struct HeldEvents {
+    enabled: bool,
+    events: Vec<PersistenceEnvelope>,
 }
 
 impl std::fmt::Debug for PersistenceHandle {
@@ -1743,6 +1880,7 @@ impl PersistenceHandle {
             inner: Arc::new(store),
             observation: None,
             next_event_sequence: Arc::new(AtomicU64::new(0)),
+            held: Arc::default(),
         }
     }
 
@@ -1752,6 +1890,7 @@ impl PersistenceHandle {
             inner: store,
             observation: None,
             next_event_sequence: Arc::new(AtomicU64::new(0)),
+            held: Arc::default(),
         }
     }
 
@@ -1773,6 +1912,7 @@ impl PersistenceHandle {
             inner: self.inner.clone(),
             observation: Some(observation),
             next_event_sequence: Arc::new(AtomicU64::new(0)),
+            held: Arc::default(),
         }
     }
 
@@ -1782,6 +1922,45 @@ impl PersistenceHandle {
 
     pub(crate) fn set_next_event_sequence(&self, sequence: u64) {
         self.next_event_sequence.store(sequence, Ordering::SeqCst);
+    }
+
+    fn held(&self) -> std::sync::MutexGuard<'_, HeldEvents> {
+        self.held
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Allow this execution to write events together, if the store can.
+    pub(crate) fn allow_batches(&self, allowed: bool) {
+        self.held().enabled = allowed && self.inner.supports_append_batch();
+    }
+
+    pub(crate) fn writes_batches(&self) -> bool {
+        self.held().enabled
+    }
+
+    /// Keep `event` for the next write.
+    pub(crate) fn hold(&self, event: PersistenceEnvelope) {
+        self.held().events.push(event);
+    }
+
+    /// Write the held events, then `event`, then `completion` as one unit.
+    /// Without held events and completion this is a plain `append`.
+    pub(crate) async fn write(
+        &self,
+        event: Option<PersistenceEnvelope>,
+        completion: Option<CompletionState>,
+    ) -> Result<()> {
+        // Taken before the store is called: a dropped write is not repeated.
+        let mut events = std::mem::take(&mut self.held().events);
+        events.extend(event);
+        if completion.is_none() && events.len() <= 1 {
+            return match events.pop() {
+                Some(event) => self.store().append(event).await,
+                None => Ok(()),
+            };
+        }
+        self.store().append_batch(events, completion).await
     }
 }
 
@@ -1800,67 +1979,29 @@ impl InMemoryPersistenceStore {
 #[async_trait]
 impl PersistenceStore for InMemoryPersistenceStore {
     async fn append(&self, envelope: PersistenceEnvelope) -> Result<()> {
-        let mut guard = self.inner.write().await;
-        if !guard.contains_key(&envelope.trace_id) {
-            if envelope.event_sequence != 0 {
-                return Err(stale_revision(
-                    &envelope.trace_id,
-                    envelope.event_sequence,
-                    0,
-                ));
-            }
-            validate_persistence_append(&[], &envelope)?;
-            guard.insert(
-                envelope.trace_id.clone(),
-                PersistedTrace {
-                    trace_id: envelope.trace_id.clone(),
-                    circuit: envelope.circuit.clone(),
-                    format_version: PERSISTENCE_FORMAT_VERSION,
-                    schematic_version: envelope.schematic_version.clone(),
-                    events: vec![envelope],
-                    interventions: Vec::new(),
-                    resumed_from_step: None,
-                    completion: None,
-                },
-            );
-            return Ok(());
-        }
-        let entry = guard.get_mut(&envelope.trace_id).expect("checked above");
+        self.append_batch(vec![envelope], None).await
+    }
 
-        if entry.circuit != envelope.circuit {
-            return Err(anyhow!(
-                "trace_id {} already exists for circuit {}, got {}",
-                envelope.trace_id,
-                entry.circuit,
-                envelope.circuit
-            ));
+    fn supports_append_batch(&self) -> bool {
+        true
+    }
+
+    async fn append_batch(
+        &self,
+        events: Vec<PersistenceEnvelope>,
+        completion: Option<CompletionState>,
+    ) -> Result<()> {
+        let mut guard = self.inner.write().await;
+        match events.first().and_then(|e| guard.get_mut(&e.trace_id)) {
+            Some(trace) => append_batch_to(trace, events, completion),
+            None => {
+                let mut trace = new_trace(&events)
+                    .ok_or_else(|| anyhow!("a persistence batch needs at least one event"))?;
+                append_batch_to(&mut trace, events, completion)?;
+                guard.insert(trace.trace_id.clone(), trace);
+                Ok(())
+            }
         }
-        if entry.completion.is_some() {
-            return Err(conflict(
-                &envelope.trace_id,
-                PersistenceConflictKind::Completed,
-            ));
-        }
-        if entry.format_version != PERSISTENCE_FORMAT_VERSION {
-            return Err(anyhow!(
-                "trace_id {} uses unsupported persistence format {}",
-                envelope.trace_id,
-                entry.format_version
-            ));
-        }
-        let expected_sequence = u64::try_from(entry.events.len())?;
-        if envelope.event_sequence != expected_sequence {
-            return Err(stale_revision(
-                &envelope.trace_id,
-                envelope.event_sequence,
-                expected_sequence,
-            ));
-        }
-        validate_persistence_append(&entry.events, &envelope)?;
-        entry.schematic_version = envelope.schematic_version.clone();
-        entry.events.push(envelope);
-        entry.events.sort_by_key(|e| e.event_sequence);
-        Ok(())
     }
 
     async fn load(&self, trace_id: &str) -> Result<Option<PersistedTrace>> {
@@ -2342,6 +2483,44 @@ impl PostgresPersistenceStore {
 }
 
 #[cfg(feature = "persistence-postgres")]
+impl PostgresPersistenceStore {
+    /// Read the fields of a trace's events that the write rules need, without
+    /// their payloads.
+    async fn read_protocol(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        trace_id: &str,
+    ) -> Result<Vec<PersistenceEnvelope>> {
+        let query = format!(
+            "SELECT event_sequence, event_type, step, node_id
+             FROM {} WHERE trace_id = $1 ORDER BY event_sequence ASC",
+            self.events_table.sql()?
+        );
+        let rows: Vec<(i64, String, i64, Option<String>)> = sqlx::query_as(&query)
+            .bind(trace_id)
+            .fetch_all(&mut *conn)
+            .await?;
+        rows.into_iter()
+            .map(|(event_sequence, event_type, step, node_id)| {
+                Ok(PersistenceEnvelope {
+                    trace_id: trace_id.to_owned(),
+                    circuit: String::new(),
+                    schematic_version: String::new(),
+                    event_sequence: u64::try_from(event_sequence)?,
+                    event_type: persistence_event_type_from_db(&event_type)?,
+                    step: u64::try_from(step)?,
+                    node_id,
+                    outcome_kind: String::new(),
+                    timestamp_ms: 0,
+                    payload_hash: None,
+                    payload: None,
+                })
+            })
+            .collect()
+    }
+}
+
+#[cfg(feature = "persistence-postgres")]
 fn postgres_event_sequence_is_contiguous(count: i64, max_sequence: Option<i64>) -> bool {
     match (count, max_sequence) {
         (0, None) => true,
@@ -2354,132 +2533,108 @@ fn postgres_event_sequence_is_contiguous(count: i64, max_sequence: Option<i64>) 
 #[async_trait]
 impl PersistenceStore for PostgresPersistenceStore {
     async fn append(&self, envelope: PersistenceEnvelope) -> Result<()> {
+        self.append_batch(vec![envelope], None).await
+    }
+
+    fn supports_append_batch(&self) -> bool {
+        true
+    }
+
+    async fn append_batch(
+        &self,
+        events: Vec<PersistenceEnvelope>,
+        completion: Option<CompletionState>,
+    ) -> Result<()> {
         self.format_ready().await?;
+        let (Some(first), Some(last)) = (events.first(), events.last()) else {
+            return Err(anyhow!("a persistence batch needs at least one event"));
+        };
+        let trace_id = first.trace_id.as_str();
         // Validate representability before creating any persistent state.
-        let event_sequence_i64 = i64::try_from(envelope.event_sequence)?;
-        let step_i64 = i64::try_from(envelope.step)?;
-        let ts_i64 = i64::try_from(envelope.timestamp_ms)?;
+        let numbers = events
+            .iter()
+            .map(|event| {
+                Ok((
+                    i64::try_from(event.event_sequence)?,
+                    i64::try_from(event.step)?,
+                    i64::try_from(event.timestamp_ms)?,
+                ))
+            })
+            .collect::<Result<Vec<_>>>()?;
         let state_table = self.state_table.sql()?;
         let events_table = self.events_table.sql()?;
         let mut transaction = self.pool.begin().await?;
-        let insert_state = format!(
-            "INSERT INTO {} (trace_id, circuit, schematic_version, format_version, resumed_from_step, completion)
+        // Creates the state row or locks it. An error below rolls it back.
+        let write_state = format!(
+            "INSERT INTO {state_table} AS state (trace_id, circuit, schematic_version, format_version, resumed_from_step, completion)
              VALUES ($1, $2, $3, $4, NULL, NULL)
-             ON CONFLICT (trace_id) DO NOTHING",
-            state_table
+             ON CONFLICT (trace_id) DO UPDATE SET schematic_version = EXCLUDED.schematic_version
+             RETURNING state.circuit, state.format_version, state.completion"
         );
-        sqlx::query(&insert_state)
-            .bind(&envelope.trace_id)
-            .bind(&envelope.circuit)
-            .bind(&envelope.schematic_version)
-            .bind(i32::from(PERSISTENCE_FORMAT_VERSION))
-            .execute(&mut *transaction)
-            .await?;
-        let read_state = format!(
-            "SELECT circuit, format_version, completion FROM {} WHERE trace_id = $1 FOR UPDATE",
-            state_table
-        );
-        let (circuit, format_version, completion): (String, i32, Option<String>) =
-            sqlx::query_as(&read_state)
-                .bind(&envelope.trace_id)
+        let (circuit, format_version, current): (String, i32, Option<String>) =
+            sqlx::query_as(&write_state)
+                .bind(trace_id)
+                .bind(&first.circuit)
+                .bind(&last.schematic_version)
+                .bind(i32::from(PERSISTENCE_FORMAT_VERSION))
                 .fetch_one(&mut *transaction)
                 .await?;
-        if circuit != envelope.circuit {
+        if circuit != first.circuit {
             return Err(anyhow!(
-                "trace_id {} already exists for another circuit",
-                envelope.trace_id
+                "trace_id {trace_id} already exists for another circuit"
             ));
         }
-        if completion.is_some() {
-            return Err(conflict(
-                &envelope.trace_id,
-                PersistenceConflictKind::Completed,
-            ));
+        if current.is_some() {
+            return Err(conflict(trace_id, PersistenceConflictKind::Completed));
         }
         if format_version != i32::from(PERSISTENCE_FORMAT_VERSION) {
             return Err(anyhow!(
-                "trace_id {} has unsupported v2 namespace format {}",
-                envelope.trace_id,
-                format_version
+                "trace_id {trace_id} has unsupported v2 namespace format {format_version}"
             ));
         }
-        let event_state: (i64, Option<i64>) = sqlx::query_as(&format!(
-            "SELECT COUNT(*)::BIGINT, MAX(event_sequence) FROM {} WHERE trace_id = $1",
-            events_table
-        ))
-        .bind(&envelope.trace_id)
-        .fetch_one(&mut *transaction)
-        .await?;
-        if !postgres_event_sequence_is_contiguous(event_state.0, event_state.1) {
+        let previous = self.read_protocol(&mut transaction, trace_id).await?;
+        let last_sequence = previous
+            .last()
+            .map(|event| i64::try_from(event.event_sequence))
+            .transpose()?;
+        if !postgres_event_sequence_is_contiguous(i64::try_from(previous.len())?, last_sequence) {
             return Err(anyhow!(
-                "trace_id {} has a non-contiguous v2 event sequence",
-                envelope.trace_id
+                "trace_id {trace_id} has a non-contiguous v2 event sequence"
             ));
         }
-        let expected_sequence = u64::try_from(event_state.0)?;
-        if envelope.event_sequence != expected_sequence {
-            return Err(stale_revision(
-                &envelope.trace_id,
-                envelope.event_sequence,
-                expected_sequence,
-            ));
+        validate_persistence_batch(&previous, &events, completion.as_ref())?;
+        // The events and the completion in one statement.
+        let mut insert = sqlx::QueryBuilder::<sqlx::Postgres>::new("");
+        if completion.is_some() {
+            insert.push("WITH written AS (");
         }
-        let existing_query = format!(
-            "SELECT trace_id, circuit, schematic_version, event_sequence, event_type, step, node_id, outcome_kind, timestamp_ms, payload_hash, payload
-             FROM {}
-             WHERE trace_id = $1
-             ORDER BY event_sequence ASC",
-            events_table
+        insert.push(format!(
+            "INSERT INTO {events_table} (trace_id, circuit, schematic_version, event_sequence, event_type, step, node_id, outcome_kind, timestamp_ms, payload_hash, payload) "
+        ));
+        insert.push_values(
+            events.iter().zip(&numbers),
+            |mut row, (event, (event_sequence, step, timestamp_ms))| {
+                row.push_bind(&event.trace_id)
+                    .push_bind(&event.circuit)
+                    .push_bind(&event.schematic_version)
+                    .push_bind(event_sequence)
+                    .push_bind(persistence_event_type_to_db(event.event_type))
+                    .push_bind(step)
+                    .push_bind(&event.node_id)
+                    .push_bind(&event.outcome_kind)
+                    .push_bind(timestamp_ms)
+                    .push_bind(&event.payload_hash)
+                    .push_bind(&event.payload);
+            },
         );
-        let rows: Vec<PostgresEventRow> = sqlx::query_as(&existing_query)
-            .bind(&envelope.trace_id)
-            .fetch_all(&mut *transaction)
-            .await?;
-        let mut previous = Vec::with_capacity(rows.len());
-        for row in rows {
-            previous.push(PersistenceEnvelope {
-                trace_id: row.trace_id,
-                circuit: row.circuit,
-                schematic_version: row.schematic_version,
-                event_sequence: u64::try_from(row.event_sequence)?,
-                event_type: persistence_event_type_from_db(&row.event_type)?,
-                step: u64::try_from(row.step)?,
-                node_id: row.node_id,
-                outcome_kind: row.outcome_kind,
-                timestamp_ms: u64::try_from(row.timestamp_ms)?,
-                payload_hash: row.payload_hash,
-                payload: row.payload,
-            });
+        if let Some(completion) = &completion {
+            insert
+                .push(format!(") UPDATE {state_table} SET completion = "))
+                .push_bind(completion_state_to_wire(completion))
+                .push(" WHERE trace_id = ")
+                .push_bind(trace_id);
         }
-        validate_persistence_append(&previous, &envelope)?;
-        let update_state = format!(
-            "UPDATE {} SET schematic_version = $2 WHERE trace_id = $1",
-            state_table
-        );
-        sqlx::query(&update_state)
-            .bind(&envelope.trace_id)
-            .bind(&envelope.schematic_version)
-            .execute(&mut *transaction)
-            .await?;
-        let insert_event = format!(
-            "INSERT INTO {} (trace_id, circuit, schematic_version, event_sequence, event_type, step, node_id, outcome_kind, timestamp_ms, payload_hash, payload)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-            events_table
-        );
-        sqlx::query(&insert_event)
-            .bind(&envelope.trace_id)
-            .bind(&envelope.circuit)
-            .bind(&envelope.schematic_version)
-            .bind(event_sequence_i64)
-            .bind(persistence_event_type_to_db(envelope.event_type))
-            .bind(step_i64)
-            .bind(&envelope.node_id)
-            .bind(&envelope.outcome_kind)
-            .bind(ts_i64)
-            .bind(&envelope.payload_hash)
-            .bind(&envelope.payload)
-            .execute(&mut *transaction)
-            .await?;
+        insert.build().execute(&mut *transaction).await?;
         transaction.commit().await?;
         Ok(())
     }
@@ -2569,7 +2724,6 @@ impl PersistenceStore for PostgresPersistenceStore {
     async fn resume(&self, trace_id: &str, resume_from_step: u64) -> Result<ResumeCursor> {
         self.format_ready().await?;
         let state_table = self.state_table.sql()?;
-        let events_table = self.events_table.sql()?;
         let mut transaction = self.pool.begin().await?;
         let state_query = format!(
             "SELECT format_version, completion FROM {} WHERE trace_id = $1 FOR UPDATE",
@@ -2591,31 +2745,7 @@ impl PersistenceStore for PostgresPersistenceStore {
         if completion.is_some() {
             return Err(conflict(trace_id, PersistenceConflictKind::Completed));
         }
-        let events_query = format!(
-            "SELECT trace_id, circuit, schematic_version, event_sequence, event_type, step, node_id, outcome_kind, timestamp_ms, payload_hash, payload
-             FROM {} WHERE trace_id = $1 ORDER BY event_sequence ASC",
-            events_table
-        );
-        let rows: Vec<PostgresEventRow> = sqlx::query_as(&events_query)
-            .bind(trace_id)
-            .fetch_all(&mut *transaction)
-            .await?;
-        let mut events = Vec::with_capacity(rows.len());
-        for row in rows {
-            events.push(PersistenceEnvelope {
-                trace_id: row.trace_id,
-                circuit: row.circuit,
-                schematic_version: row.schematic_version,
-                event_sequence: u64::try_from(row.event_sequence)?,
-                event_type: persistence_event_type_from_db(&row.event_type)?,
-                step: u64::try_from(row.step)?,
-                node_id: row.node_id,
-                outcome_kind: row.outcome_kind,
-                timestamp_ms: u64::try_from(row.timestamp_ms)?,
-                payload_hash: row.payload_hash,
-                payload: row.payload,
-            });
-        }
+        let events = self.read_protocol(&mut transaction, trace_id).await?;
         validate_event_sequence(&events, true).map_err(|error| {
             anyhow!("cannot resume trace_id {trace_id} with invalid v2 event history: {error:?}")
         })?;
@@ -2642,7 +2772,6 @@ impl PersistenceStore for PostgresPersistenceStore {
     async fn complete(&self, trace_id: &str, completion: CompletionState) -> Result<()> {
         self.format_ready().await?;
         let state_table = self.state_table.sql()?;
-        let events_table = self.events_table.sql()?;
         let mut transaction = self.pool.begin().await?;
         let state_query = format!(
             "SELECT format_version, completion FROM {} WHERE trace_id = $1 FOR UPDATE",
@@ -2665,31 +2794,7 @@ impl PersistenceStore for PostgresPersistenceStore {
             .as_deref()
             .map(completion_state_from_wire)
             .transpose()?;
-        let events_query = format!(
-            "SELECT trace_id, circuit, schematic_version, event_sequence, event_type, step, node_id, outcome_kind, timestamp_ms, payload_hash, payload
-             FROM {} WHERE trace_id = $1 ORDER BY event_sequence ASC",
-            events_table
-        );
-        let rows: Vec<PostgresEventRow> = sqlx::query_as(&events_query)
-            .bind(trace_id)
-            .fetch_all(&mut *transaction)
-            .await?;
-        let mut events = Vec::with_capacity(rows.len());
-        for row in rows {
-            events.push(PersistenceEnvelope {
-                trace_id: row.trace_id,
-                circuit: row.circuit,
-                schematic_version: row.schematic_version,
-                event_sequence: u64::try_from(row.event_sequence)?,
-                event_type: persistence_event_type_from_db(&row.event_type)?,
-                step: u64::try_from(row.step)?,
-                node_id: row.node_id,
-                outcome_kind: row.outcome_kind,
-                timestamp_ms: u64::try_from(row.timestamp_ms)?,
-                payload_hash: row.payload_hash,
-                payload: row.payload,
-            });
-        }
+        let events = self.read_protocol(&mut transaction, trace_id).await?;
         validate_event_sequence(&events, true).map_err(|error| {
             anyhow!("cannot complete trace_id {trace_id} with invalid v2 event history: {error:?}")
         })?;
@@ -3052,56 +3157,25 @@ impl RedisPersistenceStore {
 #[async_trait]
 impl PersistenceStore for RedisPersistenceStore {
     async fn append(&self, envelope: PersistenceEnvelope) -> Result<()> {
+        self.append_batch(vec![envelope], None).await
+    }
+
+    fn supports_append_batch(&self) -> bool {
+        true
+    }
+
+    async fn append_batch(
+        &self,
+        events: Vec<PersistenceEnvelope>,
+        completion: Option<CompletionState>,
+    ) -> Result<()> {
         redis_bounded("append", async move {
-            let (previous, loaded) = self.read_trace(&envelope.trace_id).await?;
-            let mut trace = loaded.unwrap_or_else(|| PersistedTrace {
-                trace_id: envelope.trace_id.clone(),
-                circuit: envelope.circuit.clone(),
-                format_version: PERSISTENCE_FORMAT_VERSION,
-                schematic_version: envelope.schematic_version.clone(),
-                events: Vec::new(),
-                interventions: Vec::new(),
-                resumed_from_step: None,
-                completion: None,
-            });
-
-            if trace.circuit != envelope.circuit {
-                return Err(anyhow!(
-                    "trace_id {} already exists for circuit {}, got {}",
-                    envelope.trace_id,
-                    trace.circuit,
-                    envelope.circuit
-                ));
-            }
-            if trace.completion.is_some() {
-                return Err(conflict(
-                    &envelope.trace_id,
-                    PersistenceConflictKind::Completed,
-                ));
-            }
-
-            if trace.format_version != PERSISTENCE_FORMAT_VERSION {
-                return Err(anyhow!(
-                    "trace_id {} has unsupported persistence format {}",
-                    envelope.trace_id,
-                    trace.format_version
-                ));
-            }
-            let expected_sequence = u64::try_from(trace.events.len())?;
-            if envelope.event_sequence != expected_sequence {
-                return Err(stale_revision(
-                    &envelope.trace_id,
-                    envelope.event_sequence,
-                    expected_sequence,
-                ));
-            }
-            validate_persistence_append(&trace.events, &envelope)?;
-
-            trace.schematic_version = envelope.schematic_version.clone();
-            trace.events.push(envelope);
-            trace.events.sort_by_key(|event| event.event_sequence);
-            self.write_trace(&trace, previous.as_deref()).await?;
-            Ok(())
+            let first = new_trace(&events)
+                .ok_or_else(|| anyhow!("a persistence batch needs at least one event"))?;
+            let (previous, loaded) = self.read_trace(&first.trace_id).await?;
+            let mut trace = loaded.unwrap_or(first);
+            append_batch_to(&mut trace, events, completion)?;
+            self.write_trace(&trace, previous.as_deref()).await
         })
         .await
     }
@@ -3883,6 +3957,142 @@ mod tests {
             );
             store.keys.write().await.clear();
         }
+    }
+
+    /// What every store with `append_batch` keeps.
+    async fn check_append_batch(store: &dyn PersistenceStore, trace_id: &str) {
+        let event = |sequence, event_type, step, node: Option<&str>| PersistenceEnvelope {
+            trace_id: trace_id.to_string(),
+            circuit: "Batch".to_string(),
+            schematic_version: "1.0".to_string(),
+            event_sequence: sequence,
+            event_type,
+            step,
+            node_id: node.map(str::to_string),
+            outcome_kind: format!("{event_type:?}"),
+            timestamp_ms: 1_000 + sequence,
+            payload_hash: None,
+            payload: node.map(|_| serde_json::json!({"n": u64::MAX, "text": "값 '\"\\"})),
+        };
+        use PersistenceEventType::{Enter, Intent, Result as Done, Terminal};
+        let start = vec![
+            event(0, Enter, 0, Some("in")),
+            event(1, Intent, 1, Some("a")),
+        ];
+        let end = vec![event(2, Done, 1, Some("a")), event(3, Terminal, 2, None)];
+        let success = Some(CompletionState::Success);
+        assert!(store.supports_append_batch());
+
+        // Refused batches do not even create the trace.
+        let mut mixed = start.clone();
+        mixed[1].trace_id = format!("{trace_id}-other");
+        for (events, completion) in [
+            (Vec::new(), None),
+            (start.clone(), success.clone()),
+            (mixed, None),
+            (end.clone(), success.clone()),
+            (vec![start[0].clone(), end[1].clone()], None),
+        ] {
+            assert!(store.append_batch(events, completion).await.is_err());
+        }
+        assert_eq!(store.load(trace_id).await.unwrap(), None);
+
+        store.append_batch(start.clone(), None).await.unwrap();
+        let stored = store.load(trace_id).await.unwrap().unwrap();
+        assert_eq!(stored.events, start);
+
+        // A second writer from the same revision, and an end that skips the
+        // open intent, change nothing.
+        let conflict = store.append_batch(start.clone(), None).await.unwrap_err();
+        assert_eq!(
+            conflict.downcast_ref::<PersistenceConflict>().unwrap().kind,
+            PersistenceConflictKind::StaleRevision {
+                expected: 0,
+                actual: 2
+            }
+        );
+        let mut foreign = end.clone();
+        foreign.iter_mut().for_each(|e| e.circuit = "Other".into());
+        assert!(store.append_batch(foreign, None).await.is_err());
+        let skipped = vec![event(2, Terminal, 2, None)];
+        assert!(store.append_batch(skipped, success.clone()).await.is_err());
+        assert_eq!(store.load(trace_id).await.unwrap().unwrap(), stored);
+
+        let mut newer = end.clone();
+        newer
+            .iter_mut()
+            .for_each(|e| e.schematic_version = "1.1".into());
+        store
+            .append_batch(newer.clone(), success.clone())
+            .await
+            .unwrap();
+        let ended = store.load(trace_id).await.unwrap().unwrap();
+        assert_eq!(ended.events, [start, newer].concat());
+        assert_eq!(ended.completion, success);
+        assert_eq!(ended.schematic_version, "1.1");
+
+        let late = vec![event(4, Enter, 0, Some("in"))];
+        let conflict = store.append_batch(late, None).await.unwrap_err();
+        assert_eq!(
+            conflict.downcast_ref::<PersistenceConflict>().unwrap().kind,
+            PersistenceConflictKind::Completed
+        );
+        assert_eq!(store.load(trace_id).await.unwrap().unwrap(), ended);
+
+        // Two writers of the same first batch: one wins.
+        let race: Vec<_> = [
+            event(0, Enter, 0, Some("in")),
+            event(1, Intent, 1, Some("a")),
+        ]
+        .into_iter()
+        .map(|mut e| {
+            e.trace_id = format!("{trace_id}-race");
+            e
+        })
+        .collect();
+        let (one, two) = tokio::join!(
+            store.append_batch(race.clone(), None),
+            store.append_batch(race.clone(), None)
+        );
+        assert!(one.is_ok() != two.is_ok(), "{one:?} {two:?}");
+        assert!(
+            one.and(two)
+                .unwrap_err()
+                .downcast_ref::<PersistenceConflict>()
+                .is_some()
+        );
+        let raced = store.load(&format!("{trace_id}-race")).await.unwrap();
+        assert_eq!(raced.unwrap().events, race);
+    }
+
+    #[tokio::test]
+    async fn in_memory_append_batch_is_one_unit() {
+        check_append_batch(&InMemoryPersistenceStore::new(), "batch").await;
+    }
+
+    #[cfg(feature = "persistence-postgres")]
+    #[tokio::test]
+    #[ignore = "requires explicitly isolated backend fixture URL"]
+    async fn postgres_append_batch_is_one_unit_when_configured() {
+        let url = std::env::var("RANVIER_PERSISTENCE_POSTGRES_URL")
+            .expect("set RANVIER_PERSISTENCE_POSTGRES_URL to an isolated PostgreSQL fixture");
+        let pool = sqlx::PgPool::connect(&url).await.unwrap();
+        let prefix = format!("batch_{}", Uuid::new_v4().simple());
+        let store = PostgresPersistenceStore::with_table_prefix(pool, prefix);
+        store.ensure_schema().await.unwrap();
+        check_append_batch(&store, "batch").await;
+    }
+
+    #[cfg(feature = "persistence-redis")]
+    #[tokio::test]
+    #[ignore = "requires explicitly isolated backend fixture URL"]
+    async fn redis_append_batch_is_one_unit_when_configured() {
+        let url = std::env::var("RANVIER_PERSISTENCE_REDIS_URL")
+            .expect("set RANVIER_PERSISTENCE_REDIS_URL to an isolated Redis fixture");
+        let prefix = format!("ranvier:batch:{}", Uuid::new_v4());
+        let base = RedisPersistenceStore::connect(&url).await.unwrap();
+        let store = RedisPersistenceStore::with_prefix(base.manager.clone(), prefix);
+        check_append_batch(&store, "batch").await;
     }
 
     #[cfg(feature = "persistence-postgres")]

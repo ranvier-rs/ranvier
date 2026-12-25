@@ -739,7 +739,7 @@ async fn postgres_completion_ack_lost_on_tcp_after_commit_is_unconfirmed() {
             postgres_proxy_drop_ready_for_query_after(
                 client,
                 database,
-                PostgresAckLossTarget::CommittedTransaction(6),
+                PostgresAckLossTarget::CommittedTransaction(3),
             )
             .await
         });
@@ -768,7 +768,7 @@ async fn postgres_completion_ack_lost_on_tcp_after_commit_is_unconfirmed() {
             &report,
             ExecutionReport::Unconfirmed {
                 result: Outcome::Next(8),
-                operation: PersistenceOperation::Complete,
+                operation: PersistenceOperation::Result,
                 effect: EffectBoundary::MayHaveRun,
                 ..
             }
@@ -785,7 +785,7 @@ async fn postgres_completion_ack_lost_on_tcp_after_commit_is_unconfirmed() {
         assert_eq!(
             proxy_task_observation,
             PostgresAckLossObservation {
-                target: PostgresAckLossTarget::CommittedTransaction(6),
+                target: PostgresAckLossTarget::CommittedTransaction(3),
                 command_tag: "COMMIT",
                 transaction_status: b'I',
             }
@@ -826,7 +826,7 @@ async fn postgres_completion_ack_lost_on_tcp_after_commit_is_unconfirmed() {
         reader_pool.close().await;
         direct_pool.close().await;
         println!(
-            "POSTGRES_TCP_COMPLETION_ACK_LOST dropped=ReadyForQuery-after-COMMIT-6 caller=Unconfirmed stored=Success"
+            "POSTGRES_TCP_COMPLETION_ACK_LOST dropped=ReadyForQuery-after-COMMIT-3 caller=Unconfirmed stored=Success"
         );
     })
     .await
@@ -964,8 +964,8 @@ async fn postgres_load_ack_lost_on_tcp_blocks_before_effect() {
     .expect("isolated TCP load acknowledgement fixture must finish within 15 seconds");
 }
 
-// Drops the Enter append transaction's ReadyForQuery after COMMIT #2. The
-// initial load is COMMIT #1; the uncertain intent must block before effects.
+// The initial load is COMMIT #1; Enter and the Intent are COMMIT #2. Drops its
+// ReadyForQuery: the uncertain intent must block before effects.
 #[tokio::test]
 #[ignore = "requires explicitly isolated PostgreSQL fixture URL"]
 async fn postgres_intent_ack_lost_on_tcp_blocks_before_effect() {
@@ -1017,7 +1017,7 @@ async fn postgres_intent_ack_lost_on_tcp_blocks_before_effect() {
             postgres_proxy_drop_ready_for_query_after(
                 client,
                 database,
-                PostgresAckLossTarget::CommittedTransaction(3),
+                PostgresAckLossTarget::CommittedTransaction(2),
             )
             .await
         });
@@ -1061,7 +1061,7 @@ async fn postgres_intent_ack_lost_on_tcp_blocks_before_effect() {
         assert_eq!(
             proxy_task_observation,
             PostgresAckLossObservation {
-                target: PostgresAckLossTarget::CommittedTransaction(3),
+                target: PostgresAckLossTarget::CommittedTransaction(2),
                 command_tag: "COMMIT",
                 transaction_status: b'I',
             }
@@ -1088,15 +1088,15 @@ async fn postgres_intent_ack_lost_on_tcp_blocks_before_effect() {
         reader_pool.close().await;
         direct_pool.close().await;
         println!(
-            "POSTGRES_TCP_INTENT_ACK_LOST dropped=ReadyForQuery-after-COMMIT-3 operation=Intent effect=NotInvoked effects=0 stored-events=Enter+Intent completion=unset"
+            "POSTGRES_TCP_INTENT_ACK_LOST dropped=ReadyForQuery-after-COMMIT-2 operation=Intent effect=NotInvoked effects=0 stored-events=Enter+Intent completion=unset"
         );
     })
     .await
     .expect("isolated TCP intent acknowledgement fixture must finish within 15 seconds");
 }
 
-// Execution commits load, Enter, Intent, then Result. Drop the fourth
-// ReadyForQuery after COMMIT to exercise real result-append ACK loss.
+// Execution commits load, Enter with Intent, then Result with Terminal. Drop
+// the third ReadyForQuery after COMMIT to exercise real result ACK loss.
 #[tokio::test]
 #[ignore = "requires explicitly isolated PostgreSQL fixture URL"]
 async fn postgres_result_append_ack_lost_on_tcp_after_commit_is_unconfirmed() {
@@ -1148,7 +1148,7 @@ async fn postgres_result_append_ack_lost_on_tcp_after_commit_is_unconfirmed() {
             postgres_proxy_drop_ready_for_query_after(
                 client,
                 database,
-                PostgresAckLossTarget::CommittedTransaction(4),
+                PostgresAckLossTarget::CommittedTransaction(3),
             )
             .await
         });
@@ -1171,6 +1171,7 @@ async fn postgres_result_append_ack_lost_on_tcp_after_commit_is_unconfirmed() {
         let mut bus = Bus::new();
         bus.insert(PersistenceHandle::from_store(proxy_store));
         bus.insert(PersistenceTraceId::new("wire-result-ack-loss"));
+        bus.insert(ranvier_runtime::persistence::PersistenceAutoComplete(false));
 
         let report = axon.execute(0, &(), &mut bus).await;
         assert!(matches!(
@@ -1191,7 +1192,7 @@ async fn postgres_result_append_ack_lost_on_tcp_after_commit_is_unconfirmed() {
         assert_eq!(
             proxy_task_observation,
             PostgresAckLossObservation {
-                target: PostgresAckLossTarget::CommittedTransaction(4),
+                target: PostgresAckLossTarget::CommittedTransaction(3),
                 command_tag: "COMMIT",
                 transaction_status: b'I',
             }
@@ -1210,7 +1211,11 @@ async fn postgres_result_append_ack_lost_on_tcp_after_commit_is_unconfirmed() {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(trace.events.len(), 3);
+        assert_eq!(trace.events.len(), 4);
+        assert_eq!(
+            trace.events[3].event_type,
+            ranvier_runtime::persistence::PersistenceEventType::Terminal
+        );
         assert_eq!(trace.events[0].outcome_kind, "Enter");
         assert_eq!(trace.events[0].step, 0);
         assert_eq!(
@@ -1229,7 +1234,7 @@ async fn postgres_result_append_ack_lost_on_tcp_after_commit_is_unconfirmed() {
         reader_pool.close().await;
         direct_pool.close().await;
         println!(
-            "POSTGRES_TCP_RESULT_ACK_LOST dropped=ReadyForQuery-after-COMMIT-4 effects=1 stored-result-present completion=unset"
+            "POSTGRES_TCP_RESULT_ACK_LOST dropped=ReadyForQuery-after-COMMIT-3 effects=1 stored-result-present completion=unset"
         );
     })
     .await

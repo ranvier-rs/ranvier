@@ -1213,6 +1213,7 @@ async fn persist_effect_intent_sequence<In: serde::Serialize>(
         "Intent",
         Some(payload),
         event_type,
+        JournalWrite::Now,
     )
     .await;
     if confirmation == crate::execution_report::StoreConfirmation::Confirmed {
@@ -1455,7 +1456,13 @@ where
         // reports it like an interrupted one.
         if !result.is_effect_unknown() {
             effect_guard.disarm();
-            persist_encoded_execution_event(
+            // Nothing runs between the last step and the terminal event, so
+            // the result is stored in the same write.
+            let last = matches!(result, Outcome::Next(_))
+                && bus
+                    .read::<ranvier_core::schematic::Schematic>()
+                    .is_some_and(|s| s.nodes.len() as u64 == step_idx + 1);
+            persist_encoded_execution_event_as(
                 handle,
                 &trace_id,
                 &circuit,
@@ -1465,6 +1472,11 @@ where
                 outcome_kind_name(&result),
                 serde_json::to_value(&result).map(Some),
                 bus,
+                if last {
+                    JournalWrite::WithNext
+                } else {
+                    JournalWrite::Now
+                },
             )
             .await;
         }
@@ -1855,6 +1867,30 @@ where
     result
 }
 
+/// When an event of the execution journal is written.
+enum JournalWrite {
+    Now,
+    /// Together with the next write, if the store can do that; otherwise now.
+    /// Only for events that nothing depends on before that next write.
+    WithNext,
+    /// Now, with the completion of the trace. Only when
+    /// [`PersistenceHandle::writes_batches`].
+    Completing(CompletionState),
+}
+
+/// Write the events that still wait for a next write, when the execution
+/// stops without one. Failures are observed by the execution report.
+async fn flush_execution_events(handle: Option<&PersistenceHandle>) {
+    if let Some(handle) = handle
+        && handle.write(None, None).await.is_err()
+    {
+        tracing::warn!(
+            store_operation = "append",
+            "Failed to append persistence envelope"
+        );
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn persist_encoded_execution_event(
     handle: &PersistenceHandle,
@@ -1866,6 +1902,34 @@ async fn persist_encoded_execution_event(
     outcome_kind: &str,
     payload: Result<Option<serde_json::Value>, serde_json::Error>,
     bus: &Bus,
+) -> crate::execution_report::StoreConfirmation {
+    persist_encoded_execution_event_as(
+        handle,
+        trace_id,
+        circuit,
+        schematic_version,
+        step,
+        node_id,
+        outcome_kind,
+        payload,
+        bus,
+        JournalWrite::Now,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn persist_encoded_execution_event_as(
+    handle: &PersistenceHandle,
+    trace_id: &str,
+    circuit: &str,
+    schematic_version: &str,
+    step: u64,
+    node_id: Option<String>,
+    outcome_kind: &str,
+    payload: Result<Option<serde_json::Value>, serde_json::Error>,
+    bus: &Bus,
+    write: JournalWrite,
 ) -> crate::execution_report::StoreConfirmation {
     let event_type =
         crate::persistence::persistence_event_type_for(outcome_kind, node_id.as_deref());
@@ -1880,6 +1944,7 @@ async fn persist_encoded_execution_event(
         payload,
         bus,
         event_type,
+        write,
     )
     .await
 }
@@ -1907,6 +1972,7 @@ pub(crate) async fn persist_encoded_execution_checkpoint_event(
         payload,
         bus,
         crate::PersistenceEventType::Checkpoint,
+        JournalWrite::Now,
     )
     .await
 }
@@ -1923,6 +1989,7 @@ async fn persist_encoded_execution_event_with_type(
     payload: Result<Option<serde_json::Value>, serde_json::Error>,
     bus: &Bus,
     event_type: crate::PersistenceEventType,
+    write: JournalWrite,
 ) -> crate::execution_report::StoreConfirmation {
     let payload = match payload {
         Ok(payload) => payload,
@@ -1958,7 +2025,7 @@ async fn persist_encoded_execution_event_with_type(
             return crate::execution_report::StoreConfirmation::Unconfirmed;
         }
     };
-    persist_execution_event(
+    persist_execution_event_with_type(
         handle,
         trace_id,
         circuit,
@@ -1967,8 +2034,11 @@ async fn persist_encoded_execution_event_with_type(
         node_id,
         outcome_kind,
         payload,
+        event_type,
+        write,
     )
     .await
+    .0
 }
 
 fn persistence_encoding_failed(bus: &Bus) -> bool {
@@ -1999,6 +2069,7 @@ pub async fn persist_execution_event(
         outcome_kind,
         payload,
         event_type,
+        JournalWrite::Now,
     )
     .await
     .0
@@ -2015,8 +2086,8 @@ async fn persist_execution_event_with_type(
     outcome_kind: &str,
     payload: Option<serde_json::Value>,
     event_type: crate::PersistenceEventType,
+    write: JournalWrite,
 ) -> (crate::execution_report::StoreConfirmation, u64) {
-    let store = handle.store();
     let event_sequence = handle.allocate_event_sequence();
     let envelope = PersistenceEnvelope {
         trace_id: trace_id.to_string(),
@@ -2032,7 +2103,18 @@ async fn persist_execution_event_with_type(
         payload,
     };
 
-    if store.append(envelope).await.is_err() {
+    let completion = match write {
+        JournalWrite::WithNext if handle.writes_batches() => {
+            handle.hold(envelope);
+            return (
+                crate::execution_report::StoreConfirmation::Confirmed,
+                event_sequence,
+            );
+        }
+        JournalWrite::Now | JournalWrite::WithNext => None,
+        JournalWrite::Completing(completion) => Some(completion),
+    };
+    if handle.write(Some(envelope), completion).await.is_err() {
         tracing::warn!(
             trace_id = %trace_id,
             circuit = %circuit,

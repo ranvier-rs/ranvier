@@ -1164,7 +1164,16 @@ where
                 traceparent,
             );
             let ingress_node_id = self.schematic.nodes.first().map(|n| n.id.clone());
-            let confirmation = persist_execution_event(
+            // The end of a stream's prefix is not the end of its trace.
+            handle.allow_batches(!defer_stream_terminal);
+            // No effect starts before its intent is stored, and the entry is
+            // stored with the first one.
+            let entry_write = if self.schematic.nodes.len() > 1 && finished.is_none() {
+                super::JournalWrite::WithNext
+            } else {
+                super::JournalWrite::Now
+            };
+            let (confirmation, _) = super::persist_execution_event_with_type(
                 handle,
                 &trace_id,
                 &label,
@@ -1173,6 +1182,8 @@ where
                 ingress_node_id,
                 "Enter",
                 entry_payload,
+                crate::PersistenceEventType::Enter,
+                entry_write,
             )
             .await;
 
@@ -1285,6 +1296,7 @@ where
             .read::<crate::execution_observation::ActiveObservation>()
             .is_some_and(|active| active.0.has_failure())
         {
+            super::flush_execution_events(persistence_handle.as_ref()).await;
             return outcome;
         }
 
@@ -1379,14 +1391,21 @@ where
             .read::<crate::execution_observation::ActiveObservation>()
             .is_some_and(|active| active.0.is_blocked())
         {
+            super::flush_execution_events(persistence_handle.as_ref()).await;
             return outcome;
         }
 
         // A stream node follows this prefix in the same trace (S2). Its own
         // Intent/Result and the Terminal after it are written by the stream journal.
         let stream_follows = defer_stream_terminal && matches!(outcome, Outcome::Next(_));
+        // The completion is part of the terminal write if the store can do that.
+        let completes_with_terminal = persistence_auto_complete(bus)
+            && !persistence_encoding_failed(bus)
+            && persistence_handle
+                .as_ref()
+                .is_some_and(PersistenceHandle::writes_batches);
         if let Some(handle) = persistence_handle.as_ref().filter(|_| !stream_follows) {
-            terminal_event_confirmed = persist_encoded_execution_event(
+            terminal_event_confirmed = super::persist_encoded_execution_event_as(
                 handle,
                 &trace_id,
                 &label,
@@ -1396,12 +1415,20 @@ where
                 outcome_kind_name(&outcome),
                 serde_json::to_value(&outcome).map(Some),
                 bus,
+                if completes_with_terminal {
+                    super::JournalWrite::Completing(completion.clone())
+                } else {
+                    super::JournalWrite::Now
+                },
             )
             .await
                 == crate::execution_report::StoreConfirmation::Confirmed;
+            // Only an outcome that cannot be encoded leaves events behind.
+            super::flush_execution_events(Some(handle)).await;
         }
 
         if let Some(handle) = persistence_handle.as_ref()
+            && !completes_with_terminal
             && persistence_auto_complete(bus)
             && terminal_event_confirmed
             && !persistence_encoding_failed(bus)
@@ -1668,6 +1695,14 @@ where
         let compensation_handle = bus.read::<CompensationHandle>().cloned();
         let compensation_retry_policy = compensation_retry_policy(bus);
         let compensation_idempotency = bus.read::<CompensationIdempotencyHandle>().cloned();
+        // Cleanup starts from the stored trace.
+        super::flush_execution_events(persistence_handle.as_ref()).await;
+        if bus
+            .read::<crate::execution_observation::ActiveObservation>()
+            .is_some_and(|active| active.0.has_failure())
+        {
+            return;
+        }
         let effective_saga_policy = self
             .dynamic_saga_policy
             .as_ref()

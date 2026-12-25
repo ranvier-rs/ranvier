@@ -817,6 +817,17 @@ impl Drop for ObservedCall<'_> {
     }
 }
 
+fn event_operation(event_type: crate::PersistenceEventType) -> PersistenceOperation {
+    match event_type {
+        crate::PersistenceEventType::Enter => PersistenceOperation::Intent,
+        crate::PersistenceEventType::Intent => PersistenceOperation::Intent,
+        crate::PersistenceEventType::Result => PersistenceOperation::Result,
+        crate::PersistenceEventType::Checkpoint => PersistenceOperation::Result,
+        crate::PersistenceEventType::Terminal => PersistenceOperation::Terminal,
+        crate::PersistenceEventType::Compensation => PersistenceOperation::CompensationEvent,
+    }
+}
+
 pub(crate) struct ObservedStore {
     pub(crate) inner: Arc<dyn PersistenceStore>,
     pub(crate) observation: Arc<Observation>,
@@ -824,20 +835,39 @@ pub(crate) struct ObservedStore {
 #[async_trait::async_trait]
 impl PersistenceStore for ObservedStore {
     async fn append(&self, envelope: PersistenceEnvelope) -> anyhow::Result<()> {
-        let operation = match envelope.event_type {
-            crate::PersistenceEventType::Enter => PersistenceOperation::Intent,
-            crate::PersistenceEventType::Intent => PersistenceOperation::Intent,
-            crate::PersistenceEventType::Result => PersistenceOperation::Result,
-            crate::PersistenceEventType::Checkpoint => PersistenceOperation::Result,
-            crate::PersistenceEventType::Terminal => PersistenceOperation::Terminal,
-            crate::PersistenceEventType::Compensation => PersistenceOperation::CompensationEvent,
-        };
         self.observation
             .attempted_write
             .store(true, Ordering::SeqCst);
-        let call = ObservedCall::new(&self.observation, operation);
+        let call = ObservedCall::new(&self.observation, event_operation(envelope.event_type));
         let result = self.inner.append(envelope).await;
         call.finish(&result);
+        result
+    }
+    fn supports_append_batch(&self) -> bool {
+        self.inner.supports_append_batch()
+    }
+    /// One write with one acknowledgement: when it is missing, none of the
+    /// events is confirmed and the first one names the failed operation.
+    async fn append_batch(
+        &self,
+        events: Vec<PersistenceEnvelope>,
+        completion: Option<CompletionState>,
+    ) -> anyhow::Result<()> {
+        self.observation
+            .attempted_write
+            .store(true, Ordering::SeqCst);
+        let operation = events
+            .first()
+            .map_or(PersistenceOperation::Complete, |event| {
+                event_operation(event.event_type)
+            });
+        let completes = completion.is_some();
+        let call = ObservedCall::new(&self.observation, operation);
+        let result = self.inner.append_batch(events, completion).await;
+        call.finish(&result);
+        if completes && result.is_ok() {
+            self.observation.completed.store(true, Ordering::SeqCst);
+        }
         result
     }
     async fn load(&self, trace: &str) -> anyhow::Result<Option<PersistedTrace>> {
