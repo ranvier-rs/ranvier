@@ -218,7 +218,7 @@ mod tests {
                     parent.bus().insert(SagaPolicy::Disabled);
                     parent
                         .bus()
-                        .insert(crate::Axon::<i32, i32, String>::start("parent").schematic);
+                        .insert(crate::Axon::<i32, i32, String>::start("parent").into_schematic());
                     parent.bus().insert(parent_sink.clone());
                 }
                 {
@@ -227,7 +227,7 @@ mod tests {
                     child.bus().insert(SagaPolicy::Enabled);
                     child
                         .bus()
-                        .insert(crate::Axon::<i32, i32, String>::start("child").schematic);
+                        .insert(crate::Axon::<i32, i32, String>::start("child").into_schematic());
                     child
                         .bus()
                         .insert::<Arc<dyn DlqSink>>(Arc::new(TestDlqSink));

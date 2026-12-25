@@ -192,6 +192,24 @@ pub struct Bus {
     cancellation_token: Option<CancellationToken>,
 }
 
+/// A local entry that shares its value with the owner until it is changed.
+/// The functions carry the `Clone` bound that the accessors do not have.
+struct Snapshot<T> {
+    value: Arc<T>,
+    make_mut: fn(&mut Arc<T>) -> &mut T,
+    into_owned: fn(Arc<T>) -> T,
+}
+
+/// The value of a local entry, stored as itself or as a [`Snapshot`].
+#[inline]
+fn local_ref<T: Any + Send + Sync + 'static>(entry: &(dyn Any + Send + Sync)) -> Option<&T> {
+    entry.downcast_ref::<T>().or_else(|| {
+        entry
+            .downcast_ref::<Snapshot<T>>()
+            .map(|snapshot| &*snapshot.value)
+    })
+}
+
 impl Bus {
     /// Create a new empty Bus with unrestricted access.
     ///
@@ -241,6 +259,30 @@ impl Bus {
         self.shared_resources.remove(&type_id);
         self.resources.insert(type_id, Box::new(resource));
         Ok(())
+    }
+
+    /// Insert a local value without copying it out of `resource`.
+    ///
+    /// Behaves like [`insert`](Self::insert): the value is read, changed and
+    /// removed as a `T` and is not inherited by forks. It is copied only when
+    /// it is changed or removed, and the owner of `resource` never sees the
+    /// change.
+    #[doc(hidden)]
+    pub fn insert_snapshot<T: Any + Send + Sync + Clone + 'static>(&mut self, resource: Arc<T>) {
+        if let Err(err) = self.ensure_access::<T>() {
+            tracing::error!("{err}");
+            return;
+        }
+        let type_id = TypeId::of::<T>();
+        self.shared_resources.remove(&type_id);
+        self.resources.insert(
+            type_id,
+            Box::new(Snapshot {
+                value: resource,
+                make_mut: Arc::make_mut,
+                into_owned: Arc::unwrap_or_clone,
+            }),
+        );
     }
 
     /// Insert a value that explicit parallel Bus forks may inherit.
@@ -325,11 +367,9 @@ impl Bus {
         self.ensure_access::<T>()?;
         let type_id = TypeId::of::<T>();
         if let Some(resource) = self.resources.get(&type_id) {
-            return resource
-                .downcast_ref::<T>()
-                .ok_or(BusAccessError::NotFound {
-                    resource: type_name::<T>(),
-                });
+            return local_ref::<T>(resource.as_ref()).ok_or(BusAccessError::NotFound {
+                resource: type_name::<T>(),
+            });
         }
         if let Some(resource) = self.shared_resources.get(&type_id) {
             return resource
@@ -358,8 +398,16 @@ impl Bus {
         self.ensure_access::<T>()?;
         let type_id = TypeId::of::<T>();
         if let Some(resource) = self.resources.get_mut(&type_id) {
+            if resource.is::<T>() {
+                return resource
+                    .downcast_mut::<T>()
+                    .ok_or(BusAccessError::NotFound {
+                        resource: type_name::<T>(),
+                    });
+            }
             return resource
-                .downcast_mut::<T>()
+                .downcast_mut::<Snapshot<T>>()
+                .map(|snapshot| (snapshot.make_mut)(&mut snapshot.value))
                 .ok_or(BusAccessError::NotFound {
                     resource: type_name::<T>(),
                 });
@@ -405,7 +453,13 @@ impl Bus {
         }
         let type_id = std::any::TypeId::of::<T>();
         if let Some(resource) = self.resources.remove(&type_id) {
-            return resource.downcast::<T>().ok().map(|resource| *resource);
+            return match resource.downcast::<T>() {
+                Ok(resource) => Some(*resource),
+                Err(resource) => resource
+                    .downcast::<Snapshot<T>>()
+                    .ok()
+                    .map(|snapshot| (snapshot.into_owned)(snapshot.value)),
+            };
         }
         if let Some(resource) = self.shared_resources.remove(&type_id) {
             return match Arc::downcast::<T>(resource) {
@@ -613,11 +667,17 @@ impl Bus {
         let type_id = TypeId::of::<T>();
         // Clone before removing anything: a panicking Clone must not lose the
         // original slot. No resource payload is formatted or logged here.
-        let local_copy = self
-            .resources
-            .get(&type_id)
-            .and_then(|v| v.downcast_ref::<T>())
-            .cloned();
+        let local_copy: Option<Box<dyn Any + Send + Sync>> =
+            self.resources.get(&type_id).and_then(|entry| {
+                if let Some(snapshot) = entry.downcast_ref::<Snapshot<T>>() {
+                    return Some(Box::new(Snapshot {
+                        value: Arc::clone(&snapshot.value),
+                        ..*snapshot
+                    }) as _);
+                }
+                let value = entry.downcast_ref::<T>()?.clone();
+                Some(Box::new(value) as _)
+            });
         let shared_copy = self
             .shared_resources
             .get(&type_id)
@@ -631,7 +691,7 @@ impl Bus {
             self.shared_resources.get(&type_id).cloned()
         };
         if let Some(copy) = local_copy {
-            self.resources.insert(type_id, Box::new(copy));
+            self.resources.insert(type_id, copy);
         }
         if let Some(copy) = shared_copy {
             self.shared_resources.insert(type_id, Arc::new(copy));
@@ -893,6 +953,46 @@ mod tests {
                 assert_eq!(fork.as_ref().unwrap().read::<String>().unwrap(), "parent");
             }
         }
+    }
+
+    #[test]
+    fn snapshot_is_a_local_value_that_never_changes_its_owner() {
+        let owner = Arc::new(vec![1, 2]);
+        let mut bus = Bus::new();
+        bus.insert_shared(vec![9]);
+        bus.insert_snapshot(Arc::clone(&owner));
+
+        // Read without a copy, and local: it replaced the shared value.
+        assert!(std::ptr::eq(bus.read::<Vec<i32>>().unwrap(), &*owner));
+        assert!(bus.has::<Vec<i32>>());
+        assert_eq!(bus.len(), 1);
+        assert!(!bus.fork_for_parallel().has::<Vec<i32>>());
+
+        // A nested scope works on its own value and gives the original back.
+        let scope = bus.begin_resource_scope::<Vec<i32>>();
+        bus.read_mut::<Vec<i32>>().unwrap().push(3);
+        assert_eq!(bus.read::<Vec<i32>>(), Some(&vec![1, 2, 3]));
+        bus.restore_resource_scope(scope);
+        assert!(std::ptr::eq(bus.read::<Vec<i32>>().unwrap(), &*owner));
+
+        bus.read_mut::<Vec<i32>>().unwrap().push(4);
+        assert_eq!(bus.remove::<Vec<i32>>(), Some(vec![1, 2, 4]));
+        assert_eq!(bus.remove::<Vec<i32>>(), None);
+        assert_eq!(*owner, [1, 2]);
+
+        bus.insert_snapshot(Arc::clone(&owner));
+        bus.set_access_policy(
+            "guarded".to_string(),
+            Some(BusAccessPolicy::deny_only(vec![
+                BusTypeRef::of::<Vec<i32>>(),
+            ])),
+        );
+        assert!(bus.get::<Vec<i32>>().is_err());
+        assert!(bus.get_mut::<Vec<i32>>().is_err());
+        bus.insert_snapshot(Arc::new(vec![7]));
+        assert!(bus.remove::<Vec<i32>>().is_none());
+        bus.clear_access_policy();
+        assert_eq!(bus.read::<Vec<i32>>(), Some(&vec![1, 2]));
     }
 
     #[test]

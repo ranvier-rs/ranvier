@@ -158,8 +158,9 @@ fn type_name_of<T: ?Sized>() -> String {
 /// # });
 /// ```
 pub struct Axon<In, Out, E, Res = ()> {
-    /// The static structure (for visualization/analysis)
-    pub schematic: Schematic,
+    /// The static structure (for visualization/analysis). Executions share it;
+    /// change it with [`Arc::make_mut`].
+    pub schematic: Arc<Schematic>,
     /// The runtime executor
     pub(crate) executor: Executor<In, Out, E, Res>,
     /// How this Axon is executed across the cluster

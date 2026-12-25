@@ -94,7 +94,7 @@ async fn check(shape: &str, build: fn(&Calls) -> Flow) -> Vec<(usize, Persistenc
     let (report, all_calls) = run(build, &store).await;
     let expected = recorded(&report).unwrap_or_else(|| panic!("{shape}: {report:?}"));
     let events = store.load("trace").await.unwrap().unwrap().events;
-    let nodes = build(&Calls::default()).schematic.nodes;
+    let nodes = build(&Calls::default()).into_schematic().nodes;
 
     let mut stopped = Vec::new();
     for stored in 1..=events.len() {

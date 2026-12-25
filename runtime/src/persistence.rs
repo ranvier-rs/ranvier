@@ -2642,9 +2642,9 @@ impl PersistenceStore for PostgresPersistenceStore {
     async fn load(&self, trace_id: &str) -> Result<Option<PersistedTrace>> {
         self.format_ready().await?;
         // State, events and interventions must represent the same MVCC snapshot.
-        let mut transaction = self.pool.begin().await?;
-        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            .execute(&mut *transaction)
+        let mut transaction = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .await?;
         let trace = self.load_in(&mut transaction, trace_id, false).await?;
         transaction.commit().await?;

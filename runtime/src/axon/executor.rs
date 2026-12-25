@@ -800,7 +800,7 @@ where
             .map(|d| d.current())
             .unwrap_or_else(|| self.dlq_policy.clone());
         bus.insert(effective_dlq_policy);
-        bus.insert(self.schematic.clone());
+        bus.insert_snapshot(self.schematic.clone());
         let effective_saga_policy = self
             .dynamic_saga_policy
             .as_ref()
@@ -1263,7 +1263,7 @@ where
             finished
         } else {
             use futures_util::FutureExt as _;
-            let fut = (self.executor)(input, resources, bus).instrument(circuit_span.clone());
+            let fut = (self.executor)(input, resources, bus);
             match AssertUnwindSafe(fut).catch_unwind().await {
                 Ok(outcome) => outcome,
                 Err(panic_payload) => {
@@ -1723,7 +1723,7 @@ where
         // current graph in the Bus. Cleanup still needs that identity to
         // journal external-compensation Intent/Result events against the same
         // circuit and schema version as the entry marker.
-        bus.insert(self.schematic.clone());
+        bus.insert_snapshot(self.schematic.clone());
         let trace_id = persistence_trace_id(bus);
         let label = self.schematic.name.clone();
         let version = self.schematic.effective_version().to_owned();

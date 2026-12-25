@@ -76,7 +76,7 @@ where
             Arc::new(move |input, _res, _bus| Box::pin(std::future::ready(Outcome::Next(input))));
 
         Self {
-            schematic,
+            schematic: Arc::new(schematic),
             executor,
             execution_mode: ExecutionMode::Local,
             persistence_store: None,
@@ -234,7 +234,7 @@ where
     /// readable by the CLI, the Inspector, Studio and the VSCode extension.
     /// Without it, traces record the format version (`"2.0"`).
     pub fn with_version(mut self, version: impl Into<String>) -> Self {
-        self.schematic.workflow_version = Some(version.into());
+        Arc::make_mut(&mut self.schematic).workflow_version = Some(version.into());
         self
     }
 
@@ -342,7 +342,7 @@ where
     where
         T: schemars::JsonSchema,
     {
-        if let Some(last_node) = self.schematic.nodes.last_mut() {
+        if let Some(last_node) = Arc::make_mut(&mut self.schematic).nodes.last_mut() {
             let schema = schemars::schema_for!(T);
             last_node.input_schema =
                 Some(serde_json::to_value(schema).unwrap_or(serde_json::Value::Null));
@@ -358,7 +358,7 @@ where
     where
         T: schemars::JsonSchema,
     {
-        if let Some(last_node) = self.schematic.nodes.last_mut() {
+        if let Some(last_node) = Arc::make_mut(&mut self.schematic).nodes.last_mut() {
             let schema = schemars::schema_for!(T);
             last_node.output_schema =
                 Some(serde_json::to_value(schema).unwrap_or(serde_json::Value::Null));
@@ -370,7 +370,7 @@ where
     ///
     /// Use this for pre-built schemas without requiring the `schema` feature.
     pub fn with_input_schema_value(mut self, schema: serde_json::Value) -> Self {
-        if let Some(last_node) = self.schematic.nodes.last_mut() {
+        if let Some(last_node) = Arc::make_mut(&mut self.schematic).nodes.last_mut() {
             last_node.input_schema = Some(schema);
         }
         self
@@ -378,7 +378,7 @@ where
 
     /// Attach a raw JSON Schema value for the **last node's output type** in the schematic.
     pub fn with_output_schema_value(mut self, schema: serde_json::Value) -> Self {
-        if let Some(last_node) = self.schematic.nodes.last_mut() {
+        if let Some(last_node) = Arc::make_mut(&mut self.schematic).nodes.last_mut() {
             last_node.output_schema = Some(schema);
         }
         self
@@ -400,7 +400,7 @@ where
         let caller = Location::caller();
         // Decompose self to avoid partial move issues
         let Axon {
-            mut schematic,
+            schematic,
             executor: prev_executor,
             execution_mode,
             persistence_store,
@@ -413,6 +413,7 @@ where
             saga_compensation_registry,
             iam_handle,
         } = self;
+        let mut schematic = Arc::unwrap_or_clone(schematic);
 
         // Update Schematic
         let next_node_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "step");
@@ -584,7 +585,7 @@ where
             },
         );
         Axon {
-            schematic,
+            schematic: Arc::new(schematic),
             executor: next_executor,
             execution_mode,
             persistence_store,
@@ -665,7 +666,7 @@ where
     {
         let caller = Location::caller();
         let Axon {
-            mut schematic,
+            schematic,
             executor: prev_executor,
             execution_mode,
             persistence_store,
@@ -678,6 +679,7 @@ where
             saga_compensation_registry,
             iam_handle,
         } = self;
+        let mut schematic = Arc::unwrap_or_clone(schematic);
 
         let next_node_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "step");
         let next_node = Node {
@@ -807,7 +809,7 @@ where
             },
         );
         Axon {
-            schematic,
+            schematic: Arc::new(schematic),
             executor: next_executor,
             execution_mode,
             persistence_store,
@@ -854,7 +856,7 @@ where
     {
         let caller = Location::caller();
         let Axon {
-            mut schematic,
+            schematic,
             executor: prev_executor,
             execution_mode,
             persistence_store,
@@ -867,6 +869,7 @@ where
             saga_compensation_registry,
             iam_handle,
         } = self;
+        let mut schematic = Arc::unwrap_or_clone(schematic);
 
         let next_node_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "step");
         let next_node = Node {
@@ -978,7 +981,7 @@ where
             },
         );
         Axon {
-            schematic,
+            schematic: Arc::new(schematic),
             executor: next_executor,
             execution_mode,
             persistence_store,
@@ -1011,7 +1014,7 @@ where
     {
         let caller = Location::caller();
         let Axon {
-            mut schematic,
+            schematic,
             executor: prev_executor,
             execution_mode,
             persistence_store,
@@ -1024,6 +1027,7 @@ where
             saga_compensation_registry,
             iam_handle,
         } = self;
+        let mut schematic = Arc::unwrap_or_clone(schematic);
 
         // 1. Add Primary Node
         let next_node_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "step");
@@ -1279,7 +1283,7 @@ where
         }
 
         Axon {
-            schematic,
+            schematic: Arc::new(schematic),
             executor: next_executor,
             execution_mode,
             persistence_store,
@@ -1334,11 +1338,11 @@ where
             terminal: None,
         };
 
-        if let Some(last_node) = self.schematic.nodes.last_mut() {
+        if let Some(last_node) = Arc::make_mut(&mut self.schematic).nodes.last_mut() {
             last_node.compensation_node_id = Some(comp_node_id.clone());
         }
 
-        self.schematic.nodes.push(comp_node);
+        Arc::make_mut(&mut self.schematic).nodes.push(comp_node);
         self
     }
 
@@ -1376,11 +1380,11 @@ where
             terminal: None,
         };
 
-        self.schematic.nodes.push(branch_node);
+        Arc::make_mut(&mut self.schematic).nodes.push(branch_node);
         // The edge targets the branch node; the branch id travels in the edge
         // kind. Targeting the branch id itself left a dangling edge that the
         // Schematic boundary validator rejects.
-        self.schematic.edges.push(Edge {
+        Arc::make_mut(&mut self.schematic).edges.push(Edge {
             from: last_node_id,
             to: branch_node_id,
             kind: EdgeType::Branch(branch_id_str),
@@ -1471,7 +1475,7 @@ where
 
         let caller = std::panic::Location::caller();
 
-        let mut schematic = self.schematic.clone();
+        let mut schematic = self.schematic().clone();
         let prefix = self;
 
         // Add streaming node to schematic
@@ -1567,7 +1571,7 @@ where
             return self;
         }
 
-        let schematic = self.schematic.clone();
+        let schematic = self.schematic().clone();
         let axon_inspector = Arc::new(self.clone());
         tokio::spawn(async move {
             if let Err(e) = ranvier_inspector::Inspector::new(schematic, port)
@@ -1600,7 +1604,7 @@ where
             return Ok(self);
         }
 
-        let schematic = self.schematic.clone();
+        let schematic = self.schematic().clone();
         let axon_inspector = Arc::new(self.clone());
         let inspector =
             ranvier_inspector::Inspector::new(schematic, runtime.config().inspector.port)
@@ -1643,7 +1647,7 @@ where
             return Ok((self, None));
         }
 
-        let schematic = self.schematic.clone();
+        let schematic = self.schematic().clone();
         let axon_inspector = Arc::new(self.clone());
         let inspector =
             ranvier_inspector::Inspector::new(schematic, runtime.config().inspector.port)
@@ -1665,7 +1669,7 @@ where
 
     /// Consume and return the Schematic.
     pub fn into_schematic(self) -> Schematic {
-        self.schematic
+        Arc::unwrap_or_clone(self.schematic)
     }
 
     /// Detect schematic export mode from runtime flags.

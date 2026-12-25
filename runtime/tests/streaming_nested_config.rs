@@ -54,11 +54,11 @@ impl StreamingTransition<()> for Parent {
             if self.shared {
                 bus.insert_shared(DlqPolicy::Drop);
                 bus.insert_shared(SagaPolicy::Disabled);
-                bus.insert_shared(Axon::<(), (), String>::start("parent-config").schematic);
+                bus.insert_shared(Axon::<(), (), String>::start("parent-config").into_schematic());
             } else {
                 bus.insert(DlqPolicy::Drop);
                 bus.insert(SagaPolicy::Disabled);
-                bus.insert(Axon::<(), (), String>::start("parent-config").schematic);
+                bus.insert(Axon::<(), (), String>::start("parent-config").into_schematic());
             }
         }
         let schematic_ptr = bus.read::<Schematic>().map(|v| v as *const _ as usize);

@@ -39,7 +39,7 @@ impl StreamingTransition<()> for Child {
         bus.insert::<Arc<dyn DlqSink>>(Arc::new(Sink));
         bus.insert(DlqPolicy::SendToDlq);
         bus.insert(SagaPolicy::Enabled);
-        bus.insert(Axon::<(), (), String>::start("child-config").schematic);
+        bus.insert(Axon::<(), (), String>::start("child-config").into_schematic());
         self.1.notify_one();
         match self.0 {
             0 => Ok(Box::pin(futures_util::stream::iter(vec![
@@ -77,12 +77,12 @@ impl StreamingTransition<()> for Parent {
                 bus.insert_shared(sink.clone());
                 bus.insert_shared(DlqPolicy::Drop);
                 bus.insert_shared(SagaPolicy::Disabled);
-                bus.insert_shared(Axon::<(), (), String>::start("parent-config").schematic);
+                bus.insert_shared(Axon::<(), (), String>::start("parent-config").into_schematic());
             } else {
                 bus.insert(sink.clone());
                 bus.insert(DlqPolicy::Drop);
                 bus.insert(SagaPolicy::Disabled);
-                bus.insert(Axon::<(), (), String>::start("parent-config").schematic);
+                bus.insert(Axon::<(), (), String>::start("parent-config").into_schematic());
             }
         }
         let original_sink = bus.read::<Arc<dyn DlqSink>>().cloned();

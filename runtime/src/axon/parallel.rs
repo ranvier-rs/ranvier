@@ -107,7 +107,7 @@ where
     {
         let caller = Location::caller();
         let Axon {
-            mut schematic,
+            schematic,
             executor: prev_executor,
             execution_mode,
             persistence_store,
@@ -120,6 +120,7 @@ where
             saga_compensation_registry,
             iam_handle,
         } = self;
+        let mut schematic = Arc::unwrap_or_clone(schematic);
 
         // ── Schematic: FanOut node ─────────────────────────────────
         let fanout_id = super::stable_node_id(&schematic.name, schematic.nodes.len(), "fanout");
@@ -566,7 +567,7 @@ where
         );
 
         Axon {
-            schematic,
+            schematic: Arc::new(schematic),
             executor: next_executor,
             execution_mode,
             persistence_store,

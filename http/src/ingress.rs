@@ -1094,7 +1094,26 @@ impl RoutePattern {
         }
     }
 
-    fn match_path(&self, path: &str) -> Option<PathParams> {
+    /// Whether the pattern matches a path split by [`path_segments`].
+    ///
+    /// Runs for every route until one matches, so it allocates nothing.
+    fn matches(&self, path: &[&str]) -> bool {
+        for (index, segment) in self.segments.iter().enumerate() {
+            let matched = match segment {
+                RouteSegment::Static(expected) => path.get(index) == Some(&expected.as_str()),
+                RouteSegment::Param(_) => index < path.len(),
+                // Takes the rest of the path, which may be empty.
+                RouteSegment::Wildcard(_) => return index + 1 == self.segments.len(),
+            };
+            if !matched {
+                return false;
+            }
+        }
+        path.len() == self.segments.len()
+    }
+
+    /// The values of the `:name` and `*name` segments of a matching path.
+    fn params(&self, path: &[&str]) -> PathParams {
         let mut params = PathParams::default();
         let mut insert = |name: &str, raw: &str, value: String| {
             if value != raw {
@@ -1102,46 +1121,24 @@ impl RoutePattern {
             }
             params.values.insert(name.to_string(), value);
         };
-        let path_segments = path_segments(path);
-        let mut pattern_index = 0usize;
-        let mut path_index = 0usize;
-
-        while pattern_index < self.segments.len() {
-            match &self.segments[pattern_index] {
-                RouteSegment::Static(expected) => {
-                    let actual = path_segments.get(path_index)?;
-                    if actual != expected {
-                        return None;
-                    }
-                    pattern_index += 1;
-                    path_index += 1;
-                }
+        for (index, segment) in self.segments.iter().enumerate() {
+            match segment {
+                RouteSegment::Static(_) => {}
                 RouteSegment::Param(name) => {
-                    let actual = path_segments.get(path_index)?;
-                    insert(name, actual, percent_decode_path_segment(actual));
-                    pattern_index += 1;
-                    path_index += 1;
+                    insert(name, path[index], percent_decode_path_segment(path[index]));
                 }
                 RouteSegment::Wildcard(name) => {
-                    let remaining = &path_segments[path_index..];
+                    let remaining = &path[index..];
                     let value = remaining
                         .iter()
                         .map(|segment| percent_decode_path_segment(segment))
                         .collect::<Vec<_>>()
                         .join("/");
                     insert(name, &remaining.join("/"), value);
-                    pattern_index += 1;
-                    path_index = path_segments.len();
-                    break;
                 }
             }
         }
-
-        if pattern_index == self.segments.len() && path_index == path_segments.len() {
-            Some(params)
-        } else {
-            None
-        }
+        params
     }
 }
 
@@ -1196,25 +1193,20 @@ fn normalize_route_path(path: String) -> String {
     }
 }
 
+/// The first registered route of `method` that matches `path`.
 fn find_matching_route<'a, R>(
     routes: &'a [RouteEntry<R>],
     method: &Method,
-    path: &str,
-) -> Option<(&'a RouteEntry<R>, PathParams)> {
-    for entry in routes {
-        if entry.method != *method {
-            continue;
-        }
-        if let Some(params) = entry.pattern.match_path(path) {
-            return Some((entry, params));
-        }
-    }
-    None
+    path: &[&str],
+) -> Option<&'a RouteEntry<R>> {
+    routes
+        .iter()
+        .find(|entry| entry.method == *method && entry.pattern.matches(path))
 }
 
 /// The methods `path` has routes for, as an `Allow` value; `None` if it has
 /// none. `HEAD` belongs to every `GET` route.
-fn allowed_methods<R>(routes: &[RouteEntry<R>], path: &str) -> Option<http::HeaderValue> {
+fn allowed_methods<R>(routes: &[RouteEntry<R>], path: &[&str]) -> Option<http::HeaderValue> {
     let mut methods: Vec<&str> = Vec::new();
     let mut add = |method| {
         if !methods.contains(&method) {
@@ -1222,7 +1214,7 @@ fn allowed_methods<R>(routes: &[RouteEntry<R>], path: &str) -> Option<http::Head
         }
     };
     for entry in routes {
-        if entry.pattern.match_path(path).is_some() {
+        if entry.pattern.matches(path) {
             add(entry.method.as_str());
             if entry.method == Method::GET {
                 add("HEAD");
@@ -3231,12 +3223,14 @@ where
                 response
             };
         }
-        let mut matched = find_matching_route(&self.routes, &method, &path);
+        let segments = path_segments(&path);
+        let mut matched = find_matching_route(&self.routes, &method, &segments);
         let answers_head = head && matched.is_none();
         if answers_head {
-            matched = find_matching_route(&self.routes, &Method::GET, &path);
+            matched = find_matching_route(&self.routes, &Method::GET, &segments);
         }
-        if let Some((entry, params)) = matched {
+        if let Some(entry) = matched {
+            let params = entry.pattern.params(&segments);
             request.extensions_mut().insert(params);
             let response = self.handle(&entry.handler, request).await;
             return if answers_head {
@@ -3255,7 +3249,7 @@ where
         };
         match response {
             Some(response) if response.status() != StatusCode::NOT_FOUND => response,
-            response => match allowed_methods(&self.routes, &path) {
+            response => match allowed_methods(&self.routes, &segments) {
                 Some(allow) => method_not_allowed(allow),
                 None => response.unwrap_or_else(|| boxed_not_found().map(Body::new)),
             },
@@ -4165,18 +4159,23 @@ mod tests {
         assert!(result.is_err(), "invalid private key must be rejected");
     }
 
+    /// The parameters of `path` if `pattern` matches it.
+    fn match_path(pattern: &str, path: &str) -> Option<PathParams> {
+        let pattern = RoutePattern::parse(pattern);
+        let path = path_segments(path);
+        pattern.matches(&path).then(|| pattern.params(&path))
+    }
+
     #[test]
     fn route_pattern_matches_static_path() {
-        let pattern = RoutePattern::parse("/orders/list");
-        let params = pattern.match_path("/orders/list").expect("should match");
+        let params = match_path("/orders/list", "/orders/list").expect("should match");
         assert!(params.into_inner().is_empty());
+        assert!(match_path("/", "/").is_some());
     }
 
     #[test]
     fn route_pattern_matches_param_segments() {
-        let pattern = RoutePattern::parse("/orders/:id/items/:item_id");
-        let params = pattern
-            .match_path("/orders/42/items/sku-123")
+        let params = match_path("/orders/:id/items/:item_id", "/orders/42/items/sku-123")
             .expect("should match");
         assert_eq!(params.get("id"), Some("42"));
         assert_eq!(params.get("item_id"), Some("sku-123"));
@@ -4184,17 +4183,28 @@ mod tests {
 
     #[test]
     fn route_pattern_matches_wildcard_segment() {
-        let pattern = RoutePattern::parse("/assets/*path");
-        let params = pattern
-            .match_path("/assets/css/theme/light.css")
-            .expect("should match");
+        let params =
+            match_path("/assets/*path", "/assets/css/theme/light.css").expect("should match");
         assert_eq!(params.get("path"), Some("css/theme/light.css"));
+        let params = match_path("/assets/*path", "/assets").expect("the rest may be empty");
+        assert_eq!(params.get("path"), Some(""));
     }
 
     #[test]
     fn route_pattern_rejects_non_matching_path() {
-        let pattern = RoutePattern::parse("/orders/:id");
-        assert!(pattern.match_path("/users/42").is_none());
+        for (pattern, path) in [
+            ("/orders/:id", "/users/42"),
+            ("/orders/:id", "/orders"),
+            ("/orders/:id", "/orders/42/items"),
+            ("/orders", "/orders/42"),
+            ("/orders/42", "/orders"),
+            ("/", "/orders"),
+            ("/assets/*path", "/orders/42"),
+            // Nothing can follow the segment that takes the rest.
+            ("/assets/*path/info", "/assets/a/info"),
+        ] {
+            assert!(match_path(pattern, path).is_none(), "{pattern} {path}");
+        }
     }
 
     #[test]
@@ -4350,10 +4360,8 @@ mod tests {
 
     #[test]
     fn path_parameters_are_percent_decoded() {
-        let pattern = RoutePattern::parse("/items/:id/*rest");
-        let params = pattern
-            .match_path("/items/run%3A42%20a/x%2Fy/z")
-            .expect("route matches");
+        let params =
+            match_path("/items/:id/*rest", "/items/run%3A42%20a/x%2Fy/z").expect("route matches");
         assert_eq!(params.get("id"), Some("run:42 a"));
         // An encoded separator is not decoded: it stays distinguishable.
         assert_eq!(params.get("rest"), Some("x%2Fy/z"));
@@ -4370,9 +4378,8 @@ mod tests {
 
     #[test]
     fn path_parameters_keep_the_value_as_it_arrived() {
-        let pattern = RoutePattern::parse("/items/:id/*rest");
         let read = |path: &str| {
-            let params = pattern.match_path(path).expect("route matches");
+            let params = match_path("/items/:id/*rest", path).expect("route matches");
             ["id", "rest"].map(|name| {
                 (
                     params.get(name).unwrap().to_string(),
