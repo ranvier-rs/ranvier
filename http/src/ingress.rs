@@ -808,9 +808,18 @@ struct HealthCheckReport {
     error: Option<String>,
 }
 
+/// The values of the `:name` and `*name` segments of the matched route.
+///
+/// [`get`](Self::get) is for values such as ids: it decodes a segment, but
+/// leaves it as it arrived when decoding would yield a path separator, a NUL
+/// or a dot segment. `a%2Fb` and `a%252Fb` therefore both read `a%2Fb`. Where
+/// such values are valid, use [`decoded`](Self::decoded) or
+/// [`raw`](Self::raw), which keep them apart.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PathParams {
     values: HashMap<String, String>,
+    /// The values as they arrived, for those that differ from `values`.
+    raw: HashMap<String, String>,
 }
 
 /// Public route descriptor snapshot for tooling integrations (e.g., OpenAPI generation).
@@ -986,11 +995,32 @@ impl QueryParams {
 
 impl PathParams {
     pub fn new(values: HashMap<String, String>) -> Self {
-        Self { values }
+        Self {
+            values,
+            raw: HashMap::new(),
+        }
     }
 
     pub fn get(&self, key: &str) -> Option<&str> {
         self.values.get(key).map(String::as_str)
+    }
+
+    /// The value as it arrived in the request path, not decoded.
+    pub fn raw(&self, key: &str) -> Option<&str> {
+        self.raw
+            .get(key)
+            .or_else(|| self.values.get(key))
+            .map(String::as_str)
+    }
+
+    /// The value with every percent-encoding decoded once, `%2F` included.
+    ///
+    /// The value may contain `/`, a backslash, NUL or `..`: do not build a
+    /// file path from it. A value that is not valid percent-encoded UTF-8 is
+    /// returned as it arrived.
+    pub fn decoded(&self, key: &str) -> Option<String> {
+        self.raw(key)
+            .map(|raw| percent_decode(raw).unwrap_or_else(|| raw.to_string()))
     }
 
     /// Parse a path parameter value as type `T`.
@@ -1065,7 +1095,13 @@ impl RoutePattern {
     }
 
     fn match_path(&self, path: &str) -> Option<PathParams> {
-        let mut params = HashMap::new();
+        let mut params = PathParams::default();
+        let mut insert = |name: &str, raw: &str, value: String| {
+            if value != raw {
+                params.raw.insert(name.to_string(), raw.to_string());
+            }
+            params.values.insert(name.to_string(), value);
+        };
         let path_segments = path_segments(path);
         let mut pattern_index = 0usize;
         let mut path_index = 0usize;
@@ -1082,17 +1118,18 @@ impl RoutePattern {
                 }
                 RouteSegment::Param(name) => {
                     let actual = path_segments.get(path_index)?;
-                    params.insert(name.clone(), percent_decode_path_segment(actual));
+                    insert(name, actual, percent_decode_path_segment(actual));
                     pattern_index += 1;
                     path_index += 1;
                 }
                 RouteSegment::Wildcard(name) => {
-                    let remaining = path_segments[path_index..]
+                    let remaining = &path_segments[path_index..];
+                    let value = remaining
                         .iter()
                         .map(|segment| percent_decode_path_segment(segment))
                         .collect::<Vec<_>>()
                         .join("/");
-                    params.insert(name.clone(), remaining);
+                    insert(name, &remaining.join("/"), value);
                     pattern_index += 1;
                     path_index = path_segments.len();
                     break;
@@ -1101,7 +1138,7 @@ impl RoutePattern {
         }
 
         if pattern_index == self.segments.len() && path_index == path_segments.len() {
-            Some(PathParams::new(params))
+            Some(params)
         } else {
             None
         }
@@ -1173,6 +1210,29 @@ fn find_matching_route<'a, R>(
         }
     }
     None
+}
+
+/// The methods `path` has routes for, as an `Allow` value; `None` if it has
+/// none. `HEAD` belongs to every `GET` route.
+fn allowed_methods<R>(routes: &[RouteEntry<R>], path: &str) -> Option<http::HeaderValue> {
+    let mut methods: Vec<&str> = Vec::new();
+    let mut add = |method| {
+        if !methods.contains(&method) {
+            methods.push(method);
+        }
+    };
+    for entry in routes {
+        if entry.pattern.match_path(path).is_some() {
+            add(entry.method.as_str());
+            if entry.method == Method::GET {
+                add("HEAD");
+            }
+        }
+    }
+    if methods.is_empty() {
+        return None;
+    }
+    http::HeaderValue::from_str(&methods.join(", ")).ok()
 }
 
 /// HTTP Ingress Circuit Builder.
@@ -3117,7 +3177,33 @@ fn boxed_not_found() -> HttpResponse {
     )
 }
 
+fn method_not_allowed(allow: http::HeaderValue) -> Response<Body> {
+    let mut response = json_error_response(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed");
+    response.headers_mut().insert(http::header::ALLOW, allow);
+    response.map(Body::new)
+}
+
+/// The answer to `HEAD` from the answer to `GET`: the same head, no body.
+fn without_body(mut response: Response<Body>) -> Response<Body> {
+    let length = http_body::Body::size_hint(response.body()).exact();
+    if let Some(length) = length.filter(|length| *length > 0)
+        && !response
+            .headers()
+            .contains_key(http::header::CONTENT_LENGTH)
+    {
+        response
+            .headers_mut()
+            .insert(http::header::CONTENT_LENGTH, length.into());
+    }
+    *response.body_mut() = Body::new(boxed_body(Bytes::new()));
+    response
+}
+
 /// The innermost service: health endpoints, routes, fallback.
+///
+/// A `HEAD` request without a route of its own is answered by the `GET` route,
+/// without the body. A path that has routes for other methods only is a `405`
+/// with `Allow`, unless the fallback has an answer other than `404`.
 struct Dispatcher<R> {
     routes: Vec<RouteEntry<R>>,
     fallback: Option<Fallback<R>>,
@@ -3133,28 +3219,50 @@ where
         let method = request.method().clone();
         let path = request.uri().path().to_string();
         let resources = self.app.resources.clone();
+        let head = method == Method::HEAD;
 
         if let Some(response) =
             maybe_handle_health_request(&method, &path, &self.health, resources).await
         {
-            return response.map(Body::new);
+            let response = response.map(Body::new);
+            return if head {
+                without_body(response)
+            } else {
+                response
+            };
         }
-        let handler = match find_matching_route(&self.routes, &method, &path) {
-            Some((entry, params)) => {
-                request.extensions_mut().insert(params);
-                &entry.handler
-            }
-            None => match &self.fallback {
-                Some(Fallback::Axon(handler)) => handler,
-                Some(Fallback::Service(service)) => {
-                    return match service.run(request).await {
-                        Ok(response) => response,
-                        Err(never) => match never {},
-                    };
-                }
-                None => return boxed_not_found().map(Body::new),
+        let mut matched = find_matching_route(&self.routes, &method, &path);
+        let answers_head = head && matched.is_none();
+        if answers_head {
+            matched = find_matching_route(&self.routes, &Method::GET, &path);
+        }
+        if let Some((entry, params)) = matched {
+            request.extensions_mut().insert(params);
+            let response = self.handle(&entry.handler, request).await;
+            return if answers_head {
+                without_body(response)
+            } else {
+                response
+            };
+        }
+        let response = match &self.fallback {
+            Some(Fallback::Axon(handler)) => Some(self.handle(handler, request).await),
+            Some(Fallback::Service(service)) => match service.run(request).await {
+                Ok(response) => Some(response),
+                Err(never) => match never {},
             },
+            None => None,
         };
+        match response {
+            Some(response) if response.status() != StatusCode::NOT_FOUND => response,
+            response => match allowed_methods(&self.routes, &path) {
+                Some(allow) => method_not_allowed(allow),
+                None => response.unwrap_or_else(|| boxed_not_found().map(Body::new)),
+            },
+        }
+    }
+
+    async fn handle(&self, handler: &RouteHandler<R>, request: Request<Body>) -> Response<Body> {
         let (parts, body) = request.into_parts();
         handler(parts, body, self.app.clone()).await.map(Body::new)
     }
@@ -3207,7 +3315,7 @@ async fn maybe_handle_health_request<R>(
 where
     R: Clone + Send + Sync + 'static,
 {
-    if method != Method::GET {
+    if method != Method::GET && method != Method::HEAD {
         return None;
     }
 
@@ -3241,34 +3349,29 @@ where
 /// otherwise reach file paths unnoticed by proxies that normalise only literal
 /// ones.
 fn percent_decode_path_segment(segment: &str) -> String {
-    if !segment.contains('%') {
-        return segment.to_string();
+    match percent_decode(segment) {
+        Some(value) if !value.contains(['/', '\\', '\0']) && value != "." && value != ".." => value,
+        _ => segment.to_string(),
     }
-    let bytes = segment.as_bytes();
+}
+
+/// Decodes every `%XX` once; `None` when the result is not UTF-8 or a `%` is
+/// not followed by two hexadecimal digits.
+fn percent_decode(value: &str) -> Option<String> {
+    let bytes = value.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
         if bytes[index] == b'%' {
-            let hex = bytes
-                .get(index + 1..index + 3)
-                .and_then(|pair| std::str::from_utf8(pair).ok())
-                .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-            match hex {
-                Some(byte) => {
-                    decoded.push(byte);
-                    index += 3;
-                    continue;
-                }
-                None => return segment.to_string(),
-            }
+            let digit = |at: usize| bytes.get(at).and_then(|b| char::from(*b).to_digit(16));
+            decoded.push((digit(index + 1)? * 16 + digit(index + 2)?) as u8);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
         }
-        decoded.push(bytes[index]);
-        index += 1;
     }
-    match String::from_utf8(decoded) {
-        Ok(value) if !value.contains(['/', '\\', '\0']) && value != "." && value != ".." => value,
-        _ => segment.to_string(),
-    }
+    String::from_utf8(decoded).ok()
 }
 
 async fn run_named_health_checks<R>(
@@ -4261,7 +4364,45 @@ mod tests {
         assert_eq!(percent_decode_path_segment("100%"), "100%");
         assert_eq!(percent_decode_path_segment("%zz"), "%zz");
         assert_eq!(percent_decode_path_segment("%ff"), "%ff");
+        assert_eq!(percent_decode_path_segment("%+1"), "%+1");
         assert_eq!(percent_decode_path_segment("plain"), "plain");
+    }
+
+    #[test]
+    fn path_parameters_keep_the_value_as_it_arrived() {
+        let pattern = RoutePattern::parse("/items/:id/*rest");
+        let read = |path: &str| {
+            let params = pattern.match_path(path).expect("route matches");
+            ["id", "rest"].map(|name| {
+                (
+                    params.get(name).unwrap().to_string(),
+                    params.raw(name).unwrap().to_string(),
+                    params.decoded(name).unwrap(),
+                )
+            })
+        };
+        let of = |get: &str, raw: &str, decoded: &str| {
+            (get.to_string(), raw.to_string(), decoded.to_string())
+        };
+        assert_eq!(
+            read("/items/a%2Fb/x%20y/z"),
+            [of("a%2Fb", "a%2Fb", "a/b"), of("x y/z", "x%20y/z", "x y/z")]
+        );
+        // Encoded twice: `get` cannot tell it from the one above.
+        assert_eq!(
+            read("/items/a%252Fb/plain"),
+            [
+                of("a%2Fb", "a%252Fb", "a%2Fb"),
+                of("plain", "plain", "plain")
+            ]
+        );
+        assert_eq!(read("/items/100%/%ff")[0], of("100%", "100%", "100%"));
+
+        let made = PathParams::new(HashMap::from([("id".to_string(), "a%2Fb".to_string())]));
+        assert_eq!(made.raw("id"), Some("a%2Fb"));
+        assert_eq!(made.decoded("id").as_deref(), Some("a/b"));
+        assert_eq!(made.raw("other"), None);
+        assert_eq!(made.decoded("other"), None);
     }
 
     #[tokio::test]

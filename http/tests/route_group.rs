@@ -117,7 +117,7 @@ async fn group_prefix_with_sub_path_maps_correctly() {
         .send(TestRequest::delete("/api/v1/users"))
         .await
         .expect("request should succeed");
-    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    assert_eq!(res.status(), StatusCode::METHOD_NOT_ALLOWED);
 }
 
 #[tokio::test]

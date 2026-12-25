@@ -664,3 +664,92 @@ async fn the_raw_service_is_a_tower_service() {
     let content = response.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(content.as_ref(), b"ok");
 }
+
+#[tokio::test]
+async fn head_is_answered_by_the_get_route() {
+    let address = serve(
+        Ranvier::http::<()>()
+            .get("/ping", say("pong"))
+            .post("/orders", say("made"))
+            .health_endpoint("/health"),
+    )
+    .await;
+    let full = send(address, get("/ping")).await;
+    let head = send(address, get("/ping").method(Method::HEAD)).await;
+    assert_eq!(head.status(), StatusCode::OK);
+    assert!(head.body().is_empty());
+    assert_eq!(head.headers()[header::CONTENT_LENGTH], "4");
+    assert_eq!(
+        head.headers()[header::CONTENT_TYPE],
+        full.headers()[header::CONTENT_TYPE]
+    );
+    let health = send(address, get("/health").method(Method::HEAD)).await;
+    assert_eq!(health.status(), StatusCode::OK);
+    assert!(health.body().is_empty());
+    // Only GET routes answer it.
+    let post_only = send(address, get("/orders").method(Method::HEAD)).await;
+    assert_eq!(post_only.status(), StatusCode::METHOD_NOT_ALLOWED);
+    let missing = send(address, get("/missing").method(Method::HEAD)).await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_known_path_with_another_method_is_a_405() {
+    let address = serve(
+        Ranvier::http::<()>()
+            .get("/orders/:id", say("read"))
+            .delete("/orders/:id", say("gone"))
+            .post("/orders", say("made")),
+    )
+    .await;
+    let response = send(address, get("/orders/7").method(Method::PUT)).await;
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(response.headers()[header::ALLOW], "GET, HEAD, DELETE");
+    assert_eq!(
+        response.body().as_ref(),
+        br#"{"error":"Method Not Allowed"}"#
+    );
+    let response = send(address, get("/orders")).await;
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(response.headers()[header::ALLOW], "POST");
+    let missing = send(address, get("/missing").method(Method::PUT)).await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    assert!(!missing.headers().contains_key(header::ALLOW));
+}
+
+#[tokio::test]
+async fn a_fallback_answers_before_the_405() {
+    let inner = Ranvier::http::<()>()
+        .put("/orders", say("inner"))
+        .into_raw_service(());
+    let address = serve(
+        Ranvier::http::<()>()
+            .get("/orders", say("outer"))
+            .fallback_service(inner),
+    )
+    .await;
+    let inner = send(address, get("/orders").method(Method::PUT)).await;
+    assert_eq!(inner.status(), StatusCode::OK);
+    assert_eq!(inner.body().as_ref(), b"inner");
+    assert_eq!(
+        send(address, get("/orders")).await.body().as_ref(),
+        b"outer"
+    );
+
+    let not_found = Axon::<(), (), String, ()>::new("not-found")
+        .then_fn("not-found", |_: (), _: &mut Bus| {
+            Outcome::next("nothing here".to_string())
+        });
+    let address = serve(
+        Ranvier::http::<()>()
+            .get("/orders", say("outer"))
+            .fallback(not_found),
+    )
+    .await;
+    let other_method = send(address, get("/orders").method(Method::PUT)).await;
+    assert_eq!(other_method.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(other_method.headers()[header::ALLOW], "GET, HEAD");
+    let missing = send(address, get("/missing")).await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    assert_eq!(missing.body().as_ref(), b"nothing here");
+}
