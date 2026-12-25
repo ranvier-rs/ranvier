@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Continuing a trace repeated finished steps (ranvier-runtime):** a trace that stopped directly behind a step with a compensation (`then_compensated`, `compensate_with`), before a `branch` marker or before a `parallel` section was run from its first step again, with the effects that were already recorded. It now continues behind the last recorded result. The same happened for a jump or a migration to such a node. Where no step can take over, the execution is `BlockedBeforeEffect { operation: RecoveryPayload }` and the trace is left as it is: between the branches of a `parallel` section and its join, at a jump to a compensation, a parallel branch or a join, and behind a step that ended the execution with something other than `Next`, whose outcome could be passed to the next step as its input. Earlier versions have the same defect; see [MIGRATION](MIGRATION.md).
+- **Saga compensation of a continued trace (ranvier-runtime):** with `SagaPolicy::Enabled`, a fault in a continued execution undoes the steps that earlier runs completed as well, with their recorded inputs. Only the steps of the current run were undone.
+- **`parallel` as the last step (ranvier-runtime):** a trace that has the join but not its terminal event is completed with the recorded result.
 - **`parallel` with a trace store (ranvier-runtime):** the join after the branches was written as a `Result` instead of a `Checkpoint` event. The built-in stores refuse a result without an intent, so an execution whose branches all succeeded was reported as `Unconfirmed { operation: Result }` and its trace stayed open.
 
 ---

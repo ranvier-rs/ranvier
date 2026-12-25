@@ -781,6 +781,15 @@ fn is_checkpoint_candidate(event: &crate::persistence::PersistenceEnvelope) -> b
     event.event_type != crate::persistence::PersistenceEventType::Enter
 }
 
+/// The output of a step, or of the join of a parallel section.
+fn is_recorded_output(event: &crate::persistence::PersistenceEnvelope) -> bool {
+    matches!(
+        event.event_type,
+        crate::persistence::PersistenceEventType::Result
+            | crate::persistence::PersistenceEventType::Checkpoint
+    )
+}
+
 pub(crate) fn unwrap_outcome_payload(
     payload: Option<&serde_json::Value>,
 ) -> Option<serde_json::Value> {
@@ -839,6 +848,51 @@ fn has_unusable_recovery_payload(trace: &crate::persistence::PersistedTrace) -> 
     })
 }
 
+/// The node is drawn in the Schematic but no step runs in its place: a
+/// compensation, or the marker added by `branch`.
+fn is_passed_over(schematic: &ranvier_core::schematic::Schematic, index: usize) -> bool {
+    let node = &schematic.nodes[index];
+    matches!(node.kind, ranvier_core::schematic::NodeKind::Synapse)
+        || schematic
+            .nodes
+            .iter()
+            .any(|other| other.compensation_node_id.as_ref() == Some(&node.id))
+}
+
+/// The step that runs behind the one recorded last: `step`, or the next one
+/// that is not passed over.
+pub(crate) fn continuation_step(
+    schematic: &ranvier_core::schematic::Schematic,
+    mut step: u64,
+) -> u64 {
+    while let Ok(index) = usize::try_from(step)
+        && index < schematic.nodes.len()
+        && is_passed_over(schematic, index)
+    {
+        step += 1;
+    }
+    step
+}
+
+/// An execution can be continued at this node. The branches of a parallel
+/// section and its join are entered through the `FanOut` node only.
+pub(crate) fn is_continuation_point(
+    schematic: &ranvier_core::schematic::Schematic,
+    step: u64,
+) -> bool {
+    let Some(index) = usize::try_from(step)
+        .ok()
+        .filter(|index| *index < schematic.nodes.len())
+    else {
+        return false;
+    };
+    let id = &schematic.nodes[index].id;
+    !is_passed_over(schematic, index)
+        && !schematic.edges.iter().any(|edge| {
+            edge.to == *id && matches!(edge.kind, ranvier_core::schematic::EdgeType::Parallel)
+        })
+}
+
 /// Input identity of a persisted trace, read once at load.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct ResumeOrigin {
@@ -848,9 +902,50 @@ pub(crate) struct ResumeOrigin {
     pub(crate) has_progress: bool,
     /// W3C traceparents recorded by earlier runs' `Enter` events, oldest first.
     pub(crate) previous_traceparents: Vec<String>,
-    /// The recorded result the trace ends with: step, node id and the
-    /// serialized outcome. `None` if the last event is not a result.
+    /// The recorded result the trace ends with, of a step or of the join of a
+    /// parallel section: step, node id and the serialized outcome. `None` if
+    /// the last event is neither.
     pub(crate) last_result: Option<(u64, Option<String>, serde_json::Value)>,
+    /// Steps whose effect is recorded and not compensated, in the order they
+    /// finished.
+    completed_steps: Vec<CompletedStep>,
+}
+
+/// A step with a recorded `Next`, and the input its intent recorded.
+#[derive(Debug, Clone, PartialEq)]
+struct CompletedStep {
+    step: u64,
+    node_id: String,
+    input: Option<serde_json::Value>,
+}
+
+/// The steps of a trace that a Saga rollback has to undo. A step that ran again
+/// counts once, with its latest input.
+fn completed_steps(events: &[crate::persistence::PersistenceEnvelope]) -> Vec<CompletedStep> {
+    use crate::persistence::PersistenceEventType::{Compensation, Intent, Result};
+    let mut completed: Vec<CompletedStep> = Vec::new();
+    let mut inputs = std::collections::HashMap::new();
+    for event in events {
+        let Some(node_id) = event.node_id.as_ref() else {
+            continue;
+        };
+        match event.event_type {
+            Intent => {
+                inputs.insert(node_id, event.payload.as_ref());
+            }
+            Result if event.outcome_kind == "Next" => {
+                completed.retain(|step| step.node_id != *node_id);
+                completed.push(CompletedStep {
+                    step: event.step,
+                    node_id: node_id.clone(),
+                    input: inputs.remove(node_id).flatten().cloned(),
+                });
+            }
+            Compensation => completed.retain(|step| step.node_id != *node_id),
+            _ => {}
+        }
+    }
+    completed
 }
 
 impl ResumeOrigin {
@@ -883,14 +978,44 @@ impl ResumeOrigin {
             .events
             .last()
             .filter(|_| trace.resumed_from_step.is_none())
-            .filter(|event| event.event_type == crate::persistence::PersistenceEventType::Result)
+            .filter(|event| is_recorded_output(event))
             .and_then(|event| Some((event.step, event.node_id.clone(), event.payload.clone()?)));
         Self {
             recorded_input,
             has_progress,
             previous_traceparents,
             last_result,
+            completed_steps: completed_steps(&trace.events),
         }
+    }
+
+    /// The Saga stack an uninterrupted execution would hold when it reaches
+    /// `start_step`: without it, a fault behind that step would leave the
+    /// recorded effects in place. `Err` if a compensated step has no recorded
+    /// input to undo it with.
+    fn saga_stack(
+        &self,
+        schematic: &ranvier_core::schematic::Schematic,
+        start_step: u64,
+    ) -> Result<SagaStack, RecoveryPayloadUnavailable> {
+        let mut stack = SagaStack::new();
+        for done in &self.completed_steps {
+            // Parallel branches are not compensated, resumed or not.
+            if done.step >= start_step || !is_continuation_point(schematic, done.step) {
+                continue;
+            }
+            let node = &schematic.nodes[done.step as usize];
+            if node.id != done.node_id {
+                continue;
+            }
+            let input = match &done.input {
+                Some(input) => input.to_string().into_bytes(),
+                None if node.compensation_node_id.is_none() => b"null".to_vec(),
+                None => return Err(RecoveryPayloadUnavailable),
+            };
+            stack.push(node.id.clone(), node.label.clone(), input);
+        }
+        Ok(stack)
     }
 
     /// The outcome of an execution whose last step has a recorded result and
@@ -905,13 +1030,16 @@ impl ResumeOrigin {
         Out: serde::de::DeserializeOwned,
         E: serde::de::DeserializeOwned,
     {
-        let (Some((step, node_id, result)), Some(last)) =
-            (self.last_result.as_ref(), schematic.nodes.last())
+        let last_step =
+            (0..schematic.nodes.len()).rfind(|index| !is_passed_over(schematic, *index));
+        let (Some((step, node_id, result)), Some(last_step)) =
+            (self.last_result.as_ref(), last_step)
         else {
             return Ok(None);
         };
-        let last_step = schematic.nodes.len() - 1;
-        if usize::try_from(*step) != Ok(last_step) || node_id.as_ref() != Some(&last.id) {
+        if usize::try_from(*step) != Ok(last_step)
+            || node_id.as_ref() != Some(&schematic.nodes[last_step].id)
+        {
             return Ok(None);
         }
         match serde_json::from_value(result.clone()) {
@@ -1022,54 +1150,57 @@ async fn load_persistence_version(
             if has_unusable_recovery_payload(&trace) {
                 return Err(RecoveryPayloadUnavailable.into());
             }
-            let (next_step, last_node_id, last_payload) =
-                if let Some(resume_from_step) = trace.resumed_from_step {
-                    let anchor_event = trace
-                        .events
-                        .iter()
-                        .rev()
-                        .filter(|event| is_checkpoint_candidate(event))
-                        .find(|event| {
-                            event.step <= resume_from_step
-                                && event.outcome_kind == "Next"
+            let (next_step, last_node_id, last_payload) = if let Some(resume_from_step) =
+                trace.resumed_from_step
+            {
+                let anchor_event = trace
+                    .events
+                    .iter()
+                    .rev()
+                    .filter(|event| is_checkpoint_candidate(event))
+                    .find(|event| {
+                        event.step <= resume_from_step
+                            && event.outcome_kind == "Next"
+                            && event.payload.is_some()
+                    })
+                    .or_else(|| {
+                        trace.events.iter().rev().find(|event| {
+                            is_checkpoint_candidate(event)
+                                && event.step <= resume_from_step
+                                && event.outcome_kind != "Fault"
                                 && event.payload.is_some()
                         })
-                        .or_else(|| {
-                            trace.events.iter().rev().find(|event| {
-                                is_checkpoint_candidate(event)
-                                    && event.step <= resume_from_step
-                                    && event.outcome_kind != "Fault"
-                                    && event.payload.is_some()
-                            })
+                    })
+                    .or_else(|| {
+                        trace.events.iter().rev().find(|event| {
+                            is_checkpoint_candidate(event)
+                                && event.step <= resume_from_step
+                                && event.payload.is_some()
                         })
-                        .or_else(|| {
-                            trace.events.iter().rev().find(|event| {
-                                is_checkpoint_candidate(event)
-                                    && event.step <= resume_from_step
-                                    && event.payload.is_some()
-                            })
-                        })
-                        .or_else(|| trace.events.last());
+                    })
+                    .or_else(|| trace.events.last());
 
-                    (
-                        resume_from_step.saturating_add(1),
-                        anchor_event.and_then(|event| event.node_id.clone()),
-                        anchor_event
-                            .filter(|event| is_checkpoint_candidate(event))
-                            .and_then(|event| unwrap_outcome_payload(event.payload.as_ref())),
-                    )
-                } else {
-                    let last_event = trace.events.last();
-                    (
-                        last_event
-                            .map(|event| event.step.saturating_add(1))
-                            .unwrap_or(0),
-                        last_event.and_then(|event| event.node_id.clone()),
-                        last_event
-                            .filter(|event| is_checkpoint_candidate(event))
-                            .and_then(|event| unwrap_outcome_payload(event.payload.as_ref())),
-                    )
-                };
+                (
+                    resume_from_step.saturating_add(1),
+                    anchor_event.and_then(|event| event.node_id.clone()),
+                    anchor_event
+                        .filter(|event| is_checkpoint_candidate(event))
+                        .and_then(|event| unwrap_outcome_payload(event.payload.as_ref())),
+                )
+            } else {
+                // Only a recorded `Next` is the input of the step behind
+                // it. A fault or a branch ended the execution there.
+                let last_event = trace.events.last();
+                (
+                    last_event
+                        .map(|event| event.step.saturating_add(1))
+                        .unwrap_or(0),
+                    last_event.and_then(|event| event.node_id.clone()),
+                    last_event
+                        .filter(|event| is_recorded_output(event) && event.outcome_kind == "Next")
+                        .and_then(|event| unwrap_outcome_payload(event.payload.as_ref())),
+                )
+            };
 
             let origin = ResumeOrigin::of(&trace);
             // Only an intervention bound to the current revision applies; an

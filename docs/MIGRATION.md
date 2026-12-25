@@ -4,6 +4,11 @@
 
 # 0.56 → 0.57
 
+Update if you run a trace again after a crash. Until 0.56 a trace that stopped directly behind a compensated step, or before
+a `branch` marker or a `parallel` section, was started from its first step again, and its recorded effects ran twice. 0.57
+continues it. Effects that were repeated before the update are not detected: a trace that was continued has more than one
+`Enter` event, and its step results appear twice.
+
 Nothing to change in most applications. The store format does not change; traces written by 0.56 continue, and 0.56 reads
 those written by 0.57. The [CHANGELOG](CHANGELOG.md) is the full list.
 
@@ -14,6 +19,9 @@ those written by 0.57. The [CHANGELOG](CHANGELOG.md) is the full list.
   `raw` or `decoded`.
 - **Reports:** with a built-in store, a lost acknowledgement of an execution's last write is
   `Unconfirmed { operation: Result }`. Code that matches on `Terminal` or `Complete` should treat it the same way.
+- **Stopped traces:** one that stopped between the branches of a `parallel` section and its join, or behind a step that
+  returned a fault or a branch, is reported as `BlockedBeforeEffect { operation: RecoveryPayload }`. Nothing runs; an
+  operator's jump with a payload continues it.
 - **Your own `PersistenceStore`:** compiles and is called as before. Implement `append_batch` and return `true` from
   `supports_append_batch` to get the fewer writes; a store that wraps a built-in one has to forward both.
 

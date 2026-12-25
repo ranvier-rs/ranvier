@@ -156,7 +156,7 @@ impl Axon<(), (), (), ()> {
 // ---------------------------------------------------------------------------
 
 /// How a step executor obtains its input.
-enum StepEntry<Out> {
+pub(super) enum StepEntry<Out> {
     /// Run this step with the given input (manual jump target or resumed step).
     Run(Out),
     /// Stop without running; the observation is already blocked.
@@ -166,8 +166,9 @@ enum StepEntry<Out> {
 }
 
 /// Shared manual-jump and resumption entry for step executors that wrap
-/// `run_this_step` (retry, timeout). Mirrors the handling in `then`.
-fn step_entry<Out: DeserializeOwned>(
+/// `run_this_step` (retry, timeout) and for a parallel section. Mirrors the
+/// handling in `then`.
+pub(super) fn step_entry<Out: DeserializeOwned>(
     bus: &Bus,
     node_id: &str,
     node_label: &str,

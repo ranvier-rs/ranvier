@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use crate::persistence::PersistenceHandle;
 
+use super::builder::{StepEntry, step_entry};
 use super::*;
 use super::{
     bus_capability_schema_from_policy, now_ms, outcome_kind_name, outcome_type_name,
@@ -246,6 +247,10 @@ where
             })
             .collect::<Vec<_>>();
         let step_idx = schematic.nodes.len() as u64 - 1;
+        let fanout_step = branch_steps_for_exec
+            .first()
+            .map_or(step_idx, |first| *first)
+            - 1;
 
         let next_executor: Executor<In, Out, E, Res> = Arc::new(
             move |input: In, res: &Res, bus: &mut Bus| -> BoxFuture<'_, Outcome<Out, E>> {
@@ -258,11 +263,21 @@ where
                 let bus_policy = bus_policy;
 
                 Box::pin(async move {
-                    // Run previous steps
-                    let prev_result = prev(input, res, bus).await;
-                    let state = match prev_result {
-                        Outcome::Next(t) => t,
-                        other => return other.map(|_| unreachable!()),
+                    // A jump to the section or a trace that stopped before it
+                    // starts from the section's input; earlier steps are not
+                    // run again. Every section is labelled "FanOut", so the
+                    // label counts only for the section the jump resolved to.
+                    let jump_label = match bus.read::<StartStep>() {
+                        Some(start) if start.0 == fanout_step => "FanOut",
+                        _ => fanout_id.as_str(),
+                    };
+                    let state = match step_entry::<Out>(bus, &fanout_id, jump_label, fanout_step) {
+                        StepEntry::Run(state) => state,
+                        StepEntry::Stop(event, payload) => return Outcome::emit(event, payload),
+                        StepEntry::Prev => match prev(input, res, bus).await {
+                            Outcome::Next(t) => t,
+                            other => return other.map(|_| unreachable!()),
+                        },
                     };
 
                     if let Some(active) =

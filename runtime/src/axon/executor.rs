@@ -881,6 +881,7 @@ where
             // with the input that started it. A registered version migration
             // is the owner's authority and skips this check.
             if same_version {
+                start_step = super::continuation_step(&self.schematic, start_step);
                 if !origin.accepts(caller_input.as_ref()) {
                     if let Some(active) =
                         bus.read::<crate::execution_observation::ActiveObservation>()
@@ -1132,6 +1133,41 @@ where
                     "execution.persistence.terminal_reconciliation_required",
                     None,
                 );
+            }
+
+            // No step takes over at a compensation, at a branch of a parallel
+            // section or at its join: the executor would run from the start
+            // and repeat recorded effects. The same goes for a step without a
+            // recorded input. The trace is left as it is for reconciliation.
+            let no_input = last_payload.is_none() && bus.read::<ManualJump>().is_none();
+            if start_step > 0
+                && finished.is_none()
+                && (no_input || !super::is_continuation_point(&self.schematic, start_step))
+            {
+                if let Some(active) = bus.read::<crate::execution_observation::ActiveObservation>()
+                {
+                    active.0.block(crate::PersistenceOperation::RecoveryPayload);
+                }
+                return Outcome::emit("execution.resumption.no_continuation_point", None);
+            }
+
+            // The steps that are not run again still have to be undone if a
+            // later one fails. The nodes of another version's graph are not
+            // the ones of this one, so a migrated trace starts without them.
+            if start_step > 0
+                && same_version
+                && effective_saga_policy == SagaPolicy::Enabled
+                && bus.read::<SagaStack>().is_some_and(SagaStack::is_empty)
+            {
+                let Ok(stack) = origin.saga_stack(&self.schematic, start_step) else {
+                    if let Some(active) =
+                        bus.read::<crate::execution_observation::ActiveObservation>()
+                    {
+                        active.0.block(crate::PersistenceOperation::RecoveryPayload);
+                    }
+                    return Outcome::emit("execution.resumption.no_compensation_input", None);
+                };
+                bus.insert(stack);
             }
 
             // A step-0 entry records the input that later continuations must
