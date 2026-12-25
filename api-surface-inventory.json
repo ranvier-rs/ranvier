@@ -27,10 +27,10 @@
     "testing/Cargo.toml": "1ad5f7a7936e9ad363f24afd244f55b5d83c55697168fa99f5c5951788f541fb"
   },
   "product_crate_count": 11,
-  "public_item_count": 2754,
+  "public_item_count": 2760,
   "counts_by_stability": {
     "Deprecated": 150,
-    "Experimental": 2412,
+    "Experimental": 2418,
     "Stable Candidate": 192
   },
   "crates": [
@@ -14177,12 +14177,12 @@
         "tls",
         "validation"
       ],
-      "public_item_count": 476,
+      "public_item_count": 478,
       "counts_by_kind": {
         "assoc_const": 1,
         "constant": 3,
         "enum": 12,
-        "function": 237,
+        "function": 239,
         "macro": 1,
         "module": 10,
         "struct": 116,
@@ -14192,11 +14192,11 @@
         "variant": 26
       },
       "counts_by_stability": {
-        "Experimental": 452,
+        "Experimental": 454,
         "Stable Candidate": 24
       },
       "facade_reexport_count": 0,
-      "boundary_item_count": 476,
+      "boundary_item_count": 478,
       "items": [
         {
           "path": "ranvier_http",
@@ -17615,6 +17615,20 @@
           }
         },
         {
+          "path": "ranvier_http::ingress::PathParams::decoded",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/ingress.rs"
+          }
+        },
+        {
           "path": "ranvier_http::ingress::PathParams::get",
           "kind": "function",
           "origin": "direct",
@@ -17658,6 +17672,20 @@
         },
         {
           "path": "ranvier_http::ingress::PathParams::new",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "http-adapters",
+          "boundary": "runtime-validated-protocol-boundary",
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "http/src/ingress.rs"
+          }
+        },
+        {
+          "path": "ranvier_http::ingress::PathParams::raw",
           "kind": "function",
           "origin": "direct",
           "target": null,
@@ -26764,14 +26792,14 @@
         "schema",
         "streaming"
       ],
-      "public_item_count": 886,
+      "public_item_count": 890,
       "counts_by_kind": {
         "assoc_const": 2,
         "constant": 12,
         "enum": 95,
-        "function": 221,
+        "function": 223,
         "module": 22,
-        "struct": 155,
+        "struct": 157,
         "struct_field": 148,
         "trait": 20,
         "type_alias": 9,
@@ -26779,7 +26807,7 @@
       },
       "counts_by_stability": {
         "Deprecated": 65,
-        "Experimental": 804,
+        "Experimental": 808,
         "Stable Candidate": 17
       },
       "facade_reexport_count": 0,
@@ -26790,6 +26818,20 @@
           "kind": "module",
           "origin": "direct",
           "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/lib.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::AppendBatchUnsupported",
+          "kind": "struct",
+          "origin": "reexport",
+          "target": "persistence::AppendBatchUnsupported",
           "stability": "Experimental",
           "owner": "runtime-core",
           "boundary": null,
@@ -31446,6 +31488,20 @@
           }
         },
         {
+          "path": "ranvier_runtime::persistence::AppendBatchUnsupported",
+          "kind": "struct",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
           "path": "ranvier_runtime::persistence::apply_operator_batch_to",
           "kind": "function",
           "origin": "direct",
@@ -33308,6 +33364,20 @@
           }
         },
         {
+          "path": "ranvier_runtime::persistence::PersistenceStore::append_batch",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
           "path": "ranvier_runtime::persistence::PersistenceStore::apply_operator_batch",
           "kind": "function",
           "origin": "direct",
@@ -33379,6 +33449,20 @@
         },
         {
           "path": "ranvier_runtime::persistence::PersistenceStore::save_intervention",
+          "kind": "function",
+          "origin": "direct",
+          "target": null,
+          "stability": "Experimental",
+          "owner": "runtime-core",
+          "boundary": null,
+          "deprecated": false,
+          "deprecation": null,
+          "source": {
+            "file": "runtime/src/persistence.rs"
+          }
+        },
+        {
+          "path": "ranvier_runtime::persistence::PersistenceStore::supports_append_batch",
           "kind": "function",
           "origin": "direct",
           "target": null,

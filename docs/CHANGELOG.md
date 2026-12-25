@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`HEAD` (ranvier-http):** a `HEAD` request is answered by the `GET` route of its path, without the body and with the `Content-Length` of the body; health endpoints answer it too. A `HEAD` route of its own still comes first. Until now it was a `404`.
+- **Path values as they arrived (ranvier-http):** `PathParams::raw(name)` is the value before decoding, and `PathParams::decoded(name)` the value with every percent-encoding decoded once, `%2F` included. `get` is unchanged: it leaves a segment with an encoded separator undecoded, so it reads `a%2Fb` for both `a%2Fb` and `a%252Fb`.
+- **Several events in one write (ranvier-runtime):** `PersistenceStore::append_batch` appends events and sets the completion as one unit, and `supports_append_batch` says whether a store has it. The built-in stores do; the defaults are `false` and `AppendBatchUnsupported`, so custom stores compile and are written to as before.
+
+### Changed
+
+- **Breaking — `405` for another method (ranvier-http):** a path that has routes for other methods only is a `405 Method Not Allowed` with an `Allow` header and the `ErrorMessage` extension instead of a `404`. A fallback still answers first; only its `404` is replaced.
+- **Fewer writes per execution (ranvier-runtime):** with a store that has `append_batch`, the entry is stored together with the first effect intent, and the result of the last step together with the terminal event and the completion. An execution of one step takes two commits instead of five. The stored trace is the same, an intent is still acknowledged before its effect starts, and the result of every other step is still stored on its own. Two things are visible: an execution that stops before its first intent is acknowledged leaves no entry, and a lost acknowledgement of the last write is reported as `Unconfirmed { operation: Result }`, no longer as `Terminal` or `Complete`.
+- **PostgreSQL appends (ranvier-runtime):** an append no longer reads the payloads of the trace's earlier events, and takes five round trips instead of eight.
+
+### Fixed
+
+- **`parallel` with a trace store (ranvier-runtime):** the join after the branches was written as a `Result` instead of a `Checkpoint` event. The built-in stores refuse a result without an intent, so an execution whose branches all succeeded was reported as `Unconfirmed { operation: Result }` and its trace stayed open.
+
 ---
 
 ## [0.56.0] — 2026-12-24
