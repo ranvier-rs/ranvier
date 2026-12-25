@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 /// A record of a node that is currently executing.
@@ -78,16 +78,16 @@ impl StallDetector {
     }
 }
 
-static STALL_DETECTOR: OnceLock<Arc<Mutex<StallDetector>>> = OnceLock::new();
+static STALL_DETECTOR: OnceLock<Mutex<StallDetector>> = OnceLock::new();
 
-fn get_stall_detector() -> Arc<Mutex<StallDetector>> {
-    let threshold = std::env::var("RANVIER_INSPECTOR_STALL_THRESHOLD_MS")
-        .ok()
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(30_000);
-    STALL_DETECTOR
-        .get_or_init(|| Arc::new(Mutex::new(StallDetector::new(threshold))))
-        .clone()
+fn get_stall_detector() -> &'static Mutex<StallDetector> {
+    STALL_DETECTOR.get_or_init(|| {
+        let threshold = std::env::var("RANVIER_INSPECTOR_STALL_THRESHOLD_MS")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(30_000);
+        Mutex::new(StallDetector::new(threshold))
+    })
 }
 
 /// Register a node span as active (called from on_enter).

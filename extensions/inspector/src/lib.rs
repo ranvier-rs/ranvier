@@ -1804,8 +1804,14 @@ impl tracing::field::Visit for SpanData {
     }
 
     fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
-        // `%Display` fields arrive here; their Debug impl delegates to Display.
-        self.record_str(field, &format!("{value:?}"));
+        // Most fields of a span are not used here: format only those that are.
+        if matches!(
+            field.name(),
+            "ranvier.node" | "ranvier.circuit" | "ranvier.outcome_kind"
+        ) {
+            // `%Display` fields arrive here; their Debug impl delegates to Display.
+            self.record_str(field, &format!("{value:?}"));
+        }
     }
 }
 

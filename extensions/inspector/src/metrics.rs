@@ -199,11 +199,12 @@ impl MetricsCollector {
 
     /// Record a node execution completion.
     pub fn record_node_exit(&mut self, node_id: &str, duration_ms: u64, is_error: bool) {
-        let bucket = self
-            .buckets
-            .entry(node_id.to_string())
-            .or_insert_with(|| NodeBucket::new(self.window_ms, self.max_samples));
+        if let Some(bucket) = self.buckets.get_mut(node_id) {
+            return bucket.record(duration_ms, is_error);
+        }
+        let mut bucket = NodeBucket::new(self.window_ms, self.max_samples);
         bucket.record(duration_ms, is_error);
+        self.buckets.insert(node_id.to_string(), bucket);
     }
 
     /// Produce a snapshot of all node metrics.
@@ -255,10 +256,12 @@ pub fn get_metrics_registry() -> Arc<Mutex<HashMap<String, MetricsCollector>>> {
 /// Record a node exit in the global metrics registry.
 pub fn record_global_node_exit(circuit: &str, node_id: &str, duration_ms: u64, is_error: bool) {
     if let Ok(mut registry) = get_metrics_registry().lock() {
-        let collector = registry
-            .entry(circuit.to_string())
-            .or_insert_with(|| MetricsCollector::new(circuit, 60_000));
+        if let Some(collector) = registry.get_mut(circuit) {
+            return collector.record_node_exit(node_id, duration_ms, is_error);
+        }
+        let mut collector = MetricsCollector::new(circuit, 60_000);
         collector.record_node_exit(node_id, duration_ms, is_error);
+        registry.insert(circuit.to_string(), collector);
     }
 }
 
