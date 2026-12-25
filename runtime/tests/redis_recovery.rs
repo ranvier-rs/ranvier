@@ -375,7 +375,8 @@ async fn redis_legacy_null_blocks_execution_and_pre_cancelled_cleanup() {
                 .await
                 .unwrap();
             let before = store.load(&trace_id).await.unwrap().unwrap();
-            assert_eq!(before.events[2].payload, Some(serde_json::Value::Null));
+            // JSON has one null: a stored null payload is read as an absent one.
+            assert_eq!(before.events[2].payload, None);
             let key = format!("ranvier:persistence:v2:{trace_id}");
             let before_wire: String = raw.get(&key).await.unwrap();
             let wire: serde_json::Value = serde_json::from_str(&before_wire).unwrap();

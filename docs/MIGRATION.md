@@ -2,6 +2,23 @@
 
 ---
 
+# 0.56 → 0.57
+
+Nothing to change in most applications. The store format does not change; traces written by 0.56 continue, and 0.56 reads
+those written by 0.57. The [CHANGELOG](CHANGELOG.md) is the full list.
+
+- **`405` instead of `404`:** a request whose path has routes for other methods only is answered with `405` and `Allow`.
+  Check tests and clients that expect `404` for a wrong method. A fallback still answers first.
+- **`HEAD`:** answered by the `GET` route. Remove a `HEAD` route that only repeated it.
+- **Path values:** code that compared `PathParams::get` with the raw request path to tell `%2F` from `%252F` can use
+  `raw` or `decoded`.
+- **Reports:** with a built-in store, a lost acknowledgement of an execution's last write is
+  `Unconfirmed { operation: Result }`. Code that matches on `Terminal` or `Complete` should treat it the same way.
+- **Your own `PersistenceStore`:** compiles and is called as before. Implement `append_batch` and return `true` from
+  `supports_append_batch` to get the fewer writes; a store that wraps a built-in one has to forward both.
+
+---
+
 # 0.55 → 0.56
 
 0.56 hands cross-cutting HTTP handling to tower layers and removes what 0.55 announced. Workflows, the journal, the

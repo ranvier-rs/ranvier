@@ -9,11 +9,11 @@ This crate is the facade entry point that re-exports the core, runtime, and HTTP
 ## Install
 
 ```bash
-cargo add ranvier@0.56.0
+cargo add ranvier@0.57.0
 cargo add tokio@1 --features macros,rt-multi-thread
 ```
 
-## Quick Start (crates.io 0.56.0)
+## Quick Start (crates.io 0.57.0)
 
 ```rust
 use ranvier::prelude::*;
@@ -47,13 +47,13 @@ Default features include the HTTP ingress (`http`), with `ranvier::guard`.
 To slim down dependencies:
 
 ```toml
-ranvier = { version = "0.56.0", default-features = false }
+ranvier = { version = "0.57.0", default-features = false }
 ```
 
 You can enable features explicitly:
 
 ```toml
-ranvier = { version = "0.56.0", features = ["http", "streaming"] }
+ranvier = { version = "0.57.0", features = ["http", "streaming"] }
 ```
 
 Since 0.52 the facade re-exports `#[transition]` and `#[streaming_transition]`
@@ -61,7 +61,7 @@ through `ranvier::prelude::*` and has a `schema` feature, so macro schema
 metadata needs no direct Ranvier subcrate dependency:
 
 ```toml
-ranvier = { version = "0.56.0", features = ["http", "schema"] }
+ranvier = { version = "0.57.0", features = ["http", "schema"] }
 ```
 
 ```rust

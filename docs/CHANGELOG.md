@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.57.0] — 2026-12-25
+
 ### Added
 
 - **`HEAD` (ranvier-http):** a `HEAD` request is answered by the `GET` route of its path, without the body and with the `Content-Length` of the body; health endpoints answer it too. A `HEAD` route of its own still comes first. Until now it was a `404`.
