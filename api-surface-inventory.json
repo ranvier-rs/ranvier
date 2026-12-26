@@ -23,7 +23,7 @@
     "http/Cargo.toml": "8d2767c80c4cad72b877f57c1f30684308eef9bc62d4cdc594c058f13fb0c313",
     "kit/Cargo.toml": "2d271ac34b433dda20a5158ff8c4aa05d0c4f9b680b419155a8ae094d929218a",
     "macros/Cargo.toml": "a579fd78e794f2dc210f1ab67887d59c46273decab6ec291b992bb3fd8815fbd",
-    "runtime/Cargo.toml": "42223af4dfc4e477ca61c0b5187c240d2ed629645f94a14be5fbee895bead00b",
+    "runtime/Cargo.toml": "cd28d48e3b508650216e8dd75c58adaacb9c69c003ed2d6c8fc55bafa4bcaf02",
     "testing/Cargo.toml": "cf33cc5513229e5382c61c298294c7e9885356199e3cf1043057c3d0558e910b"
   },
   "product_crate_count": 11,
