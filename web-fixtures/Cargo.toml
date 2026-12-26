@@ -4,7 +4,7 @@ version = "0.0.0"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
-description = "Compiles the error-type code blocks published on ranvier.dev and the VSCode snippets"
+description = "Compiles the error-type code blocks published on ranvier.studio and the VSCode snippets"
 
 [dev-dependencies]
 ranvier-core = { workspace = true }

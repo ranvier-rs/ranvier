@@ -273,9 +273,9 @@ function verifyPortfolio(manifest) {
     if (["canonical", "supported"].includes(entry.supportTier)) {
       if (
         typeof entry.manualLink !== "string" ||
-        !/^https:\/\/ranvier\.dev\/docs\//.test(entry.manualLink)
+        !/^https:\/\/ranvier\.studio\/docs\//.test(entry.manualLink)
       ) {
-        errors.push(`${entry.id}: ${entry.supportTier} examples require a ranvier.dev manualLink`);
+        errors.push(`${entry.id}: ${entry.supportTier} examples require a ranvier.studio manualLink`);
       }
       if (
         entry.manualLink?.includes("/docs/examples-interactive#") &&

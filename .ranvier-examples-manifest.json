@@ -110,7 +110,7 @@
       "supportTier": "canonical",
       "owner": "runtime-core",
       "ciGate": "developer",
-      "manualLink": "https://ranvier.dev/docs/hello-world",
+      "manualLink": "https://ranvier.studio/docs/hello-world",
       "supportRationale": "First-run native HTTP and Axon baseline."
     },
     {
@@ -127,7 +127,7 @@
       "supportTier": "canonical",
       "owner": "runtime-core",
       "ciGate": "developer",
-      "manualLink": "https://ranvier.dev/docs/examples-interactive#example-basic-schematic",
+      "manualLink": "https://ranvier.studio/docs/examples-interactive#example-basic-schematic",
       "supportRationale": "First-run Schematic export and runtime baseline."
     },
     {
@@ -142,7 +142,7 @@
       "supportTier": "supported",
       "owner": "runtime-core",
       "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/tutorial-payment-pipeline",
+      "manualLink": "https://ranvier.studio/docs/tutorial-payment-pipeline",
       "supportRationale": "Official multi-step business decision workflow."
     },
     {
@@ -191,7 +191,7 @@
       "supportTier": "canonical",
       "owner": "runtime-core",
       "ciGate": "developer",
-      "manualLink": "https://ranvier.dev/docs/examples-interactive#example-outcome-variants",
+      "manualLink": "https://ranvier.studio/docs/examples-interactive#example-outcome-variants",
       "supportRationale": "First-run Outcome control-flow baseline."
     },
     {
@@ -208,7 +208,7 @@
       "supportTier": "supported",
       "owner": "data-integrations",
       "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/persistence-ops-runbook",
+      "manualLink": "https://ranvier.studio/docs/persistence-ops-runbook",
       "supportRationale": "Maintained production persistence configuration path."
     },
     {
@@ -256,7 +256,7 @@
       "supportTier": "supported",
       "owner": "testing-tooling",
       "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/examples-interactive#example-testing-patterns",
+      "manualLink": "https://ranvier.studio/docs/examples-interactive#example-testing-patterns",
       "supportRationale": "Maintained Axon and transition testing contract."
     },
     {
@@ -271,7 +271,7 @@
       "supportTier": "supported",
       "owner": "runtime-resilience",
       "ciGate": "release",
-      "manualLink": "https://ranvier.dev/docs/examples-interactive#example-retry-dlq",
+      "manualLink": "https://ranvier.studio/docs/examples-interactive#example-retry-dlq",
       "supportRationale": "Maintained retry and dead-letter failure-path contract."
     },
     {
