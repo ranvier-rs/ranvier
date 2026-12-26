@@ -26,7 +26,8 @@ tokio = { workspace = true, features = ["sync", "time"] }
 uuid = { workspace = true }
 futures-core = { workspace = true }
 futures-util = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
+# `rc`: `Axon::schematic` is an `Arc<Schematic>` and is serialized like the value.
+serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
 sqlx = { workspace = true, optional = true }
