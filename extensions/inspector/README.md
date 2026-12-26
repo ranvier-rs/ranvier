@@ -1,6 +1,6 @@
 # Ranvier Inspector (`ranvier-inspector`)
 
-HTTP endpoint for operating Ranvier workflows: list the ones that stopped, see why, and act on them with approval.
+HTTP endpoint for handling stopped Ranvier workflows: list them, see why they stopped, and act on them with approval.
 It also serves the circuit's structure, metrics, stalled nodes, dead letters, stored traces and data lineage.
 
 ## Features

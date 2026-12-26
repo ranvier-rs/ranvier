@@ -2,7 +2,7 @@
 
 Ranvier is a Rust library for writing multi-step business workflows as chains of typed steps,
 journaling their execution, and — when a workflow stops — judging how far it got and acting on it
-safely. Its thin HTTP ingress can serve one whole backend.
+safely. Its thin HTTP ingress can serve an entire backend.
 
 This crate is the facade entry point that re-exports the core, runtime, and HTTP ingress layers.
 
@@ -89,8 +89,8 @@ for your own input types). The `tests/compile/facade-only` and
 | T1 | `ranvier-inspector` | Operations server: open workflows, diagnosis, actions, approvals |
 | T2 | `ranvier-runtime` | Async Axon execution engine |
 | T3 | `ranvier-http` | HTTP ingress on hyper, with tower layers |
-| T4 | `ranvier-openapi` | OpenAPI spec generation |
 | T3 | `ranvier-observe` | OTLP export and workflow signals (feature `otlp`) |
+| T4 | `ranvier-openapi` | OpenAPI spec generation |
 | T4 | `ranvier-test` | Axon and transition test support (deprecated in 0.53) |
 | T5 | `ranvier` | Facade crate (this crate) |
 

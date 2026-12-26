@@ -4,6 +4,22 @@ OpenTelemetry (OTLP) export for Ranvier, with the workflow signals that a
 general tracing tool cannot derive from spans. Everything is behind the `otlp`
 feature; the facade exposes it as `ranvier::observe` with `features = ["otlp"]`.
 
+## Install
+
+Through the facade, as `ranvier::observe`:
+
+```bash
+cargo add ranvier --features otlp
+```
+
+Or the crate alone:
+
+```bash
+cargo add ranvier-observe --features otlp
+```
+
+## Key Components
+
 - `otlp`: OTLP trace and metric pipelines (gRPC or HTTP/protobuf), sampling,
   remote-parent attachment, and shutdown that reports which signal failed.
 - `workflow::OtelTraceContext`: put `TraceContextHandle::new(OtelTraceContext)`
@@ -27,3 +43,7 @@ never exported as attributes.
 A process that dies during a run exports no span for that run. Workflows left
 open by a crash are found through the persisted trace (the Inspector's open
 workflow list and diagnosis), not through spans.
+
+## MSRV
+
+- Rust `1.93.0` or newer (Edition 2024).

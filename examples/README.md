@@ -1,6 +1,6 @@
 # Ranvier Examples
 
-**Updated:** 2026-12-25
+**Updated:** 2026-12-26
 **Workspace:** v0.57.0 release — 11 crates, hyper 1 and tower
 **Purpose:** Keep examples aligned with the direction of the library (typed, journaled business workflows):
 1. Axon execution is explicit.
@@ -10,7 +10,6 @@
 > **Security Notice:** These examples are for **educational purposes only**.
 > Before deploying to production, review the [Security Guide](../SECURITY.md)
 > and ensure all secrets are loaded from environment variables, not hardcoded.
-> Authentication examples require: `JWT_SECRET=your-secret-here cargo run`
 
 **Inventory:** 11 published examples + 1 experimental example = 12 workspace example packages. Reduced from 75 in the 0.53 example reduction (section 2).
 
@@ -84,8 +83,7 @@ node scripts/tiered_example_gate.mjs --lane lab --phase all
 
 The 0.53 release reduces the examples to the paths the project maintains:
 durable multi-step workflows, the way they run inside a web server, and the
-OTLP operations layer (docs/00_roadmap/FOCUS_ROADMAP_2027.md in the docs
-repository). 63 examples were removed, including every HTTP feature demo,
+OTLP operations layer. 63 examples were removed, including every HTTP feature demo,
 auth, guard, OpenAPI, ecosystem (Diesel, SeaORM, sqlx, Redis, NATS,
 Meilisearch), GraphQL, gRPC, background jobs, distributed lock, LLM, the
 reference applications (`reference-todo-api`, `reference-ecommerce-order`,
@@ -94,29 +92,11 @@ experimental examples.
 
 They remain in the history: `git checkout 13e6cbc372a2108f032525cba8596f189cff96f2 -- examples/<name>`
 restores one (the last commit that contained all of them is `13e6cbc372a2108f032525cba8596f189cff96f2`).
+Examples removed in earlier releases are in the history as well.
 
 ---
 
-## 3. Removed in v0.21.0
-
-The following examples were removed because the crates they depended on were
-consolidated or removed (23 → 10 crate consolidation):
-
-- ~~`auth-jwt-role-demo`~~ → **restored in v0.27** using `ranvier_core::iam` + `Axon::with_iam()`
-- ~~`guard-demo`~~ → restored in v0.27, removed again in v0.53
-- `observe-http-demo` → use `otel-concept` or `otel-ops-demo` with external OTEL crates
-- `otel-demo` → replaced by `otel-concept`
-- ~~`graphql-service-demo`~~ → **restored in v0.27** as `graphql-async-graphql-demo`
-- ~~`grpc-service-demo`~~ → **restored in v0.27** as `grpc-tonic-demo`
-- ~~`db-example`~~ → **covered by** `ecosystem-diesel-demo`, `ecosystem-seaorm-demo`, `db-sqlx-demo`
-- ~~`cluster-demo`~~ → **restored in v0.27** as `distributed-lock-demo`
-- `status-demo` → implement as Transition node
-- ~~`job-scheduler-demo`~~ → **restored in v0.27** as `background-jobs-demo`
-- `session-demo` → use `session-pattern` for Transition-based sessions
-
----
-
-## 4. Alignment Notes
+## 3. Alignment Notes
 
 1. When docs and code diverge, prefer Canonical examples first.
 2. Archive examples should not be used as public API or architecture references
