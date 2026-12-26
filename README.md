@@ -4,29 +4,18 @@
 
 Ranvier is a Rust library for writing multi-step business workflows as chains of typed steps,
 journaling their execution, and — when a workflow stops — judging how far it got and acting on it
-safely. Its thin HTTP ingress can serve one whole backend.
+safely. Its thin HTTP ingress can serve an entire backend.
 
 ---
 
-> Ranvier is a single-maintainer project. Security response is best-effort; see [SECURITY.md](docs/SECURITY.md).
+> Ranvier is a single-maintainer project. Security response is best-effort; see the [Security Policy](docs/SECURITY.md).
 
 **Current workspace: v0.57.0 release** — latest published: v0.57.0, 11 crates on [crates.io](https://crates.io/crates/ranvier)
 
 - **v0.57**: a continued trace no longer repeats recorded steps behind a compensated step, a `branch` marker or a `parallel` section, and a later fault undoes the steps of earlier runs too; fewer writes per recorded execution (a one-step workflow takes two commits instead of five; `PersistenceStore::append_batch`); `HEAD` and `405` with `Allow` in `ranvier-http`; path values before decoding; an execution with `parallel` and a trace store is recorded to its end.
 - **v0.56**: `ranvier-http` takes tower layers and a fallback service; the Inspector runs on hyper and tower; an Axon with a store records its own executions; `Outcome::effect_unknown()`; cookie credentials. What tower does better is gone (see [What 0.56 removed](#what-056-removed)).
-- **v0.55**: shared approval stores for operator actions (PostgreSQL, Redis); `chrono` replaced by `time`; dependency majors (`redis` 1.x, `validator` 0.21).
-- **v0.54**: operator actions — the persistence runbook's reconciliation procedures as atomic, revision-bound actions with dry run and second-person approval (Inspector, `ranvier ops act`, MCP `request_action`); per-principal Inspector credentials, with the shared token refused in production; workflow version separate from the Schematic format and stable node ids.
-- **v0.53**: an operations layer for durable workflows — OTLP workflow signals (resume links, unconfirmed-effect and open-workflow metrics), the open-workflow list and read-only diagnosis (Inspector endpoints, `ranvier ops` with an MCP server), and `ranvier-observe` published; a smaller surface (12 examples, 24 guides, 3 CLI templates; `ranvier-test`, `ranvier-compliance` and the experimental modules deprecated).
-- **v0.52**: durable execution with a versioned store format, typed resume from stored checkpoints, revision-bound interventions, Schematic 2.0 source metadata, and the Inspector state query and authenticated relay (see [CHANGELOG](docs/CHANGELOG.md))
-- **v0.51**: production readiness hardening, runtime failure semantics, release gates, example/auth reference alignment, and the v0.50 validation surface
-- **v0.50 candidate**: opt-in DTO validation for typed JSON ingress, `ValidatedJson<T>`, validated route helpers, and OpenAPI/Orval/Zod constraint guidance
-- **v0.44**: route/guard introspection, guard-aware OpenAPI metadata, canonical WS/SSE reference apps, static asset boundary defer-by-evidence
-- **v0.43**: `Bus::get_cloned()`, `BusHttpExt`, `json_outcome()`, `get_json_out`/`post_typed_json_out`, `Json<T>` IntoResponse
-- **v0.42**: `try_outcome!` macro, `Outcome::from_result`/`and_then`/`map_fault`, `CorsGuard::permissive()`, `post_json`
-- **v0.41**: Inspector Lineage + Merkle Audit
-- **v0.40**: CI/coverage workflows
-- **v0.39**: Panic safety, Inspector auth, `RateLimitGuard` TTL
-- **v0.38**: `#[streaming_transition]` macro, `StreamingAxon`, CLI pattern templates
+
+Older lines: [Earlier releases](#earlier-releases) below and the [CHANGELOG](docs/CHANGELOG.md).
 
 ---
 
@@ -221,6 +210,24 @@ Read the full philosophy: [PHILOSOPHY.md](docs/PHILOSOPHY.md)
 11. `extensions/observe/` — OTLP traces and metrics adapter (`ranvier::observe` with the `otlp` feature)
 
 `examples/` holds the 12 maintained examples.
+
+---
+
+## Earlier releases
+
+- **v0.55**: shared approval stores for operator actions (PostgreSQL, Redis); `chrono` replaced by `time`; dependency majors (`redis` 1.x, `validator` 0.21).
+- **v0.54**: operator actions — the persistence runbook's reconciliation procedures as atomic, revision-bound actions with dry run and second-person approval (Inspector, `ranvier ops act`, MCP `request_action`); per-principal Inspector credentials, with the shared token refused in production; workflow version separate from the Schematic format and stable node ids.
+- **v0.53**: an operations layer for durable workflows — OTLP workflow signals (resume links, unconfirmed-effect and open-workflow metrics), the open-workflow list and read-only diagnosis (Inspector endpoints, `ranvier ops` with an MCP server), and `ranvier-observe` published; a smaller surface (12 examples, 24 guides, 3 CLI templates; `ranvier-test`, `ranvier-compliance` and the experimental modules deprecated).
+- **v0.52**: durable execution with a versioned store format, typed resume from stored checkpoints, revision-bound interventions, Schematic 2.0 source metadata, and the Inspector state query and authenticated relay (see [CHANGELOG](docs/CHANGELOG.md))
+- **v0.51**: production readiness hardening, runtime failure semantics, release gates, example/auth reference alignment, and the v0.50 validation surface
+- **v0.50 candidate**: opt-in DTO validation for typed JSON ingress, `ValidatedJson<T>`, validated route helpers, and OpenAPI/Orval/Zod constraint guidance
+- **v0.44**: route/guard introspection, guard-aware OpenAPI metadata, canonical WS/SSE reference apps, static asset boundary defer-by-evidence
+- **v0.43**: `Bus::get_cloned()`, `BusHttpExt`, `json_outcome()`, `get_json_out`/`post_typed_json_out`, `Json<T>` IntoResponse
+- **v0.42**: `try_outcome!` macro, `Outcome::from_result`/`and_then`/`map_fault`, `CorsGuard::permissive()`, `post_json`
+- **v0.41**: Inspector Lineage + Merkle Audit
+- **v0.40**: CI/coverage workflows
+- **v0.39**: Panic safety, Inspector auth, `RateLimitGuard` TTL
+- **v0.38**: `#[streaming_transition]` macro, `StreamingAxon`, CLI pattern templates
 
 ---
 

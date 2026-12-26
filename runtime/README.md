@@ -72,10 +72,9 @@ let pipeline = Axon::<Input, Input, String>::new("OrderPipeline")
 | `PostgresPersistenceStore` | `persistence-postgres` | durable production storage |
 | `RedisPersistenceStore` | `persistence-redis` | ephemeral/fast checkpoints |
 
-```toml
+```bash
 # Enable PostgreSQL persistence
-[dependencies]
-ranvier-runtime = { version = "0.32", features = ["persistence-postgres"] }
+cargo add ranvier-runtime --features persistence-postgres
 ```
 
 <!-- docs-snippet
