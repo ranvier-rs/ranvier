@@ -20,7 +20,7 @@ We take security issues seriously. If you discover a security vulnerability in R
 ### How to Report
 
 1. **DO NOT** open a public GitHub issue for security vulnerabilities.
-2. Email **security@ranvier.studio** with:
+2. Email **contact@cellaxon.com** with:
    - A description of the vulnerability
    - Steps to reproduce
    - Potential impact assessment

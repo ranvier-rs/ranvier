@@ -243,7 +243,7 @@ For custom error formatting, use `outcome_to_response_with_error()` or implement
 If you discover a security vulnerability in Ranvier:
 
 1. **Do not** open a public GitHub issue.
-2. Email **security@cellaxon.com** with:
+2. Email **contact@cellaxon.com** with:
    - Description of the vulnerability
    - Steps to reproduce
    - Affected versions
