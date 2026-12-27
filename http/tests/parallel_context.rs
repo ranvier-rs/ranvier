@@ -57,7 +57,7 @@ impl Transition<(), ()> for AdapterContextProbe {
 #[derive(Clone)]
 struct FanInProbe;
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
 struct ContextProof {
     identity: String,
     request_id: String,

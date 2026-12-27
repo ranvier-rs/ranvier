@@ -89,7 +89,7 @@ for your own input types). The `tests/compile/facade-only` and
 | T2 | `ranvier-runtime` | Async Axon execution engine |
 | T3 | `ranvier-http` | HTTP ingress on hyper, with tower layers |
 | T3 | `ranvier-observe` | OTLP export and workflow signals (feature `otlp`) |
-| T4 | `ranvier-openapi` | OpenAPI spec generation (removed in 0.59) |
+| T4 | `ranvier-openapi` | OpenAPI 3.1 document from the routes |
 | T5 | `ranvier` | Facade crate (this crate) |
 
 13 wrapper crates were removed in v0.28.0. Use external libraries directly

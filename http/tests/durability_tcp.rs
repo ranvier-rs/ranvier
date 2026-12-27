@@ -161,7 +161,12 @@ async fn request_with_store<T>(
     store: Option<Arc<Store>>,
 ) -> (http::StatusCode, serde_json::Value)
 where
-    T: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
+    T: Send
+        + Sync
+        + serde::Serialize
+        + serde::de::DeserializeOwned
+        + schemars::JsonSchema
+        + 'static,
 {
     let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = probe.local_addr().unwrap();
@@ -412,7 +417,7 @@ async fn fully_acknowledged_execution_keeps_normal_json_success() {
     assert_eq!(store.completions.load(Ordering::SeqCst), 1);
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, schemars::JsonSchema)]
 struct BrokenOutput;
 
 #[tokio::test]

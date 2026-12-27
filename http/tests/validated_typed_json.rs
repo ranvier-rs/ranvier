@@ -27,7 +27,7 @@ struct CreateUserInput {
     email: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 struct CreateUserOutput {
     accepted_username: String,
 }
@@ -328,4 +328,21 @@ fn validated_json_out_route_descriptor_keeps_request_schema_constraints() {
     assert_eq!(username["minLength"], json!(3));
     assert_eq!(username["maxLength"], json!(12));
     assert_eq!(username["pattern"], json!("^[a-z][a-z0-9_]+$"));
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema, Validate)]
+struct OnlyValidated {
+    #[validate(length(min = 3, max = 12))]
+    code: String,
+    #[validate(range(min = 1, max = 9))]
+    count: u32,
+}
+
+/// The limits of `#[validate]` do not have to be repeated for the schema.
+#[test]
+fn validation_limits_are_part_of_the_schema() {
+    let schema = ranvier_http::TypeSchema::read::<OnlyValidated>().schema;
+    assert_eq!(schema["properties"]["code"]["minLength"], json!(3));
+    assert_eq!(schema["properties"]["code"]["maxLength"], json!(12));
+    assert_eq!(schema["properties"]["count"]["maximum"], json!(9));
 }

@@ -71,6 +71,36 @@ Ranvier::http::<AppState>()
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
+use ranvier_http::prelude::*;
+use schemars::JsonSchema;
+use serde::Deserialize;
+fn _example(find_order: ranvier_runtime::Axon<(), String, String>) {
+#[derive(Deserialize, JsonSchema)]
+struct OrderPath {
+    id: u32,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct OrderQuery {
+    #[serde(default)]
+    with_items: bool,
+}
+
+let ingress = Ranvier::http::<()>().get_json_out(
+    RouteSpec::new("/orders/:id")
+        .path_params::<OrderPath>()
+        .query::<OrderQuery>()
+        .summary("One order"),
+    find_order,
+);
+let _ = ingress;
+}
+}
+
+// ranvier/http/README.md block 04
+#[rustfmt::skip]
+mod b04 {
+#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn _example() {
 use ranvier_http::prelude::*;
 use ranvier_http::{Body, Json};
@@ -88,9 +118,9 @@ let _ = ingress;
 }
 }
 
-// ranvier/http/README.md block 04
+// ranvier/http/README.md block 05
 #[rustfmt::skip]
-mod b04 {
+mod b05 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {
 use http::StatusCode;
@@ -115,9 +145,9 @@ let _ = ingress;
 }
 }
 
-// ranvier/http/README.md block 05
+// ranvier/http/README.md block 06
 #[rustfmt::skip]
-mod b05 {
+mod b06 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_http::prelude::*;
 fn _example(status_circuit: ranvier_runtime::Axon<(), String, String>) {

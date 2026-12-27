@@ -7,7 +7,7 @@ homepage.workspace = true
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "OpenAPI generation helpers for Ranvier HTTP ingress"
+description = "OpenAPI 3.1 documents from the routes of a Ranvier HTTP ingress"
 
 [dependencies]
 ranvier-http = { workspace = true }
@@ -16,11 +16,11 @@ http = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 schemars = { version = "1.2.0", features = ["derive"] }
-tracing = { workspace = true }
 
 [dev-dependencies]
 async-trait = { workspace = true }
 ranvier-runtime = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true

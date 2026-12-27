@@ -1,29 +1,40 @@
 # Ranvier OpenAPI (`ranvier-openapi`)
 
-> **Deprecated from 0.58.** The crate and the facade's `openapi` feature are
-> removed in the next minor release. Keep the OpenAPI document next to the code,
-> or generate it with a dedicated crate such as `utoipa`.
+Builds an OpenAPI 3.1 document from the routes of a `ranvier-http` ingress. From that document, the usual tools make
+the TypeScript types and Zod schemas of the frontend, so a Rust type is written once.
 
-OpenAPI 3.0 generation helpers for `ranvier-http`.
+```text
+Rust types and routes -> openapi.json (committed) -> TypeScript types, Zod schemas, client functions
+```
 
-## Key Components
+The document says only what the routes themselves say. There is no second place to describe an operation, so the
+document cannot drift from the code.
 
-| Component | Purpose |
+| Part of the document | Comes from |
 |---|---|
-| `OpenApiGenerator::from_ingress()` | Builds an OpenAPI document from `HttpIngress::route_descriptors()` |
-| `OpenApiDocument` | Serializable OpenAPI 3.0 spec |
-| `swagger_ui_html()` | Generates Swagger UI HTML for embedded docs |
+| method, path | the route |
+| request body | `post_typed*`, `put_typed*`, `patch_typed*`, `*_validated_json_out`, `post_sse_typed` |
+| `200` response | `*_json_out` |
+| query, path parameters | `RouteSpec::query::<T>()`, `RouteSpec::path_params::<T>()`; the request is decoded with the same type |
+| security | the guards of the route, with the schemes defined on the generator |
+| operation id | method and path, or `RouteSpec::id` |
+| summary, description, tags, other responses | `RouteSpec` |
 
 ## Usage
 
 <!-- docs-snippet
 #[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct User { id: u32 }
+#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 struct CreateUser { name: String }
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+struct ListUsers { role: Option<String> }
 fn _example(
-    get_user: ranvier_runtime::Axon<(), String, String>,
-    create_user: ranvier_runtime::Axon<CreateUser, String, String>,
-) {
+    list_users: ranvier_runtime::Axon<(), Vec<User>, String>,
+    create_user: ranvier_runtime::Axon<CreateUser, User, String>,
+) -> Result<(), Box<dyn std::error::Error>> {
 @@block@@
+    Ok(())
 }
 -->
 
@@ -33,73 +44,91 @@ use ranvier_http::prelude::*;
 use ranvier_openapi::prelude::*;
 
 let ingress = Ranvier::http::<()>()
-    .get("/users/:id", get_user)
-    .post_typed("/users", create_user)
-    .health_endpoint("/healthz");
+    .get_json_out(
+        RouteSpec::new("/users").query::<ListUsers>().id("listUsers"),
+        list_users,
+    )
+    .post_typed_json_out("/users", create_user);
 
-let openapi = OpenApiGenerator::from_ingress(&ingress)
+let document = OpenApiGenerator::from_ingress(&ingress)
     .title("Users API")
-    .version("0.1.0")
-    .with_bearer_auth()
-    .with_problem_detail_errors()
-    .summary(http::Method::GET, "/users/:id", "Get a user by id")
-    .build_json();
+    .version("1.0.0")
+    .with_framework_errors()
+    .build()?;
+document.write_file("openapi.json")?;
 ```
 
-## Automatic Inference Boundary
+[`examples/users_api.rs`](examples/users_api.rs) is a complete API with its document next to it.
 
-`ranvier-openapi` can infer the following directly from ingress descriptors:
+## Keep the file current
 
-- HTTP method and normalized path
-- path parameters
-- typed request body schema from `post_typed` / `put_typed` / `patch_typed`
-  and the opt-in validated JSON-out variants
-- health/readiness/liveness routes exported by `HttpIngress`
-- the security requirement of a route whose `AuthGuard` names a scheme the document defines: `with_bearer_auth()`
-  (`bearerAuth`), `with_cookie_auth("ACCESS")` (`cookieAuth`) or `with_security_scheme(name, scheme)`
+Commit the document and compare it in a test. A change of the API then shows up in review, and a frontend is never
+generated from an old contract. `check_file` names the places that differ and ignores formatting and line ends.
 
-`ranvier-openapi` does **not** infer the following automatically:
-
-- domain-specific error mappings that live outside OpenAPI-bearing examples
-- transition output schemas unless the caller patches them
-- security requirements for routes that do not expose explicit guard metadata
-- the scheme of an API key or custom `AuthGuard`, or of one that accepts both a header and a cookie: name it with
-  `AuthGuard::with_security_scheme(name)` and define it with `with_security_scheme(name, scheme)`
-- arbitrary response headers or policy behavior outside the descriptor surface
-
-Use manual patches such as `summary()`, `json_request_schema()`,
-`json_response_schema()`, `with_bearer_auth()`, and
-`with_problem_detail_errors()` when the runtime surface needs more explicit
-documentation than the ingress descriptors alone can provide.
-
-## DTO Constraints, Orval, and Zod
-
-Validated JSON routes in `ranvier-http` use `validator::Validate` at runtime and
-still expose the same `schemars::JsonSchema` request body metadata through
-`route_descriptors()`. A practical DTO pattern is:
+<!-- docs-snippet
+fn document() -> ranvier_openapi::OpenApiDocument { unimplemented!() }
+@@block@@
+-->
 
 ```rust
-#[derive(serde::Deserialize, serde::Serialize, schemars::JsonSchema, validator::Validate)]
-struct CreateUser {
-    #[validate(length(min = 3, max = 32))]
-    #[schemars(length(min = 3, max = 32), regex(pattern = "^[a-z][a-z0-9_]+$"))]
-    username: String,
-
-    #[validate(email)]
-    #[schemars(email)]
-    email: String,
+#[test]
+fn openapi_file_is_current() {
+    let document = document();
+    if std::env::var_os("UPDATE_OPENAPI").is_some() {
+        document.write_file("openapi.json").unwrap();
+    }
+    document.check_file("openapi.json").unwrap();
 }
 ```
 
-The generated OpenAPI schema is the contract surface for frontend generators
-such as Orval or Zod. Ranvier does not own those generated frontend artifacts.
-When a validator is custom, cross-field, or otherwise not representable in JSON
-Schema, treat it as server-enforced behavior and document the limit explicitly
-for clients.
+## Generate the frontend
 
-## Examples
+Any OpenAPI 3.1 generator works. These two are known to:
 
-- No maintained example covers this crate since the 0.53 example reduction; see the crate documentation.
+| Tool | Gives |
+|---|---|
+| [`orval`](https://orval.dev) 8 | types, one function per operation, Zod schemas (`client: 'zod'`) |
+| [`openapi-typescript`](https://openapi-ts.dev) 7 | types only |
+
+```js
+// orval.config.mjs
+export default {
+  api: { input: './openapi.json', output: { target: 'src/api/client.ts', client: 'fetch' } },
+  zod: { input: './openapi.json', output: { target: 'src/api/zod.ts', client: 'zod' } },
+}
+```
+
+In CI, run the Rust test above, generate, and fail if `git diff --exit-code` finds a change; then run the type check of
+the frontend. Code that no longer fits the API fails there.
+
+JavaScript without TypeScript gets the most from the Zod schemas, which check real answers at run time. Orval writes
+the inner levels of a recursive type as `unknown` there; its TypeScript types are complete.
+
+## What is an error
+
+`build()` fails instead of writing a document that would mislead a client, and lists everything it found:
+
+- **Two types with one name.** Name them with `#[schemars(rename = "...")]`. The name of a generic type does not have
+  its parameters unless it asks for them: `#[schemars(rename = "{T}Page")]`.
+- **Operations a client cannot tell apart:** a repeated operation id or route, or paths that differ only in the names
+  of their parameters.
+- **A path type that does not name the parameters of its path,** or a query type with a field that is not a primitive,
+  an enum or a list of them.
+- **A guard that names a security scheme the document does not define.** `with_bearer_auth()`, `with_cookie_auth(name)`
+  and `with_security_scheme(name, scheme)` define them.
+
+## What the types look like
+
+- A type can differ between requests and responses: a field with a serde default, or an `Option`, may be left out of a
+  request but is always in a response. Such a type is `User` in responses and `UserInput` in requests.
+- Limits come from `#[schemars(length(min = 2))]` and the like, and from `#[validate(...)]` attributes of the same
+  form. A check that JSON Schema cannot express stays on the server.
+- JavaScript reads integers above 2^53 inexactly. Send a large `i64` or `u64` as a string.
+- Types of other crates need the matching `schemars` feature (`uuid1`, `chrono04`, `rust_decimal1`), or
+  `#[schemars(with = "String")]` on the field.
+- `get`, `post` and the other routes with an `IntoResponse` output do not know their body. Use `*_json_out`, or declare
+  it with `RouteSpec::response`.
+- Health endpoints, system routes and routes marked `RouteSpec::internal()` are left out.
 
 ## MSRV
 

@@ -45,7 +45,7 @@ subtle = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 schemars = { workspace = true }
-serde_urlencoded = "0.7"
+serde_html_form = "0.4"
 validator = { version = "0.21", features = ["derive"], optional = true }
 async-stream = "0.3.6"
 rustls = { version = "0.23", optional = true }

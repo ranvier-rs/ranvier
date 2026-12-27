@@ -280,7 +280,7 @@ ranvier-runtime       Axon execution engine
         ├── session       Cookie sessions
         ├── db            Database adapters (PgNode, TxPgNode)
         ├── observe       OTLP tracing, metrics, DLQ
-        ├── openapi       OpenAPI 3.0 generation
+        ├── openapi       OpenAPI 3.1 document from the routes
         ├── synapse       TypeScript client generation
         ├── audit         Tamper-evident audit logs
         ├── inspector     Runtime introspection

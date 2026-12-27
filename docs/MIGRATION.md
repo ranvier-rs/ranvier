@@ -2,6 +2,36 @@
 
 ---
 
+# 0.58 → 0.59
+
+The removal of `ranvier-openapi`, announced in 0.58, does not happen. The crate is designed anew.
+
+**Outputs of `*_json_out` routes need `JsonSchema`.** Add `schemars::JsonSchema` to the derives of the type and of the
+types inside it. Types of other crates have a `schemars` feature (`uuid1`, `chrono04`, `rust_decimal1`); otherwise name a
+type that looks the same in JSON: `#[schemars(with = "String")]`.
+
+**`ranvier-openapi`:**
+
+| 0.58 | 0.59 |
+|---|---|
+| `.summary(method, path, text)` | `RouteSpec::new(path).summary(text)` where the route is registered |
+| `.json_response_schema::<T>(method, path)` | register the route with `*_json_out`, or `RouteSpec::responds::<T>(status, text)` |
+| `.json_request_schema::<T>(method, path)` | register the route with `post_typed` and the like |
+| `.build()` | `.build()?` |
+| `.build_json()`, `.build_pretty_json()` | `.build()?.into_value()`, `.build()?.to_json()` |
+| `.with_problem_detail_errors()` for errors of the framework | `.with_framework_errors()`; the framework answers `{"error": "..."}` |
+| `swagger_ui_html(url, title)` | open the document in an editor or viewer, or serve a page of your own with a fixed version of the viewer |
+| `x-ranvier` | `ingress.route_descriptors()` |
+
+Operation ids changed (`get_users__id` is now `getUsersById`), so the function names of a generated client do too. Set
+the old ones with `RouteSpec::id` to keep them.
+
+**`HttpRouteDescriptor`:** `route.body_schema` is `route.body_schema()`.
+
+**Query strings:** a repeated key now fills a `Vec` in `Query<T>`; before, it was an error.
+
+---
+
 # 0.57 → 0.58
 
 0.58 removes what 0.53 announced, earlier than the 90 days the notice gave. The store format does not change; traces
@@ -33,7 +63,7 @@ the last run instead.
 `axon.schematic().clone()` for the value and `Arc::make_mut(&mut axon.schematic)` to change it. Check
 `bus.insert(axon.schematic)`: it still compiles, but inserts the `Arc`.
 
-`ranvier-openapi` and the facade's `openapi` feature are announced for removal in 0.59.
+The notice that 0.59 removes `ranvier-openapi` was withdrawn on 2026-12-28; see 0.58 → 0.59.
 
 ---
 

@@ -362,20 +362,20 @@ where
     serde_json::from_slice(bytes).map_err(|error| ExtractError::InvalidJson(error.to_string()))
 }
 
-fn parse_query_str<T>(query: &str) -> Result<T, ExtractError>
+pub(crate) fn parse_query_str<T>(query: &str) -> Result<T, ExtractError>
 where
     T: DeserializeOwned,
 {
-    serde_urlencoded::from_str(query).map_err(|error| ExtractError::InvalidQuery(error.to_string()))
+    serde_html_form::from_str(query).map_err(|error| ExtractError::InvalidQuery(error.to_string()))
 }
 
-fn parse_path_map<T>(params: &HashMap<String, String>) -> Result<T, ExtractError>
+pub(crate) fn parse_path_map<T>(params: &HashMap<String, String>) -> Result<T, ExtractError>
 where
     T: DeserializeOwned,
 {
-    let encoded = serde_urlencoded::to_string(params)
+    let encoded = serde_html_form::to_string(params)
         .map_err(|error| ExtractError::PathEncode(error.to_string()))?;
-    serde_urlencoded::from_str(&encoded)
+    serde_html_form::from_str(&encoded)
         .map_err(|error| ExtractError::InvalidPath(error.to_string()))
 }
 

@@ -3560,8 +3560,8 @@ dependencies = [
  "rustls",
  "schemars",
  "serde",
+ "serde_html_form",
  "serde_json",
- "serde_urlencoded",
  "subtle",
  "tempfile",
  "thiserror",
@@ -3646,7 +3646,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "tracing",
+ "tokio",
 ]
 
 [[package]]
@@ -4220,6 +4220,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "serde_html_form"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5cb47bbdfe5aaf62921705c1be39c4bde7da0ac74cb3d64f3038869c7097ae2f"
+dependencies = [
+ "form_urlencoded",
+ "indexmap",
+ "itoa",
+ "serde_core",
+ "zmij",
 ]
 
 [[package]]

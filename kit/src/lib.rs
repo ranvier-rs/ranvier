@@ -44,7 +44,7 @@ pub use ranvier_http::{
 #[cfg(feature = "inspector")]
 pub use ranvier_inspector::{Inspector, StateInspector};
 #[cfg(feature = "openapi")]
-pub use ranvier_openapi::{OpenApiDocument, OpenApiGenerator, swagger_ui_html};
+pub use ranvier_openapi::{OpenApiDocument, OpenApiError, OpenApiGenerator};
 pub use ranvier_runtime::{
     Axon, CompletionConfirmation, EffectBoundary, ExecutionReport, ExecutionTerminal,
     PersistenceOperation, SagaRollbackJournal, SagaRollbackOutcome, SagaRollbackReport,

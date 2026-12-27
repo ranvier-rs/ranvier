@@ -104,6 +104,15 @@ pub(crate) fn build_response(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ErrorMessage(pub String);
 
+/// The body of an error the framework answers with: a guard rejection, an input
+/// that does not fit, or a fault.
+#[derive(
+    Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+pub struct ErrorBody {
+    pub error: String,
+}
+
 pub fn json_error_response(status: StatusCode, message: impl Into<String>) -> HttpResponse {
     let message = message.into();
     let payload = serde_json::json!({ "error": message });
@@ -298,7 +307,7 @@ impl<T: Serialize> IntoResponse for (StatusCode, Json<T>) {
 ///     .with_instance("/api/todos/42")
 ///     .with_extension("trace_id", "abc123")
 /// ```
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub struct ProblemDetail {
     /// A URI reference identifying the problem type (default: "about:blank").
     #[serde(rename = "type")]

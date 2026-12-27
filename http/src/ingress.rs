@@ -33,6 +33,7 @@ use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tracing::Instrument;
 
+use crate::contract::{ContentContract, InputDecoder, RouteContract, RouteSpec, TypeSchema};
 use crate::guard::{
     GuardExec, GuardIntegration, IdempotencyCachedResponse, RegisteredGuard,
     ResponseBodyTransformFn, ResponseExtractorFn, register_guard,
@@ -604,6 +605,8 @@ struct RouteScope {
     guard_descriptors: Vec<HttpGuardDescriptor>,
     response_extractors: Vec<ResponseExtractorFn>,
     body_transforms: Vec<ResponseBodyTransformFn>,
+    /// Declared by the [`RouteSpec`] of the route.
+    inputs: Vec<InputDecoder>,
 }
 
 impl RouteScope {
@@ -623,10 +626,11 @@ impl RouteScope {
             .extend(registration.response_body_transform);
     }
 
-    /// Build the Bus of one request and run the guards.
+    /// Build the Bus of one request, run the guards and decode the declared
+    /// inputs.
     ///
-    /// The `Err` response is final: a rejection, or the replay of an
-    /// idempotent request.
+    /// The `Err` response is final: a rejection, the replay of an idempotent
+    /// request, or an input that does not fit.
     async fn enter<R>(
         &self,
         parts: &http::request::Parts,
@@ -660,6 +664,11 @@ impl RouteScope {
                     .insert(http::header::CONTENT_TYPE, content_type.clone());
             }
             return Err(self.decorate(&bus, response));
+        }
+        for decode in &self.inputs {
+            if let Err(response) = decode(parts, &mut bus) {
+                return Err(self.decorate(&bus, response));
+            }
         }
         Ok(bus)
     }
@@ -828,8 +837,7 @@ pub struct HttpRouteDescriptor {
     method: Method,
     path_pattern: String,
     guards: Vec<HttpGuardDescriptor>,
-    /// JSON Schema for the request body (auto-captured from `post_typed` etc.).
-    pub body_schema: Option<serde_json::Value>,
+    contract: RouteContract,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -903,7 +911,7 @@ impl HttpRouteDescriptor {
             method,
             path_pattern: path_pattern.into(),
             guards: Vec::new(),
-            body_schema: None,
+            contract: RouteContract::default(),
         }
     }
 
@@ -926,12 +934,24 @@ impl HttpRouteDescriptor {
         self
     }
 
+    /// What the route promises to its clients.
+    pub fn contract(&self) -> &RouteContract {
+        &self.contract
+    }
+
+    /// Returns a copy of this descriptor with the provided contract.
+    pub fn with_contract(mut self, contract: RouteContract) -> Self {
+        self.contract = contract;
+        self
+    }
+
     /// Returns the JSON Schema for the request body, if available.
     ///
-    /// Automatically populated when routes are registered via `post_typed`,
-    /// `put_typed`, or `patch_typed` (requires `T: JsonSchema`).
+    /// Known for routes registered with a typed body (`post_typed`,
+    /// `post_typed_json_out` and the like).
     pub fn body_schema(&self) -> Option<&serde_json::Value> {
-        self.body_schema.as_ref()
+        let body = self.contract.request.as_ref()?;
+        Some(&body.schema.as_ref()?.schema)
     }
 }
 
@@ -958,7 +978,7 @@ impl QueryParams {
     /// Keys and values are percent-decoded and `+` is a space. When a key
     /// repeats, its last value counts.
     pub fn from_query(query: &str) -> Self {
-        let values = serde_urlencoded::from_str::<Vec<(String, String)>>(query)
+        let values = serde_html_form::from_str::<Vec<(String, String)>>(query)
             .unwrap_or_default()
             .into_iter()
             .collect();
@@ -1142,27 +1162,13 @@ impl RoutePattern {
     }
 }
 
-/// Marks a route that reads a JSON request body, with its schema if known.
-struct RequestBody {
-    schema: Option<serde_json::Value>,
-}
-
-impl RequestBody {
-    fn with_schema<T: schemars::JsonSchema>() -> Option<Self> {
-        Some(Self {
-            schema: serde_json::to_value(schemars::schema_for!(T)).ok(),
-        })
-    }
-}
-
 struct RouteEntry<R> {
     method: Method,
     pattern: RoutePattern,
     handler: RouteHandler<R>,
     /// Effective guard stack for this route in execution order.
     guard_descriptors: Vec<HttpGuardDescriptor>,
-    /// JSON Schema for the request body type (from `post_typed` etc.).
-    body_schema: Option<serde_json::Value>,
+    contract: RouteContract,
 }
 
 /// What answers a request that no route matches.
@@ -1537,19 +1543,23 @@ where
                 let mut desc =
                     HttpRouteDescriptor::new(entry.method.clone(), entry.pattern.raw.clone());
                 desc.guards = entry.guard_descriptors.clone();
-                desc.body_schema = entry.body_schema.clone();
+                desc.contract = entry.contract.clone();
                 desc
             })
             .collect::<Vec<_>>();
+        let internal = |path: &String| {
+            HttpRouteDescriptor::new(Method::GET, path.clone())
+                .with_contract(RouteContract::internal())
+        };
 
         if let Some(path) = &self.health.health_path {
-            descriptors.push(HttpRouteDescriptor::new(Method::GET, path.clone()));
+            descriptors.push(internal(path));
         }
         if let Some(path) = &self.health.readiness_path {
-            descriptors.push(HttpRouteDescriptor::new(Method::GET, path.clone()));
+            descriptors.push(internal(path));
         }
         if let Some(path) = &self.health.liveness_path {
-            descriptors.push(HttpRouteDescriptor::new(Method::GET, path.clone()));
+            descriptors.push(internal(path));
         }
 
         descriptors
@@ -1610,7 +1620,7 @@ where
     // ── Routing ──────────────────────────────────────────────────────────
 
     /// Register a route with GET method.
-    pub fn route<Out, E>(self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn route<Out, E>(self, path: impl Into<RouteSpec>, circuit: Axon<(), Out, E, R>) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -1628,7 +1638,7 @@ where
     pub fn route_method<Out, E>(
         self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
     ) -> Self
     where
@@ -1642,7 +1652,7 @@ where
     pub fn route_method_with_error<Out, E, H>(
         self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         error_handler: H,
     ) -> Self
@@ -1681,7 +1691,7 @@ where
     pub fn route_method_typed_with_error<T, Out, E, H>(
         self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
         error_handler: H,
     ) -> Self
@@ -1700,7 +1710,7 @@ where
             method,
             path,
             circuit,
-            RequestBody::with_schema::<T>(),
+            Some(ContentContract::json(Some(TypeSchema::read::<T>()))),
             parse_json_body,
             move |outcome| outcome_to_response_with_error(outcome, |error| error_handler(error)),
         )
@@ -1711,9 +1721,9 @@ where
     fn add_route<In, Out, E, D, W>(
         mut self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<In, Out, E, R>,
-        body: Option<RequestBody>,
+        body: Option<ContentContract>,
         decode: D,
         respond: W,
     ) -> Self
@@ -1724,12 +1734,12 @@ where
         D: Fn(&[u8]) -> Result<In, HttpResponse> + Send + Sync + 'static,
         W: Fn(Outcome<Out, E>) -> HttpResponse + Send + Sync + 'static,
     {
-        let path = path.into();
+        let (path, contract, scope) = self.open(path.into(), body);
         let handler = axon_handler(
-            self.scope.clone(),
+            scope,
             (method.to_string(), path.clone()),
             circuit,
-            body.is_some(),
+            contract.request.is_some(),
             decode,
             respond,
         );
@@ -1738,8 +1748,29 @@ where
             pattern: RoutePattern::parse(&path),
             handler,
             guard_descriptors: self.scope.guard_descriptors.clone(),
-            body_schema: body.and_then(|body| body.schema),
+            contract,
         });
+        self
+    }
+
+    /// Take a [`RouteSpec`] apart into path, contract and the scope of the route.
+    fn open(
+        &self,
+        spec: RouteSpec,
+        request: Option<ContentContract>,
+    ) -> (String, RouteContract, RouteScope) {
+        let mut scope = self.scope.clone();
+        scope.inputs = spec.inputs;
+        let mut contract = spec.contract;
+        contract.request = request;
+        (spec.path, contract, scope)
+    }
+
+    /// Record the body the route registered last answers `200` with.
+    fn answers(mut self, content: ContentContract) -> Self {
+        if let Some(route) = self.routes.last_mut() {
+            route.contract.answers(content);
+        }
         self
     }
 
@@ -1749,7 +1780,7 @@ where
     fn route_method_typed<T, Out, E>(
         self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -1766,13 +1797,13 @@ where
             method,
             path,
             circuit,
-            RequestBody::with_schema::<T>(),
+            Some(ContentContract::json(Some(TypeSchema::read::<T>()))),
             parse_json_body,
             outcome_to_response,
         )
     }
 
-    pub fn get<Out, E>(self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn get<Out, E>(self, path: impl Into<RouteSpec>, circuit: Axon<(), Out, E, R>) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -1782,7 +1813,7 @@ where
 
     pub fn get_with_error<Out, E, H>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         error_handler: H,
     ) -> Self
@@ -1794,7 +1825,7 @@ where
         self.route_method_with_error(Method::GET, path, circuit, error_handler)
     }
 
-    pub fn post<Out, E>(self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn post<Out, E>(self, path: impl Into<RouteSpec>, circuit: Axon<(), Out, E, R>) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -1817,7 +1848,11 @@ where
     ///     .post_typed::<CreateOrder, _, _>("/api/orders", order_pipeline());
     /// // order_pipeline() is Axon<CreateOrder, OrderResponse, E, R>
     /// ```
-    pub fn post_typed<T, Out, E>(self, path: impl Into<String>, circuit: Axon<T, Out, E, R>) -> Self
+    pub fn post_typed<T, Out, E>(
+        self,
+        path: impl Into<RouteSpec>,
+        circuit: Axon<T, Out, E, R>,
+    ) -> Self
     where
         T: serde::de::DeserializeOwned
             + Send
@@ -1834,7 +1869,11 @@ where
     /// Register a PUT route with type-safe JSON body deserialization.
     ///
     /// See [`post_typed`](Self::post_typed) for details.
-    pub fn put_typed<T, Out, E>(self, path: impl Into<String>, circuit: Axon<T, Out, E, R>) -> Self
+    pub fn put_typed<T, Out, E>(
+        self,
+        path: impl Into<RouteSpec>,
+        circuit: Axon<T, Out, E, R>,
+    ) -> Self
     where
         T: serde::de::DeserializeOwned
             + Send
@@ -1853,7 +1892,7 @@ where
     /// See [`post_typed`](Self::post_typed) for details.
     pub fn patch_typed<T, Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -1877,7 +1916,7 @@ where
     fn route_method_json<T, Out, E>(
         self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -1889,7 +1928,7 @@ where
             method,
             path,
             circuit,
-            Some(RequestBody { schema: None }),
+            Some(ContentContract::json(None)),
             parse_json_body,
             outcome_to_response,
         )
@@ -1907,7 +1946,11 @@ where
     /// // T only needs Deserialize + Serialize — no JsonSchema derive needed
     /// .post_json::<MyRequest, _, _>("/api/internal", pipeline)
     /// ```
-    pub fn post_json<T, Out, E>(self, path: impl Into<String>, circuit: Axon<T, Out, E, R>) -> Self
+    pub fn post_json<T, Out, E>(
+        self,
+        path: impl Into<RouteSpec>,
+        circuit: Axon<T, Out, E, R>,
+    ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + serde::Serialize + 'static,
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
@@ -1919,7 +1962,11 @@ where
     /// Register a PUT route with JSON body deserialization — **no `JsonSchema` required**.
     ///
     /// See [`post_json`](Self::post_json) for details.
-    pub fn put_json<T, Out, E>(self, path: impl Into<String>, circuit: Axon<T, Out, E, R>) -> Self
+    pub fn put_json<T, Out, E>(
+        self,
+        path: impl Into<RouteSpec>,
+        circuit: Axon<T, Out, E, R>,
+    ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + serde::Serialize + 'static,
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
@@ -1931,7 +1978,11 @@ where
     /// Register a PATCH route with JSON body deserialization — **no `JsonSchema` required**.
     ///
     /// See [`post_json`](Self::post_json) for details.
-    pub fn patch_json<T, Out, E>(self, path: impl Into<String>, circuit: Axon<T, Out, E, R>) -> Self
+    pub fn patch_json<T, Out, E>(
+        self,
+        path: impl Into<RouteSpec>,
+        circuit: Axon<T, Out, E, R>,
+    ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + serde::Serialize + 'static,
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
@@ -1940,7 +1991,7 @@ where
         self.route_method_json::<T, Out, E>(Method::PATCH, path, circuit)
     }
 
-    pub fn put<Out, E>(self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn put<Out, E>(self, path: impl Into<RouteSpec>, circuit: Axon<(), Out, E, R>) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -1948,7 +1999,7 @@ where
         self.route_method(Method::PUT, path, circuit)
     }
 
-    pub fn delete<Out, E>(self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn delete<Out, E>(self, path: impl Into<RouteSpec>, circuit: Axon<(), Out, E, R>) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -1956,7 +2007,7 @@ where
         self.route_method(Method::DELETE, path, circuit)
     }
 
-    pub fn patch<Out, E>(self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn patch<Out, E>(self, path: impl Into<RouteSpec>, circuit: Axon<(), Out, E, R>) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -1973,15 +2024,16 @@ where
     /// Internal: register a bodiless route with JSON auto-serialization.
     ///
     /// Unlike `route_method_with_error`, the `Out` type does NOT need
-    /// `IntoResponse` — only `Serialize`. The framework serializes `Out` as JSON.
+    /// `IntoResponse` — only `Serialize`. The framework serializes `Out` as JSON
+    /// and records its JSON Schema in the contract of the route.
     fn route_method_json_out<Out, E>(
         self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
     ) -> Self
     where
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.add_route(
@@ -1992,6 +2044,7 @@ where
             |_| Ok(()),
             outcome_to_json_response,
         )
+        .answers(ContentContract::json(Some(TypeSchema::written::<Out>())))
     }
 
     /// Internal: register a typed-body route with JSON auto-serialization.
@@ -2001,13 +2054,13 @@ where
     fn route_method_typed_json_out_with_validation<T, Out, E, V>(
         self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
         validate: V,
     ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + Serialize + schemars::JsonSchema + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
         V: Fn(&T) -> Result<(), HttpResponse> + Send + Sync + 'static,
     {
@@ -2015,7 +2068,7 @@ where
             method,
             path,
             circuit,
-            RequestBody::with_schema::<T>(),
+            Some(ContentContract::json(Some(TypeSchema::read::<T>()))),
             move |content| {
                 let input = parse_json_body(content)?;
                 validate(&input)?;
@@ -2023,17 +2076,18 @@ where
             },
             outcome_to_json_response,
         )
+        .answers(ContentContract::json(Some(TypeSchema::written::<Out>())))
     }
 
     fn route_method_typed_json_out<T, Out, E>(
         self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + Serialize + schemars::JsonSchema + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_typed_json_out_with_validation(
@@ -2048,7 +2102,7 @@ where
     fn route_method_validated_json_out<T, Out, E>(
         self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -2059,7 +2113,7 @@ where
             + schemars::JsonSchema
             + validator::Validate
             + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_typed_json_out_with_validation(
@@ -2074,21 +2128,27 @@ where
     ///
     /// The Transition returns a domain type (`Out: Serialize`); the HTTP boundary
     /// serializes it to JSON. Unlike [`get`](Self::get), `Out` does NOT need
-    /// `IntoResponse`.
+    /// `IntoResponse`. Its JSON Schema becomes part of the
+    /// [`RouteContract`]; for a field of a foreign type without `JsonSchema`,
+    /// name one that looks the same in JSON: `#[schemars(with = "String")]`.
     ///
     /// # Example
     ///
     /// ```rust,ignore
-    /// #[derive(Serialize)]
+    /// #[derive(Serialize, Deserialize, JsonSchema)]
     /// struct ApiResponse { items: Vec<Item> }
     ///
     /// // Transition returns Outcome<ApiResponse, AppError>
     /// .get_json_out("/api/items", list_items_axon)
     /// // Response: 200 OK, Content-Type: application/json, body: {"items":[...]}
     /// ```
-    pub fn get_json_out<Out, E>(self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn get_json_out<Out, E>(
+        self,
+        path: impl Into<RouteSpec>,
+        circuit: Axon<(), Out, E, R>,
+    ) -> Self
     where
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_json_out(Method::GET, path, circuit)
@@ -2099,11 +2159,11 @@ where
     /// See [`get_json_out`](Self::get_json_out) for details.
     pub fn delete_json_out<Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
     ) -> Self
     where
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_json_out(Method::DELETE, path, circuit)
@@ -2119,11 +2179,11 @@ where
     /// See [`get_json_out`](Self::get_json_out) for details.
     pub fn post_json_out<Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
     ) -> Self
     where
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_json_out(Method::POST, path, circuit)
@@ -2170,7 +2230,7 @@ where
     ///
     /// Combines `post_typed` (typed body with `JsonSchema`) with automatic
     /// JSON output serialization. The Transition returns `Outcome<Out, E>`
-    /// where `Out: Serialize`; the framework handles JSON conversion.
+    /// where `Out: Serialize + JsonSchema`; the framework handles JSON conversion.
     ///
     /// # Example
     ///
@@ -2178,7 +2238,7 @@ where
     /// #[derive(Deserialize, Serialize, JsonSchema)]
     /// struct CreateOrder { product_id: String }
     ///
-    /// #[derive(Serialize)]
+    /// #[derive(Serialize, Deserialize, JsonSchema)]
     /// struct OrderResponse { id: Uuid, status: String }
     ///
     /// // Transition: Outcome<OrderResponse, AppError>
@@ -2186,12 +2246,12 @@ where
     /// ```
     pub fn post_typed_json_out<T, Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + Serialize + schemars::JsonSchema + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_typed_json_out::<T, Out, E>(Method::POST, path, circuit)
@@ -2202,12 +2262,12 @@ where
     /// See [`post_typed_json_out`](Self::post_typed_json_out) for details.
     pub fn put_typed_json_out<T, Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + Serialize + schemars::JsonSchema + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_typed_json_out::<T, Out, E>(Method::PUT, path, circuit)
@@ -2218,12 +2278,12 @@ where
     /// See [`post_typed_json_out`](Self::post_typed_json_out) for details.
     pub fn patch_typed_json_out<T, Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + Serialize + schemars::JsonSchema + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_typed_json_out::<T, Out, E>(Method::PATCH, path, circuit)
@@ -2238,7 +2298,7 @@ where
     #[cfg(feature = "validation")]
     pub fn post_validated_json_out<T, Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -2249,7 +2309,7 @@ where
             + schemars::JsonSchema
             + validator::Validate
             + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_validated_json_out::<T, Out, E>(Method::POST, path, circuit)
@@ -2261,7 +2321,7 @@ where
     #[cfg(feature = "validation")]
     pub fn put_validated_json_out<T, Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -2272,7 +2332,7 @@ where
             + schemars::JsonSchema
             + validator::Validate
             + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_validated_json_out::<T, Out, E>(Method::PUT, path, circuit)
@@ -2284,7 +2344,7 @@ where
     #[cfg(feature = "validation")]
     pub fn patch_validated_json_out<T, Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -2295,7 +2355,7 @@ where
             + schemars::JsonSchema
             + validator::Validate
             + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         self.route_method_validated_json_out::<T, Out, E>(Method::PATCH, path, circuit)
@@ -2303,7 +2363,7 @@ where
 
     pub fn post_with_error<Out, E, H>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         error_handler: H,
     ) -> Self
@@ -2317,7 +2377,7 @@ where
 
     pub fn put_with_error<Out, E, H>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         error_handler: H,
     ) -> Self
@@ -2331,7 +2391,7 @@ where
 
     pub fn delete_with_error<Out, E, H>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         error_handler: H,
     ) -> Self
@@ -2345,7 +2405,7 @@ where
 
     pub fn patch_with_error<Out, E, H>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         error_handler: H,
     ) -> Self
@@ -2381,7 +2441,7 @@ where
     #[cfg(feature = "streaming")]
     pub fn post_sse<Out, Item, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: ranvier_runtime::StreamingAxon<(), Out, Item, E, R>,
     ) -> Self
     where
@@ -2389,7 +2449,7 @@ where
         Item: serde::Serialize + Send + Sync + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
-        self.route_sse_internal::<(), Out, Item, E>(Method::POST, path, circuit, false)
+        self.route_sse_internal::<(), Out, Item, E>(Method::POST, path, circuit, None)
     }
 
     /// Like `post_sse`, but with type-safe JSON body deserialization.
@@ -2411,7 +2471,7 @@ where
     #[cfg(feature = "streaming")]
     pub fn post_sse_typed<T, Out, Item, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: ranvier_runtime::StreamingAxon<T, Out, Item, E, R>,
     ) -> Self
     where
@@ -2425,7 +2485,12 @@ where
         Item: serde::Serialize + Send + Sync + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
-        self.route_sse_internal::<T, Out, Item, E>(Method::POST, path, circuit, true)
+        self.route_sse_internal::<T, Out, Item, E>(
+            Method::POST,
+            path,
+            circuit,
+            Some(ContentContract::json(Some(TypeSchema::read::<T>()))),
+        )
     }
 
     /// Internal: Register an SSE streaming route.
@@ -2433,9 +2498,9 @@ where
     fn route_sse_internal<T, Out, Item, E>(
         mut self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: ranvier_runtime::StreamingAxon<T, Out, Item, E, R>,
-        needs_body: bool,
+        body: Option<ContentContract>,
     ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + serde::Serialize + 'static,
@@ -2443,8 +2508,9 @@ where
         Item: serde::Serialize + Send + Sync + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
-        let path_str: String = path.into();
-        let route = Arc::new((self.scope.clone(), circuit));
+        let (path_str, contract, scope) = self.open(path.into(), body);
+        let needs_body = contract.request.is_some();
+        let route = Arc::new((scope, circuit));
         let path_for_pattern = path_str.clone();
         let path_for_handler = path_str;
         let method_for_pattern = method.clone();
@@ -2714,9 +2780,9 @@ where
             pattern: RoutePattern::parse(&path_for_pattern),
             handler,
             guard_descriptors: self.scope.guard_descriptors.clone(),
-            body_schema: None,
+            contract,
         });
-        self
+        self.answers(ContentContract::new("text/event-stream", None))
     }
 
     // ── Per-Route Guard API ─────────────────────────────────────────────
@@ -2725,7 +2791,7 @@ where
     fn route_method_with_extra_guards<Out, E>(
         mut self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         extra_guards: Vec<RegisteredGuard>,
     ) -> Self
@@ -2734,9 +2800,9 @@ where
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let saved_scope = self.scope.clone();
-        let path: String = path.into();
+        let path = path.into();
         for registration in extra_guards {
-            let route_path = path.clone();
+            let route_path = path.path.clone();
             self.scope.add_guard(registration, |label| {
                 HttpGuardDescriptor::route(label, route_path)
             });
@@ -2765,7 +2831,7 @@ where
     /// ```
     pub fn get_with_guards<Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         extra_guards: Vec<RegisteredGuard>,
     ) -> Self
@@ -2797,7 +2863,7 @@ where
     /// ```
     pub fn post_with_guards<Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         extra_guards: Vec<RegisteredGuard>,
     ) -> Self
@@ -2811,7 +2877,7 @@ where
     /// Register a PUT route with additional per-route Guards.
     pub fn put_with_guards<Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         extra_guards: Vec<RegisteredGuard>,
     ) -> Self
@@ -2825,7 +2891,7 @@ where
     /// Register a DELETE route with additional per-route Guards.
     pub fn delete_with_guards<Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         extra_guards: Vec<RegisteredGuard>,
     ) -> Self
@@ -2839,7 +2905,7 @@ where
     /// Register a PATCH route with additional per-route Guards.
     pub fn patch_with_guards<Out, E>(
         self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         extra_guards: Vec<RegisteredGuard>,
     ) -> Self
@@ -3136,7 +3202,7 @@ where
                     Box::pin(async move { (StatusCode::OK, answer).into_response() })
                 }),
                 guard_descriptors: self.scope.guard_descriptors.clone(),
-                body_schema: None,
+                contract: RouteContract::internal(),
             });
         };
         if self.active_intervention {
@@ -3668,9 +3734,8 @@ impl<R> RouteGroup<R>
 where
     R: Clone + Send + Sync + 'static,
 {
-    fn prefixed(&self, path: impl Into<String>) -> String {
-        let p = path.into();
-        format!("{}{}", self.prefix, p)
+    fn prefixed(&self, path: impl Into<RouteSpec>) -> RouteSpec {
+        path.into().under(&self.prefix)
     }
 
     /// Add a guard to all routes in this group.
@@ -3713,7 +3778,7 @@ where
     pub fn route_method_with_error<Out, E, H>(
         mut self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
         error_handler: H,
     ) -> Self
@@ -3733,7 +3798,7 @@ where
     pub fn route_method_typed_with_error<T, Out, E, H>(
         mut self,
         method: Method,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
         error_handler: H,
     ) -> Self
@@ -3760,11 +3825,11 @@ where
     /// GET route with JSON response. Path is prefixed with the group prefix.
     pub fn get_json_out<Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
     ) -> Self
     where
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let full = self.prefixed(path);
@@ -3775,11 +3840,11 @@ where
     /// POST route (bodyless) with JSON response.
     pub fn post_json_out<Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
     ) -> Self
     where
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let full = self.prefixed(path);
@@ -3790,11 +3855,11 @@ where
     /// DELETE route with JSON response.
     pub fn delete_json_out<Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<(), Out, E, R>,
     ) -> Self
     where
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let full = self.prefixed(path);
@@ -3807,12 +3872,12 @@ where
     /// POST with typed JSON body and JSON response.
     pub fn post_typed_json_out<T, Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + Serialize + schemars::JsonSchema + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let full = self.prefixed(path);
@@ -3823,12 +3888,12 @@ where
     /// PUT with typed JSON body and JSON response.
     pub fn put_typed_json_out<T, Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + Serialize + schemars::JsonSchema + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let full = self.prefixed(path);
@@ -3839,12 +3904,12 @@ where
     /// PATCH with typed JSON body and JSON response.
     pub fn patch_typed_json_out<T, Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
         T: serde::de::DeserializeOwned + Send + Sync + Serialize + schemars::JsonSchema + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let full = self.prefixed(path);
@@ -3859,7 +3924,7 @@ where
     #[cfg(feature = "validation")]
     pub fn post_validated_json_out<T, Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -3870,7 +3935,7 @@ where
             + schemars::JsonSchema
             + validator::Validate
             + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let full = self.prefixed(path);
@@ -3882,7 +3947,7 @@ where
     #[cfg(feature = "validation")]
     pub fn put_validated_json_out<T, Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -3893,7 +3958,7 @@ where
             + schemars::JsonSchema
             + validator::Validate
             + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let full = self.prefixed(path);
@@ -3905,7 +3970,7 @@ where
     #[cfg(feature = "validation")]
     pub fn patch_validated_json_out<T, Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -3916,7 +3981,7 @@ where
             + schemars::JsonSchema
             + validator::Validate
             + 'static,
-        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + 'static,
+        Out: Send + Sync + Serialize + serde::de::DeserializeOwned + schemars::JsonSchema + 'static,
         E: Send + Sync + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
     {
         let full = self.prefixed(path);
@@ -3927,7 +3992,7 @@ where
     // ── Basic routes (IntoResponse) ──
 
     /// GET route with IntoResponse output.
-    pub fn get<Out, E>(mut self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn get<Out, E>(mut self, path: impl Into<RouteSpec>, circuit: Axon<(), Out, E, R>) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -3938,7 +4003,7 @@ where
     }
 
     /// POST route (bodyless) with IntoResponse output.
-    pub fn post<Out, E>(mut self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn post<Out, E>(mut self, path: impl Into<RouteSpec>, circuit: Axon<(), Out, E, R>) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -3949,7 +4014,7 @@ where
     }
 
     /// PUT route (bodyless) with IntoResponse output.
-    pub fn put<Out, E>(mut self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn put<Out, E>(mut self, path: impl Into<RouteSpec>, circuit: Axon<(), Out, E, R>) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -3960,7 +4025,7 @@ where
     }
 
     /// PATCH route (bodyless) with IntoResponse output.
-    pub fn patch<Out, E>(mut self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn patch<Out, E>(mut self, path: impl Into<RouteSpec>, circuit: Axon<(), Out, E, R>) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -3971,7 +4036,11 @@ where
     }
 
     /// DELETE route with IntoResponse output.
-    pub fn delete<Out, E>(mut self, path: impl Into<String>, circuit: Axon<(), Out, E, R>) -> Self
+    pub fn delete<Out, E>(
+        mut self,
+        path: impl Into<RouteSpec>,
+        circuit: Axon<(), Out, E, R>,
+    ) -> Self
     where
         Out: IntoResponse + Send + Sync + serde::Serialize + serde::de::DeserializeOwned + 'static,
         E: Send + Sync + serde::Serialize + serde::de::DeserializeOwned + std::fmt::Debug + 'static,
@@ -3986,7 +4055,7 @@ where
     /// POST with typed JSON body and IntoResponse output.
     pub fn post_typed<T, Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -4007,7 +4076,7 @@ where
     /// PUT with typed JSON body and IntoResponse output.
     pub fn put_typed<T, Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where
@@ -4028,7 +4097,7 @@ where
     /// PATCH with typed JSON body and IntoResponse output.
     pub fn patch_typed<T, Out, E>(
         mut self,
-        path: impl Into<String>,
+        path: impl Into<RouteSpec>,
         circuit: Axon<T, Out, E, R>,
     ) -> Self
     where

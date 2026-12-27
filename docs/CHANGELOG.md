@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Route contracts (ranvier-http):** every method that registers a route takes a path or a `RouteSpec`. `RouteSpec::query::<T>()` and `path_params::<T>()` decode the request with `T` after the guards and put `Query<T>` and `Path<T>` on the Bus; a request that does not fit answers `400` before the workflow starts. The spec also has the operation id, summary, description, tags, further responses, and `internal()`. `HttpRouteDescriptor::contract()` returns all of it with the types of request and response.
+- **Repeated query keys fill a `Vec`** in `Query<T>`. `ranvier-http` uses `serde_html_form` in place of `serde_urlencoded`.
+- **`OpenApiDocument::check_file` and `write_file` (ranvier-openapi):** keep the document as a file and let a test compare it. The error names the places that differ.
+- **`ErrorBody` (ranvier-http):** the type of the errors the framework answers with.
+
+### Changed
+
+`ranvier-openapi` stays. The notice in 0.58 that it would be removed is withdrawn: the crate is designed anew so that Rust types and routes are the only source of the types of a frontend. See [MIGRATION](MIGRATION.md).
+
+- **Breaking — the output of a `*_json_out` route needs `schemars::JsonSchema` (ranvier-http):** the route records what it answers with.
+- **Breaking — `ranvier-openapi` describes an operation only through its route:** `summary`, `json_request_schema`, `json_response_schema`, their `_from_` variants and `with_schematic` are gone. Use `RouteSpec` and `*_json_out`.
+- **Breaking — `OpenApiGenerator::build()` returns a `Result`** and fails on two types with one name, operations a client cannot tell apart, parameter types that do not fit, and security schemes that are not defined. `build_json` and `build_pretty_json` are gone; use `into_value()` and `to_json()` of the document.
+- **Breaking — the document is OpenAPI 3.1** and an opaque `OpenApiDocument`. The structs of its parts are gone, and `SecurityScheme` is opaque as well. Without an id of its own, an operation is named like `getUsersById`.
+- **Breaking — errors are the `default` response:** `with_problem_detail_errors()` no longer claims `400`, `404` and `500` for every operation. `with_framework_errors()` and `with_errors::<T>()` are new.
+- **Breaking — `HttpRouteDescriptor::body_schema` is a method only (ranvier-http).** The field is part of the contract.
+
+### Removed
+
+- **`swagger_ui_html` (ranvier-openapi):** the page ran a script of a CDN, without a fixed version, in the origin of the application.
+- **`x-ranvier` in OpenAPI documents:** guards and schematics are internals; `route_descriptors()` still has the guards. Health endpoints and system routes are left out as well.
+
+### Fixed
+
+- **Nested types in OpenAPI documents:** their references pointed at places the document did not have, the version `3.0.3` did not fit the schemas, and a type used by two routes was written twice. Types are now in `components.schemas`, once each.
+
 ---
 
 ## [0.58.0] — 2026-12-28

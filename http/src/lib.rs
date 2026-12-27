@@ -34,6 +34,7 @@
 //! ```
 
 pub mod bus_ext;
+pub mod contract;
 pub mod extract;
 pub mod guard;
 pub mod ingress;
@@ -45,6 +46,7 @@ pub mod sse;
 pub mod test_harness;
 
 pub use bus_ext::{BusHttpExt, json_outcome};
+pub use contract::{ContentContract, ResponseContract, RouteContract, RouteSpec, TypeSchema};
 pub use extract::{
     CookieJar, DEFAULT_BODY_LIMIT, ExtractError, FromRequest, Header, Json, Path, Query,
 };
@@ -64,7 +66,7 @@ pub use ingress::{
 };
 pub use layer::{Body, BoxError, Route};
 pub use response::{
-    ErrorMessage, Html, HttpResponse, IntoProblemDetail, IntoResponse, ProblemDetail,
+    ErrorBody, ErrorMessage, Html, HttpResponse, IntoProblemDetail, IntoResponse, ProblemDetail,
     json_error_response, outcome_to_json_problem_response, outcome_to_json_response,
     outcome_to_problem_response, outcome_to_response, outcome_to_response_with_error,
 };
@@ -100,6 +102,7 @@ macro_rules! guards {
 /// Prelude module for convenient imports
 pub mod prelude {
     pub use crate::bus_ext::{BusHttpExt, json_outcome};
+    pub use crate::contract::RouteSpec;
     pub use crate::extract::{
         CookieJar, DEFAULT_BODY_LIMIT, ExtractError, FromRequest, Header, Json, Path, Query,
     };
@@ -118,9 +121,10 @@ pub mod prelude {
         PathParams, PeerAddr, QueryParams, Ranvier, RawIngressService, RequestId, RouteGroup,
     };
     pub use crate::response::{
-        ErrorMessage, Html, HttpResponse, IntoProblemDetail, IntoResponse, ProblemDetail,
-        json_error_response, outcome_to_json_problem_response, outcome_to_json_response,
-        outcome_to_problem_response, outcome_to_response, outcome_to_response_with_error,
+        ErrorBody, ErrorMessage, Html, HttpResponse, IntoProblemDetail, IntoResponse,
+        ProblemDetail, json_error_response, outcome_to_json_problem_response,
+        outcome_to_json_response, outcome_to_problem_response, outcome_to_response,
+        outcome_to_response_with_error,
     };
     pub use crate::service::RanvierService;
     pub use crate::sse::{Sse, SseEvent, from_event_source, from_event_source_cancellable};

@@ -52,7 +52,7 @@ struct EvaluatedDecision {
     score: u64,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 struct DecisionResponse {
     id: u64,
     subject: String,

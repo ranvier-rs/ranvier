@@ -108,11 +108,58 @@ For lower-level extractor code, use `ValidatedJson<T>` when validation should
 run. `Json<T>` remains parse-only so enabling the `validation` feature does not
 break existing extractor users through Cargo feature unification.
 
-Runtime validation and OpenAPI metadata are related but not identical:
-`#[validate(...)]` enforces server behavior, while `#[schemars(...)]` enriches
-the generated schema consumed by OpenAPI, Orval, Zod, or similar tools. Custom
-or cross-field validators may remain server-only when they cannot be expressed
-as JSON Schema constraints.
+The limits of `#[validate(...)]` (length, range, email, url) are part of the
+JSON Schema of the type, and through it of the OpenAPI document and of a
+generated Zod schema. `#[schemars(...)]` adds what the schema should say
+besides, such as the pattern above. Custom and cross-field validators stay on
+the server.
+
+## Describe a route
+
+Every method that registers a route takes a path or a `RouteSpec`. The spec
+declares the types of the query string and the path parameters, and what a
+client should know besides:
+
+<!-- docs-snippet
+use ranvier_http::prelude::*;
+use schemars::JsonSchema;
+use serde::Deserialize;
+fn _example(find_order: ranvier_runtime::Axon<(), String, String>) {
+@@block@@
+let _ = ingress;
+}
+-->
+
+```rust
+#[derive(Deserialize, JsonSchema)]
+struct OrderPath {
+    id: u32,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct OrderQuery {
+    #[serde(default)]
+    with_items: bool,
+}
+
+let ingress = Ranvier::http::<()>().get_json_out(
+    RouteSpec::new("/orders/:id")
+        .path_params::<OrderPath>()
+        .query::<OrderQuery>()
+        .summary("One order"),
+    find_order,
+);
+```
+
+The request is decoded with these types after the guards accepted it. The
+workflow reads them from the Bus as `Path<OrderPath>` and `Query<OrderQuery>`;
+a request that does not fit answers `400` before the workflow starts. A
+repeated key fills a `Vec`.
+
+The output of a `*_json_out` route needs `schemars::JsonSchema`, so that the
+route knows what it answers with.
+[`ranvier-openapi`](../extensions/openapi/README.md) makes an OpenAPI document
+from these contracts, and from that the types of a frontend are generated.
 
 ## Errors in your own format
 

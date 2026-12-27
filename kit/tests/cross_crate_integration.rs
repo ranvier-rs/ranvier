@@ -240,11 +240,11 @@ fn test_openapi_security_and_problem_detail_combined() {
     ])
     .with_bearer_auth()
     .with_problem_detail_errors()
-    .build();
+    .build()
+    .unwrap();
 
     // Serialize to JSON and parse back
-    let json = serde_json::to_string_pretty(&doc).unwrap();
-    let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&doc.to_json()).unwrap();
 
     // SecurityScheme should exist
     let schemes = &parsed["components"]["securitySchemes"];
@@ -256,14 +256,14 @@ fn test_openapi_security_and_problem_detail_combined() {
     assert!(schemas["ProblemDetail"].is_object());
     assert!(schemas["ProblemDetail"]["properties"]["status"].is_object());
 
-    // Both routes should have error responses
-    let users_get = &parsed["paths"]["/api/users"]["get"];
-    assert!(users_get["responses"]["400"].is_object());
-    assert!(users_get["responses"]["500"].is_object());
-
-    let users_post = &parsed["paths"]["/api/users"]["post"];
-    assert!(users_post["responses"]["400"].is_object());
-    assert!(users_post["responses"]["500"].is_object());
+    // Both routes answer every other status with it
+    for method in ["get", "post"] {
+        let responses = &parsed["paths"]["/api/users"][method]["responses"];
+        assert_eq!(
+            responses["default"]["content"]["application/problem+json"]["schema"]["$ref"],
+            "#/components/schemas/ProblemDetail"
+        );
+    }
 }
 
 /// Test: TelemetryConfig (ranvier-core) with init_telemetry() is a no-op when
