@@ -28,7 +28,6 @@ This project follows the [Rust Code of Conduct](https://www.rust-lang.org/polici
 
 - **Rust 1.93.0+** (edition 2024)
 - **Git** with submodule support
-- **cargo-semver-checks** (optional, for API compatibility verification)
 
 ### Clone the Workspace
 
@@ -236,10 +235,8 @@ cargo test -p ranvier-core -- --nocapture
    - Has `[lints] workspace = true`
    - Has `version.workspace = true` (or a valid independent version)
 
-3. If you modified public API, run semver checks:
-   ```bash
-   cargo semver-checks --workspace
-   ```
+3. If you changed a public API, say so in `docs/CHANGELOG.md` under
+   `[Unreleased]`, and mark a breaking change as **Breaking**.
 
 ### PR Requirements
 
@@ -263,7 +260,6 @@ Reviewers will check:
 All PRs must pass:
 
 - `ranvier-core-ci` — fmt, clippy, tests (Linux/macOS/Windows), examples
-- `ranvier-semver-checks` — API compatibility (if published crates modified)
 
 ---
 

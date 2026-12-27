@@ -11,7 +11,7 @@ Ranvier is a library for typed, journaled business workflows — it orchestrates
 | Authentication | `IamVerifier` trait, `AuthContext` | `ranvier-core` |
 | Authorization | `BusAccessPolicy`, role-based `AuthContext` | `ranvier-core` |
 | Audit | `AuditSink`, `AuditChain` (tamper-proof) | `ranvier-audit` |
-| Data Protection | `Sensitive<T>`, `Redact` trait, PII detection | `ranvier-compliance` |
+| Data Protection | Redaction of exported telemetry attributes; the application protects its own data | `ranvier-observe` |
 | HTTP Security | `CookieJar` (RFC 6265), error masking, RFC 7807 | `ranvier-http` |
 | Observability | `Inspector` (Bearer auth, constant-time comparison) | `ranvier-inspector` |
 
@@ -161,25 +161,18 @@ For production HTTP responses, set these headers (example for Cloudflare Pages `
 
 ## Sensitive Data Handling
 
-Use `Sensitive<T>` to wrap PII/PHI data:
+Ranvier does not classify or encrypt your data. With a persistence store, the
+input and the result of every step are written to the journal as plain JSON.
 
-<!-- docs-snippet
-fn _example() {
-@@block@@
-}
--->
-
-```rust
-use ranvier_compliance::{Sensitive, ClassificationLevel};
-
-let email = Sensitive::new("user@example.com".to_string());
-// Debug output: [REDACTED:Restricted]
-// Display output: [REDACTED]
-// Release build serialization: "[REDACTED]"
-// Debug build serialization: "user@example.com" (for development)
-```
-
-Use `expose()` only when explicit data access is required (e.g., sending to a verified internal service over TLS).
+- Keep secrets out of step inputs and results. Pass an identifier, and load the
+  secret inside the step that needs it (from `Resources` or a secret manager).
+- Protect the journal tables like the business data they hold: access rights,
+  encryption at rest, and a retention period.
+- Do not pass a type whose serialized form hides the value, such as one that
+  serializes to `"[REDACTED]"`, between steps. A resumed workflow reads its
+  input back from the journal, so the step would receive the placeholder.
+  `Sensitive<T>` of `ranvier-compliance` behaves this way in builds without
+  debug assertions; that crate is deprecated since 0.53 and will be removed.
 
 ## PostgresAuditSink Configuration
 
@@ -235,7 +228,7 @@ For custom error formatting, use `outcome_to_response_with_error()` or implement
 | # | OWASP Category | Ranvier Coverage |
 |---|---|---|
 | A01 | Broken Access Control | `BusAccessPolicy`, `AuthContext`, `IamVerifier` |
-| A02 | Cryptographic Failures | `Sensitive<T>` redaction, constant-time token comparison |
+| A02 | Cryptographic Failures | Constant-time token comparison; encryption of stored and sent data is the application's responsibility |
 | A03 | Injection | `PostgresAuditSink` table name validation, parameterized queries |
 | A04 | Insecure Design | Schematic-first architecture, explicit Outcome types |
 | A05 | Security Misconfiguration | Production error masking, configurable CORS |

@@ -255,9 +255,8 @@ foreach ($filePath in $manifestPaths) {
     }
 }
 
-# Current-version fields outside Cargo manifests that gates compare with the
-# ranvier-core version (api_surface_inventory.mjs) or that describe the
-# workspace release. Only the top-level key (two-space indent) is edited, as
+# Current-version fields outside Cargo manifests that describe the workspace
+# release. Only the top-level key (two-space indent) is edited, as
 # text, so the file keeps its formatting and line endings.
 $versionFieldSpecs = @(
     @{ path = ".ranvier-api-policy.json"; key = "product_version" },

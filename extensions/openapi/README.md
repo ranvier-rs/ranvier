@@ -1,5 +1,9 @@
 # Ranvier OpenAPI (`ranvier-openapi`)
 
+> **Deprecated from 0.58.** The crate and the facade's `openapi` feature are
+> removed in the next minor release. Keep the OpenAPI document next to the code,
+> or generate it with a dedicated crate such as `utoipa`.
+
 OpenAPI 3.0 generation helpers for `ranvier-http`.
 
 ## Key Components

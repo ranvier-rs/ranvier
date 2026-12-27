@@ -40,10 +40,7 @@ maintainer works toward, not guarantees.
 | Public disclosure | After fix is released, or **90 days** max |
 
 The release/security owner is **Sanghyo Lee**. There is no backup owner: when
-the maintainer is unavailable, reports wait until the maintainer returns. To keep
-the response path exercised, the maintainer runs a synthetic High-advisory
-tabletop drill at least every 90 days, reviewed in a separate AI session
-(`security/continuity-drills/`, checked by `scripts/maintenance_handoff_gate.mjs`).
+the maintainer is unavailable, reports wait until the maintainer returns.
 A High or Critical dependency finding blocks publication even after it is
 triaged.
 
@@ -79,8 +76,8 @@ wrapper. The wrapper preserves RustSec JSON, validates any exception record,
 and runs the license/source policy from `deny.toml`:
 
 ```bash
-cargo install cargo-audit --version 0.22.2 --locked
-cargo install cargo-deny --version 0.20.2 --locked
+cargo install cargo-audit --version 0.23.0 --locked
+cargo install cargo-deny --version 0.22.3 --locked
 node scripts/supply_chain_gate.mjs --self-test
 ```
 
@@ -98,7 +95,7 @@ node scripts/release_provenance.mjs --self-test
 node scripts/release_provenance.mjs
 ```
 
-It verifies and hashes all 13 publishable `.crate` files plus a source archive.
+It verifies and hashes every publishable `.crate` file plus a source archive.
 Local `provenance.json` is explicitly unsigned. Tag/manual CI bundles the
 evidence and applies a GitHub artifact attestation; consumers should verify that
 attestation and compare published registry bytes before relying on provenance.

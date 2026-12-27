@@ -34,8 +34,7 @@
     "acknowledgment_hours": 48,
     "initial_assessment_business_days": 5,
     "critical_fix_days": 7,
-    "high_fix_days": 14,
-    "continuity_drill_max_age_days": 90
+    "high_fix_days": 14
   },
   "maintenance": {
     "weekly_cron_utc": "17 3 * * 1",

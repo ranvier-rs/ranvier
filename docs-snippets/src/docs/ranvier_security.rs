@@ -68,21 +68,6 @@ let ingress = ingress.layer(
 #[rustfmt::skip]
 mod b03 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
-fn _example() {
-use ranvier_compliance::{Sensitive, ClassificationLevel};
-
-let email = Sensitive::new("user@example.com".to_string());
-// Debug output: [REDACTED:Restricted]
-// Display output: [REDACTED]
-// Release build serialization: "[REDACTED]"
-// Debug build serialization: "user@example.com" (for development)
-}
-}
-
-// ranvier/SECURITY.md block 04
-#[rustfmt::skip]
-mod b04 {
-#![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_audit::postgres::PostgresAuditConfig;
 fn _example(database_url: &str) -> Result<(), ranvier_audit::AuditError> {
 let config = PostgresAuditConfig::new(database_url)
@@ -91,9 +76,9 @@ Ok(())
 }
 }
 
-// ranvier/SECURITY.md block 05
+// ranvier/SECURITY.md block 04
 #[rustfmt::skip]
-mod b05 {
+mod b04 {
 #![allow(dead_code, unused_variables, unused_imports, unused_mut, unused_assignments, unreachable_code, non_snake_case, non_camel_case_types, deprecated, clippy::all)]
 use ranvier_core::prelude::*;
 use ranvier_audit::{AuditLogger, InMemoryAuditSink};

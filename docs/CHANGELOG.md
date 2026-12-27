@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Deprecated
+
+- **`ranvier-openapi` and the facade's `openapi` feature:** notice only, no `#[deprecated]` attribute. They are removed in the minor release after the one that carries this notice. No application of the maintainer generates its contract. Keep the OpenAPI document next to the code, or generate it with a dedicated crate such as `utoipa`.
+
 ### Changed
 
 - **Breaking — `Axon::schematic` is an `Arc<Schematic>` (ranvier-runtime):** an execution shares the description of its workflow instead of copying it, so its cost no longer grows with the number of nodes and the size of their schemas. Reading or serializing the field, `schematic()` and `bus.read::<Schematic>()` are unchanged. Use `axon.into_schematic()` or `axon.schematic().clone()` where the value itself is needed, `Arc::make_mut(&mut axon.schematic)` to change it, and check `bus.insert(axon.schematic)`: it still compiles, but inserts the `Arc`.

@@ -64,11 +64,10 @@ jobs:
         run: |
           cargo install cargo-audit --version 0.23.0 --locked
           cargo install cargo-deny --version 0.22.3 --locked
-      - name: Validate release policy and maintenance ownership
+      - name: Validate release policy
         run: |
           node scripts/publish_boundary.mjs --check
           node scripts/supply_chain_gate.mjs --self-test --output target/supply-chain/release.json
-          node scripts/maintenance_handoff_gate.mjs --self-test --output target/supply-chain/release-handoff.json
       - name: Provenance negative self-test
         run: node scripts/release_provenance.mjs --self-test
       - name: Build verified packages and provenance

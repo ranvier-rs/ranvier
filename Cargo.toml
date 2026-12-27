@@ -20,7 +20,6 @@ members = [
     "extensions/inspector",
     "extensions/audit",
     "extensions/compliance",
-    "extensions/observe",
     "examples/testing-patterns",
     "examples/retry-dlq-demo",
     "examples/inspector-demo",
