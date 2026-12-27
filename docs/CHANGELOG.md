@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.58.0] — 2026-12-28
+
+### Removed
+
+What 0.53 announced. The notice said "two minor releases and at least 90 days", which would have been 2027-03-13; the maintainer shortened it, and this release comes 15 days after 0.53.0. Stay on 0.57 if you still need one of these. Replacements are in [MIGRATION](MIGRATION.md).
+
+- **`ranvier-test` and `ranvier-compliance`:** no new versions. The published ones stay on crates.io.
+- **`ranvier_runtime::llm`, `cluster` and `distributed`, and `ranvier_core::cluster`,** with their re-exports in the crate roots and the runtime prelude.
+- **`ExecutionMode::Singleton` and `Axon::with_execution_mode`:** `ExecutionMode::Local` is the only mode left.
+
 ### Deprecated
 
 - **`ranvier-openapi` and the facade's `openapi` feature:** notice only, no `#[deprecated]` attribute. They are removed in the minor release after the one that carries this notice. No application of the maintainer generates its contract. Keep the OpenAPI document next to the code, or generate it with a dedicated crate such as `utoipa`.

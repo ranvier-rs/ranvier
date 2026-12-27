@@ -1,15 +1,10 @@
-#![allow(deprecated)]
-
 #[cfg(feature = "inspector")]
 pub mod approval_store;
 pub mod axon;
 pub mod closure_transition;
-pub mod cluster;
 pub mod diagnosis;
-pub mod distributed;
 mod execution_observation;
 pub mod execution_report;
-pub mod llm;
 #[cfg(feature = "streaming")]
 mod nested_custody;
 pub mod operator_action;
@@ -37,17 +32,9 @@ pub mod prelude {
         Axon, BoxFuture, ExecutionMode, ExecutionTerminal, ParallelBusPolicy, ParallelStrategy,
         SchematicExportRequest,
     };
-    #[allow(deprecated)]
-    pub use crate::cluster::{ClusterManager, LeaderElection, LockBasedElection};
-    #[allow(deprecated)]
-    pub use crate::distributed::{
-        DistributedError, DistributedLock, DistributedStore, Guard, LockOptions,
-    };
     pub use crate::execution_report::{
         CompletionConfirmation, EffectBoundary, ExecutionReport, PersistenceOperation,
     };
-    #[allow(deprecated)]
-    pub use crate::llm::{LlmError, LlmProvider, LlmTemplateVars, LlmTransition, MockLlmConfig};
     pub use crate::persistence::{
         CleanupBudget, CompensationAutoTrigger, CompensationContext, CompensationHandle,
         CompensationHook, CompensationIdempotencyHandle, CompensationIdempotencyStore,
@@ -97,15 +84,9 @@ pub use axon::{
     Axon, ExecutionTerminal, ParallelBusPolicy, ParallelStrategy, SchematicExportRequest,
 };
 pub use closure_transition::ClosureTransition;
-#[allow(deprecated)]
-pub use cluster::{ClusterManager, LeaderElection, LockBasedElection};
-#[allow(deprecated)]
-pub use distributed::{DistributedError, DistributedLock, DistributedStore, Guard, LockOptions};
 pub use execution_report::{
     CompletionConfirmation, EffectBoundary, ExecutionReport, PersistenceOperation,
 };
-#[allow(deprecated)]
-pub use llm::{LlmError, LlmProvider, LlmTemplateVars, LlmTransition, MockLlmConfig};
 pub use operator_action::{
     OperatorAction, OperatorActionError, OperatorActionPlan, plan_operator_action,
 };

@@ -40,7 +40,7 @@
     "weekly_cron_utc": "17 3 * * 1",
     "monthly_review_due_day": 7,
     "support_review_cadence_days": 92,
-    "supported_release_line": "0.57.x"
+    "supported_release_line": "0.58.x"
   },
   "provenance": {
     "output_root": "target/release-provenance",
@@ -48,15 +48,13 @@
     "publishable_crates": [
       "ranvier",
       "ranvier-audit",
-      "ranvier-compliance",
       "ranvier-core",
       "ranvier-http",
       "ranvier-inspector",
       "ranvier-macros",
       "ranvier-observe",
       "ranvier-openapi",
-      "ranvier-runtime",
-      "ranvier-test"
+      "ranvier-runtime"
     ]
   }
 }

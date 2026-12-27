@@ -1,6 +1,6 @@
 # Ranvier Design Principles
 
-**Version:** 0.57.0 release
+**Version:** 0.58.0 release
 **Updated:** 2026-04-30
 **Applies to:** ranvier-core, ranvier-runtime, ranvier-http
 **Category:** Architecture
@@ -420,4 +420,4 @@ When adding new design decisions:
 
 ---
 
-*This document is part of Ranvier v0.57.0 release. Last updated: 2026-12-25.*
+*This document is part of Ranvier v0.58.0 release. Last updated: 2026-12-28.*

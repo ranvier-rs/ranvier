@@ -20,8 +20,6 @@ use crate::persistence::{
 use async_trait::async_trait;
 use ranvier_core::bus::Bus;
 use ranvier_core::cancellation::CancellationContext;
-#[allow(deprecated)]
-use ranvier_core::cluster::DistributedLock;
 use ranvier_core::event::{DlqPolicy, DlqSink};
 use ranvier_core::outcome::Outcome;
 use ranvier_core::policy::DynamicPolicy;
@@ -50,20 +48,9 @@ use tracing::Instrument;
 
 /// Configuration for Execution Mode.
 #[derive(Clone)]
-#[allow(deprecated)]
 pub enum ExecutionMode {
     /// Normal, unpartitioned local execution.
     Local,
-    /// Singleton execution, ensures only one instance runs across the entire cluster.
-    #[deprecated(
-        since = "0.53.0",
-        note = "Singleton execution is deprecated since 0.53.0 with the `cluster` module and will be removed after the deprecation window. See the 0.53.0 CHANGELOG."
-    )]
-    Singleton {
-        lock_key: String,
-        ttl_ms: u64,
-        lock_provider: Arc<dyn DistributedLock>,
-    },
 }
 
 /// Strategy for parallel step execution.
@@ -163,7 +150,7 @@ pub struct Axon<In, Out, E, Res = ()> {
     pub schematic: Arc<Schematic>,
     /// The runtime executor
     pub(crate) executor: Executor<In, Out, E, Res>,
-    /// How this Axon is executed across the cluster
+    /// How this Axon is executed. `Local` is the only mode.
     pub execution_mode: ExecutionMode,
     /// Optional persistence store for state inspection
     pub persistence_store: Option<Arc<dyn crate::persistence::PersistenceStore>>,

@@ -13,11 +13,9 @@
       "ranvier-runtime",
       "ranvier-http",
       "ranvier-macros",
-      "ranvier-test",
       "ranvier-openapi",
       "ranvier-inspector",
       "ranvier-audit",
-      "ranvier-compliance",
       "ranvier-observe"
     ],
     "all_features": true,

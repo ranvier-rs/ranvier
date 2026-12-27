@@ -2,6 +2,41 @@
 
 ---
 
+# 0.57 → 0.58
+
+0.58 removes what 0.53 announced, earlier than the 90 days the notice gave. The store format does not change; traces
+written by 0.57 continue. The [CHANGELOG](CHANGELOG.md) is the full list.
+
+| Removed | Use instead |
+|---|---|
+| `ranvier-test` (`TestBus`, `TestAxon`, assertion macros) | `Bus::new()` and `Axon::execute`, or `ranvier_runtime::AxonTestKit`, in ordinary `#[tokio::test]` tests |
+| `ranvier-compliance` (`Sensitive<T>`, `PiiDetector`, erasure and encryption hooks) | a dedicated data-protection library, or a redacting type of your own. Do not pass one that serializes to a placeholder between steps: a resumed step would receive the placeholder |
+| `ranvier_runtime::llm` | call the client of your model from an ordinary `Transition` |
+| `ranvier_runtime::distributed`, `ranvier_runtime::cluster`, `ranvier_core::cluster` | the client of your lock or leader-election service |
+| `ExecutionMode::Singleton`, `Axon::with_execution_mode` | take the lock around the call, as below. `Local` is the default, so a call that set it can go |
+
+`Singleton` skipped an execution while another process held the lock. With PostgreSQL, an advisory lock does the same:
+
+```sql
+-- on one connection that stays open for the whole execution
+SELECT pg_try_advisory_lock(hashtextextended('nightly-settlement', 0));  -- false: skip this run
+-- run the Axon
+SELECT pg_advisory_unlock(hashtextextended('nightly-settlement', 0));
+```
+
+The lock belongs to the session: take a connection out of the pool, run both statements on it, and do not use a pooler
+in transaction mode. It is released when the connection ends, so a crashed process does not keep it. `Singleton` kept
+its lock until the TTL passed, even after the execution had finished; if you relied on that as a minimum interval, record
+the last run instead.
+
+`Axon::schematic` is an `Arc<Schematic>`. Reading it is unchanged; use `axon.into_schematic()` or
+`axon.schematic().clone()` for the value and `Arc::make_mut(&mut axon.schematic)` to change it. Check
+`bus.insert(axon.schematic)`: it still compiles, but inserts the `Arc`.
+
+`ranvier-openapi` and the facade's `openapi` feature are announced for removal in 0.59.
+
+---
+
 # 0.56 → 0.57
 
 Update if you run a trace again after a crash. Until 0.56 a trace that stopped directly behind a compensated step, or before

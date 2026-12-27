@@ -129,8 +129,6 @@ mod ranvier_docs_guides_auth_comparison;
 #[path = "docs/ranvier_extensions_audit_readme.rs"]
 mod ranvier_extensions_audit_readme;
 #[rustfmt::skip]
-#[path = "docs/ranvier_extensions_compliance_readme.rs"]
-mod ranvier_extensions_compliance_readme;
 #[rustfmt::skip]
 #[path = "docs/ranvier_extensions_inspector_readme.rs"]
 mod ranvier_extensions_inspector_readme;

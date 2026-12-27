@@ -215,16 +215,6 @@ where
     // Config methods
     // -----------------------------------------------------------------------
 
-    /// Update the Execution Mode for this Axon (e.g., Local vs Singleton).
-    #[deprecated(
-        since = "0.53.0",
-        note = "Singleton execution is deprecated since 0.53.0 with the `cluster` module and will be removed after the deprecation window. See the 0.53.0 CHANGELOG."
-    )]
-    pub fn with_execution_mode(mut self, mode: ExecutionMode) -> Self {
-        self.execution_mode = mode;
-        self
-    }
-
     /// Set the workflow version for this Axon.
     ///
     /// Persisted traces record it, and a trace written by another version is

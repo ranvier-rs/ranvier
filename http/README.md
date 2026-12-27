@@ -62,7 +62,7 @@ before it reaches a `Transition`:
 
 ```toml
 [dependencies]
-ranvier-http = { version = "0.57", features = ["validation"] }
+ranvier-http = { version = "0.58", features = ["validation"] }
 validator = { version = "0.21", features = ["derive"] }
 ```
 

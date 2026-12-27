@@ -3407,12 +3407,11 @@ dependencies = [
 
 [[package]]
 name = "ranvier"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "async-trait",
  "http 1.6.0",
  "ranvier-audit",
- "ranvier-compliance",
  "ranvier-core",
  "ranvier-http",
  "ranvier-inspector",
@@ -3427,7 +3426,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-audit"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "async-trait",
  "hex",
@@ -3446,7 +3445,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-bench"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "actix-rt",
  "actix-web",
@@ -3472,18 +3471,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "ranvier-compliance"
-version = "0.57.0"
-dependencies = [
- "ranvier-core",
- "serde",
- "serde_json",
- "tracing",
-]
-
-[[package]]
 name = "ranvier-core"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "ahash",
  "anyhow",
@@ -3524,7 +3513,6 @@ dependencies = [
  "jsonwebtoken",
  "ranvier",
  "ranvier-audit",
- "ranvier-compliance",
  "ranvier-core",
  "ranvier-http",
  "ranvier-inspector",
@@ -3554,7 +3542,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-http"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -3590,7 +3578,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-inspector"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -3616,7 +3604,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-macros"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -3629,7 +3617,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-observe"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3648,7 +3636,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-openapi"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "async-trait",
  "http 1.6.0",
@@ -3663,7 +3651,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-runtime"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3681,18 +3669,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
-]
-
-[[package]]
-name = "ranvier-test"
-version = "0.57.0"
-dependencies = [
- "futures-util",
- "ranvier-core",
- "ranvier-runtime",
- "serde",
- "serde_json",
- "tokio",
 ]
 
 [[package]]

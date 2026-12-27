@@ -4,13 +4,9 @@
 //! combined in realistic pipelines. Each test crosses at least two crate
 //! boundaries to prove integration integrity.
 
-// `ranvier-compliance` is deprecated since 0.53.0; this test keeps covering it until removal.
-#![allow(deprecated)]
-
 use async_trait::async_trait;
 use ranvier::guard::{AuthGuard, AuthorizationHeader};
 use ranvier_audit::{AuditChain, AuditEvent, AuditLogger, InMemoryAuditSink};
-use ranvier_compliance::Sensitive;
 use ranvier_core::bus::Bus;
 use ranvier_core::config::RanvierConfig;
 use ranvier_core::iam::{IamIdentity, IamPolicy};
@@ -142,37 +138,6 @@ async fn test_audit_pipeline_integration() {
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].actor, "user-1");
     assert_eq!(events[0].action, "CREATE");
-}
-
-/// Test: Sensitive<T> (ranvier-compliance) preserves data through serialization
-/// while redacting in Debug/Display, combined with AuditEvent metadata.
-///
-/// Crosses: compliance × audit
-#[tokio::test]
-async fn test_compliance_audit_redaction() {
-    let email = Sensitive::new("jane@example.com".to_string());
-
-    // Display/Debug should show [REDACTED]
-    let display_output = format!("{email}");
-    assert!(display_output.contains("[REDACTED]") || display_output.contains("REDACTED"));
-
-    // Serialize should preserve actual value
-    let json = serde_json::to_string(&email).unwrap();
-    assert!(json.contains("jane@example.com"));
-
-    // Create audit event with Sensitive data — must use expose() for the actor field
-    let event = AuditEvent::new(
-        "evt-compliance".into(),
-        email.expose().clone(), // Explicit unwrap for authorized access
-        "READ".into(),
-        "user-profile".into(),
-    )
-    .with_metadata("email_redacted", format!("{email}"));
-
-    // Verify: event actor has real value (authorized), metadata has redacted form
-    assert_eq!(event.actor, "jane@example.com");
-    let meta_val = event.metadata.get("email_redacted").unwrap();
-    assert!(meta_val.as_str().unwrap().contains("REDACTED"));
 }
 
 /// Test: AuditChain hash integrity (ranvier-audit) persists across multiple events
@@ -318,10 +283,10 @@ fn test_config_telemetry_default_no_op() {
     config.init_telemetry();
 }
 
-/// Test: Full pipeline combining AuthGuard + AuditLogger + Compliance types
+/// Test: Full pipeline combining AuthGuard + AuditLogger
 /// in a single Axon execution.
 ///
-/// Crosses: guard × audit × compliance × runtime × core
+/// Crosses: guard × audit × runtime × core
 #[tokio::test]
 async fn test_full_operations_pipeline() {
     // Setup audit logger

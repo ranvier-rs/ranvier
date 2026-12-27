@@ -37,7 +37,6 @@ ranvier-observe = { workspace = true, optional = true }
 
 [dev-dependencies]
 ranvier-audit = { workspace = true }
-ranvier-compliance = { workspace = true }
 ranvier-openapi = { workspace = true }
 http = { workspace = true }
 async-trait = { workspace = true }

@@ -10,11 +10,11 @@ use tracing::Instrument;
 
 use super::*;
 use super::{
-    ExecutionMode, ManualJump, ResumptionState, StartStep, compensation_auto_trigger,
-    compensation_retry_policy, completion_from_outcome, ensure_timeline, extract_panic_message,
-    load_persistence_version, maybe_export_timeline, now_ms, outcome_kind_name, outcome_target,
-    outcome_type_name, persist_completion, persist_execution_event, persistence_auto_complete,
-    persistence_trace_id, run_compensation, should_attach_timeline,
+    ManualJump, ResumptionState, StartStep, compensation_auto_trigger, compensation_retry_policy,
+    completion_from_outcome, ensure_timeline, extract_panic_message, load_persistence_version,
+    maybe_export_timeline, now_ms, outcome_kind_name, outcome_target, outcome_type_name,
+    persist_completion, persist_execution_event, persistence_auto_complete, persistence_trace_id,
+    run_compensation, should_attach_timeline,
 };
 
 use crate::persistence::{
@@ -744,43 +744,6 @@ where
         };
         #[cfg(not(feature = "streaming"))]
         let defer_stream_terminal = false;
-        #[allow(deprecated)]
-        if let ExecutionMode::Singleton {
-            lock_key,
-            ttl_ms,
-            lock_provider,
-        } = &self.execution_mode
-        {
-            let trace_span = tracing::info_span!("Singleton Execution", key = %lock_key);
-            let _enter = trace_span.enter();
-            match lock_provider.try_acquire(lock_key, *ttl_ms).await {
-                Ok(true) => {
-                    tracing::debug!("Successfully acquired singleton lock: {}", lock_key);
-                }
-                Ok(false) => {
-                    tracing::debug!(
-                        "Singleton lock {} already held, aborting execution.",
-                        lock_key
-                    );
-                    // Emit a specific event indicating skip
-                    return Outcome::emit(
-                        "execution.skipped.lock_held",
-                        Some(serde_json::json!({
-                            "lock_key": lock_key
-                        })),
-                    );
-                }
-                Err(e) => {
-                    tracing::error!("Failed to check singleton lock {}: {:?}", lock_key, e);
-                    return Outcome::emit(
-                        "execution.skipped.lock_error",
-                        Some(serde_json::json!({
-                            "error": e.to_string()
-                        })),
-                    );
-                }
-            }
-        }
 
         if let Some(event) = check_iam_boundary(&self.iam_handle, bus).await {
             return Outcome::emit(event, None);

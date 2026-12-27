@@ -26,7 +26,6 @@ ranvier-runtime = { workspace = true, features = ["streaming", "schema", "inspec
 ranvier-http = { workspace = true, features = ["validation", "streaming", "tls"] }
 ranvier-macros = { workspace = true, features = ["streaming"] }
 ranvier-audit = { workspace = true, features = ["postgres"] }
-ranvier-compliance = { workspace = true }
 ranvier-inspector = { workspace = true }
 ranvier-openapi = { workspace = true }
 anyhow = { workspace = true }

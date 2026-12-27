@@ -171,8 +171,8 @@ input and the result of every step are written to the journal as plain JSON.
 - Do not pass a type whose serialized form hides the value, such as one that
   serializes to `"[REDACTED]"`, between steps. A resumed workflow reads its
   input back from the journal, so the step would receive the placeholder.
-  `Sensitive<T>` of `ranvier-compliance` behaves this way in builds without
-  debug assertions; that crate is deprecated since 0.53 and will be removed.
+  `Sensitive<T>` of `ranvier-compliance` (removed in 0.58) behaves this way in
+  builds without debug assertions.
 
 ## PostgresAuditSink Configuration
 
