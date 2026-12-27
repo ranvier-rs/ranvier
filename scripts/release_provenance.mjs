@@ -38,7 +38,7 @@ function normalizedRemote(value) {
 function validatePolicy(policy) {
   invariant(policy.schema_version === '2.0.0', 'unsupported policy schema');
   const crates = policy.provenance.publishable_crates;
-  invariant(Array.isArray(crates) && crates.length === 11, 'policy must name exactly 11 publishable crates');
+  invariant(Array.isArray(crates) && crates.length === 9, 'policy must name exactly 9 publishable crates');
   invariant(new Set(crates).size === crates.length, 'policy publishable crates must be unique');
   invariant([...crates].sort().join('\n') === crates.join('\n'), 'policy publishable crates must be sorted');
 }
