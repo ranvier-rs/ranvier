@@ -8,8 +8,10 @@
 | DEF-004 | A different name, kind, undo, step that is done instead, lane, choice, `hold_on_refusal`, `optional` or version gives a different fingerprint. |
 | DEF-005 | A definition is stored as JSON in the order it was written, with what is not the default. |
 | DEF-006 | A definition with a name that is not allowed, two steps or lanes of the same name, two undos or two steps that are done instead panics while it is built. |
+| DEF-007 | A workflow with a step that is a transaction cannot be given to a runner whose store is no database. |
 | JRN-001 | A record is stored as its kind and a body in JSON. |
 | JRN-002 | A value is stored and read back as the same text: numbers of any size, the order of keys, and `\u0000`. |
 | JRN-003 | The texts of the records are the format of the store. |
 | JRN-004 | Records are read with the definition they were written with. Where another definition took the execution over, the state is carried over into that one; the journal is not changed. |
 | JRN-005 | A journal that cannot have come from its definition is refused, with the step that does not fit. |
+| JRN-006 | An execution is ready, running, waiting, paused, held or over, and says at which step. If a step waits for a person, it is held and says why. |

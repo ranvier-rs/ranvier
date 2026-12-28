@@ -83,3 +83,19 @@ impl Actor {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn who_acts_for_a_caller_is_written_next_to_what_they_did() {
+        let text = r#"{"subject":"kim","agent":true,"via":"desk"}"#;
+        let caller: Caller = serde_json::from_str(text).unwrap();
+        assert_eq!(caller.via(), Some("desk"));
+        assert_eq!(serde_json::to_string(&caller.actor()).unwrap(), {
+            r#"{"subject":"kim","via":"desk","agent":true}"#
+        });
+        assert_eq!(Caller::new("kim").via(), None);
+    }
+}

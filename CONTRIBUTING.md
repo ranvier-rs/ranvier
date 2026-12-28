@@ -10,7 +10,8 @@ the oldest supported toolchain (`rust-version` in `Cargo.toml`), `cargo install 
 and a PostgreSQL that may be written to:
 
 ```sh
-docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_USER=ranvier -e POSTGRES_PASSWORD=ranvier postgres:16
+docker run -d -p 127.0.0.1:55432:5432 --tmpfs /var/lib/postgresql/data \
+  -e POSTGRES_USER=ranvier -e POSTGRES_PASSWORD=ranvier postgres:15
 export RANVIER_TEST_PG=postgres://ranvier:ranvier@127.0.0.1:55432/ranvier
 ```
 

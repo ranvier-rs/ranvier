@@ -46,7 +46,7 @@ fn lane(old: &Plan, new: &Plan, lane: &Lane) -> Result<Lane, Misfit> {
         return Ok(adopted);
     }
     let now = &lane.now;
-    if now.kind.is_none() && !now.instead {
+    if now.refused || now.kind.is_none() && !now.instead {
         return Ok(adopted);
     }
     let (Node::Step(old), Some(Node::Step(new))) = (node, new.nodes.get(lane.at)) else {

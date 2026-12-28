@@ -11,7 +11,7 @@ use crate::machine::view::Phase;
 use crate::step::{Cx, Failure, Stop};
 use crate::store::backend::Backend;
 use crate::store::{Call, Change, Head, Loaded, MemoryStore, Store, StoreError};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -450,6 +450,14 @@ async fn run_007_a_step_that_gives_no_answer() {
         assert_eq!(outcome, held("a", reason));
         running.ends().await;
     }
+    // The largest there may be, with its quotes.
+    let largest = async |_, _| Ok("x".repeat((1 << 20) - 2));
+    let flow = flow().step("a", largest).step("b", async |_, _| Ok(1));
+    let workflow = flow.build();
+    let (client, _, running) = begin(&workflow).await;
+    let outcome = client.wait(&workflow, "e").await.unwrap();
+    assert_eq!(outcome, Outcome::Ended(End::Completed(1)));
+    running.ends().await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -542,9 +550,12 @@ async fn run_009_what_cannot_be_read_waits_and_stops_nothing_else() {
             step: "z".into(),
             value: crate::json::Json::null(),
         }],
+        // It belonged to a runner that is gone.
         head: Head {
             phase: Phase::Ready,
+            stands: false,
             wake_at: Some(Time::AT_ONCE),
+            owner: Some(Uuid::new_v4()),
             ..loaded.head
         },
         calls: Call::Nobody,
@@ -555,6 +566,11 @@ async fn run_009_what_cannot_be_read_waits_and_stops_nothing_else() {
     client.wait(&workflow, "h").await.unwrap();
     let head = load(&client.store, "g").await.head;
     assert_eq!((head.phase, head.stands), (Phase::Held, true));
+    assert_eq!(head.owner, None);
+    assert!(
+        head.wake_at > Some(Time::AT_ONCE),
+        "it is not read again at once"
+    );
     let reason = head.reason.unwrap();
     assert!(
         reason.starts_with("the journal cannot be read: "),
@@ -590,7 +606,7 @@ async fn run_011_nobody_holds_what_only_waits_for_its_time() {
             }
             Ok(value + 1)
         })
-        .retry(Retry::attempts(3).doubling(seconds(100), seconds(1000)))
+        .retry(Retry::attempts(3).doubling(seconds(101), seconds(1000)))
         .build();
     let (client, log, running) = begin(&workflow).await;
     let since = Instant::now();
@@ -601,7 +617,7 @@ async fn run_011_nobody_holds_what_only_waits_for_its_time() {
     assert_eq!(outcome, Outcome::Ended(End::Completed(2)));
     let waited = since.elapsed();
     assert!(
-        waited >= seconds(300) && waited < seconds(301),
+        waited >= seconds(303) && waited < seconds(304),
         "{waited:?}"
     );
     assert_eq!(said(&log), "e 1, e 2, e 3");
@@ -612,6 +628,97 @@ async fn run_011_nobody_holds_what_only_waits_for_its_time() {
     client.cancel("f").await.unwrap();
     client.wait(&workflow, "f").await.unwrap();
     assert!(since.elapsed() < seconds(1));
+    running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_011_an_undo_waits_for_its_time_as_well() {
+    let workflow = Begun::new("w")
+        .step("a", add)
+        .undo(async |cx: Cx<Log>, _, _| {
+            say(&cx, format!("undo {}", cx.attempt()));
+            match cx.attempt() {
+                1 => Err(Failure::temporary("later")),
+                _ => Ok(()),
+            }
+        })
+        .retry(Retry::attempts(2).every(seconds(63)))
+        .step("b", async |_, _| Err::<u32, _>(Failure::refused("no")))
+        .build();
+    let since = Instant::now();
+    let (client, log, running) = begin(&workflow).await;
+    let outcome = client.wait(&workflow, "e").await.unwrap();
+    assert!(
+        matches!(outcome, Outcome::Ended(End::Failed { .. })),
+        "{outcome:?}"
+    );
+    assert_eq!(since.elapsed().as_secs(), 63);
+    assert_eq!(said(&log), "add 1, undo 1, undo 2");
+    running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_008_an_undo_hears_a_pause_and_no_cancellation() {
+    let workflow = Begun::new("w")
+        .step("a", add)
+        .undo(async |cx: Cx<Log>, _, _| {
+            tokio::select! {
+                stop = cx.stop_requested() => {
+                    say(&cx, format!("undo: {stop:?}"));
+                    Err(Failure::Interrupted)
+                }
+                () = sleep(seconds(10)) => {
+                    say(&cx, "undone");
+                    Ok(())
+                }
+            }
+        })
+        .step("b", listen)
+        .build();
+    let (client, log, running) = begin(&workflow).await;
+    sleep(seconds(1)).await;
+    client.cancel("e").await.unwrap();
+    sleep(seconds(5)).await;
+    client.pause("e").await.unwrap();
+    assert_eq!(client.wait(&workflow, "e").await, Ok(Outcome::Paused));
+    client.resume("e").await.unwrap();
+    client.wait(&workflow, "e").await.unwrap();
+    assert_eq!(said(&log), "add 1, Cancel, undo: Pause, undone");
+    running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_008_nobody_asked_it_to_stop() {
+    let workflow = Begun::new("w")
+        .step("a", async |cx: Cx<Log>, _| {
+            say(&cx, cx.attempt().to_string());
+            Err::<u32, _>(Failure::Interrupted)
+        })
+        .retry(Retry::attempts(3))
+        .build();
+    let (client, log, running) = begin(&workflow).await;
+    let outcome = client.wait(&workflow, "e").await.unwrap();
+    assert!(
+        matches!(outcome, Outcome::Ended(End::Failed { .. })),
+        "{outcome:?}"
+    );
+    assert_eq!(said(&log), "1, 2, 3");
+    running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_runner_does_not_read_what_it_wrote() {
+    let workflow = Begun::new("w").step("a", add).step("b", add).build();
+    let client = Client::new(MemoryStore::new());
+    client.start(&workflow, "e", &1).await.unwrap();
+    let fate = Fate::calm();
+    let store = Fated {
+        store: client.store.clone(),
+        fate: fate.clone(),
+    };
+    let running = run(runner(&store, &Log::default(), &workflow));
+    client.wait(&workflow, "e").await.unwrap();
+    assert_eq!(fate.loads.load(Ordering::SeqCst), 0);
     running.ends().await;
 }
 
@@ -668,8 +775,237 @@ async fn stp_014_what_a_step_knows() {
     let client = Client::new(MemoryStore::new()).by(Caller::new("kim"));
     client.start(&workflow, "e", &1).await.unwrap();
     let running = run(runner(&client.store, &log, &workflow));
-    client.wait(&workflow, "e").await.unwrap();
+    let outcome = client.wait(&workflow, "e").await;
+    assert_eq!(outcome, Ok(Outcome::Ended(End::Completed(2))));
     assert_eq!(said(&log), "1 true kim e");
     running.ends().await;
     assert_ne!(Stop::Pause, Stop::Cancel);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_store_that_does_not_answer_is_asked_less_and_less() {
+    let workflow = Begun::new("w").build();
+    let runner = runner(&MemoryStore::new(), &Log::default(), &workflow);
+    let since = Instant::now();
+    let asked = AtomicU32::new(0);
+    let ask = || async {
+        asked.fetch_add(1, Ordering::SeqCst);
+        if since.elapsed() < seconds(60) {
+            Err(StoreError::Unavailable)
+        } else {
+            Ok(())
+        }
+    };
+    runner.shared.until_it_answers(ask).await;
+    let asked = asked.into_inner();
+    assert!((15..25).contains(&asked), "{asked}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn who_waits_does_not_read_with_every_write_of_others() {
+    let workflow = Begun::new("w").step("a", slowly).build();
+    let (client, log, running) = begin(&workflow).await;
+    let fate = Fate::calm();
+    let counted = Client::new(Fated {
+        store: client.store.clone(),
+        fate: fate.clone(),
+    });
+    let others = async {
+        for number in 0..50 {
+            sleep(Duration::from_millis(20)).await;
+            let id = format!("o{number}");
+            client.start(&workflow, &id, &1).await.unwrap();
+            // One that is written more often than the one that is waited for.
+            client.pause("o0").await.unwrap();
+        }
+    };
+    let (outcome, ()) = tokio::join!(counted.wait(&workflow, "e"), others);
+    assert_eq!(outcome, Ok(Outcome::Ended(End::Completed(2))));
+    let loads = fate.loads.load(Ordering::SeqCst);
+    assert!(loads < 8, "{loads}");
+    assert!(said(&log).starts_with("begin, begin"));
+    running.ends().await;
+}
+
+#[cfg(feature = "postgres")]
+#[test]
+#[allow(clippy::unused_async)]
+fn def_007_a_transaction_needs_a_database() {
+    use crate::{Round, Tx};
+    async fn step(_: Cx<Log>, _: Tx, value: u32) -> Result<u32, Failure> {
+        Ok(value)
+    }
+    async fn round(
+        _: Cx<Log>,
+        _: Tx,
+        value: u32,
+        _: Option<u32>,
+    ) -> Result<Round<u32, u32>, Failure> {
+        Ok(Round::Done(value))
+    }
+    async fn undo(_: Cx<Log>, _: Tx, _: u32, _: u32) -> Result<(), Failure> {
+        Ok(())
+    }
+    let new = || Begun::new("w");
+    for workflow in [
+        new().step_tx("a", step).build(),
+        new().repeat_tx("a", round).build(),
+        new().step("a", add).undo_tx(undo).build(),
+    ] {
+        let new = || runner(&MemoryStore::new(), &Log::default(), &workflow);
+        let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(new));
+        assert!(refused.is_err());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn stp_010_steps_that_begin_together_have_their_own_keys() {
+    fn keep(
+        name: &'static str,
+    ) -> impl Fn(Cx<Log>, u32) -> std::future::Ready<Result<u32, Failure>> {
+        move |cx, value| {
+            say(&cx, format!("{name} {}", cx.idempotency_key()));
+            std::future::ready(Ok(value))
+        }
+    }
+    let lane = |name: &'static str, step: &'static str| {
+        let undo = move |cx: Cx<Log>, _: u32, _: u32| {
+            say(&cx, format!("undo {step} {}", cx.idempotency_key()));
+            std::future::ready(Ok(()))
+        };
+        Begun::new(name).step("s", keep(step)).undo(undo).build()
+    };
+    let workflow = Begun::new("w")
+        .all("l", (lane("x", "l/x/s"), lane("y", "l/y/s")))
+        .step("no", async |_, _: (u32, u32)| {
+            Err::<u32, _>(Failure::refused("no"))
+        })
+        .build();
+    let (client, log, running) = begin(&workflow).await;
+    client.wait(&workflow, "e").await.unwrap();
+    let mut written = Vec::new();
+    for record in load(&client.store, "e").await.records {
+        match record {
+            Record::Began { step, key, .. } if step != "no" => {
+                written.push(format!("{step} {key}"))
+            }
+            Record::UndoBegan { step, key, .. } => written.push(format!("undo {step} {key}")),
+            _ => {}
+        }
+    }
+    let mut seen = log.lock().unwrap().clone();
+    written.sort();
+    seen.sort();
+    assert_eq!(written.len(), 4);
+    assert_eq!(seen, written);
+    let key = |line: &String| line.rsplit(' ').next().map(str::to_owned);
+    let keys: std::collections::BTreeSet<_> = seen.iter().map(key).collect();
+    assert_eq!(keys.len(), 4);
+    running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_005_a_late_answer_of_an_undo_is_not_the_one_of_the_next_attempt() {
+    // The first attempt is refused when the second one has begun.
+    let workflow = Begun::new("w")
+        .step("a", add)
+        .undo_repeatable(async |cx: Cx<Log>, _, _| {
+            say(&cx, format!("undo {}", cx.attempt()));
+            sleep(seconds(60)).await;
+            match cx.attempt() {
+                1 => Err(Failure::refused("no")),
+                _ => Ok(()),
+            }
+        })
+        .step("b", async |_, _| Err::<u32, _>(Failure::refused("no")))
+        .build();
+    let client = Client::new(MemoryStore::new());
+    let log = Log::default();
+    let (fate, first) = cut_off(&client.store, &log, &workflow);
+    client.start(&workflow, "e", &1).await.unwrap();
+    sleep(seconds(1)).await;
+    fate.is_cut_off.store(true, Ordering::SeqCst);
+    let second = run(runner(&client.store, &log, &workflow));
+    let outcome = client.wait(&workflow, "e").await;
+    let failed = matches!(outcome, Ok(Outcome::Ended(End::Failed { .. })));
+    assert!(failed, "{outcome:?}");
+    assert_eq!(said(&log), "add 1, undo 1, undo 2");
+    let late = |record: &Record| {
+        matches!(
+            record,
+            Record::Late {
+                attempt: 1,
+                undo: true,
+                ..
+            }
+        )
+    };
+    let records = load(&client.store, "e").await.records;
+    assert!(records.iter().any(late), "{records:?}");
+    first.ends().await;
+    second.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_011_a_lane_keeps_its_time_beside_a_slow_one() {
+    let slow = Begun::new("slow").step("s", async |_, value| {
+        sleep(seconds(100)).await;
+        Ok(value)
+    });
+    let again = Begun::new("again")
+        .step("s", async |cx: Cx<Log>, value| match cx.attempt() {
+            1 => Err(Failure::temporary("later")),
+            _ => {
+                sleep(seconds(50)).await;
+                Ok(value)
+            }
+        })
+        .retry(Retry::attempts(2).every(seconds(30)));
+    let workflow = Begun::new("w")
+        .all("l", (slow.build(), again.build()))
+        .step("sum", async |_, (x, y): (u32, u32)| Ok(x + y))
+        .build();
+    let since = Instant::now();
+    let (client, _, running) = begin(&workflow).await;
+    let outcome = client.wait(&workflow, "e").await;
+    assert_eq!(outcome, Ok(Outcome::Ended(End::Completed(2))));
+    assert_eq!(since.elapsed().as_secs(), 100);
+    running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_004_a_lane_goes_on_when_the_store_answers_again() {
+    let lane = |name, first: u64, second: u64| {
+        let takes = move |time: u64| {
+            move |_: Cx<Log>, value: u32| async move {
+                sleep(seconds(time)).await;
+                Ok(value)
+            }
+        };
+        let lane = Begun::new(name).step("a", takes(first));
+        lane.step("b", takes(second)).build()
+    };
+    let workflow = Begun::new("w")
+        .all("l", (lane("x", 100, 1), lane("y", 28, 60)))
+        .step("sum", async |_, (x, y): (u32, u32)| Ok(x + y))
+        .build();
+    let client = Client::new(MemoryStore::new());
+    client.start(&workflow, "e", &1).await.unwrap();
+    let since = Instant::now();
+    let (fate, running) = cut_off(&client.store, &Log::default(), &workflow);
+    sleep(seconds(1)).await;
+    fate.is_cut_off.store(true, Ordering::SeqCst);
+    sleep(seconds(28)).await;
+    let begun = async || {
+        let began = |record: &&Record| matches!(record, Record::Began { .. });
+        let records = load(&client.store, "e").await.records;
+        records.iter().filter(began).count()
+    };
+    assert_eq!(begun().await, 2, "y/b must not begin");
+    fate.is_cut_off.store(false, Ordering::SeqCst);
+    sleep(seconds(11)).await;
+    assert_eq!(begun().await, 3);
+    client.wait(&workflow, "e").await.unwrap();
+    assert_eq!(since.elapsed().as_secs(), 101);
+    running.ends().await;
 }

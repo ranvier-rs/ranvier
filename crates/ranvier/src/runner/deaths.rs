@@ -46,6 +46,8 @@ pub(super) struct Fate {
     pub(super) runner: Mutex<Option<Uuid>>,
     /// Its signs of life do not reach the store.
     pub(super) is_cut_off: AtomicBool,
+    /// How often a journal was read.
+    pub(super) loads: AtomicUsize,
 }
 
 impl Fate {
@@ -62,6 +64,7 @@ impl Fate {
             dies: Notify::new(),
             runner: Mutex::default(),
             is_cut_off: AtomicBool::new(false),
+            loads: AtomicUsize::new(0),
         })
     }
 
@@ -120,6 +123,7 @@ impl<S: Store> Backend for Fated<S> {
         self.store.is_written(id, write).await
     }
     async fn load(&self, hold: Option<&mut S::Hold>, id: &str) -> Result<Option<Loaded>> {
+        self.fate.loads.fetch_add(1, Ordering::SeqCst);
         self.store.load(hold, id).await
     }
     async fn plan(

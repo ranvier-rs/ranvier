@@ -65,4 +65,4 @@ What an execution does next follows from its definition and its journal alone.
 |---|---|
 | ADP-001 | An execution goes on with another definition if the steps that are done have the same names, still have or still lack an undo, and lanes that began are the same lanes. |
 | ADP-002 | A step that is under way, unknown or done in part, and an undo that has begun, must have the same kind. |
-| ADP-003 | What has not begun may be anything. To a lane that is finished nothing can be added. |
+| ADP-003 | What has not begun may be anything, and so may a step that was refused for good: it stays refused, even if it is gone. To a lane that is finished nothing can be added. |

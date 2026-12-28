@@ -680,6 +680,69 @@ async fn pgs_009_locks_do_not_outlive_a_silent_process() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL"]
+async fn pgs_013_a_request_is_heard_between_two_rounds() {
+    async fn rounds(
+        cx: Cx<Arc<Place>>,
+        mut tx: Tx,
+        value: u32,
+        at: Option<u32>,
+    ) -> Result<Round<u32, u32>, Failure> {
+        note(&mut tx, &cx, "round").await?;
+        sleep(Duration::from_millis(20)).await;
+        Ok(match at.unwrap_or(0) {
+            200 => Round::Done(value + 1),
+            at => Round::More(at + 1),
+        })
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").repeat_tx("a", rounds).build();
+    let first = run(&place.store, &place, &workflow);
+    let client = Client::new(place.store.clone());
+    client.start(&workflow, "e", &1).await.unwrap();
+    let count = "SELECT count(*) FROM {t}_did";
+    let some = async |least: i64| {
+        while place.ask::<i64>(count).await < least {
+            sleep(Duration::from_millis(5)).await;
+        }
+    };
+    timeout(Duration::from_secs(10), some(5)).await.unwrap();
+    client.pause("e").await.unwrap();
+    assert_eq!(client.wait(&workflow, "e").await, Ok(Outcome::Paused));
+    let paused = place.ask::<i64>(count).await;
+    assert!(paused < 100, "{paused}");
+    // The row knows how far it came.
+    let position = "SELECT (position->'a'->>'count')::int8 FROM {t}_execution";
+    assert_eq!(place.ask::<i64>(position).await, paused);
+
+    client.resume("e").await.unwrap();
+    timeout(Duration::from_secs(10), some(paused + 5))
+        .await
+        .unwrap();
+    first.stop.send(()).unwrap();
+    first.task.await.unwrap().unwrap();
+    let stopped = place.ask::<i64>(count).await;
+    assert!(stopped < 150, "{stopped}");
+    let owner = "SELECT runner IS NULL FROM {t}_execution";
+    assert!(place.ask::<bool>(owner).await);
+
+    let second = run(&place.store, &place, &workflow);
+    let ends = client.wait(&workflow, "e");
+    let outcome = timeout(Duration::from_secs(20), ends).await.unwrap();
+    assert_eq!(outcome, Ok(DONE));
+    assert_eq!(place.ask::<i64>(count).await, 201, "no round is repeated");
+    let kinds = "SELECT string_agg(kind, ' ' ORDER BY seq) FROM {t}_record";
+    assert_eq!(
+        place.ask::<String>(kinds).await,
+        "started began requested interrupted requested began interrupted began succeeded ended",
+        "a round is not a record"
+    );
+    second.stop.send(()).unwrap();
+    second.task.await.unwrap().unwrap();
+    self::ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
 async fn pgs_010_a_small_pool_is_enough() {
     async fn step(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
         note(&mut tx, &cx, "a").await?;
@@ -704,6 +767,15 @@ async fn pgs_010_a_small_pool_is_enough() {
     }
     let did: i64 = place.ask("SELECT count(*) FROM {t}_did").await;
     assert_eq!(did, 80);
+    // The application has them all, and the runner is still seen.
+    let ours = [
+        place.pool.acquire().await.unwrap(),
+        place.pool.acquire().await.unwrap(),
+    ];
+    let beat = place.store.beat(Uuid::new_v4());
+    let beat = timeout(Duration::from_secs(5), beat).await.unwrap();
+    assert!(beat.unwrap().is_none(), "nobody has registered this one");
+    drop(ours);
     running.stop.send(()).unwrap();
     running.task.await.unwrap().unwrap();
     ends(place).await;
@@ -812,4 +884,67 @@ async fn pgs_012_the_row_of_an_execution() {
     running.stop.send(()).unwrap();
     running.task.await.unwrap().unwrap();
     ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_014_transactions_that_end_together() {
+    fn lane(name: &'static str, pause: u64) -> Workflow {
+        let step = move |cx: Cx<Arc<Place>>, mut tx: Tx, value: u32| async move {
+            note(&mut tx, &cx, name).await?;
+            if pause == 0 {
+                // The write of this one takes longer than the other lanes do.
+                let row = format!("SELECT FROM {}_execution FOR UPDATE", cx.prefix);
+                let mut other = cx.pool.begin().await.unwrap();
+                sqlx::query(AssertSqlSafe(row))
+                    .execute(&mut *other)
+                    .await
+                    .unwrap();
+                tokio::spawn(async move {
+                    sleep(Duration::from_millis(500)).await;
+                    other.rollback().await.unwrap();
+                });
+            }
+            sleep(Duration::from_millis(pause)).await;
+            Ok(value)
+        };
+        Start::new(name).step_tx("s", step).build()
+    }
+    let place = Arc::new(place(8).await);
+    let lanes = (lane("x", 0), lane("y", 100), lane("z", 100));
+    let workflow = Start::new("w")
+        .all("l", lanes)
+        .step("sum", async |_, (x, y, z)| Ok(x + y + z - 1))
+        .build();
+    assert_eq!(outcome(&place, &workflow).await, DONE);
+    let did: i64 = place.ask("SELECT count(*) FROM {t}_did").await;
+    assert_eq!(did, 3);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_015_the_limits_of_a_store() {
+    let place = place(4).await;
+    let workflow = Plain::new("w").build();
+    let limit = Duration::from_millis(200);
+    let slow = Client::new(place.store.clone().timeout(limit));
+    slow.start(&workflow, "e", &1).await.unwrap();
+    let mut other = place.pool.begin().await.unwrap();
+    let row = format!("SELECT FROM {}_execution FOR UPDATE", place.prefix);
+    sqlx::query(AssertSqlSafe(row))
+        .execute(&mut *other)
+        .await
+        .unwrap();
+    let since = Instant::now();
+    assert_eq!(slow.cancel("e").await, Err(StoreError::Unavailable));
+    let waited = since.elapsed();
+    assert!(waited >= limit && waited < 10 * limit, "{waited:?}");
+    other.rollback().await.unwrap();
+
+    let small = Client::new(place.store.clone().value_limit(3));
+    small.start(&workflow, "small", &123).await.unwrap();
+    let large = small.start(&workflow, "large", &1234).await;
+    assert_eq!(large, Err(crate::StartError::TooLarge));
+    place.clean_up().await;
 }

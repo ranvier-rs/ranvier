@@ -41,6 +41,9 @@ pub(crate) struct Lane {
 pub(crate) struct Now {
     /// The step that is done instead.
     pub(crate) instead: bool,
+    /// It was refused for good. The lane never gets past it, even if a later
+    /// definition does not have the step any more.
+    pub(crate) refused: bool,
     /// An attempt has begun and has no answer.
     pub(crate) open: bool,
     /// What the attempt began as.
@@ -210,7 +213,7 @@ impl Lane {
     }
 
     pub(crate) fn is_through(&self, plan: &Plan) -> bool {
-        self.at == plan.nodes.len()
+        self.at == plan.nodes.len() && !self.now.refused
     }
 
     /// The step it is at.
@@ -289,7 +292,7 @@ impl Lane {
                 Node::Choose(_) => sub.lanes[0].output().clone(),
                 _ => Json::list(
                     sub.parts(node)
-                        .map(|(plan, lane, optional)| lane.result(plan, optional)),
+                        .map(|(_, lane, optional)| lane.result(optional)),
                 ),
             };
             self.done.push(Done::Lanes { output, sub });
@@ -298,10 +301,10 @@ impl Lane {
     }
 
     /// What the lane hands on; for an optional one that is a `Result`.
-    fn result(&self, plan: &Plan, optional: bool) -> Json {
+    fn result(&self, optional: bool) -> Json {
         match &self.failed {
             _ if !optional => self.output().clone(),
-            Some(failed) if !self.is_through(plan) => {
+            Some(failed) => {
                 let refusal = serde_json::json!({ "step": failed.step, "reason": failed.reason });
                 Json::of(&refusal).expect("two strings").tagged("Err")
             }
@@ -824,7 +827,7 @@ impl State {
             }
             Then::Undo { lane, cause } => {
                 *now = Now {
-                    instead: now.instead,
+                    refused: true,
                     ..Now::default()
                 };
                 let failed = Failed {

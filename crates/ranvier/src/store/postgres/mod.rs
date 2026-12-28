@@ -35,8 +35,9 @@ const FORMAT: i32 = 1;
 /// Keeps journals in PostgreSQL 15 or later, in tables whose names begin with a
 /// prefix. It is cheap to clone.
 ///
-/// It uses the pool of the application, and one connection more to hear of
-/// changes. Behind a pooler that shares connections between transactions it
+/// It uses the pool of the application, and up to two connections of its own: to
+/// hear of changes, and to say that a runner is alive while the application
+/// needs its whole pool. Behind a pooler that shares connections between transactions it
 /// hears nothing, and looks every five seconds.
 #[derive(Clone)]
 pub struct PgStore {
@@ -48,6 +49,8 @@ pub struct PgStore {
 
 struct Shared {
     sql: Sql,
+    /// For the listener and the sign of life.
+    own: PgPool,
     channel: String,
     changes: broadcast::Sender<Changed>,
     listener: Mutex<Option<AbortHandle>>,
@@ -268,12 +271,16 @@ impl PgStore {
             Some(found) => return Err(StoreError::Format { found }),
             None => return Err(StoreError::NotInitialized),
         }
+        let own = PgPoolOptions::new()
+            .max_connections(2)
+            .connect_lazy_with((*pool.connect_options()).clone());
         Ok(Self {
             pool,
             limit,
             value_limit: VALUE_LIMIT,
             shared: Arc::new(Shared {
                 sql: Sql::new(&names),
+                own,
                 channel: names.channel(),
                 changes: broadcast::channel(1024).0,
                 listener: Mutex::default(),
@@ -649,7 +656,7 @@ impl Backend for PgStore {
     async fn beat(&self, runner: Uuid) -> Result<Option<Beat>> {
         let query = sqlx::query_as(self.shared.sql.beat.clone()).bind(runner);
         let seen: Option<(i64, Vec<String>, Vec<i64>)> =
-            in_time(self.limit, query.fetch_optional(&self.pool)).await?;
+            in_time(self.limit, query.fetch_optional(&self.shared.own)).await?;
         Ok(seen.map(|(now, ids, revisions)| {
             let revisions = revisions
                 .into_iter()
@@ -676,7 +683,7 @@ impl Backend for PgStore {
         let mut listener = listener.unwrap_or_else(PoisonError::into_inner);
         listener.get_or_insert_with(|| {
             let listen = listen(
-                self.pool.clone(),
+                self.shared.own.clone(),
                 self.shared.channel.clone(),
                 self.shared.changes.clone(),
             );
@@ -702,14 +709,8 @@ fn heard_of(call: &str) -> Option<Changed> {
     })
 }
 
-/// Hears of the writes of other processes. The connection is not one of the
-/// pool of the application: there it would be missed.
-async fn listen(pool: PgPool, channel: String, changes: broadcast::Sender<Changed>) {
-    let options = (*pool.connect_options()).clone();
-    drop(pool);
-    let own = PgPoolOptions::new()
-        .max_connections(1)
-        .connect_lazy_with(options);
+/// Hears of the writes of other processes.
+async fn listen(own: PgPool, channel: String, changes: broadcast::Sender<Changed>) {
     loop {
         let heard = async {
             let mut listener = PgListener::connect_with(&own).await?;

@@ -651,6 +651,10 @@ fn broken(plan: &Plan, from: &Stand, step: &Move, to: &Stand) -> Option<&'static
                 {
                     return Some("an effect nobody knows about does not wait for a person");
                 }
+                let rolls_back = matches!(lane.now.kind, Some(Kind::Tx | Kind::Rounds));
+                if new.now.unsure == rolls_back {
+                    return Some("it is not remembered whether the effect may have happened");
+                }
             }
             if after.root.failed.is_some() && state.root.failed.is_none() {
                 let optional = |n: usize| {
@@ -663,6 +667,10 @@ fn broken(plan: &Plan, from: &Stand, step: &Move, to: &Stand) -> Option<&'static
                 }
             }
         }
+    }
+    let refused = |(plan, lane, _, _): &LaneAt<'_>| lane.failed.is_some() && lane.is_through(plan);
+    if after.lanes(plan).iter().any(refused) {
+        return Some("a lane went on after it was refused");
     }
     if after.cancel.is_none() && after.root.failed.is_none() {
         for (plan, lane, _, _) in after.lanes(plan) {
@@ -811,7 +819,7 @@ impl<S: Clone + Eq + std::hash::Hash> Search<S> {
             self.back[index].push(from);
         }
         assert!(
-            self.states.len() < 100_000,
+            self.states.len() < 400_000,
             "the states of a definition do not end"
         );
         index

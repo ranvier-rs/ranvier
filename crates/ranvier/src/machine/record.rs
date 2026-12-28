@@ -355,6 +355,26 @@ mod tests {
                 r#"{"kind":"settled","body":{"step":"a","undo":true,"decision":{"did_not_happen":{}},"by":{"subject":"ranvier:deadline"},"reason":"seen"}}"#,
             ),
             (
+                Record::Late {
+                    step: "a".into(),
+                    undo: false,
+                    attempt: 2,
+                    answer: "refused".into(),
+                },
+                r#"{"kind":"late","body":{"step":"a","attempt":2,"answer":"refused"}}"#,
+            ),
+            (
+                Record::Refused {
+                    step: "a".into(),
+                    reason: "it took too long".into(),
+                    then: Then::Undo {
+                        lane: None,
+                        cause: Cause::Timeout,
+                    },
+                },
+                r#"{"kind":"refused","body":{"step":"a","reason":"it took too long","then":{"undo":{"cause":"timeout"}}}}"#,
+            ),
+            (
                 Record::Ended(End::Cancelled { by }),
                 r#"{"kind":"ended","body":{"cancelled":{"by":{"subject":"ranvier:deadline"}}}}"#,
             ),

@@ -249,7 +249,6 @@ impl State {
         let (_, lane) = self.step(plan, at);
         let then = match lane.now.kind.unwrap_or_default() {
             Kind::Once => Then::Hold,
-            Kind::Stream => Then::Again { at: time },
             _ if lane.now.lost + 1 >= MAX_LOST => Then::Hold,
             _ => Then::Again { at: time },
         };

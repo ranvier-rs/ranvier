@@ -14,6 +14,9 @@ as well: the test of RUN-001 also runs against a database, with steps of every k
 | PGS-007 | A connection that is lost during a step uses no attempt. |
 | PGS-008 | If somebody writes to the journal while a step runs, the step is still committed, with its transaction, and not done again. |
 | PGS-009 | No lock outlives a process that is silent: the server ends a transaction in which nothing happens for the time limit of the step, and one of a runner for the time limit of the store. |
-| PGS-010 | Two connections are enough for any number of executions. |
+| PGS-010 | Two connections of the pool are enough for any number of executions, and a runner that is alive is seen to be so even if the application uses all of them. |
 | PGS-011 | A start, a request, an end and an execution that is given back are heard of at once in every process. Whoever does not hear of it finds it within five seconds. |
 | PGS-012 | The row of an execution tells the application its state, without the journal. |
+| PGS-013 | A repeated transaction hears a request, and the end of the process, between two rounds. It goes on after the last committed round, and none is repeated. A round adds no record to the journal. |
+| PGS-014 | Lanes whose transactions end at the same time are committed one after the other, each with its record. |
+| PGS-015 | An operation of the store has a time limit, 10 seconds if none is set, and a value a largest size, 1 MiB if none is set. |

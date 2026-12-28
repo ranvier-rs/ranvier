@@ -289,3 +289,19 @@ impl Backend for MemoryStore {
         VALUE_LIMIT
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_runner_that_leaves_is_not_known_any_more() {
+        let store = MemoryStore::new();
+        let runner = Uuid::new_v4();
+        assert!(store.beat(runner).await.unwrap().is_none());
+        store.register(runner, "one", &[]).await.unwrap();
+        assert!(store.beat(runner).await.unwrap().is_some());
+        store.leave(runner).await.unwrap();
+        assert!(store.beat(runner).await.unwrap().is_none());
+    }
+}

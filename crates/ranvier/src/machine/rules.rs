@@ -276,8 +276,25 @@ impl Run {
         self
     }
 
+    fn key_of(&self, step: &str) -> Option<String> {
+        let at = self.at(step);
+        self.state.lane(&self.plan, &at.path).1.now.key.clone()
+    }
+
     fn refuses(&self, step: &str, said: Said) -> bool {
         self.state.settle(&self.plan, step, said).is_err()
+    }
+
+    /// What the row of the execution says.
+    fn row(&self) -> String {
+        let view = self.state.view(&self.plan);
+        let words = [
+            Some(format!("{:?}", view.phase)),
+            view.step,
+            view.reason.map(|reason| format!("({reason})")),
+            view.stands.then(|| "stands".into()),
+        ];
+        words.into_iter().flatten().collect::<Vec<_>>().join(" ")
     }
 
     fn last(&self) -> &Record {
@@ -411,6 +428,47 @@ fn jrn_005_a_journal_that_does_not_fit_is_refused() {
     let none = |_: &str| None;
     assert!(State::fold(none, &run.records, &BTreeMap::new()).is_err());
     assert!(State::fold(none, &run.records[1..], &BTreeMap::new()).is_err());
+}
+
+#[test]
+fn jrn_006_the_row_of_an_execution() {
+    let mut run = Run::new([made("a").tried(2).into(), once("b").into()]);
+    assert_eq!(run.row(), "Ready a");
+    run.begin("a");
+    assert_eq!(run.row(), "Running a");
+    run.answer("a", later());
+    assert_eq!(run.row(), "Waiting a");
+    run.request(Request::Pause);
+    assert_eq!(run.row(), "Paused stands");
+    run.request(Request::Resume).step("a", ok()).begin("b");
+    let mut lost = run.clone();
+    lost.lose("b");
+    assert_eq!(lost.row(), "Held b (the runner was lost) stands");
+    run.answer("b", no()).undo("a", no());
+    assert_eq!(run.row(), "Held a (no) stands");
+
+    // A lane that waits for a person does not stop the other one.
+    let lane = |name| (plan(name, [once("s").into()]), false);
+    let mut run = Run::new([all("l", [lane("x"), lane("y")])]);
+    run.step("l/x/s", unknown());
+    assert_eq!(run.row(), "Held l/x/s (?)");
+    run.begin("l/y/s");
+    assert_eq!(run.row(), "Held l/x/s (?)");
+
+    let mut run = Run::new([step("a", Kind::Tx).into()]);
+    for _ in 0..3 {
+        run.begin("a").lose("a");
+    }
+    let lost = "Held a (it was lost three times in a row) stands";
+    assert_eq!(run.row(), lost);
+    let lane = LanePlan {
+        plan: plan("pack", [once("a").into()]),
+        optional: false,
+    };
+    let name = "p".into();
+    let run = Run::with_input([Node::Each(Each { name, lane })], "7");
+    let no_list = "Held p (the value is not a list of at most 1,000 items) stands";
+    assert_eq!(run.row(), no_list);
 }
 
 #[test]
@@ -552,6 +610,7 @@ fn stp_008_a_round_is_progress() {
     );
     run.step("clean", no());
     assert_eq!(run.next(), "held clean Partial");
+    assert_eq!(run.row(), "Held clean (no) stands");
     assert!(
         run.refuses("clean", Said::DidNotHappen)
             && run.refuses("clean", Said::Happened(Json::null()))
@@ -572,11 +631,29 @@ fn stp_009_a_refusal_that_waits_for_a_person() {
     ]);
     run.step("reserve", ok()).step("charge", no());
     assert_eq!(run.next(), "held charge Refused");
+    assert_eq!(run.row(), "Held charge (no) stands");
     let mut again = run.clone();
-    again.settle("charge", Said::RunAgain).step("charge", ok());
+    let key = again.key_of("charge");
+    again.settle("charge", Said::RunAgain).begin("charge");
+    assert_eq!(again.key_of("charge"), key, "it is the same effect");
+    assert!(matches!(again.last(), Record::Began { attempt: 2, .. }));
+    again.answer("charge", ok());
     assert_eq!(again.next(), "completed null");
     run.settle("charge", Said::DidNotHappen);
     assert_eq!(run.next(), "undo reserve");
+    // What was refused last runs again, and not what it was done instead of.
+    let mut run = Run::new([Step {
+        hold_on_refusal: true,
+        ..step("charge", Kind::Repeatable).or_else("invoice", 1)
+    }
+    .into()]);
+    run.step("charge", no()).step("invoice", no());
+    run.settle("invoice", Said::RunAgain).begin("invoice");
+    let how = match run.last() {
+        Record::Began { how, .. } => *how,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(how, Kind::Once);
     // To stop is an answer too.
     let mut run = Run::new([Step {
         hold_on_refusal: true,
@@ -594,7 +671,8 @@ fn stp_010_attempts_have_one_key() {
         .step("charge", Answered::Stopped)
         .step("charge", ok())
         .step("ship", no());
-    run.undo("charge", later()).undo("charge", ok());
+    run.undo("charge", later()).undo("charge", no());
+    run.settle("charge", Said::RunAgain).undo("charge", ok());
     let mut keys = BTreeMap::<String, Vec<(&str, u32)>>::new();
     for record in &run.records {
         match record {
@@ -613,7 +691,11 @@ fn stp_010_attempts_have_one_key() {
     let charge = vec![("charge", 1), ("charge", 2), ("charge", 3)];
     assert_eq!(
         attempts,
-        [charge, vec![("ship", 1)], vec![("undo", 1), ("undo", 2)]]
+        [
+            charge,
+            vec![("ship", 1)],
+            vec![("undo", 1), ("undo", 2), ("undo", 3)]
+        ]
     );
 }
 
@@ -895,6 +977,7 @@ fn can_005_what_is_done_in_part() {
     );
     let mut run = part(vec![made("a").into(), rounds()]);
     assert_eq!(run.next(), "held r Partial");
+    assert_eq!(run.row(), "Held r (it is done in part) stands");
     run.settle("r", Said::RunAgain);
     assert_eq!(run.next(), "run r");
     let mut again = run.clone();
@@ -1236,6 +1319,17 @@ fn adp_002_what_is_under_way_keeps_its_kind() {
         Err("b".into()),
         "it has records"
     );
+    let mut held = Run::new([Step {
+        hold_on_refusal: true,
+        ..once("b")
+    }
+    .into()]);
+    held.step("b", no());
+    assert_eq!(held.adopt([once("z").into()]), Err("b".into()));
+    assert_eq!(
+        held.adopt([step("b", Kind::Tx).into()]),
+        Ok("held b Refused".into())
+    );
     run.step("b", no()).begin_undo("a");
     assert_eq!(
         run.adopt(with(UndoKind::Repeatable, step("b", Kind::Tx))),
@@ -1278,4 +1372,15 @@ fn adp_003_what_has_not_begun_may_be_anything() {
     run.step("both/y/a", ok());
     let more = [made("a").into(), lanes(&["a"]), once("b").into()];
     assert_eq!(run.adopt(more), Ok("run b".into()));
+
+    // A step that was refused may be gone. The refusal stays.
+    let mut run = Run::new([made("a").into(), once("b").or_else("c", 1).into()]);
+    run.step("a", ok()).step("b", no()).step("c", no());
+    assert_eq!(run.adopt([made("a").into()]), Ok("undo a".into()));
+    let mut run = Run::new([once("a").into(), once("b").into()]);
+    run.step("a", ok())
+        .begin("b")
+        .request(Request::Cancel)
+        .answer("b", no());
+    assert_eq!(run.adopt([once("a").into()]), Ok("cancelled by kim".into()));
 }

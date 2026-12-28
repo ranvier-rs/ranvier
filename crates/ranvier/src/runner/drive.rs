@@ -215,10 +215,9 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                     state
                         .progress(plan, &key.step)
                         .expect("the step is under way");
-                    let may_go_on = self.is_mine() && self.shared.may_begin();
                     let launch = self.launch(&state, &at, &positions, key.attempt);
                     match launch {
-                        Ok(launch) if may_go_on && self.asks(&state, key).is_none() => {
+                        Ok(launch) if self.asks(&state, key).is_none() => {
                             launches.push(launch);
                             Vec::new()
                         }
@@ -669,9 +668,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         self.state = folded.state;
         self.positions = loaded.head.positions;
         if let Some(TakesOver::Claimed(..)) = self.takes_over.take() {
-            // Somebody was faster.
-            self.owner = loaded.head.owner.filter(|owner| *owner != self.shared.id);
-            return false;
+            return false; // Somebody was faster.
         }
         self.owner = loaded.head.owner;
         self.is_mine() || !self.open.is_empty()
