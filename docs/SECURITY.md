@@ -39,8 +39,9 @@ maintainer works toward, not guarantees.
 | High fix | **14 calendar days** |
 | Public disclosure | After fix is released, or **90 days** max |
 
-There is no guaranteed response time: when the maintainer is unavailable, a
-reply can take longer.
+When the maintainer is unavailable, replies and follow-up work can take longer
+than the targets above.
+
 A High or Critical dependency finding blocks publication even after it is
 triaged.
 
