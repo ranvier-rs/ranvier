@@ -1,6 +1,11 @@
 # `cargo mutants -p ranvier -f 'crates/ranvier/src/machine/**'` changes the
 # state machine in one place after another and runs the tests: whatever survives
 # is a promise that no test asks for.
+#
+# Some mutants never stop and take all memory of the machine. Set this before:
+# CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="prlimit --data=2500000000"
+# and for the runner and the PostgreSQL store also RANVIER_TEST_PG, with
+# `--include-ignored` among the arguments of the tests.
 exclude_globs = ["**/rules.rs", "**/tests.rs", "**/deaths.rs", "**/explore/**", "**/explore.rs"]
 # A hash that is always the same is slow and not wrong. The texts of errors are
 # for people.
