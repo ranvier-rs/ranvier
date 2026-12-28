@@ -1,4 +1,5 @@
 pub mod ranvier
+pub use ranvier::http
 pub mod ranvier::node
 pub struct ranvier::node::Lanes
 pub struct ranvier::node::Rounds
@@ -69,11 +70,13 @@ pub ranvier::End::Failed::reason: alloc::string::String
 pub ranvier::End::Failed::step: alloc::string::String
 pub enum ranvier::Failure
 pub ranvier::Failure::Interrupted
+pub ranvier::Failure::Later(alloc::string::String, core::time::Duration)
 pub ranvier::Failure::Refused(alloc::string::String)
 pub ranvier::Failure::Temporary(alloc::string::String)
 pub ranvier::Failure::Unknown(alloc::string::String)
 impl ranvier::Failure
 pub fn ranvier::Failure::database(sqlx_core::error::Error) -> Self
+pub fn ranvier::Failure::later(impl core::convert::Into<alloc::string::String>, core::time::Duration) -> Self
 pub fn ranvier::Failure::refused(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn ranvier::Failure::temporary(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn ranvier::Failure::unknown(impl core::convert::Into<alloc::string::String>) -> Self
