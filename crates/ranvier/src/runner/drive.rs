@@ -785,14 +785,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         let Some((loaded, folded)) = found else {
             return false;
         };
-        let folded = match folded {
-            Ok(folded) => folded,
-            Err(why) => {
-                if loaded.head.owner == Some(self.shared.id) {
-                    self.shared.set_aside(loaded, None, &why).await;
-                }
-                return false;
-            }
+        // With its next sign of life the runner finds that nobody drives it, and
+        // sets it aside.
+        let Ok(folded) = folded else {
+            return false;
         };
         self.revision = loaded.revision;
         self.plan = folded.plan;

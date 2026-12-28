@@ -47,6 +47,8 @@ pub(super) struct Fate {
     pub(super) is_cut_off: AtomicBool,
     /// How often a journal was read.
     pub(super) loads: AtomicUsize,
+    /// How many of the next writes are not written, without an answer.
+    pub(super) unwritten: AtomicUsize,
 }
 
 impl Fate {
@@ -64,6 +66,7 @@ impl Fate {
             runner: Mutex::default(),
             is_cut_off: AtomicBool::new(false),
             loads: AtomicUsize::new(0),
+            unwritten: AtomicUsize::new(0),
         })
     }
 
@@ -122,6 +125,11 @@ impl<S: Store> Backend for Fated<S> {
     }
 
     async fn append(&self, hold: Option<S::Hold>, change: &Change) -> Result<Appended<S::Hold>> {
+        let unwritten = &self.fate.unwritten;
+        if unwritten.load(Ordering::SeqCst) > 0 {
+            unwritten.fetch_sub(1, Ordering::SeqCst);
+            return Err(StoreError::Unavailable);
+        }
         match self.fate.moment() {
             None => self.store.append(hold, change).await,
             Some(Fault::DieBefore) => self.fate.die().await,

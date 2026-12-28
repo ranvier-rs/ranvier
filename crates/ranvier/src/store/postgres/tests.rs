@@ -569,6 +569,40 @@ async fn pgs_003_when_all_connections_are_lent() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL"]
+async fn pgs_003_a_step_that_the_process_does_not_wait_for() {
+    async fn step(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        note(&mut tx, &cx, "a").await?;
+        let sql = format!(
+            "LOCK TABLE {}_did IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(60)",
+            cx.prefix
+        );
+        sqlx::raw_sql(AssertSqlSafe(sql))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        Ok(value)
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").step_tx("a", step).build();
+    let client = Client::new(place.store.clone());
+    let flows = Flows::new().with(workflow.clone());
+    let runner = Runner::new(&client, place.clone(), flows).grace(Duration::from_millis(100));
+    client.start(&workflow, "e", &1).await.unwrap();
+    let stop = sleep(Duration::from_secs(1));
+    runner.run(stop).await.unwrap();
+    let count = place.ask::<i64>("SELECT count(*) FROM {t}_did");
+    let count = timeout(Duration::from_secs(5), count).await;
+    assert_eq!(count.expect("its statement goes on"), 0);
+    drop(client);
+    // What was aborted lets go of it at the next occasion.
+    while Arc::strong_count(&place) > 1 {
+        sleep(Duration::from_millis(5)).await;
+    }
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
 async fn pgs_007_the_write_of_a_result_has_its_own_time() {
     static TRIES: AtomicU32 = AtomicU32::new(0);
     async fn step(_: Cx<Arc<Place>>, _: Tx, value: u32) -> Result<u32, Failure> {

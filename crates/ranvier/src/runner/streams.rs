@@ -5,11 +5,11 @@ use super::{Flows, Local, Runner};
 use crate::client::{Client, End, Held, Outcome, StartError};
 use crate::flow::{Flow, StreamWorkflow, node};
 use crate::machine::plan::Retry;
-use crate::machine::record::{Cause, Record};
+use crate::machine::record::{Cause, Record, Request, Then};
 use crate::operate::Decision;
 use crate::step::{Cx, Failure, Stop};
 use crate::store::backend::Backend;
-use crate::store::{Loaded, MemoryStore, Store};
+use crate::store::{Call, Change, Head, Loaded, MemoryStore, Store};
 use crate::stream::{Disconnected, Items, Running};
 use futures_core::Stream;
 use std::future::{pending, poll_fn};
@@ -19,6 +19,7 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
+use uuid::Uuid;
 
 #[derive(Default)]
 struct App {
@@ -714,6 +715,40 @@ async fn str_008_how_far_it_has_come() {
         assert!(is_cancelled(&client.wait_for("w", id).await.unwrap()));
         assert_eq!(said(&process.log), expected);
     }
+
+    // Another runner has cancelled it meanwhile, and this one does not know yet.
+    process.log.lock().unwrap().clear();
+    let mut stream = process.local.open(&workflow, "taken", &1).await.unwrap();
+    for _ in 0..3 {
+        stream.next().await.unwrap();
+    }
+    let written = load(&store, "taken").await;
+    let by = crate::caller::Actor::library("stream");
+    let taken_over = Change {
+        id: "taken".into(),
+        expect: written.revision,
+        write: Uuid::new_v4(),
+        records: vec![
+            Record::Lost {
+                step: "s".into(),
+                runner: "this one".into(),
+                then: Then::Hold,
+            },
+            Record::Requested {
+                what: Request::Cancel,
+                by,
+            },
+        ],
+        head: Head {
+            owner: Some(Uuid::new_v4()),
+            ..written.head
+        },
+        calls: Call::Runners,
+        birth: None,
+    };
+    store.append(None, &taken_over).await.unwrap();
+    assert!(is_cancelled(&stream.outcome().await.unwrap()));
+    assert_eq!(said(&process.log), "pay, pay back");
     process.ends().await;
 
     /// What it says later does not matter.

@@ -145,11 +145,12 @@ mod tests {
         assert_eq!(table("app"), Ok(r#""app_record""#.into()));
         assert_eq!(table("App"), Ok(r#""app_record""#.into()));
         assert_eq!(table("ops.app"), Ok(r#""ops"."app_record""#.into()));
+        assert_eq!(table("a$1"), Ok(r#""a$1_record""#.into()));
         let odd = r#""a.""b; --".app"#;
         assert_eq!(table(odd), Ok(r#""a.""b; --"."app_record""#.into()));
         let bad = [
             "", ".app", "app.", "a.b.c", "a b", "a;b", "a--b", "a/*b*/", "$1", "1a", "\"a", "\"\"",
-            "\"a\"b", "a\"b\"", "é", "a\0",
+            "\"a\"b", "a\"b\"", "é", "a\0", "\"a\0\"",
         ];
         for prefix in bad {
             assert!(table(prefix).is_err(), "{prefix:?}");

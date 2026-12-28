@@ -1020,11 +1020,11 @@ async fn run_011_a_lane_keeps_its_time_beside_a_slow_one() {
         .step("s", async |cx: Cx<Log>, value| match cx.attempt() {
             1 => Err(Failure::temporary("later")),
             _ => {
-                sleep(seconds(50)).await;
+                sleep(seconds(63)).await;
                 Ok(value)
             }
         })
-        .retry(Retry::attempts(2).every(seconds(30)));
+        .retry(Retry::attempts(2).every(seconds(37)));
     let workflow = Begun::new("w")
         .all("l", (slow.build(), again.build()))
         .step("sum", async |_, (x, y): (u32, u32)| Ok(x + y))
@@ -1158,5 +1158,22 @@ async fn run_010_an_old_attempt_is_in_nobodys_way() {
     sleep(seconds(1)).await;
     let records = load(&client.store, "f").await.records;
     assert!(matches!(records.last(), Some(Record::Began { .. })));
+    running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_012_a_store_that_writes_nothing_has_time_to_recover() {
+    let workflow = Begun::new("w").step("a", slowly).build();
+    let client = Client::new(MemoryStore::new());
+    client.start(&workflow, "e", &1).await.unwrap();
+    let since = Instant::now();
+    let log = Log::default();
+    let (fate, running) = cut_off(&client.store, &log, &workflow);
+    sleep(seconds(1)).await;
+    fate.unwritten.store(4, Ordering::SeqCst);
+    client.wait(&workflow, "e").await.unwrap();
+    // 0.2, 0.4, 0.8 and 1.6 seconds after the ten of the step.
+    assert_eq!(since.elapsed(), seconds(13));
+    assert_eq!(said(&log), "begin, end");
     running.ends().await;
 }
