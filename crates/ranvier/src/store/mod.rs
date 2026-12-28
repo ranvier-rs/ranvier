@@ -142,6 +142,8 @@ pub struct Loaded {
     pub(crate) workflow: String,
     pub(crate) head: Head,
     pub(crate) records: Vec<Record>,
+    /// Why this version cannot read what comes after these records.
+    pub(crate) unread: Option<String>,
 }
 
 /// The answer to a sign of life.
@@ -190,6 +192,9 @@ pub(crate) async fn read<S: Store>(
     mut hold: Option<&mut S::Hold>,
     loaded: &Loaded,
 ) -> Result<Folded> {
+    if let Some(why) = &loaded.unread {
+        return Err(StoreError::Corrupt(why.clone()));
+    }
     let mut plans = HashMap::new();
     for record in &loaded.records {
         if let Record::Started(Started { plan, .. }) | Record::Adopted { plan } = record
@@ -238,15 +243,20 @@ pub(crate) mod backend {
         fn lends(&self) -> bool;
 
         /// Opens a transaction for a step. The database ends it if nothing
-        /// happens in it for `limit`.
+        /// happens in it for `limit` and the time the store has to answer.
         fn lend(&self, limit: Duration) -> impl Future<Output = Result<(Work, Self::Lent)>> + Send;
 
         /// The transaction, if the step has let go of it.
-        fn back(&self, lent: Self::Lent) -> Option<Self::Hold>;
+        fn back(&self, lent: Self::Lent) -> Result<Self::Hold, Self::Lent>;
 
-        /// Rolls back what a step did. An error means that the connection was
-        /// lost before.
-        fn roll_back(&self, hold: Self::Hold) -> impl Future<Output = Result<()>> + Send;
+        /// Rolls back what a step did. False if the step had ended the
+        /// transaction itself, so that what it did may be there. An error means
+        /// that the connection was lost before.
+        fn roll_back(&self, hold: Self::Hold) -> impl Future<Output = Result<bool>> + Send;
+
+        /// Cuts the connection of a step that did not end as it should. False
+        /// means the same as for [`roll_back`](Self::roll_back).
+        fn cut_off(&self, lent: Self::Lent) -> impl Future<Output = Result<bool>> + Send;
 
         /// Whether this write is in the journal.
         fn is_written(&self, id: &str, write: Uuid) -> impl Future<Output = Result<bool>> + Send;
@@ -281,11 +291,12 @@ pub(crate) mod backend {
         /// An execution this runner can go on with and that belongs to nobody,
         /// or to a runner without a sign of life for `dead_after`. It belongs
         /// to nobody else while the hold lives, and to the runner with its
-        /// first write.
+        /// first write. None of `except`.
         fn claim(
             &self,
             runner: Uuid,
             dead_after: Duration,
+            except: &[String],
         ) -> impl Future<Output = Result<Option<(Loaded, Self::Hold)>>> + Send;
 
         /// Hears of changes. It may miss some: whoever waits looks again from

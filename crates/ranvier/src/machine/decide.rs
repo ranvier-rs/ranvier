@@ -10,8 +10,8 @@ use crate::json::Json;
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 
-/// After this many runners were lost in a row, the step is likely what kills
-/// them.
+/// After this many runners were lost without progress, the step is likely what
+/// kills them.
 const MAX_LOST: u32 = 3;
 
 /// How an attempt ended.

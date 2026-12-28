@@ -19,7 +19,8 @@ type Home = Arc<Mutex<Option<Transaction<'static, Postgres>>>>;
 /// - send `COMMIT` or `ROLLBACK` as a text,
 /// - change the isolation level, which is READ COMMITTED: lock rows where that
 ///   is too weak,
-/// - change settings with `SET`: `SET LOCAL` ends with the transaction.
+/// - change settings with `SET`: `SET LOCAL` ends with the transaction. A limit
+///   that is set like this holds for the write of the result as well.
 pub struct Tx {
     inner: Option<Transaction<'static, Postgres>>,
     home: Home,
@@ -56,34 +57,88 @@ impl Drop for Tx {
 /// A transaction that a write to the journal can be a part of.
 pub struct Hold {
     pub(super) tx: Transaction<'static, Postgres>,
-    /// When it began, if a step had it: another time is another transaction.
-    pub(super) began: Option<i64>,
+    /// If a step had it.
+    pub(super) loan: Option<Loan>,
+}
+
+/// Which transaction a step was lent.
+#[derive(Clone)]
+pub(super) struct Loan {
+    /// The process of the server that has the connection.
+    process: i32,
+    /// When the transaction began: another time is another transaction.
+    pub(super) began: i64,
+    /// Its number. A write to the journal gives it one in any case.
+    number: String,
+}
+
+/// Whether the transaction of a process is still the one that was lent. It is
+/// asked with another connection: after an error this one answers nothing, and
+/// PostgreSQL does not say any more when its transaction began.
+const IS_LENT: &str = "CASE state \
+       WHEN 'idle in transaction (aborted)' \
+         THEN pg_catalog.pg_xact_status($3::text::xid8) = 'aborted' \
+       WHEN 'disabled' THEN pg_catalog.pg_xact_status($3::text::xid8) <> 'committed' \
+       ELSE coalesce((extract(epoch FROM xact_start) * 1000000)::int8 = $2, false) END \
+     FROM pg_catalog.pg_stat_activity \
+     WHERE pid = $1 AND datname = pg_catalog.current_database()";
+
+impl Loan {
+    /// False if the step ended the transaction itself. If the connection is
+    /// gone, nobody can tell, and it was most likely not the step.
+    pub(super) async fn is_open(&self, own: &PgPool) -> Result<bool, Error> {
+        let is_lent = sqlx::query_scalar(AssertSqlSafe(format!("SELECT {IS_LENT}")))
+            .bind(self.process)
+            .bind(self.began)
+            .bind(&self.number);
+        Ok(is_lent.fetch_optional(own).await?.unwrap_or(true))
+    }
+
+    /// The same, and the server ends the connection.
+    async fn end(&self, own: &PgPool) -> Result<bool, Error> {
+        let end = format!("SELECT pg_catalog.pg_terminate_backend(pid), {IS_LENT}");
+        let ended: Option<(bool, bool)> = sqlx::query_as(AssertSqlSafe(end))
+            .bind(self.process)
+            .bind(self.began)
+            .bind(&self.number)
+            .fetch_optional(own)
+            .await?;
+        Ok(ended.is_none_or(|(_, is_lent)| is_lent))
+    }
 }
 
 /// Waits for the transaction to come back from a step.
 pub struct Lent {
     home: Home,
-    began: i64,
-    /// The process of the server that has the connection.
-    process: i32,
-    pool: PgPool,
+    loan: Loan,
+    /// The connections of the store. Those of the application may all be lent.
+    own: PgPool,
     is_back: bool,
 }
 
-pub(super) async fn lend(pool: &PgPool, limit: Duration) -> Result<(Tx, Lent), Error> {
+pub(super) async fn lend(
+    pool: &PgPool,
+    own: &PgPool,
+    limit: Duration,
+) -> Result<(Tx, Lent), Error> {
     let mut tx = pool.begin_with(AssertSqlSafe(begin(limit))).await?;
     // `now()` is the time the transaction began.
-    let (process, began) = sqlx::query_as(
-        "SELECT pg_catalog.pg_backend_pid(), (extract(epoch FROM pg_catalog.now()) * 1000000)::int8",
+    let (process, began, number) = sqlx::query_as(
+        "SELECT pg_catalog.pg_backend_pid(), \
+           (extract(epoch FROM pg_catalog.now()) * 1000000)::int8, \
+           pg_catalog.pg_current_xact_id()::text",
     )
     .fetch_one(&mut *tx)
     .await?;
     let home = Home::default();
     let lent = Lent {
         home: home.clone(),
-        began,
-        process,
-        pool: pool.clone(),
+        loan: Loan {
+            process,
+            began,
+            number,
+        },
+        own: own.clone(),
         is_back: false,
     };
     let tx = Tx {
@@ -104,42 +159,46 @@ pub(super) fn begin(limit: Duration) -> String {
     )
 }
 
+fn take(home: &Home) -> Option<Transaction<'static, Postgres>> {
+    home.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
+
 impl Lent {
-    pub(super) fn back(mut self) -> Option<Hold> {
-        let tx = self.home.lock().unwrap_or_else(PoisonError::into_inner);
-        let tx = { tx }.take()?;
+    pub(super) fn back(mut self) -> Result<Hold, Self> {
+        let Some(tx) = take(&self.home) else {
+            return Err(self);
+        };
         self.is_back = true;
-        Some(Hold {
+        Ok(Hold {
             tx,
-            began: Some(self.began),
+            loan: Some(self.loan.clone()),
         })
+    }
+
+    /// The step panicked, ran out of time or kept its transaction. A statement
+    /// of it may still run, and what it left on the connection is not known, so
+    /// the server ends the connection; the pool opens another one.
+    pub(super) async fn cut_off(mut self) -> Result<bool, Error> {
+        let is_lent = self.loan.end(&self.own).await?;
+        self.is_back = true;
+        drop(take(&self.home));
+        Ok(is_lent)
     }
 }
 
 impl Drop for Lent {
-    /// The step panicked, ran out of time or kept its transaction. A statement
-    /// of it may still run, and what it left on the connection is not known, so
-    /// the server ends the connection; the pool opens another one.
+    /// The attempt was given up in the middle.
     fn drop(&mut self) {
         if self.is_back {
             return;
         }
-        let (home, pool) = (self.home.clone(), self.pool.clone());
-        let (process, began) = (self.process, self.began);
+        let (home, own, loan) = (self.home.clone(), self.own.clone(), self.loan.clone());
         let end = async move {
-            // The time makes sure that it is still the same connection.
-            let ended = sqlx::query(
-                "SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity \
-                 WHERE pid = $1 AND (extract(epoch FROM xact_start) * 1000000)::int8 = $2",
-            )
-            .bind(process)
-            .bind(began)
-            .execute(&pool)
-            .await;
-            if let Err(error) = ended {
-                tracing::warn!(%error, "the connection of a step could not be ended");
+            if let Err(error) = loan.end(&own).await {
+                tracing::warn!(?error, "the connection of a step could not be ended");
             }
-            drop(home.lock().unwrap_or_else(PoisonError::into_inner).take());
+            // Not before: until then the connection is in no pool.
+            drop(take(&home));
         };
         // Without a runtime the process ends, and its connections with it.
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {

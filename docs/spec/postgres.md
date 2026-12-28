@@ -8,12 +8,12 @@ as well: the test of RUN-001 also runs against a database, with steps of every k
 | PGS-001 | A prefix names the tables, with or without a schema: `app`, `ops.app`, `"Ops".app`. It cannot contain anything but names, and one that PostgreSQL would cut off is refused. |
 | PGS-002 | Tables are created only by `create`. `open` says so if there are none, or if they have another format. Several processes may create them at the same time. |
 | PGS-003 | After a panic, the time limit, or a step that keeps its transaction, the server ends the connection: nothing the step left on it reaches anybody else, and no statement of it goes on. The pool opens another one. |
-| PGS-004 | A step that sent `COMMIT` or `ROLLBACK` itself waits for a person. It is not repeated. |
+| PGS-004 | A step that sent `COMMIT` or `ROLLBACK` itself, whatever it did or answered after that, waits for a person, who alone can say what is there. It is not repeated, and to run it again needs approval. |
 | PGS-005 | A step may use savepoints and `SET LOCAL`. The journal is found whatever the step set, the `search_path` too. |
 | PGS-006 | If the database refuses to commit, nothing of the step is there. A conflict with another transaction is a temporary failure; every other error is an accident. |
-| PGS-007 | A connection that is lost during a step uses no attempt. |
+| PGS-007 | A connection that is lost during a step uses no attempt. The time limit of a step is not that of the write of its result. |
 | PGS-008 | If somebody writes to the journal while a step runs, the step is still committed, with its transaction, and not done again. |
-| PGS-009 | No lock outlives a process that is silent: the server ends a transaction in which nothing happens for the time limit of the step, and one of a runner for the time limit of the store. |
+| PGS-009 | No lock outlives a process that is silent: the server ends a transaction in which nothing happens for the time limit of the step and that of the store together, and one of a runner for that of the store. |
 | PGS-010 | Two connections of the pool are enough for any number of executions, and a runner that is alive is seen to be so even if the application uses all of them. |
 | PGS-011 | A start, a request, an end and an execution that is given back are heard of at once in every process. Whoever does not hear of it finds it within five seconds. |
 | PGS-012 | The row of an execution tells the application its state, without the journal. |

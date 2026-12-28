@@ -444,11 +444,14 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
             for id in forgotten.drain(..) {
                 self.take_back(&mut drives, id).await;
             }
+            // What is offered although it is driven here still: an old attempt
+            // is waited for, and the execution belongs to nobody.
+            let mut except = Vec::new();
             while std::mem::take(&mut looks)
                 && drives.len() < self.concurrency
                 && shared.may_begin()
             {
-                looks = self.claim(&mut drives).await;
+                looks = self.claim(&mut drives, &mut except).await;
             }
             let now = shared.now();
             while wakes.peek().is_some_and(|Reverse(time)| *time <= now) {
@@ -529,9 +532,16 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
     }
 
     /// Takes the next execution. False if there is none.
-    async fn claim(&self, drives: &mut JoinSet<Option<Time>>) -> bool {
-        match self.shared.store.claim(self.shared.id, DEAD_AFTER).await {
-            Ok(Some((loaded, hold))) => self.go_on(drives, loaded, Some(hold)),
+    async fn claim(&self, drives: &mut JoinSet<Option<Time>>, except: &mut Vec<String>) -> bool {
+        let store = &self.shared.store;
+        match store.claim(self.shared.id, DEAD_AFTER, except).await {
+            Ok(Some((loaded, hold))) => {
+                let id = loaded.id.clone();
+                if !self.go_on(drives, loaded, Some(hold)) {
+                    except.push(id);
+                }
+                true
+            }
             Ok(None) => false,
             Err(error) => {
                 tracing::warn!(%error, "cannot look for executions");
@@ -631,6 +641,10 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
 
     /// Starts an execution and waits for it. If there is one with this id and
     /// this input, only waits. The execution goes on if nobody waits any more.
+    ///
+    /// A step that waits for another execution keeps its own one running: if
+    /// there are as many of these as the runner may run at the same time (see
+    /// [`concurrency`](Runner::concurrency)), none of them ends.
     ///
     /// # Errors
     ///

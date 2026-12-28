@@ -464,6 +464,161 @@ async fn pgs_004_a_step_that_ends_its_transaction_itself() {
     assert_eq!(outcome(&place, &workflow).await, held("a", why));
     let did: i64 = place.ask("SELECT count(*) FROM {t}_did").await;
     assert_eq!(did, 1, "it is not repeated");
+    let client = Client::new(place.store.clone()).by(Caller::new("kim"));
+    let offers = client.explain("e").await.unwrap().offers;
+    let offers: Vec<_> = offers
+        .iter()
+        .map(|offer| (offer.decision, offer.needs_approval))
+        .collect();
+    let all = ["happened", "did_not_happen", "run_again"];
+    assert_eq!(offers, all.map(|decision| (decision, true)));
+    drop(client);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_004_whatever_the_step_does_after_it() {
+    async fn step(cx: Cx<Arc<Place>>, mut tx: Tx, how: u32) -> Result<u32, Failure> {
+        note(&mut tx, &cx, &how.to_string()).await?;
+        let then = match how {
+            // The journal cannot be written in this one.
+            0 => "COMMIT; BEGIN READ ONLY",
+            1..=4 => "COMMIT",
+            5 => "COMMIT; BEGIN",
+            _ => "SELECT 1",
+        };
+        sqlx::raw_sql(then).execute(&mut *tx).await.unwrap();
+        if how == 5 || how == 7 {
+            _ = sqlx::query("SELECT 1 / 0").execute(&mut *tx).await;
+        }
+        match how {
+            0 | 5 => Ok(how),
+            1 => Err(Failure::temporary("later")),
+            2 => Err(Failure::refused("no")),
+            3 => panic!("it is there already"),
+            4 => {
+                std::mem::forget(tx);
+                Ok(how)
+            }
+            _ => Err(Failure::refused("no")),
+        }
+    }
+    let place = Arc::new(place(8).await);
+    let workflow = Start::new("w")
+        .step_tx("a", step)
+        .retry(Retry::attempts(5))
+        .build();
+    let running = run(&place.store, &place, &workflow);
+    let client = Client::new(place.store.clone());
+    for how in 0..8 {
+        let id = how.to_string();
+        client.start(&workflow, &id, &how).await.unwrap();
+        let waits = timeout(Duration::from_secs(5), client.wait(&workflow, &id));
+        let outcome = waits.await.expect("it takes too long").unwrap();
+        let count = format!("SELECT count(*) FROM {{t}}_did WHERE step = '{how}'");
+        let did: i64 = place.ask(&count).await;
+        if how < 6 {
+            let why = "it ended its transaction itself, and what it did may be there";
+            assert_eq!(outcome, held("a", why), "{how}");
+            assert_eq!(did, 1, "{how}: it is not repeated");
+        } else {
+            assert!(matches!(outcome, Outcome::Ended(End::Failed { .. })));
+            assert_eq!(did, 0, "{how}: it was rolled back");
+        }
+    }
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    drop(client);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_003_when_all_connections_are_lent() {
+    static TRIES: AtomicU32 = AtomicU32::new(0);
+    /// Leaves a lock that no rollback takes away.
+    async fn step(_: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        let lock = "SELECT pg_advisory_lock(424242, pg_backend_pid())";
+        sqlx::query(lock).execute(&mut *tx).await.unwrap();
+        sleep(Duration::from_millis(100)).await;
+        assert!(
+            TRIES.fetch_add(1, Ordering::SeqCst) > 1,
+            "both the first time"
+        );
+        Ok(value)
+    }
+    let place = Arc::new(place(2).await);
+    let lane = |name| {
+        let lane = Start::new(name).step_tx("s", step);
+        lane.retry(Retry::attempts(2)).build()
+    };
+    let workflow = Start::new("w")
+        .all("l", (lane("x"), lane("y")))
+        .step("sum", async |_, (x, y): (u32, u32)| Ok(x + y))
+        .build();
+    let since = Instant::now();
+    assert_eq!(outcome(&place, &workflow).await, DONE);
+    assert!(
+        since.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        since.elapsed()
+    );
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_007_the_write_of_a_result_has_its_own_time() {
+    static TRIES: AtomicU32 = AtomicU32::new(0);
+    async fn step(_: Cx<Arc<Place>>, _: Tx, value: u32) -> Result<u32, Failure> {
+        TRIES.fetch_add(1, Ordering::SeqCst);
+        sleep(Duration::from_millis(100)).await;
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(4).await);
+    let limit = Duration::from_millis(300);
+    let workflow = Start::new("w").step_tx("a", step).timeout(limit).build();
+    let running = run(&place.store, &place, &workflow);
+    let client = Client::new(place.store.clone());
+    client.start(&workflow, "e", &1).await.unwrap();
+    while TRIES.load(Ordering::SeqCst) == 0 {
+        sleep(Duration::from_millis(5)).await;
+    }
+    let mut other = place.pool.begin().await.unwrap();
+    let lock = format!("SELECT id FROM {}_execution FOR UPDATE", place.prefix);
+    let lock = sqlx::query(AssertSqlSafe(lock));
+    lock.execute(&mut *other).await.unwrap();
+    sleep(3 * limit).await;
+    other.rollback().await.unwrap();
+    assert_eq!(client.wait(&workflow, "e").await.unwrap(), DONE);
+    assert_eq!(TRIES.load(Ordering::SeqCst), 1);
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    drop(client);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn run_009_a_record_that_only_another_version_knows() {
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").build();
+    let client = Client::new(place.store.clone());
+    client.start(&workflow, "e", &1).await.unwrap();
+    let new = "INSERT INTO {t}_record
+        SELECT execution, seq + 1, append, at, 'new', body FROM {t}_record";
+    place.run(new).await;
+    client.start(&workflow, "f", &1).await.unwrap();
+    let running = run(&place.store, &place, &workflow);
+    let waits = timeout(Duration::from_secs(4), client.wait(&workflow, "f"));
+    waits.await.expect("it is behind the other one").unwrap();
+    let row = "SELECT state || ' ' || (reason LIKE '%cannot be read%') FROM {t}_execution
+        WHERE id = 'e'";
+    assert_eq!(place.ask::<String>(row).await, "held true");
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    drop(client);
     ends(place).await;
 }
 
@@ -611,7 +766,9 @@ async fn pgs_009_locks_do_not_outlive_a_silent_process() {
     place.run("INSERT INTO {t}_did (step) VALUES ('row')").await;
     // A step of a process that says nothing any more.
     let limit = Duration::from_millis(500);
-    let (mut tx, lent) = lent::lend(&place.pool, limit).await.unwrap();
+    let (mut tx, lent) = lent::lend(&place.pool, &place.store.shared.own, limit)
+        .await
+        .unwrap();
     let sql = format!("UPDATE {}_did SET value = 1", place.prefix);
     sqlx::query(AssertSqlSafe(sql))
         .execute(&mut *tx)
@@ -636,11 +793,11 @@ async fn pgs_009_locks_do_not_outlive_a_silent_process() {
     let long = Duration::from_secs(30);
     slow.register(first, "first", &plans).await.unwrap();
     slow.register(second, "second", &plans).await.unwrap();
-    let held = slow.claim(first, long).await.unwrap();
+    let held = slow.claim(first, long, &[]).await.unwrap();
     assert!(held.is_some());
-    assert!(slow.claim(second, long).await.unwrap().is_none());
+    assert!(slow.claim(second, long, &[]).await.unwrap().is_none());
     sleep(2 * limit).await;
-    assert!(slow.claim(second, long).await.unwrap().is_some());
+    assert!(slow.claim(second, long, &[]).await.unwrap().is_some());
     drop(held);
 
     // A commit that never comes holds the row for the time limit of the store:

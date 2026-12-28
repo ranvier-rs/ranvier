@@ -13,6 +13,7 @@ mod tests;
 
 use ranvier::{Client, Cx, Failure, Flow, Flows, PgStore, Retry, Runner, Workflow};
 use reqwest::header::RETRY_AFTER;
+use reqwest::redirect::Policy;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::error::Error;
@@ -37,6 +38,13 @@ struct Alert {
     text: String,
 }
 
+/// Another address after a redirect would get a `GET` without the alert, and its
+/// answer would look as if the alert had arrived.
+fn http() -> reqwest::Client {
+    let client = reqwest::Client::builder().redirect(Policy::none());
+    client.build().expect("it needs nothing of the system")
+}
+
 /// Gives what proves that the alert arrived.
 async fn send(cx: Cx<App>, alert: Alert) -> std::result::Result<String, Failure> {
     let request = cx
@@ -46,6 +54,7 @@ async fn send(cx: Cx<App>, alert: Alert) -> std::result::Result<String, Failure>
         .body(alert.text);
     let response = match request.send().await {
         Ok(response) => response,
+        Err(error) if error.is_builder() => return Err(Failure::refused("no such address")),
         Err(error) if error.is_connect() => return Err(Failure::temporary("no connection")),
         // It was sent, so it may have arrived.
         Err(_) => return Err(Failure::unknown("there was no answer")),
@@ -55,7 +64,7 @@ async fn send(cx: Cx<App>, alert: Alert) -> std::result::Result<String, Failure>
     let status = response.status().as_u16();
     let answer = format!("HTTP {status}");
     match (status, after) {
-        (..400, _) => Ok(answer),
+        (200..300, _) => Ok(answer),
         (429 | 503, Some(seconds)) => Err(Failure::later(answer, Duration::from_secs(seconds))),
         (429 | 500.., _) => Err(Failure::temporary(answer)),
         _ => Err(Failure::refused(answer)),
@@ -138,7 +147,7 @@ async fn main() -> Result {
         text: words.next().ok_or("what happened?")?,
     };
     let app = App {
-        http: reqwest::Client::new(),
+        http: http(),
         webhook: std::env::var("WEBHOOK")?,
         file: "alerts.log".into(),
     };

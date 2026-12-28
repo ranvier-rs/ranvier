@@ -90,7 +90,7 @@ impl Place {
         JoinHandle<std::result::Result<(), StoreError>>,
     ) {
         let app = App {
-            http: reqwest::Client::new(),
+            http: http(),
             webhook: webhook.to_owned(),
             file: self.file.clone(),
         };
@@ -190,6 +190,18 @@ async fn an_alert_that_may_have_arrived_waits_for_a_person() {
     let (state, reason) = place.state().await;
     assert_eq!(state, "held");
     assert!(reason.unwrap().contains("there was no answer"));
+    assert_eq!(requests.lock().unwrap().len(), 1);
+    place.clean_up().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn an_alert_does_not_follow_a_redirect() {
+    let place = Place::new().await;
+    let (url, requests) = webhook(&["302 Found\r\nlocation: /elsewhere", "200 OK"]).await;
+    let id = place.raise().await.unwrap();
+    let outcome = place.play(&url, &id).await;
+    assert_eq!(arrived(&outcome), place.file.display().to_string());
     assert_eq!(requests.lock().unwrap().len(), 1);
     place.clean_up().await;
 }

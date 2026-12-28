@@ -111,11 +111,14 @@ impl<S: Store> Backend for Fated<S> {
     async fn lend(&self, limit: Duration) -> Result<(Work, S::Lent)> {
         self.store.lend(limit).await
     }
-    fn back(&self, lent: S::Lent) -> Option<S::Hold> {
+    fn back(&self, lent: S::Lent) -> Result<S::Hold, S::Lent> {
         self.store.back(lent)
     }
-    async fn roll_back(&self, hold: S::Hold) -> Result<()> {
+    async fn roll_back(&self, hold: S::Hold) -> Result<bool> {
         self.store.roll_back(hold).await
+    }
+    async fn cut_off(&self, lent: S::Lent) -> Result<bool> {
+        self.store.cut_off(lent).await
     }
 
     async fn append(&self, hold: Option<S::Hold>, change: &Change) -> Result<Appended<S::Hold>> {
@@ -161,8 +164,13 @@ impl<S: Store> Backend for Fated<S> {
     async fn leave(&self, runner: Uuid) -> Result<()> {
         self.store.leave(runner).await
     }
-    async fn claim(&self, runner: Uuid, dead: Duration) -> Result<Option<(Loaded, S::Hold)>> {
-        self.store.claim(runner, dead).await
+    async fn claim(
+        &self,
+        runner: Uuid,
+        dead: Duration,
+        except: &[String],
+    ) -> Result<Option<(Loaded, S::Hold)>> {
+        self.store.claim(runner, dead, except).await
     }
     fn changes(&self) -> Changes {
         self.store.changes()

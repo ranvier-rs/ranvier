@@ -53,6 +53,9 @@ async fn never(State(app): State<App>) -> Json<()> {
     app.begun.notify_one();
     std::future::pending().await
 }
+async fn panics() -> Json<()> {
+    panic!("a secret")
+}
 async fn unwritable() -> Json<std::collections::BTreeMap<(u8, u8), u8>> {
     Json([((1, 2), 3)].into())
 }
@@ -71,6 +74,7 @@ fn serve(finish_within: Duration) -> Running {
         .post("/double", double)
         .get("/slow", slow)
         .get("/never", never)
+        .get("/panics", panics)
         .get("/unwritable", unwritable);
     let app = Arc::new(App::default());
     let server = Server::bind(([127, 0, 0, 1], 0), routes, app.clone()).unwrap();
@@ -243,4 +247,51 @@ async fn htt_006_an_address_that_is_in_use() {
     let running = serve(MINUTE);
     let again = Server::bind(running.address, Routes::new(), Arc::new(()));
     assert!(again.is_err());
+}
+
+#[tokio::test]
+async fn htt_004_a_name_that_is_written_out_comes_first() {
+    async fn any() -> Json<&'static str> {
+        Json("any")
+    }
+    for new_first in [true, false] {
+        let routes = Routes::new();
+        let routes = if new_first {
+            routes.get("/a/new", hello).get("/a/{id}", any)
+        } else {
+            routes.get("/a/{id}", any).get("/a/new", hello)
+        };
+        for (path, body) in [("/a/new", "\"hello\""), ("/a/newer", "\"any\"")] {
+            let mut request = Request::new(Body::empty());
+            *request.uri_mut() = path.parse().unwrap();
+            let mut answer = routes.answer(request, &Arc::new(())).await;
+            let read = answer.body_mut().read(100).await;
+            assert_eq!(read.ok().unwrap(), body);
+        }
+    }
+}
+
+#[tokio::test]
+async fn htt_007_a_handler_that_panics() {
+    let running = serve(MINUTE);
+    let text = "GET /panics HTTP/1.1\r\nhost: here\r\n\r\n\
+        GET /hello HTTP/1.1\r\nhost: here\r\nconnection: close\r\n\r\n";
+    let answers = send(running.address, text).await;
+    assert!(answers.starts_with("HTTP/1.1 500 "), "{answers}");
+    assert!(!answers.contains("secret"));
+    assert!(answers.ends_with("\"hello\""), "the next one: {answers}");
+}
+
+#[tokio::test]
+async fn htt_008_a_body_that_does_not_come() {
+    let running = serve(MINUTE);
+    let mut stream = TcpStream::connect(running.address).await.unwrap();
+    let head = format!("POST /double HTTP/1.1\r\nhost: here\r\ncontent-length: 9\r\n{JSON}\r\n{{");
+    stream.write_all(head.as_bytes()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    // Nothing else happens, so that the time goes on by itself.
+    tokio::time::pause();
+    let mut answer = [0; 12];
+    stream.read_exact(&mut answer).await.unwrap();
+    assert_eq!(&answer, b"HTTP/1.1 408");
 }

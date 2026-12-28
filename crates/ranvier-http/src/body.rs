@@ -5,6 +5,7 @@ use hyper::body::Incoming;
 use std::fmt;
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 /// The body of a request or a response.
 pub struct Body(Inner);
@@ -37,7 +38,12 @@ pub(crate) enum Unread {
     TooLarge,
     /// The client went away, or did not follow the protocol.
     Broken,
+    /// Nothing came for a long time.
+    Slow,
 }
+
+/// How long a client may take for the next part of a body, as for the headers.
+const NEXT_PART: Duration = Duration::from_secs(30);
 
 impl Body {
     /// A body without a byte.
@@ -58,7 +64,11 @@ impl Body {
         }
         let mut parts: Vec<Bytes> = Vec::new();
         let mut length = 0;
-        while let Some(frame) = self.frame().await {
+        loop {
+            let next = tokio::time::timeout(NEXT_PART, self.frame()).await;
+            let Some(frame) = next.map_err(|_| Unread::Slow)? else {
+                break;
+            };
             let Ok(part) = frame.map_err(|_| Unread::Broken)?.into_data() else {
                 continue; // Headers after the body.
             };

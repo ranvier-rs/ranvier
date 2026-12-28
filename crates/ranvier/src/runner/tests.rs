@@ -1073,3 +1073,90 @@ async fn run_004_a_lane_goes_on_when_the_store_answers_again() {
     assert_eq!(since.elapsed().as_secs(), 101);
     running.ends().await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn run_006_what_was_to_be_tried_again_waits_for_the_next_runner() {
+    static TRIES: AtomicU32 = AtomicU32::new(0);
+    async fn later(_: Cx<Log>, value: u32) -> Result<u32, Failure> {
+        match TRIES.fetch_add(1, Ordering::SeqCst) {
+            0 => Err(Failure::temporary("later")),
+            _ => Ok(value),
+        }
+    }
+    let slow = Begun::new("slow").step("a", slowly);
+    let again = Begun::new("again").step("b", later);
+    let again = again.retry(Retry::attempts(3).every(seconds(2)));
+    let workflow = Begun::new("w")
+        .all("l", (slow.build(), again.build()))
+        .step("sum", async |_, (x, y): (u32, u32)| Ok(x + y))
+        .build();
+    let (client, log, running) = begin(&workflow).await;
+    sleep(seconds(1)).await;
+    // Its time comes while the other lane is waited for.
+    running.ends().await;
+    assert_eq!(said(&log), "begin, end");
+    assert_eq!(TRIES.load(Ordering::SeqCst), 1, "nothing more begins");
+    let running = run(runner(&client.store, &log, &workflow));
+    let outcome = client.wait(&workflow, "e").await.unwrap();
+    assert_eq!(outcome, Outcome::Ended(End::Completed(3)));
+    running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_009_a_journal_that_becomes_unreadable() {
+    let workflow = Begun::new("w").step("a", slowly).build();
+    let (client, _, running) = begin(&workflow).await;
+    sleep(seconds(1)).await;
+    let loaded = load(&client.store, "e").await;
+    let nonsense = Change {
+        id: "e".into(),
+        expect: loaded.revision,
+        write: Uuid::new_v4(),
+        records: vec![Record::Succeeded {
+            step: "z".into(),
+            value: crate::json::Json::null(),
+        }],
+        head: loaded.head,
+        calls: Call::Nobody,
+        birth: None,
+    };
+    client.store.append(None, &nonsense).await.unwrap();
+    sleep(seconds(30)).await;
+    let head = load(&client.store, "e").await.head;
+    assert_eq!(
+        (head.phase, head.stands, head.owner),
+        (Phase::Held, true, None)
+    );
+    client.start(&workflow, "f", &1).await.unwrap();
+    client.wait(&workflow, "f").await.unwrap();
+    running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_010_an_old_attempt_is_in_nobodys_way() {
+    let workflow = Begun::new("w").step("a", slowly).build();
+    let (client, _, running) = begin(&workflow).await;
+    sleep(seconds(1)).await;
+    // It was given to another runner, and that one has given it back.
+    let loaded = load(&client.store, "e").await;
+    let free = Change {
+        id: "e".into(),
+        expect: loaded.revision,
+        write: Uuid::new_v4(),
+        records: Vec::new(),
+        head: Head {
+            phase: Phase::Ready,
+            wake_at: Some(Time::AT_ONCE),
+            owner: None,
+            ..loaded.head
+        },
+        calls: Call::Runners,
+        birth: None,
+    };
+    client.store.append(None, &free).await.unwrap();
+    client.start(&workflow, "f", &1).await.unwrap();
+    sleep(seconds(1)).await;
+    let records = load(&client.store, "f").await.records;
+    assert!(matches!(records.last(), Some(Record::Began { .. })));
+    running.ends().await;
+}

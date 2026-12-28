@@ -459,7 +459,7 @@ fn jrn_006_the_row_of_an_execution() {
     for _ in 0..3 {
         run.begin("a").lose("a");
     }
-    let lost = "Held a (it was lost three times in a row) stands";
+    let lost = "Held a (it was lost three times) stands";
     assert_eq!(run.row(), lost);
     let lane = LanePlan {
         plan: plan("pack", [once("a").into()]),
@@ -721,6 +721,19 @@ fn stp_011_an_answer_that_comes_late() {
         .late("charge", false, 1, ok());
     assert_eq!(run.next(), "run charge", "a person has decided");
 
+    let mut run = Run::new([once("charge").or_else("invoice", 1).into()]);
+    run.begin("charge")
+        .lose("charge")
+        .settle("charge", Said::DidNotHappen)
+        .begin("invoice")
+        .lose("invoice");
+    assert_eq!(run.state.at(&run.plan, "charge"), None);
+    run.late("charge", false, 1, no());
+    assert!(matches!(run.last(), Record::Late { step, .. } if step == "charge"));
+    assert_eq!(run.next(), "held invoice Lost", "of the step before it");
+    run.late("invoice", false, 1, ok());
+    assert_eq!(run.next(), "completed null");
+
     let mut run = Run::new([made("charge").into(), once("ship").into()]);
     run.step("charge", ok())
         .step("ship", no())
@@ -753,6 +766,32 @@ fn stp_012_what_a_person_can_say() {
         run.refuses("read", Said::Happened(Json::null())),
         "it was rolled back"
     );
+}
+
+#[test]
+fn stp_012_a_step_that_ended_its_transaction_itself() {
+    for kind in [Kind::Tx, Kind::Rounds] {
+        let mut run = Run::new([made("reserve").into(), step("write", kind).tried(5).into()]);
+        run.step("reserve", ok()).begin("write");
+        run.write([Record::Escaped {
+            step: "write".into(),
+            reason: "COMMIT".into(),
+        }]);
+        assert_eq!(run.next(), "held write Unknown");
+        run.request(Request::Cancel);
+        assert_eq!(run.next(), "held write Unknown", "it may be there");
+        let mut again = run.clone();
+        again
+            .settle("write", Said::RunAgain)
+            .step("write", accident());
+        assert_eq!(
+            again.next(),
+            "run write at 107",
+            "the first one is still unknown"
+        );
+        run.settle("write", Said::Happened(Json::null()));
+        assert_eq!(run.next(), "completed null");
+    }
 }
 
 #[test]

@@ -11,7 +11,6 @@ use super::backend::Backend;
 use super::{
     Appended, Beat, Call, Change, Changed, Changes, Head, Loaded, Result, StoreError, VALUE_LIMIT,
 };
-use crate::json::Json;
 use crate::machine::plan::Plan;
 use crate::machine::record::{Record, Row as Written, Time};
 use crate::machine::view::Phase;
@@ -230,14 +229,16 @@ impl Sql {
                 "SELECT id FROM {execution}
                 WHERE runner IS NULL AND ended_at IS NULL AND wake_at <= clock_timestamp()
                   AND plan = ANY ((SELECT plans FROM {runner} WHERE id = $1)::text[])
+                  AND id <> ALL ($2)
                 ORDER BY wake_at LIMIT 1 FOR UPDATE SKIP LOCKED",
             ),
             take_over: sql(
                 "SELECT e.id FROM {execution} AS e
                 WHERE e.runner IS NOT NULL AND e.ended_at IS NULL
                   AND e.plan = ANY ((SELECT plans FROM {runner} WHERE id = $1)::text[])
+                  AND e.id <> ALL ($2)
                   AND NOT EXISTS (SELECT FROM {runner} AS r WHERE r.id = e.runner
-                    AND r.seen_at > clock_timestamp() - $2 * interval '1 millisecond')
+                    AND r.seen_at > clock_timestamp() - $3 * interval '1 millisecond')
                 LIMIT 1 FOR UPDATE OF e SKIP LOCKED",
             ),
         }
@@ -407,7 +408,8 @@ impl PgStore {
     }
 
     async fn write(&self, hold: Option<Hold>, change: &Change) -> Result<Appended<Hold>, Error> {
-        let query = self.query(change, hold.as_ref().and_then(|hold| hold.began))?;
+        let loan = hold.as_ref().and_then(|hold| hold.loan.clone());
+        let query = self.query(change, loan.as_ref().map(|loan| loan.began))?;
         let Some(mut hold) = hold else {
             let written = query.fetch_optional(&self.pool).await?;
             return Ok(if written.is_some() {
@@ -416,18 +418,22 @@ impl PgStore {
                 Appended::Changed(None)
             });
         };
-        if query.fetch_optional(&mut *hold.tx).await?.is_some() {
+        let written = query
+            .fetch_optional(&mut *hold.tx)
+            .await
+            .map_err(Error::from);
+        if let Ok(Some(_)) = written {
             hold.tx.commit().await?;
             return Ok(Appended::Written);
         }
-        if let Some(began) = hold.began {
-            let same = "SELECT (extract(epoch FROM pg_catalog.now()) * 1000000)::int8 = $1";
-            let same = sqlx::query_scalar(same).bind(began);
-            if !same.fetch_one(&mut *hold.tx).await? {
-                return Ok(Appended::Escaped);
-            }
+        // It did nothing, or it failed: that can be because of what the step did
+        // to its transaction.
+        if let Some(loan) = loan
+            && !loan.is_open(&self.shared.own).await?
+        {
+            return Ok(Appended::Escaped);
         }
-        Ok(Appended::Changed(Some(hold)))
+        written.map(|_| Appended::Changed(Some(hold)))
     }
 
     /// The statement of a write. `began` is when the transaction it is to be a
@@ -525,15 +531,19 @@ impl PgStore {
         &self,
         runner: Uuid,
         dead_after: Duration,
+        except: &[String],
     ) -> Result<Option<(Loaded, Hold)>, Error> {
         let sql = &self.shared.sql;
         let begin = AssertSqlSafe(lent::begin(self.limit));
         let mut tx = self.pool.begin_with(begin).await?;
-        let free = sqlx::query_scalar::<_, String>(sql.claim.clone()).bind(runner);
+        let free = sqlx::query_scalar::<_, String>(sql.claim.clone())
+            .bind(runner)
+            .bind(except);
         let mut id = free.fetch_optional(&mut *tx).await?;
         if id.is_none() {
             let dead = sqlx::query_scalar(sql.take_over.clone())
                 .bind(runner)
+                .bind(except)
                 .bind(i64::try_from(dead_after.as_millis()).unwrap_or(i64::MAX));
             id = dead.fetch_optional(&mut *tx).await?;
         }
@@ -541,7 +551,7 @@ impl PgStore {
             tx.rollback().await?;
             return Ok(None);
         };
-        let mut hold = Hold { tx, began: None };
+        let mut hold = Hold { tx, loan: None };
         // After the lock: the journal cannot change any more.
         let loaded = self.look(Some(&mut hold), &id).await?;
         Ok(loaded.map(|loaded| (loaded, hold)))
@@ -551,10 +561,20 @@ impl PgStore {
 fn loaded(id: &str, row: &PgRow) -> Result<Loaded, Error> {
     let kinds: Vec<String> = row.try_get(10)?;
     let bodies: Vec<String> = row.try_get(11)?;
-    let records = kinds.into_iter().zip(bodies).map(|(kind, body)| {
-        let body = json::<Json>(&body)?;
-        Ok(Record::from_row(&Written { kind, body })?)
-    });
+    let (mut records, mut unread) = (Vec::with_capacity(kinds.len()), None);
+    for (kind, body) in kinds.into_iter().zip(bodies) {
+        let record = json(&body).and_then(|body| Ok(Record::from_row(&Written { kind, body })?));
+        match record {
+            Ok(record) => records.push(record),
+            // Whoever claims it sets it aside; an error here would come before
+            // every other execution, again and again.
+            Err(Error::Corrupt(why)) => {
+                unread = Some(why);
+                break;
+            }
+            Err(error) => return Err(error),
+        }
+    }
     Ok(Loaded {
         id: id.to_owned(),
         revision: u64::try_from(row.try_get::<i64, _>(0)?).unwrap_or(0),
@@ -569,7 +589,8 @@ fn loaded(id: &str, row: &PgRow) -> Result<Loaded, Error> {
             plan: row.try_get(8)?,
             positions: json(row.try_get(9)?)?,
         },
-        records: records.collect::<Result<_, Error>>()?,
+        records,
+        unread,
     })
 }
 
@@ -635,15 +656,30 @@ impl Backend for PgStore {
     }
 
     async fn lend(&self, limit: Duration) -> Result<(Tx, Lent)> {
-        Ok(in_time(self.limit, lent::lend(&self.pool, limit)).await?)
+        // The result is written in the same transaction, after the step.
+        let limit = limit.saturating_add(self.limit);
+        let lend = lent::lend(&self.pool, &self.shared.own, limit);
+        Ok(in_time(self.limit, lend).await?)
     }
 
-    fn back(&self, lent: Lent) -> Option<Hold> {
+    fn back(&self, lent: Lent) -> Result<Hold, Lent> {
         lent.back()
     }
 
-    async fn roll_back(&self, hold: Hold) -> Result<()> {
-        Ok(in_time(self.limit, hold.tx.rollback()).await?)
+    async fn roll_back(&self, hold: Hold) -> Result<bool> {
+        let roll_back = async {
+            let is_open = match &hold.loan {
+                Some(loan) => loan.is_open(&self.shared.own).await?,
+                None => true,
+            };
+            hold.tx.rollback().await?;
+            Ok::<_, Error>(is_open)
+        };
+        Ok(in_time(self.limit, roll_back).await?)
+    }
+
+    async fn cut_off(&self, lent: Lent) -> Result<bool> {
+        Ok(in_time(self.limit, lent.cut_off()).await?)
     }
 
     async fn is_written(&self, id: &str, write: Uuid) -> Result<bool> {
@@ -714,8 +750,13 @@ impl Backend for PgStore {
         Ok(())
     }
 
-    async fn claim(&self, runner: Uuid, dead_after: Duration) -> Result<Option<(Loaded, Hold)>> {
-        Ok(in_time(self.limit, self.find(runner, dead_after)).await?)
+    async fn claim(
+        &self,
+        runner: Uuid,
+        dead_after: Duration,
+        except: &[String],
+    ) -> Result<Option<(Loaded, Hold)>> {
+        Ok(in_time(self.limit, self.find(runner, dead_after, except)).await?)
     }
 
     fn changes(&self) -> Changes {

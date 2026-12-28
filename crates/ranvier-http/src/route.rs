@@ -2,8 +2,11 @@ use crate::{FromRequest, Problem, Reply, Request, Response};
 use http::header::ALLOW;
 use http::{HeaderValue, Method};
 use std::fmt;
+use std::future::poll_fn;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::task::Poll;
 
 pub(crate) type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -96,7 +99,8 @@ impl<S: Send + Sync + 'static> Routes<S> {
     /// # Panics
     ///
     /// If the path does not begin with `/`, or there is an answer for it
-    /// already. So does every other method.
+    /// already. So does every other method. `/orders/new` and `/orders/{id}`
+    /// can be there together: a name that is written out comes first.
     #[must_use]
     pub fn get<Args, H: Handler<S, Args>>(self, path: &str, handler: H) -> Self {
         self.on(Method::GET, path, handler)
@@ -147,10 +151,22 @@ impl<S: Send + Sync + 'static> Routes<S> {
         let call = of(method).or_else(|| of(&Method::GET).filter(|_| method == Method::HEAD));
         match call {
             // The server leaves out the body of an answer to `HEAD`.
-            Some((_, call)) => call(request, state.clone()).await,
+            Some((_, call)) => caught(call(request, state.clone())).await,
             None => not_allowed(calls.iter().map(|call| &call.0)),
         }
     }
+}
+
+/// A handler that panics is one bad answer, and the connection goes on.
+async fn caught(mut call: BoxFuture<Response>) -> Response {
+    poll_fn(|cx| {
+        let poll = catch_unwind(AssertUnwindSafe(|| call.as_mut().poll(cx)));
+        poll.unwrap_or_else(|_| {
+            tracing::error!("a handler panicked");
+            Poll::Ready(Problem::new(500, "something went wrong").into_response())
+        })
+    })
+    .await
 }
 
 fn not_allowed<'a>(allowed: impl Iterator<Item = &'a Method>) -> Response {

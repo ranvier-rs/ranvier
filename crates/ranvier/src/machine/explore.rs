@@ -296,6 +296,13 @@ fn moves(plan: &Plan, stand: &Stand) -> Vec<Move> {
                         if kind == Kind::Rounds {
                             add("round", Some(at), false, Vec::new());
                         }
+                        if matches!(kind, Kind::Tx | Kind::Rounds) {
+                            let escaped = Record::Escaped {
+                                step: state.address(plan, at),
+                                reason: text(),
+                            };
+                            add("escaped", Some(at), false, vec![escaped]);
+                        }
                     }
                 }
             }
@@ -315,6 +322,13 @@ fn moves(plan: &Plan, stand: &Stand) -> Vec<Move> {
                             false,
                             state.late(plan, &step, false, 0, answered, NOW),
                         );
+                    }
+                    let (inner, lane) = state.lane(plan, &at.path);
+                    if lane.now.instead {
+                        let lane = step.rfind('/').map_or("", |end| &step[..=end]);
+                        let refused = format!("{lane}{}", inner.nodes[at.node].name());
+                        let late = state.late(plan, &refused, false, 0, value(), NOW);
+                        assert!(matches!(late[..], [Record::Late { .. }]), "{late:?}");
                     }
                 }
             }
@@ -432,7 +446,7 @@ fn settled(step: &str, undo: bool, decision: Decision) -> Vec<Record> {
 
 /// It goes on from a step only by these.
 const FORWARD: [&str; 5] = ["ok", "happened", "late ok", "answered", "child completed"];
-const ACCIDENTS: [&str; 4] = ["lost", "accident", "unknown", "child closed"];
+const ACCIDENTS: [&str; 5] = ["lost", "accident", "unknown", "child closed", "escaped"];
 
 /// The parts of the execution around a lane that are to stop.
 fn stopping<'a>(
@@ -647,12 +661,13 @@ fn broken(plan: &Plan, from: &Stand, step: &Move, to: &Stand) -> Option<&'static
                 if failed(after) > failed(state) {
                     return Some("an accident was taken for a refusal");
                 }
-                if matches!(lane.now.kind, Some(Kind::Once | Kind::Child)) && new.now.held.is_none()
-                {
+                let escaped = label == "escaped";
+                let once = matches!(lane.now.kind, Some(Kind::Once | Kind::Child));
+                if (once || escaped) && new.now.held.is_none() {
                     return Some("an effect nobody knows about does not wait for a person");
                 }
                 let rolls_back = matches!(lane.now.kind, Some(Kind::Tx | Kind::Rounds));
-                if new.now.unsure == rolls_back {
+                if new.now.unsure != (escaped || lane.now.unsure || !rolls_back) {
                     return Some("it is not remembered whether the effect may have happened");
                 }
             }
@@ -744,7 +759,7 @@ fn stands_wrongly(plan: &Plan, state: &State) -> Option<&'static str> {
 
 /// What the runner and the steps do without a person, an answer from outside, a
 /// lost process, or progress.
-const ALONE: [&str; 16] = [
+const ALONE: [&str; 17] = [
     "began",
     "undo began",
     "refused",
@@ -752,6 +767,7 @@ const ALONE: [&str; 16] = [
     "interrupted",
     "unknown",
     "accident",
+    "escaped",
     "chose",
     "dropped",
     "told child",

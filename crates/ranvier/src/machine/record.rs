@@ -58,6 +58,11 @@ pub(crate) enum Record {
         reason: String,
         then: Then,
     },
+    /// It was a transaction, and ended it itself: what it did may be there.
+    Escaped {
+        step: String,
+        reason: String,
+    },
     /// It stopped without an effect because it was asked to.
     Interrupted {
         step: String,
@@ -335,6 +340,13 @@ mod tests {
                     then: Then::Again { at: Time(5) },
                 },
                 r#"{"kind":"unknown","body":{"step":"a","reason":"?","then":{"again":{"at":5}}}}"#,
+            ),
+            (
+                Record::Escaped {
+                    step: "a".into(),
+                    reason: "?".into(),
+                },
+                r#"{"kind":"escaped","body":{"step":"a","reason":"?"}}"#,
             ),
             (
                 Record::Lost {

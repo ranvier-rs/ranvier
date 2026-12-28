@@ -20,11 +20,11 @@ What an execution does next follows from its definition and its journal alone.
 | STP-004 | After a final refusal the step that is done instead has its turn, with attempts of its own; after that, what was done before is undone and the execution fails. |
 | STP-005 | A temporary refusal is tried again until the attempts are used up, and is a refusal then. |
 | STP-006 | A step that stops because it was asked to has used no attempt. If nobody asked, it was a temporary refusal. |
-| STP-007 | A lost runner uses no attempt, and neither does a lost connection of a transaction. A step that was lost three times in a row waits for a person. |
+| STP-007 | A lost runner uses no attempt, and neither does a lost connection of a transaction. A step whose runner was lost three times without progress waits for a person, whatever its attempts did in between. |
 | STP-008 | A committed round of a repeated transaction gives the step all its attempts back. After it, a refusal waits for a person. |
 | STP-009 | With `hold_on_refusal` a final refusal waits for a person instead of undoing. If the person says that it did not happen, the execution undoes. |
 | STP-010 | All attempts of a step have the same idempotency key. Its undo, other steps and other executions have other keys. |
-| STP-011 | The answer of a runner that was taken for dead counts if the step still waits because of that. Otherwise it is noted and changes nothing. |
+| STP-011 | The answer of a runner that was taken for dead counts if the step still waits because of that. An answer of the step that was refused is none of the step that is done instead. Otherwise it is noted and changes nothing. |
 | STP-012 | A person can say that a step happened only if nobody knows; that it did not happen only if no round of it was committed; and nothing about a step that does not wait. |
 | STP-013 | The result of a step is read back before it counts. One that cannot be written or read is an accident. |
 | STP-014 | A step knows the id, the input and the caller of its execution, the number of its attempt, and its idempotency key. |
@@ -42,7 +42,7 @@ What an execution does next follows from its definition and its journal alone.
 | UND-004 | An undo is treated as what it began as, even if a later definition says that it may be repeated. |
 | UND-005 | A person can say that an undo happened, that the step stays as it is, or that it is to run again. |
 | CAN-001 | If every step has succeeded, the execution completes, even if it was cancelled during the last one. |
-| CAN-002 | A cancelled execution first finds out what happened: it does not undo beside a step that nobody knows about. |
+| CAN-002 | A cancelled execution first finds out what happened: it does not undo beside a step that nobody knows about, a transaction that a step ended itself among them. |
 | CAN-003 | What was written first is the cause of the end: a refusal after the cancellation does not make it failed, nor the other way round. |
 | CAN-004 | A step that waits for a signal or a time stops at once. A child is told once to cancel, and its end is waited for. |
 | CAN-005 | A repeated transaction that is done in part is left as it is, if nothing before it is to be undone. Otherwise a person decides whether it is finished first. |

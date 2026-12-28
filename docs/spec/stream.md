@@ -5,7 +5,7 @@ Its only effect is to hand them out. The items are not in the journal.
 
 | Rule | |
 |---|---|
-| STR-001 | The consumer gets the items as they are, in the order they were sent. It sees their end only when the end of the execution is in the journal. |
+| STR-001 | The consumer gets the items as they are, in the order they were sent. It sees their end only when the end of the execution is in the journal, or when the execution goes on without it: another runner has taken it over, or a person is waited for (STR-005). |
 | STR-002 | A stream is opened once: opening it again with the same input says so, and another input is an error. |
 | STR-003 | When the consumer is gone, the execution is cancelled and the steps before the stream are undone. Before the stream step this is written at once. The stream step is told, and if it ends with a result all the same, the execution is completed. |
 | STR-004 | A consumer lives no longer than its process. If the process ends, the stream step goes on until the grace is over, and what is before it is cancelled at once. If the process dies, another runner cancels the execution and undoes its steps. |

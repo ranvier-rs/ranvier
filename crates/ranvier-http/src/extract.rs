@@ -43,6 +43,7 @@ impl<S: Send + Sync, T: DeserializeOwned + Send + 'static> FromRequest<S> for Js
         let body = body.map_err(|why| match why {
             Unread::TooLarge => refuse(413, "the body is too large"),
             Unread::Broken => refuse(400, "the body did not arrive"),
+            Unread::Slow => refuse(408, "the body took too long"),
         })?;
         serde_json::from_slice(&body)
             .map(Self)

@@ -394,9 +394,10 @@ impl<T, O: Data> Running<T, O> {
 }
 
 impl<T, O> Running<T, O> {
-    /// The next item. There is none any more when the end is in the journal, or
-    /// when a step before the stream waits for a person. [`outcome`](Self::outcome)
-    /// says why.
+    /// The next item. There is none any more when the end is in the journal, when
+    /// a step before the stream waits for a person, or when this process was
+    /// silent for so long that another one has taken the execution over.
+    /// [`outcome`](Self::outcome) says why.
     pub async fn next(&mut self) -> Option<T> {
         std::future::poll_fn(|cx| self.poll_item(cx)).await
     }

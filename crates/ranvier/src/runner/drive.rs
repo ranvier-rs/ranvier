@@ -14,7 +14,7 @@ use crate::machine::state::{At, Done, Folded, Lane, State};
 use crate::machine::view::{Due, Phase};
 use crate::step::{Attempt, Cx, Stop};
 use crate::store::{
-    Appended, Call, Change, Head, Loaded, Position, Positions, Result, Store, read,
+    Appended, Call, Change, Head, Loaded, Position, Positions, Result, Store, StoreError, read,
 };
 use crate::stream::{Mark, Outflow, Outlet};
 use std::collections::HashMap;
@@ -96,6 +96,8 @@ struct Decided<A> {
     answers: Vec<usize>,
     /// How many of the marks are in it.
     marks: usize,
+    /// When it was decided.
+    now: Time,
     /// The drive is over with this write.
     leaves: bool,
 }
@@ -177,6 +179,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             self.forget_what_is_undone();
             self.forget_late_marks();
             let decided = self.decide();
+            let seen = decided.now;
             // A position changes without a record.
             let is_written = decided.records.is_empty()
                 && decided.marks == 0
@@ -199,7 +202,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 return None;
             }
             self.ask_to_stop();
-            self.wait().await;
+            self.wait(seen).await;
             if *self.heard.borrow_and_update() > self.revision && !self.refresh().await {
                 return None;
             }
@@ -373,6 +376,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             head,
             answers,
             marks: self.marks.len(),
+            now,
             leaves,
         }
     }
@@ -762,8 +766,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         }
     }
 
-    /// Reads again what others wrote. False if the execution is gone, or
-    /// another runner has it and nothing is left to do here.
+    /// Reads again what others wrote. False if the execution is gone or cannot
+    /// be read, or another runner has it and nothing is left to do here.
     async fn refresh(&mut self) -> bool {
         let store = &self.shared.store;
         // With the connection that is here already: when every connection of a
@@ -780,6 +784,15 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         };
         let Some((loaded, folded)) = found else {
             return false;
+        };
+        let folded = match folded {
+            Ok(folded) => folded,
+            Err(why) => {
+                if loaded.head.owner == Some(self.shared.id) {
+                    self.shared.set_aside(loaded, None, &why).await;
+                }
+                return false;
+            }
         };
         self.revision = loaded.revision;
         self.plan = folded.plan;
@@ -828,13 +841,15 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     }
 
     /// Until an attempt has an answer, somebody else writes, another lane has
-    /// something to do, or the process ends.
-    async fn wait(&mut self) {
+    /// something to do, or the process ends. `seen` is when it was asked last
+    /// what there is to do.
+    async fn wait(&mut self, seen: Time) {
         let due = self.state.view(&self.plan).due;
         let pause = match due {
-            Some(Due::At(time)) if self.is_mine() => self.shared.until(time),
-            // The runner may not begin at the moment.
-            Some(Due::Now) if self.is_mine() => BEAT,
+            Some(Due::At(time)) if self.is_mine() && time > seen => self.shared.until(time),
+            // It did not begin: the runner may not at the moment, or this build
+            // cannot read a value.
+            Some(_) if self.is_mine() => BEAT,
             _ => Duration::MAX,
         };
         tokio::select! {
@@ -877,27 +892,31 @@ enum Written {
     Never,
 }
 
+/// An error is only that the store does not answer: to ask again is of no use for
+/// a journal that cannot be read.
 async fn load<S: Store>(
     store: &S,
     mut hold: Option<&mut S::Hold>,
     id: &str,
-) -> Result<Option<(Loaded, Folded)>> {
+) -> Result<Option<(Loaded, Result<Folded>)>> {
     let Some(loaded) = store.load(hold.as_deref_mut(), id).await? else {
         return Ok(None);
     };
-    let folded = read(store, hold, &loaded).await?;
-    Ok(Some((loaded, folded)))
+    match read(store, hold, &loaded).await {
+        Err(StoreError::Unavailable) => Err(StoreError::Unavailable),
+        folded => Ok(Some((loaded, folded))),
+    }
 }
 
 /// Nobody can say what a step did that ended its transaction itself.
 fn escaped(key: &Key) -> Record {
     let step = key.step.clone();
     let reason = "it ended its transaction itself, and what it did may be there".to_owned();
-    let then = Then::Hold;
     if key.undo {
+        let then = Then::Hold;
         Record::UndoUnknown { step, reason, then }
     } else {
-        Record::Unknown { step, reason, then }
+        Record::Escaped { step, reason }
     }
 }
 

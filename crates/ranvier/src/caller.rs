@@ -117,6 +117,8 @@ mod tests {
         let lee_for_kim = caller(r#"{"subject":"lee","via":"kim"}"#);
         let lee = caller(r#"{"subject":"lee"}"#);
         assert!(lee.may_approve(&kim.actor()) && kim_at_the_desk.may_approve(&lee.actor()));
+        let lee_at_the_desk = caller(r#"{"subject":"lee","via":"desk"}"#);
+        assert!(lee_at_the_desk.may_approve(&kim_at_the_desk.actor()));
         assert!(!kim_at_the_desk.may_approve(&kim.actor()));
         assert!(!lee_for_kim.may_approve(&kim.actor()));
         assert!(!kim.may_approve(&lee_for_kim.actor()));

@@ -127,8 +127,12 @@ async fn create(State(api): State<Api>, Json(new): Json<NewOrder>) -> Result<Jso
         Ok(Outcome::Ended(End::Completed(done))) => Ok(Json(done)),
         Ok(Outcome::Ended(End::Failed { reason, .. })) => Err(Problem::new(422, reason)),
         Ok(_) => Err(Problem::new(503, "we look into it and write to you")),
-        Err(error @ StartError::BadId) => Err(Problem::new(422, error.to_string())),
-        Err(error @ StartError::InputDiffers) => Err(Problem::new(409, error.to_string())),
+        Err(error @ (StartError::BadId | StartError::TooLarge)) => {
+            Err(Problem::new(422, error.to_string()))
+        }
+        Err(error @ (StartError::InputDiffers | StartError::IdTaken)) => {
+            Err(Problem::new(409, error.to_string()))
+        }
         Err(error) => Err(Problem::new(503, error.to_string())),
     }
 }

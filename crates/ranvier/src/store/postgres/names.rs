@@ -68,18 +68,29 @@ impl Names {
         self.in_schema(&format!("{}_{table}", self.prefix))
     }
 
-    /// Puts the names into a text with `{table}`.
+    /// Puts the names into a text with `{table}`. What is put in is not looked
+    /// at again: a name can have braces.
     pub(super) fn fill(&self, sql: &str) -> String {
-        TABLES.iter().fold(sql.to_owned(), |sql, table| {
-            let name = match *table {
+        let mut filled = String::new();
+        for (index, part) in sql.split('{').enumerate() {
+            let known = part.split_once('}');
+            match known.filter(|(table, _)| index > 0 && TABLES.contains(table)) {
                 // An index has the schema of its table and cannot name one.
-                "execution_wake" | "execution_runner" => {
-                    quoted(&format!("{}_{table}", self.prefix))
+                Some((table @ ("execution_wake" | "execution_runner"), rest)) => {
+                    filled.push_str(&quoted(&format!("{}_{table}", self.prefix)));
+                    filled.push_str(rest);
                 }
-                _ => self.table(table),
-            };
-            sql.replace(&format!("{{{table}}}"), &name)
-        })
+                Some((table, rest)) => {
+                    filled.push_str(&self.table(table));
+                    filled.push_str(rest);
+                }
+                None => {
+                    filled.push_str(if index > 0 { "{" } else { "" });
+                    filled.push_str(part);
+                }
+            }
+        }
+        filled
     }
 
     /// The channel of the notifications.
@@ -154,6 +165,10 @@ mod tests {
             names.fill("{execution_wake} {execution}"),
             r#""app_execution_wake" "ops"."app_execution""#
         );
+        let odd = Names::read("\"a{format}\"").unwrap();
+        let filled = odd.fill("'{}' {plan}, {other} {format}");
+        let expected = r#"'{}' "a{format}_plan", {other} "a{format}_format""#;
+        assert_eq!(filled, expected);
         assert!(names.channel().len() <= LONGEST);
         let other = Names::read("app").unwrap();
         assert_ne!(names.channel(), other.channel());

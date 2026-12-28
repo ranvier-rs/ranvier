@@ -109,6 +109,7 @@ impl Execution {
                 .iter()
                 .map(|(_, record)| record.clone())
                 .collect(),
+            unread: None,
         }
     }
 }
@@ -126,12 +127,16 @@ impl Backend for MemoryStore {
         unreachable!("a runner with such a step cannot be made")
     }
 
-    fn back(&self, lent: Infallible) -> Option<Hold> {
+    fn back(&self, lent: Infallible) -> Result<Hold, Infallible> {
         match lent {}
     }
 
-    async fn roll_back(&self, _: Hold) -> Result<()> {
-        Ok(())
+    async fn roll_back(&self, _: Hold) -> Result<bool> {
+        Ok(true)
+    }
+
+    async fn cut_off(&self, lent: Infallible) -> Result<bool> {
+        match lent {}
     }
 
     async fn append(&self, hold: Option<Hold>, change: &Change) -> Result<Appended<Hold>> {
@@ -241,7 +246,12 @@ impl Backend for MemoryStore {
         Ok(())
     }
 
-    async fn claim(&self, runner: Uuid, dead_after: Duration) -> Result<Option<(Loaded, Hold)>> {
+    async fn claim(
+        &self,
+        runner: Uuid,
+        dead_after: Duration,
+        except: &[String],
+    ) -> Result<Option<(Loaded, Hold)>> {
         let now = self.now();
         let mut inner = self.lock();
         let Some(seen) = inner.runners.get(&runner) else {
@@ -261,6 +271,7 @@ impl Backend for MemoryStore {
                 && !head.phase.has_ended()
                 && seen.plans.contains(&head.plan)
                 && !inner.held.contains(id)
+                && !except.contains(id)
         };
         let found = inner
             .executions

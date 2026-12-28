@@ -166,7 +166,8 @@ pub struct Proposal {
 }
 
 /// Whether the step or undo may be done again without asking anybody: it may
-/// happen twice, or it was rolled back.
+/// happen twice, or it was rolled back. A transaction that a step ended itself
+/// was not.
 fn may_run_again(folded: &Folded, step: &str, undo: bool) -> bool {
     let Folded { plan, state, .. } = folded;
     let Some(at) = state.at(plan, step) else {
@@ -180,10 +181,10 @@ fn may_run_again(folded: &Folded, step: &str, undo: bool) -> bool {
         };
         return kind.is_some_and(|kind| kind.may_repeat());
     }
-    matches!(
-        lane.now.kind,
-        Some(Kind::Repeatable | Kind::Tx | Kind::Rounds)
-    )
+    match lane.now.kind {
+        Some(Kind::Tx | Kind::Rounds) => !lane.now.unsure,
+        kind => kind == Some(Kind::Repeatable),
+    }
 }
 
 fn shown(decision: &record::Decision) -> Decision {

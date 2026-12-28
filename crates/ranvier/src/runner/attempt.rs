@@ -72,35 +72,36 @@ pub(super) async fn attempt<S: Store, A: Send + Sync + 'static>(
         _ = cx.stop_requested() => return Said::only(key, Answered::Stopped),
     };
     let given = run(ready, cx, Some(work), limit, limit_of_values).await;
-    if let Given::Answer(answered @ Answered::Accident(..)) = given {
+    let back = match given {
         // What the step left on the connection goes with it.
-        drop(lent);
-        return Said::only(key, answered);
-    }
-    let back = shared.store.back(lent);
-    let word = match (given, back) {
-        (Given::Answer(Answered::Ok(value)), Some(work)) => {
+        Given::Answer(Answered::Accident(..)) => Err(lent),
+        _ => shared.store.back(lent),
+    };
+    let (answered, rolled_back) = match (given, back) {
+        (Given::Answer(Answered::Ok(value)), Ok(work)) => {
             let word = Word::Answer(Answered::Ok(value));
             let work = Some(work);
             return Said { key, word, work };
         }
-        (Given::More(position), Some(work)) => {
+        (Given::More(position), Ok(work)) => {
             let word = Word::More(position);
             let work = Some(work);
             return Said { key, word, work };
         }
-        (Given::Answer(Answered::Ok(_)) | Given::More(_), None) => Word::Answer(
-            Answered::Accident(Cause::Fault, "it kept its transaction".to_owned()),
-        ),
+        (Given::Answer(answered), Ok(work)) => (answered, shared.store.roll_back(work).await),
+        (Given::Answer(Answered::Ok(_)) | Given::More(_), Err(lent)) => {
+            let reason = "it kept its transaction".to_owned();
+            let answered = Answered::Accident(Cause::Fault, reason);
+            (answered, shared.store.cut_off(lent).await)
+        }
+        (Given::Answer(answered), Err(lent)) => (answered, shared.store.cut_off(lent).await),
+    };
+    let word = match (rolled_back, answered) {
+        (Ok(false), _) => Word::Escaped,
         // The step saw the errors of a lost connection, which say nothing about
         // the step.
-        (Given::Answer(answered @ (Answered::Temporary(_) | Answered::Later(..))), Some(work)) => {
-            match shared.store.roll_back(work).await {
-                Ok(()) => Word::Answer(answered),
-                Err(_) => Word::Lost,
-            }
-        }
-        (Given::Answer(answered), _) => Word::Answer(answered),
+        (Err(_), Answered::Temporary(_) | Answered::Later(..)) => Word::Lost,
+        (_, answered) => Word::Answer(answered),
     };
     let work = None;
     Said { key, word, work }

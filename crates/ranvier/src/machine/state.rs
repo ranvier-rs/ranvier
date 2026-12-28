@@ -50,7 +50,7 @@ pub(crate) struct Now {
     pub(crate) kind: Option<Kind>,
     /// Attempts that failed since the last progress.
     pub(crate) used: u32,
-    /// Runners lost in a row since the last progress.
+    /// Runners lost since the last progress.
     pub(crate) lost: u32,
     /// It may have happened.
     pub(crate) unsure: bool,
@@ -221,6 +221,18 @@ impl Lane {
         match plan.nodes.get(self.at) {
             Some(Node::Step(step)) => Some(step),
             _ => None,
+        }
+    }
+
+    /// What a node is called now. A step has another name while it is at the
+    /// one that is done instead.
+    fn name<'a>(&self, plan: &'a Plan, node: usize) -> &'a str {
+        match &plan.nodes[node] {
+            Node::Step(Step {
+                instead: Some(instead),
+                ..
+            }) if node == self.at && self.now.instead => &instead.name,
+            node => node.name(),
         }
     }
 
@@ -415,13 +427,7 @@ impl State {
     pub(crate) fn address(&self, plan: &Plan, at: &At) -> String {
         let mut address = self.lane_address(plan, &at.path);
         let (plan, lane) = self.lane(plan, &at.path);
-        address.push_str(match &plan.nodes[at.node] {
-            Node::Step(step) => match &step.instead {
-                Some(instead) if at.node == lane.at && lane.now.instead => &instead.name,
-                _ => &step.name,
-            },
-            node => node.name(),
-        });
+        address.push_str(lane.name(plan, at.node));
         address
     }
 
@@ -613,6 +619,12 @@ impl State {
                     _ => now.held = Some(Held::Accident),
                 }
             }
+            Record::Escaped { step, reason } => {
+                let now = self.close(plan, step)?;
+                now.unsure = true;
+                now.held = Some(Held::Unknown);
+                now.reason = Some(reason.clone());
+            }
             Record::Interrupted { step } => {
                 self.close(plan, step)?;
             }
@@ -709,22 +721,14 @@ impl State {
         })
     }
 
-    /// The step with this address, if a lane has come to it.
+    /// The step with this address, if a lane has come to it. After a refusal it
+    /// is not the step any more that is done instead, nor the other way round:
+    /// the attempts of both have the same numbers.
     pub(crate) fn at(&self, plan: &Plan, address: &str) -> Option<At> {
         let (path, name) = self.find(plan, address)?;
         let (plan, lane) = self.lane(plan, &path);
-        let named = |node: &Node| match node {
-            Node::Step(step) => {
-                let instead = step.instead.as_ref().map(|instead| instead.name.as_str());
-                Some(step.name.as_str()) == name || instead == name
-            }
-            node => Some(node.name()) == name,
-        };
-        let node = plan
-            .nodes
-            .iter()
-            .position(named)
-            .filter(|&node| node <= lane.at)?;
+        let mut nodes = 0..plan.nodes.len().min(lane.at + 1);
+        let node = nodes.find(|&node| Some(lane.name(plan, node)) == name)?;
         Some(At { path, node })
     }
 
@@ -738,14 +742,7 @@ impl State {
             .find(plan, address)
             .ok_or_else(|| unfit("no such step"))?;
         let (plan, lane) = self.lane(plan, &path);
-        let step = lane
-            .step(plan)
-            .ok_or_else(|| unfit("not the step it is at"))?;
-        let now = match &step.instead {
-            Some(instead) if lane.now.instead => &instead.name,
-            _ => &step.name,
-        };
-        if Some(now.as_str()) == name {
+        if lane.step(plan).is_some() && Some(lane.name(plan, lane.at)) == name {
             Ok(path)
         } else {
             Err(unfit("not the step it is at"))

@@ -28,7 +28,9 @@ use uuid::Uuid;
 /// that the steps need. It is cheap to clone.
 ///
 /// If the caller belongs to a tenant, only executions of that tenant exist for
-/// this client.
+/// this client. The ids belong to all tenants together: a start says
+/// [`IdTaken`](StartError::IdTaken) if another one has the id, so do not let
+/// tenants choose them.
 #[derive(Clone, Debug)]
 pub struct Client<S> {
     pub(crate) store: S,
