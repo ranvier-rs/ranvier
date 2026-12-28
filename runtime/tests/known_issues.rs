@@ -10,7 +10,9 @@ use ranvier_core::saga::SagaPolicy;
 use ranvier_core::schematic::{MigrationRegistry, MigrationStrategy, SnapshotMigration};
 use ranvier_runtime::diagnosis::{DiagnosisOptions, NextActionKind, StepState, diagnose};
 use ranvier_runtime::persistence::*;
-use ranvier_runtime::{Axon, ExecutionReport, ParallelStrategy, PersistenceOperation};
+use ranvier_runtime::{
+    Axon, ExecutionReport, ParallelStrategy, PersistenceOperation, SagaRollbackOutcome,
+};
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -294,10 +296,28 @@ async fn compensate_with_never_runs_and_then_compensated_does() {
     assert_eq!(take(&calls), ["reserve", "charge"]);
 
     let compensated = flow().then_compensated(reserve(), release()).then(fail());
-    let _ = compensated
+    let report = compensated
         .execute(1, &(), &mut bus(&InMemoryPersistenceStore::new()))
         .await;
     assert_eq!(take(&calls), ["reserve", "charge", "release"]);
+    assert!(report.cleanup().unwrap().is_complete(), "{report:?}");
+
+    // With a step that has nothing to undo, the same success looks incomplete.
+    let mixed = flow()
+        .then_compensated(reserve(), release())
+        .then(Step("mail", Does::Succeed, calls.clone()))
+        .then(fail());
+    let report = mixed
+        .execute(1, &(), &mut bus(&InMemoryPersistenceStore::new()))
+        .await;
+    assert_eq!(take(&calls), ["reserve", "mail", "charge", "release"]);
+    let cleanup = report.cleanup().unwrap();
+    assert!(!cleanup.is_complete());
+    let of_mail = cleanup
+        .steps
+        .iter()
+        .filter(|step| step.outcome == SagaRollbackOutcome::MissingHandler);
+    assert_eq!(of_mail.count(), 1, "{cleanup:?}");
 }
 
 #[tokio::test]
@@ -340,7 +360,15 @@ async fn a_compensation_cut_off_by_the_budget_is_recorded_as_finished() {
     let trace = trace(&store).await;
     assert_eq!(trace.completion, Some(CompletionState::Fault));
     // What the page tells to look for.
-    assert!(!report.cleanup().unwrap().is_complete(), "{report:?}");
+    assert!(
+        report
+            .cleanup()
+            .unwrap()
+            .steps
+            .iter()
+            .any(|step| step.outcome == SagaRollbackOutcome::InProgress),
+        "{report:?}"
+    );
     assert!(
         trace
             .events

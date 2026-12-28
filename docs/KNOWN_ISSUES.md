@@ -179,8 +179,13 @@ With another store, look at the last of the `events` that
 | When | What happens | What to do |
 |---|---|---|
 | A step of a `parallel` section finished and a later step fails | The step is not undone, and the cleanup report does not mention it | Put steps that have to be undone one after another, with `then_compensated` |
-| A `CleanupBudget` runs out while the compensation of the failing step runs | The steps before it are not undone, and the trace is completed as a plain fault that nothing lists as open | Check `report.cleanup()`: `is_complete()` is `false`. In the store, look for events with the outcome kind `CompensationIncomplete` |
+| A `CleanupBudget` runs out while the compensation of the failing step runs | The steps before it are not undone, and the trace is completed as a plain fault that nothing lists as open | Check `report.cleanup()` for steps that are `InProgress`. In the store, look for events with the outcome kind `CompensationIncomplete` |
 | A trace is moved to a new version with `MigrationStrategy::MigrateActiveNode` or `FallbackToNode` and a later step fails | The steps that ran in the old version are not undone | Let executions with compensations finish in the old version: `MigrationStrategy::CompleteOnOldVersion` |
+
+`report.cleanup()` also says too much: a step added with plain `then`, which has
+nothing to undo, is listed as `MissingHandler`, and `is_complete()` is then
+`false` although everything was undone. Look at the outcomes of the steps, not
+only at `is_complete()`.
 
 ## 6. `Inspector::serve` listens on every address
 
