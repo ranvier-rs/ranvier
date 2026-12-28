@@ -119,9 +119,6 @@ impl<S: Store> Process<S> {
         let local = runner.local();
         let (stop, stopped) = oneshot::channel();
         let task = tokio::spawn(runner.run(async { _ = stopped.await }));
-        while !*local.shared.runs.borrow() {
-            sleep(Duration::from_millis(1)).await;
-        }
         Self {
             local,
             log,

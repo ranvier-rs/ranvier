@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "bench", "cli", "xtask"]
+members = ["crates/*", "bench", "cli", "examples/*", "xtask"]
 
 [workspace.package]
 version = "0.60.0-dev"

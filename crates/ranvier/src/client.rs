@@ -54,7 +54,7 @@ pub enum StartError {
     InputDiffers,
     /// The id is used for something else.
     IdTaken,
-    /// No runner runs here. Only a [`Local`](crate::Local) says this.
+    /// The runner has stopped. Only a [`Local`](crate::Local) says this.
     NotRunning,
     /// The store did not answer. The execution may have started: the same call
     /// again is safe.
@@ -70,7 +70,7 @@ impl fmt::Display for StartError {
             Self::AlreadyStarted => "the stream was opened before",
             Self::InputDiffers => "there is an execution with this id and another input",
             Self::IdTaken => "the id is used for something else",
-            Self::NotRunning => "the runner does not run",
+            Self::NotRunning => "the runner has stopped",
             Self::Store(error) => return error.fmt(f),
         })
     }

@@ -197,10 +197,7 @@ async fn sta_003_a_start_that_runs_here() {
     let log = Log::default();
     let runner = runner(&store, &log, &workflow);
     let local = runner.local();
-    let too_early = local.run(&workflow, "e", &1).await;
-    assert_eq!(too_early, Err(StartError::NotRunning));
     let running = run(runner);
-    sleep(seconds(1)).await;
     let (first, second, differs) = tokio::join!(
         local.run(&workflow, "e", &1),
         local.run(&workflow, "e", &1),
@@ -223,8 +220,35 @@ async fn sta_003_a_start_that_runs_here() {
     assert_eq!(client.wait(&workflow, "f").await, Ok(ended));
 
     running.ends().await;
-    let too_late = local.run(&workflow, "g", &1).await;
-    assert_eq!(too_late, Err(StartError::NotRunning));
+}
+
+#[tokio::test(start_paused = true)]
+async fn sta_004_a_start_before_and_after_the_runner() {
+    let workflow = Begun::new("w").step("a", slowly).build();
+    let (store, log) = (MemoryStore::new(), Log::default());
+    let early = runner(&store, &log, &workflow);
+    let local = early.local();
+    let waiting = tokio::spawn({
+        let (local, workflow) = (local.clone(), workflow.clone());
+        async move { local.run(&workflow, "e", &1).await }
+    });
+    sleep(seconds(60)).await;
+    assert!(!waiting.is_finished());
+    assert!(store.load(None, "e").await.unwrap().is_none());
+    let running = run(early);
+    let done = Outcome::Ended(End::Completed(2));
+    assert_eq!(waiting.await.unwrap(), Ok(done));
+    running.ends().await;
+    let late = local.run(&workflow, "f", &1).await;
+    assert_eq!(late, Err(StartError::NotRunning));
+
+    // One that never runs.
+    let dropped = runner(&store, &log, &workflow);
+    let local = dropped.local();
+    let start = local.run(&workflow, "f", &1);
+    let (start, ()) = tokio::join!(start, async { drop(dropped) });
+    assert_eq!(start, Err(StartError::NotRunning));
+    assert!(store.load(None, "f").await.unwrap().is_none());
 }
 
 #[tokio::test(start_paused = true)]

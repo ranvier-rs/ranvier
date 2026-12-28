@@ -5,6 +5,7 @@
 | STA-001 | A start can be repeated: with the same id and the same input nothing happens. Another input is an error, and so is an id of another workflow or another tenant. The order of the keys of an object does not matter. |
 | STA-002 | For a client of a tenant only the executions of that tenant exist. |
 | STA-003 | A start in the process of the runner waits for the result. The execution goes on if nobody waits any more. |
+| STA-004 | A start in the process of the runner that comes before the runner runs waits for it. If the runner has stopped or was dropped, it is an error. |
 | RUN-001 | Whenever a runner dies or a write gets no answer, before or after any write and any effect: no effect that must not happen twice does so, everything is undone that must be, the result is the same, and a person is asked only about a step that must not be repeated and was under way. A write that got no answer needs no person. |
 | RUN-002 | A result and the start of the next step are one write. A workflow of N steps in a row takes N + 1 writes if it starts where it runs, and one more if not. |
 | RUN-003 | After 30 seconds without a sign of life another runner takes the executions over. |

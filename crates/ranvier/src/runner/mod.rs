@@ -170,7 +170,6 @@ struct Shared<S, A> {
     drives: Mutex<HashMap<String, watch::Sender<u64>>>,
     /// When the process began to end.
     stop: watch::Sender<Option<Instant>>,
-    runs: watch::Sender<bool>,
     starts: mpsc::Sender<Start>,
 }
 
@@ -377,7 +376,6 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
             }),
             drives: Mutex::default(),
             stop: watch::Sender::new(None),
-            runs: watch::Sender::new(false),
             starts,
         };
         Self {
@@ -433,7 +431,6 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         let mut changes = shared.store.changes();
         shared.register().await?;
         let mut forgotten = shared.beat().await?;
-        shared.runs.send_replace(true);
 
         let (tell, mut found) = mpsc::unbounded_channel();
         let mut beats = JoinSet::new();
@@ -485,11 +482,10 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
             }
         }
 
-        shared.runs.send_replace(false);
         shared.stop.send_replace(Some(Instant::now()));
         self.locals.close();
         // Whoever waits for these learns at once that they do not begin.
-        while self.locals.try_recv().is_ok() {}
+        while self.locals.recv().await.is_some() {}
         let limit = *locked(&shared.grace) + LAST_WRITES;
         let all = async { while drives.join_next().await.is_some() {} };
         if tokio::time::timeout(limit, all).await.is_err() {
@@ -600,6 +596,9 @@ async fn beats_of<S: Store, A: Send + Sync + 'static>(
 
 /// Starts executions in the process that runs them, which saves the way
 /// through the store. It is cheap to clone.
+///
+/// If the runner does not run yet, a start waits for it. If it has stopped or
+/// was dropped, that is an error.
 pub struct Local<S, A> {
     client: Client<S>,
     shared: Arc<Shared<S, A>>,
@@ -689,9 +688,6 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
             "the runner does not have the workflow {:?}",
             new.plan.name
         );
-        if !*self.shared.runs.borrow() {
-            return Err(StartError::NotRunning);
-        }
         let (tell, told) = oneshot::channel();
         let start = Start {
             new: new.clone(),
