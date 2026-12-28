@@ -1,7 +1,7 @@
 # Ranvier Examples
 
 **Updated:** 2026-12-28
-**Workspace:** v0.58.0 release — 9 crates, hyper 1 and tower
+**Workspace:** v0.59.0 release — 9 crates, hyper 1 and tower
 **Purpose:** Keep examples aligned with the direction of the library (typed, journaled business workflows):
 1. Axon execution is explicit.
 2. Schematic is analysis data, not an executable graph.

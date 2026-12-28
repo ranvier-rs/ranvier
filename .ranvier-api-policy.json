@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "product_version": "0.58.0",
+  "product_version": "0.59.0",
   "tiers": [
     "Stable Candidate",
     "Experimental",

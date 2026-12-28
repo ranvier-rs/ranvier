@@ -10,8 +10,9 @@ safely. Its thin HTTP ingress can serve an entire backend.
 
 > Ranvier is a single-maintainer project. Security response is best-effort; see the [Security Policy](docs/SECURITY.md).
 
-**Current workspace: v0.58.0 release** — latest published: v0.58.0, 9 crates on [crates.io](https://crates.io/crates/ranvier)
+**Current workspace: v0.59.0 release** — latest published: v0.59.0, 9 crates on [crates.io](https://crates.io/crates/ranvier)
 
+- **v0.59**: a route says what it takes and answers (`RouteSpec`), and requests are decoded with those same types; `ranvier-openapi` is rebuilt on them and writes OpenAPI 3.1, the source of the TypeScript and Zod types of a frontend ([how](extensions/openapi/README.md)). `*_json_out` needs `JsonSchema` on its output ([migration](docs/MIGRATION.md)).
 - **v0.58**: `ranvier-test`, `ranvier-compliance`, `llm`, `cluster`, `distributed` and singleton execution are gone ([replacements](docs/MIGRATION.md)); an execution shares the description of its workflow instead of copying it (`Axon::schematic` is an `Arc`); routes are matched without allocating. Its notice that 0.59 removes `ranvier-openapi` is withdrawn: the crate stays and is rebuilt.
 - **v0.57**: a continued trace no longer repeats recorded steps behind a compensated step, a `branch` marker or a `parallel` section, and a later fault undoes the steps of earlier runs too; fewer writes per recorded execution (a one-step workflow takes two commits instead of five; `PersistenceStore::append_batch`); `HEAD` and `405` with `Allow` in `ranvier-http`; path values before decoding; an execution with `parallel` and a trace store is recorded to its end.
 - **v0.56**: `ranvier-http` takes tower layers and a fallback service; the Inspector runs on hyper and tower; an Axon with a store records its own executions; `Outcome::effect_unknown()`; cookie credentials. What tower does better is gone (see [What 0.56 removed](#what-056-removed)).
@@ -80,7 +81,7 @@ See the 12 maintained examples: [Examples Explorer](https://ranvier.studio/docs/
 ## Quickstart
 
 ```bash
-cargo add ranvier@0.58.0
+cargo add ranvier@0.59.0
 cargo add tokio@1 --features macros,rt-multi-thread
 ```
 
