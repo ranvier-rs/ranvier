@@ -11,8 +11,8 @@ safely. Its thin HTTP ingress can serve an entire backend.
 > Ranvier is a single-maintainer project. Security response is best-effort; see the [Security Policy](docs/SECURITY.md).
 
 > **The next release, 0.60, is being written anew.** Until it is out, the known defects of 0.59.x stay: read its
-> [Known Issues](docs/KNOWN_ISSUES.md) before you use it, above all if browsers sign in to your API with a cookie.
-> 0.60 changes the API and does not read the journal of 0.59, and no compatibility between minor releases is
+> [Known Issues](docs/KNOWN_ISSUES.md) before you use it, above all if browsers sign in to your API with a cookie, or
+> if you use the Inspector. 0.60 changes the API and does not read the journal of 0.59, and no compatibility between minor releases is
 > promised before 1.0. It is written in the open on the
 > [`next`](https://github.com/ranvier-rs/ranvier/tree/next) branch; nothing there can be used yet.
 

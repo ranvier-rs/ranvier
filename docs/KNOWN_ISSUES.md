@@ -16,7 +16,7 @@ tests in this repository: `known_issues.rs` in
 | [3](#3-compensate_with-never-runs) | `compensate_with` never runs | you call it |
 | [4](#4-a-diagnosis-names-the-wrong-step-for-an-open-external-compensation) | A diagnosis names the wrong step | you use a `CompensationHandle` and `diagnose`, the Inspector or the CLI |
 | [5](#5-compensations-that-are-left-out) | Some compensations are left out | you combine compensations with `parallel`, `CleanupBudget` or a migration |
-| [6](#6-inspectorserve-listens-on-every-address) | `Inspector::serve` listens on every address | you start the Inspector without a bind address |
+| [6](#6-an-inspector-without-a-token-lets-anyone-in) | An Inspector without a token lets anyone in, and listens on every address | you start the Inspector in the development profile, which is the default, without a token |
 | [7](#7-a-jump-to-an-unknown-node-is-dropped) | A jump to an unknown node is dropped, and the execution goes on | you write `Intervention`s yourself |
 
 ## 1. A page of another site can send JSON requests
@@ -187,14 +187,25 @@ nothing to undo, is listed as `MissingHandler`, and `is_complete()` is then
 `false` although everything was undone. Look at the outcomes of the steps, not
 only at `is_complete()`.
 
-## 6. `Inspector::serve` listens on every address
+## 6. An Inspector without a token lets anyone in
 
-Without a bind address, `Inspector::serve` listens on `0.0.0.0`. In the
-development profile it asks for no credentials either, so everyone who can reach
-the port can read it. `validate(..)?.serve()` listens on `127.0.0.1`.
+In the development profile, which is the default, the Inspector asks for no
+credentials unless you give it a token. Whoever can reach its port can read what
+it shows. If it was given the workflow (`with_state_inspector`), they can also
+write a jump to another step into the journal of an open execution, through
+`POST /api/v1/state/:trace_id/resume`. The execution follows it when it goes on:
+a step is left out, or done again.
 
-**What to do:** always name the address:
-`.with_bind_address(IpAddr::V4(Ipv4Addr::LOCALHOST))`.
+- Without a bind address, `Inspector::serve` listens on `0.0.0.0`: that is
+  everyone on your network. `validate(..)?.serve()` listens on `127.0.0.1`.
+- **`127.0.0.1` is not enough.** The development profile allows requests from
+  pages of every site, so any page open in a browser on the same machine can do
+  the same.
+
+**What to do:** give the Inspector a token and an address, on your own machine
+too: `.with_bearer_token(token)` and
+`.with_bind_address(IpAddr::V4(Ipv4Addr::LOCALHOST))`. The production profile
+does not start without credentials, unless `allow_unauthenticated()` says so.
 
 ## 7. A jump to an unknown node is dropped
 

@@ -12,8 +12,8 @@ supported, and it normally receives security and correctness fixes. **0.59.x is
 an exception:** 0.60 is being written anew, and the known defects of 0.59 are
 fixed only there. What they are and how to protect an application is on the
 [Known Issues](KNOWN_ISSUES.md) page. Two entries concern security: JSON
-requests sent by a page of another site, and the address the Inspector listens
-on. Support and MSRV are never changed silently.
+requests sent by a page of another site, and an Inspector without a token.
+Support and MSRV are never changed silently.
 
 ## Reporting a Vulnerability
 
