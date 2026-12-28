@@ -1,10 +1,1 @@
-examples/typescript-codegen-demo/bindings/*.ts text eol=lf
-.ranvier-examples-manifest.json text eol=lf
-examples/catalog.json text eol=lf
-.ranvier-api-policy.json text eol=lf
-scripts/*.mjs text eol=lf
-.github/workflows/*.yml text eol=lf
-tests/compile/facade-only/Cargo.lock text eol=lf
-tests/compile/facade-only/Cargo.toml text eol=lf
-tests/compile/facade-only/src/*.rs text eol=lf
-core/tests/fixtures/schematic-corpus/*.json text eol=lf
+* text=auto eol=lf

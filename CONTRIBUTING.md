@@ -1,0 +1,21 @@
+# Contributing
+
+Issues are welcome. Please open one before you write a pull request: one person maintains Ranvier, and only
+changes that were agreed on in an issue are merged.
+
+## Checking a change
+
+You need [rustup](https://rustup.rs) (it installs the toolchain in `rust-toolchain.toml`) and, for the gate,
+the oldest supported toolchain (`rust-version` in `Cargo.toml`) and `cargo install cargo-deny --version 0.22.3 --locked`.
+
+| Command | What it does | Where |
+|---|---|---|
+| `cargo xtask check` | Format, lints, tests, the rules between crates | Any system |
+| `cargo xtask gate` | Everything a commit has to pass. The same commit gives the same answer on any day | Linux, or WSL in a clone below `$HOME` |
+| `cargo xtask audit` | Known vulnerabilities of the dependencies. Runs every week and before a release | Any system |
+| `cargo xtask api --write` | Writes the public API to `api/`. The diff belongs to the commit | Any system |
+
+## What a change consists of
+
+A feature is done when there is a rule for it in [`docs/spec`](docs/spec/README.md), a test that carries the
+number of the rule, an example that runs, and a guide in English.

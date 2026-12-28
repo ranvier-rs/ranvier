@@ -1,38 +1,29 @@
+# `cargo xtask gate` checks bans, licenses and sources: the commit decides them.
+# `cargo xtask audit` checks advisories, which change from day to day.
 [graph]
 all-features = true
 
 [advisories]
-# RUSTSEC-2026-0543 (chrono unmaintained) was ignored from 2026-11-23 until the
-# 0.55 replacement of chrono by `time` removed chrono from the graph.
 ignore = []
 
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+deny = [{ crate = "openssl-sys", reason = "TLS is rustls" }]
+
 [licenses]
+confidence-threshold = 0.8
 allow = [
-    "0BSD",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
-    "BSD-2-Clause",
-    "BSD-3-Clause",
-    "BSL-1.0",
-    "CDLA-Permissive-2.0",
-    "ISC",
     "MIT",
     "Unicode-3.0",
-    "Unlicense",
     "Zlib",
 ]
-confidence-threshold = 0.8
 
-[licenses.private]
-ignore = true
+# Only the gate itself uses it (xtask → public-api).
+exceptions = [{ allow = ["Unlicense"], crate = "snapshot-testing" }]
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
-
-[sources.allow-org]
-github = []
-gitlab = []
-bitbucket = []

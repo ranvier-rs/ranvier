@@ -1,0 +1,67 @@
+name: Gate
+
+on:
+  push:
+    branches: [main, next]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1" # the audit; its answer changes without a commit
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  gate:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Toolchains
+        run: |
+          rustup toolchain install
+          rustup toolchain install "$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)" --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-directories: target/gate target/oldest target/alone target/api
+      - run: cargo install cargo-deny --version 0.22.3 --locked
+      - run: cargo xtask gate
+
+  check:
+    # The other systems, where minutes are free.
+    if: github.event_name != 'schedule' && github.repository == 'ranvier-rs/ranvier'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask check
+
+  audit:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo install cargo-deny --version 0.22.3 --locked
+      - run: cargo xtask audit

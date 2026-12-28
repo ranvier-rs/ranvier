@@ -1,0 +1,7 @@
+# The toolchain that lints, tests and lists the public API. It is pinned so that
+# the gate gives one answer per commit. The oldest supported one is
+# `rust-version` in Cargo.toml; the gate tests with both.
+[toolchain]
+channel = "1.101.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

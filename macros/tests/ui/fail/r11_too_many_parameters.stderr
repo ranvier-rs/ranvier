@@ -1,5 +1,0 @@
-error: transition functions accept at most three parameters
-  --> tests/ui/fail/r11_too_many_parameters.rs:13:5
-   |
-13 |     _extra: i64,
-   |     ^^^^^^^^^^^

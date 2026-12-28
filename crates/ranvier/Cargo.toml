@@ -1,0 +1,24 @@
+[package]
+name = "ranvier"
+description = "Typed, journaled business workflows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = []
+http = ["dep:ranvier-http"]
+postgres = ["dep:sqlx"]
+
+[dependencies]
+ranvier-http = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
+
+[lints]
+workspace = true

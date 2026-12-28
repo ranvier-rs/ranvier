@@ -1,0 +1,114 @@
+//! The public API of each crate as a file, so that a change shows in the diff
+//! of the commit that makes it.
+
+use crate::{PUBLISHED, Result};
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::process::Command;
+
+/// The crates of others whose names may appear in the public API. A breaking
+/// release of one of them is a breaking release of Ranvier, so adding one here
+/// is a decision, not a fix.
+const BORROWED: [&str; 0] = [];
+
+pub(crate) fn compare() -> Result {
+    let mut broken = Vec::new();
+    for (package, now) in every_api()? {
+        let path = file(package);
+        let before = std::fs::read_to_string(&path).unwrap_or_default();
+        broken.extend(strangers(&now).into_iter().map(|stranger| {
+            format!("{package}: `{stranger}` is not in the list of borrowed crates")
+        }));
+        let (old, new): (BTreeSet<_>, BTreeSet<_>) =
+            (before.lines().collect(), now.lines().collect());
+        broken.extend(
+            old.difference(&new)
+                .map(|line| format!("{package}: - {line}")),
+        );
+        broken.extend(
+            new.difference(&old)
+                .map(|line| format!("{package}: + {line}")),
+        );
+        if !path.is_file() {
+            broken.push(format!("{} is missing", path.display()));
+        }
+    }
+    if broken.is_empty() {
+        Ok(())
+    } else {
+        broken.push("If the change is meant: `cargo xtask api --write`".to_owned());
+        Err(broken.join("\n").into())
+    }
+}
+
+pub(crate) fn write() -> Result {
+    for (package, now) in every_api()? {
+        std::fs::write(file(package), now)?;
+    }
+    Ok(())
+}
+
+fn file(package: &str) -> PathBuf {
+    PathBuf::from(format!("api/{package}.txt"))
+}
+
+/// The library crates and their public items, one a line.
+fn every_api() -> Result<Vec<(&'static str, String)>> {
+    PUBLISHED
+        .into_iter()
+        .filter(|package| *package != "ranvier-cli")
+        .map(|package| Ok((package, api(package)?)))
+        .collect()
+}
+
+fn api(package: &str) -> Result<String> {
+    // The description of a crate as JSON is not stable yet; the pinned
+    // toolchain and the version of `public-api` in Cargo.lock fit each other.
+    let output = Command::new("cargo")
+        .args([
+            "rustdoc",
+            "--locked",
+            "--lib",
+            "--all-features",
+            "-p",
+            package,
+        ])
+        .args(["--", "-Zunstable-options", "--output-format", "json"])
+        .env("RUSTC_BOOTSTRAP", "1")
+        .env("CARGO_TARGET_DIR", "target/api")
+        .output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned().into());
+    }
+    let json = format!("target/api/doc/{}.json", package.replace('-', "_"));
+    let api = public_api::Builder::from_rustdoc_json(json)
+        .omit_blanket_impls(true)
+        .omit_auto_trait_impls(true)
+        .omit_auto_derived_impls(true)
+        .build()?;
+    Ok(api.items().map(|item| format!("{item}\n")).collect())
+}
+
+/// The crates of others in the paths of an API.
+fn strangers(api: &str) -> BTreeSet<&str> {
+    let own = PUBLISHED.map(|package| package.replace('-', "_"));
+    api.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == ':'))
+        .filter_map(|path| path.split_once("::"))
+        .map(|(first, _)| first)
+        .filter(|first| first.starts_with(|c: char| c.is_ascii_lowercase()))
+        .filter(|first| !["alloc", "core", "std"].contains(first))
+        .filter(|first| !BORROWED.contains(first) && own.iter().all(|own| own != first))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crate_of_others_is_found_in_a_signature() {
+        let api = "pub fn ranvier::Tx::raw(&mut self) -> &mut sqlx_postgres::PgConnection\n\
+                   pub fn ranvier::Flow::new(alloc::string::String) -> Self::Output";
+        assert_eq!(strangers(api), ["sqlx_postgres"].into());
+    }
+}

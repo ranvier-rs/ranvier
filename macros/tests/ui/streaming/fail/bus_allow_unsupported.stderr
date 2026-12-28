@@ -1,5 +1,0 @@
-error: streaming transitions do not expose Bus-policy metadata
- --> tests/ui/streaming/fail/bus_allow_unsupported.rs:3:24
-  |
-3 | #[streaming_transition(bus_allow = [String])]
-  |                        ^^^^^^^^^

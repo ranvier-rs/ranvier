@@ -1,0 +1,192 @@
+//! What `check`, `gate` and `audit` run.
+
+use crate::{PUBLISHED, Result, api, rules, size};
+use std::process::Command;
+use std::time::Instant;
+
+/// One thing to run, and its output if it fails.
+struct Step {
+    name: String,
+    run: Box<dyn FnOnce() -> Result + Send>,
+}
+
+fn step(name: impl Into<String>, run: impl FnOnce() -> Result + Send + 'static) -> Step {
+    Step {
+        name: name.into(),
+        run: Box::new(run),
+    }
+}
+
+/// A cargo call whose output is shown only if it fails. Every group of calls
+/// has a target directory: other flags would build everything again in a
+/// shared one.
+fn cargo(target: &str, arguments: &str, environment: &[(&str, &str)]) -> Step {
+    let mut command = Command::new("cargo");
+    // `cargo xtask` runs under a toolchain already; `+toolchain` has to win.
+    command
+        .env_remove("RUSTUP_TOOLCHAIN")
+        .env_remove("CARGO")
+        .args(arguments.split_whitespace())
+        .env("CARGO_TARGET_DIR", format!("target/{target}"))
+        .envs(environment.iter().copied());
+    step(format!("cargo {arguments}"), move || capture(command))
+}
+
+fn capture(mut command: Command) -> Result {
+    let output = command
+        .output()
+        .map_err(|error| format!("cannot start {:?}: {error}", command.get_program()))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+    .into())
+}
+
+/// Runs the lanes side by side and the steps of a lane one after another.
+/// A failure does not stop the others: one run shows everything there is to fix.
+fn run(lanes: Vec<Vec<Step>>) -> Result {
+    let started = Instant::now();
+    let failed: Vec<String> = std::thread::scope(|scope| {
+        let lanes: Vec<_> = lanes
+            .into_iter()
+            .map(|lane| {
+                scope.spawn(move || {
+                    let mut failed = Vec::new();
+                    for step in lane {
+                        let begun = Instant::now();
+                        let result = (step.run)();
+                        let seconds = begun.elapsed().as_secs_f32();
+                        match result {
+                            Ok(()) => println!("ok    {seconds:>6.1}s  {}", step.name),
+                            Err(error) => {
+                                println!("FAIL  {seconds:>6.1}s  {}\n{error}", step.name);
+                                failed.push(step.name);
+                            }
+                        }
+                    }
+                    failed
+                })
+            })
+            .collect();
+        lanes
+            .into_iter()
+            .flat_map(|lane| lane.join().unwrap_or(vec!["a lane panicked".to_owned()]))
+            .collect()
+    });
+    let seconds = started.elapsed().as_secs_f32();
+    if failed.is_empty() {
+        println!("passed in {seconds:.0}s");
+        Ok(())
+    } else {
+        Err(format!("failed in {seconds:.0}s:\n  {}", failed.join("\n  ")).into())
+    }
+}
+
+/// The steps `check` and `gate` share.
+fn quick() -> Vec<Step> {
+    vec![
+        cargo("gate", "fmt --all -- --check", &[]),
+        step("rules between crates", rules::check),
+        step("code size", || size::check().map(drop)),
+        cargo(
+            "gate",
+            "clippy --locked --workspace --all-targets --all-features -- -D warnings",
+            &[],
+        ),
+        cargo("gate", "test --locked --workspace --all-features", &[]),
+    ]
+}
+
+/// Runs on every system, without PostgreSQL and Node.
+pub(crate) fn check() -> Result {
+    run(vec![quick()])
+}
+
+/// Decides whether a commit is good. Its answer has to be the same tomorrow:
+/// nothing here asks a list that others change (see [`audit`]).
+pub(crate) fn gate() -> Result {
+    let here = std::env::current_dir()?;
+    if cfg!(windows) || here.starts_with("/mnt") {
+        return Err("the gate runs on Linux, in a clone on its own file system \
+                    (WSL: below $HOME, not /mnt); use `cargo xtask check` here"
+            .into());
+    }
+    let commit = Command::new("git")
+        .args(["describe", "--always", "--dirty"])
+        .output()?;
+    println!("commit {}", String::from_utf8_lossy(&commit.stdout).trim());
+
+    // Cargo.lock names every byte this downloads; nothing below needs a network.
+    run(vec![vec![cargo("gate", "fetch --locked", &[])]])?;
+
+    let mut latest = quick();
+    latest.push(cargo(
+        "gate",
+        "doc --locked --workspace --no-deps --all-features",
+        &[("RUSTDOCFLAGS", "-Dwarnings")],
+    ));
+    latest.push(step("public API", api::compare));
+    latest.push(cargo(
+        "gate",
+        "deny --offline --locked check bans licenses sources",
+        &[],
+    ));
+
+    let oldest = oldest_toolchain()?;
+    let mut other = vec![cargo(
+        "oldest",
+        &format!("+{oldest} test --locked --workspace --exclude xtask --all-features"),
+        &[],
+    )];
+    other.extend(alone()?);
+    run(vec![latest, other])
+}
+
+/// Compiles each published crate as its users do: by itself, without
+/// features, with each one and with all. A build of the whole workspace merges
+/// the features and hides a missing one.
+fn alone() -> Result<Vec<Step>> {
+    let mut steps = Vec::new();
+    for package in PUBLISHED {
+        let mut choices = vec!["--no-default-features".to_owned()];
+        let features = rules::features(package)?;
+        choices.extend(
+            features
+                .iter()
+                .map(|feature| format!("--no-default-features --features {feature}")),
+        );
+        if !features.is_empty() {
+            choices.push("--all-features".to_owned());
+        }
+        steps.extend(choices.iter().map(|choice| {
+            cargo(
+                "alone",
+                &format!("check --locked -p {package} {choice}"),
+                &[("RUSTFLAGS", "-Dwarnings")],
+            )
+        }));
+    }
+    Ok(steps)
+}
+
+fn oldest_toolchain() -> Result<String> {
+    let manifest = std::fs::read_to_string("Cargo.toml")?;
+    manifest
+        .lines()
+        .find_map(|line| line.strip_prefix("rust-version = "))
+        .map(|version| version.trim_matches('"').to_owned())
+        .ok_or_else(|| "Cargo.toml has no rust-version".into())
+}
+
+pub(crate) fn audit() -> Result {
+    run(vec![vec![cargo(
+        "gate",
+        "deny --locked check advisories",
+        &[],
+    )]])
+}
