@@ -10,6 +10,11 @@ safely. Its thin HTTP ingress can serve an entire backend.
 
 > Ranvier is a single-maintainer project. Security response is best-effort; see the [Security Policy](docs/SECURITY.md).
 
+> **The next release, 0.60, is being written anew.** Until it is out, 0.59.x gets no fixes: read its
+> [Known Issues](docs/KNOWN_ISSUES.md) before you use it, above all if browsers sign in to your API with a cookie.
+> 0.60 changes the API and does not read the journal of 0.59, and no compatibility between minor releases is
+> promised before 1.0.
+
 **Current workspace: v0.59.0 release** — latest published: v0.59.0, 9 crates on [crates.io](https://crates.io/crates/ranvier)
 
 - **v0.59**: a route says what it takes and answers (`RouteSpec`), and requests are decoded with those same types; `ranvier-openapi` is rebuilt on them and writes OpenAPI 3.1, the source of the TypeScript and Zod types of a frontend ([how](extensions/openapi/README.md)). `*_json_out` needs `JsonSchema` on its output ([migration](docs/MIGRATION.md)).

@@ -55,7 +55,7 @@ tokio-rustls = { version = "0.26", optional = true }
 anyhow = { workspace = true }
 rcgen = "0.14"
 tempfile = "3.14"
-tower-http = { version = "0.7", features = ["compression-gzip", "cors", "fs", "limit", "request-id", "set-header", "timeout", "trace"] }
+tower-http = { version = "0.7", features = ["compression-gzip", "cors", "fs", "limit", "request-id", "set-header", "timeout", "trace", "validate-request"] }
 
 [lints]
 workspace = true

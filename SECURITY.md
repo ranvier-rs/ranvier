@@ -248,4 +248,4 @@ If you discover a security vulnerability in Ranvier:
    - Steps to reproduce
    - Affected versions
 3. We will acknowledge receipt within 48 hours.
-4. We aim to release a fix within 7 days for critical vulnerabilities.
+4. Which versions get fixes, and how fast, is in the [Security Policy](docs/SECURITY.md). **0.59.x gets none until 0.60 is out:** see its [Known Issues](docs/KNOWN_ISSUES.md) for what to protect yourself against.

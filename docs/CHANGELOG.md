@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Documentation
+
+- **0.59.x gets no fixes until 0.60 is out.** [KNOWN_ISSUES](KNOWN_ISSUES.md) is rewritten for 0.59, with the way around each defect; the [security policy](SECURITY.md) says the same.
+
+---
+
 ## [0.59.0] — 2026-12-28
 
 ### Added

@@ -1,60 +1,219 @@
-# Known Issues — next release after 0.51.x
+# Known Issues — 0.59.x
 
-This page belongs to the `[Unreleased]` section of the [CHANGELOG](CHANGELOG.md).
-It lists what happened to the issues documented for 0.51.x and the limits
-that still apply in the next release. The 0.51.x page itself stays on the
-`release/0.51` branch
-([0.51.x KNOWN_ISSUES](https://github.com/ranvier-rs/ranvier/blob/v0.51.1/docs/KNOWN_ISSUES.md)).
+0.59 is the latest published release. The next one, 0.60, is written anew, and
+until it is out **0.59.x gets no fixes**, not for the defects on this page and
+not for new ones ([Security Policy](SECURITY.md)). This page says what goes
+wrong and what to do about it. The defects and the ways around them are held by
+tests in this repository: `known_issues.rs` in
+[`runtime/tests`](../runtime/tests/known_issues.rs),
+[`http/tests`](../http/tests/known_issues.rs) and
+[`extensions/inspector/tests`](../extensions/inspector/tests/known_issues.rs).
 
-All entries apply when a `PersistenceHandle` is inserted into the Bus. Circuits
-that do not use persistence are not affected.
-
-## Upgrading from 0.51.x
-
-Stores written by 0.51.x (store format version 1) are not supported and not
-migrated. `ensure_schema()` and the first operation of each store refuse them
-without writing anything. Start the new release on a new or emptied
-PostgreSQL schema or Redis keyspace. Compensation markers written by 0.51.x
-are ignored. See "store format check at startup" and "compensation marker
-keys, version 2" in the CHANGELOG.
-
-## Status of the 0.51.x issues
-
-| 0.51.x issue | Status in this release | CHANGELOG entry |
+| # | What goes wrong | Affects you if |
 |---|---|---|
-| Resuming a trace loses the re-run node's row (PostgreSQL) | **Fixed.** Events are keyed by `(trace_id, event_sequence)` instead of `(trace_id, step)`, so a re-run node's event is stored next to the `Enter` event at the same step. | Store format check at startup; stored record fields |
-| Resume prefers fresh input over the stored checkpoint | **Changed.** The resumed step receives its stored checkpoint. A continuation with a different input, or a checkpoint that does not decode, returns `BlockedBeforeEffect` before any event is written. | Typed resume uses the stored checkpoint |
-| Compensation idempotency key ignores the fault step | **Fixed.** With a trace store, the marker is keyed by the journal sequence of the compensation's intent; without one, by the fault step and kind. | Compensation marker keys, version 2 |
-| PostgreSQL does not store `node_id` | **Fixed.** The events table has a `node_id` column and loaded events carry it. | Store format check at startup |
-| Storage failures are only logged | **Fixed.** `Axon::execute` returns an `ExecutionReport`; an unacknowledged write is reported as `Unconfirmed` or `BlockedBeforeEffect` instead of a log line. | Execution returns a report |
-| Compensation is not atomic | **Narrowed, still applies.** See below. | Concurrent writers; compensation marker keys, version 2 |
+| [1](#1-a-page-of-another-site-can-send-json-requests) | A page of another site can send JSON requests | browsers sign in to your API with a cookie, or your API trusts the network it is on |
+| [2](#2-a-panic-undoes-the-steps-before-it) | A panic undoes the steps before it, although nobody knows whether the panicking step took effect | you use compensations |
+| [3](#3-compensate_with-never-runs) | `compensate_with` never runs | you call it |
+| [4](#4-a-diagnosis-names-the-wrong-step-for-an-open-external-compensation) | A diagnosis names the wrong step | you use a `CompensationHandle` and `diagnose`, the Inspector or the CLI |
+| [5](#5-compensations-that-are-left-out) | Some compensations are left out | you combine compensations with `parallel`, `CleanupBudget` or a migration |
+| [6](#6-inspectorserve-listens-on-every-address) | `Inspector::serve` listens on every address | you start the Inspector without a bind address |
+| [7](#7-a-jump-to-an-unknown-node-is-dropped) | A jump to an unknown node is dropped, and the execution goes on | you write `Intervention`s yourself |
 
-## Compensation is still not exactly-once
+## 1. A page of another site can send JSON requests
 
-- **Affects:** all stores.
-- **What changed:** every store write is conditional on the trace's revision,
-  so of two concurrent writers one receives `PersistenceConflict` and the
-  trace is unchanged. A compensation whose intent was recorded but whose
-  result was not (for example after a crash) is not run again: the next
-  invocation of the trace is blocked with `PendingIntent` until an operator
-  reconciles it.
-- **What still happens:** the compensation hook may have run once without a
-  recorded result. Ranvier cannot tell whether the external effect happened.
-- **Workaround:** make compensation hooks idempotent and pass
-  `CompensationContext::intent_sequence` to the provider as the idempotency
-  key. Settle open compensations with the reconciliation procedure in the
-  persistence operations runbook.
+Routes that take JSON decode the body whatever its `Content-Type` is. A browser
+lets any page send a `text/plain` body to your API without asking it first, and
+unless `SameSite` forbids it, adds the cookies of the person who is signed in.
+Such a page can therefore start your workflows in that person's name. It cannot
+read the answer.
 
-## Limits in this release
+A `SameSite` cookie is not enough: a page on another subdomain, such as
+`blog.example.com` for `app.example.com`, counts as the same site.
+API keys and bearer tokens that your own code puts into a header are not
+affected, because a browser does not add them by itself.
 
-- **No automatic replay or retry.** Writes are never retried automatically,
-  and streams are never replayed. A stream dropped before its end leaves its
-  intent open, and a later invocation of the trace is blocked with
-  `PendingIntent`.
-- **Held SSE streams live in memory.** Streams held for recovery review stay
-  until they are released or the process exits. After a restart, use the
-  trace store and the reconciliation runbook.
-- **Supported servers.** Cross-process conditional writes are provided by the
-  PostgreSQL adapter (PostgreSQL 16 or later) and the single-node Redis
-  adapter (Redis 7.4 or later). `InMemoryPersistenceStore` provides them
-  within one process only.
+**What to do:** add this layer. It refuses a request that changes something if
+it comes from a page you do not know, or if its body does not say that it is JSON.
+
+<!-- docs-snippet excerpt ranvier/http/tests/known_issues.rs -->
+
+```rust
+use http::{Method, Request, Response, StatusCode, header};
+use http_body::Body as _;
+use ranvier_http::Body;
+
+/// The origins whose pages may change state, your own site included.
+const ALLOWED_ORIGINS: &[&str] = &["https://app.example.com"];
+
+pub fn refuse_forged_requests(request: &mut Request<Body>) -> Result<(), Response<Body>> {
+    // A `GET` route must not change anything: this check does not cover it.
+    if [Method::GET, Method::HEAD, Method::OPTIONS].contains(request.method()) {
+        return Ok(());
+    }
+    let headers = request.headers();
+    // Browsers name the page a request comes from; other clients send no `Origin`.
+    let origin_allowed = headers
+        .get_all(header::ORIGIN)
+        .iter()
+        .all(|origin| ALLOWED_ORIGINS.iter().any(|allowed| origin == allowed));
+    // A page of another site cannot send this type without asking first (CORS preflight).
+    let is_json = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"));
+
+    let status = if !origin_allowed {
+        StatusCode::FORBIDDEN
+    } else if !is_json && !request.body().is_end_stream() {
+        StatusCode::UNSUPPORTED_MEDIA_TYPE
+    } else {
+        return Ok(());
+    };
+    let mut refusal = Response::new(Body::empty());
+    *refusal.status_mut() = status;
+    Err(refusal)
+}
+```
+
+<!-- docs-snippet
+use ranvier_http::prelude::*;
+use tower_http::cors::CorsLayer;
+fn refuse_forged_requests(_: &mut http::Request<ranvier_http::Body>) -> Result<(), http::Response<ranvier_http::Body>> { Ok(()) }
+fn _example(ingress: HttpIngress<()>, cors: CorsLayer) {
+@@block@@
+}
+-->
+
+```rust
+use tower_http::validate_request::ValidateRequestHeaderLayer;
+
+let ingress = ingress
+    .layer(ValidateRequestHeaderLayer::custom(refuse_forged_requests))
+    .layer(cors); // if you have one: the layer added last sees the request first
+```
+
+It needs `http = "1"`, `http-body = "1"` and `tower-http = "0.7"` with the
+feature `validate-request`. A route that takes a form or an upload needs its
+content type allowed as well; the check of the origin protects it. A `GET` route
+that changes something is not protected: make it a `POST`.
+
+## 2. A panic undoes the steps before it
+
+When a step panics, its effect may or may not have happened. With a trace store
+the execution should stop there and wait for you. Instead it is treated as a
+failed step: with `SagaPolicy::Enabled` the steps before it are undone, and an
+external compensation (`CompensationHandle`) runs. A payment that went through
+can so end up without the order it was for. The report is `Unconfirmed`, and the
+intent of the step stays open.
+
+If the error type of the workflow cannot be deserialized from a string, nothing
+is undone.
+
+**What to do:** in a step whose effect must not be guessed, catch the panic and
+return `Outcome::effect_unknown()`. The execution then stops without undoing
+anything, and a diagnosis asks you to confirm that step. Do not return a
+`Fault`: it undoes the steps before it as well.
+
+<!-- docs-snippet
+use ranvier_core::prelude::*;
+struct Charge;
+struct Receipt;
+async fn charge_card(_: &Charge) -> Result<Receipt, String> { Ok(Receipt) }
+async fn _example(order: Charge) -> Outcome<Receipt, String> {
+@@block@@
+}
+-->
+
+```rust
+use futures_util::FutureExt;
+use std::panic::AssertUnwindSafe;
+
+match AssertUnwindSafe(charge_card(&order)).catch_unwind().await {
+    Ok(Ok(receipt)) => Outcome::next(receipt),
+    Ok(Err(refused)) => Outcome::fault(refused),
+    Err(_panic) => Outcome::effect_unknown(),
+}
+```
+
+## 3. `compensate_with` never runs
+
+A compensation attached with `compensate_with` appears in the Schematic, and
+nothing ever calls it.
+
+**What to do:** use `then_compensated(step, compensation)` together with
+`SagaPolicy::Enabled`. It runs the compensation when a later step fails. It also
+runs it when the step itself returns a `Fault`, so the compensation has to cope
+with an effect that did not happen.
+
+## 4. A diagnosis names the wrong step for an open external compensation
+
+When the hook of a `CompensationHandle` fails or is cut off, its intent stays
+open. `diagnose`, and with it the Inspector and the CLI, then recommends
+`confirm_external` with a step that has nothing to do with it:
+
+- after a cancellation, a **later step of the workflow** that never started. It
+  is shown as interrupted, and as `rerun_safe` if you declared that step so;
+- after a fault, a step number the workflow does not have.
+
+**What to do:** before you act on `confirm_external`, read the last record of
+the journal. If its `node_id` is `external-compensation`, the open effect is the
+compensation, not a step: check whether it happened, and settle it with the
+operator action `record_compensation`.
+
+```sql
+-- ranvier_persistence is the default table prefix
+SELECT event_sequence, event_type, step, node_id, outcome_kind,
+       to_timestamp(timestamp_ms / 1000.0) AS recorded_at
+FROM ranvier_persistence_v2_events
+WHERE trace_id = 'order-1'
+ORDER BY event_sequence DESC
+LIMIT 5;
+```
+
+With another store, look at the last of the `events` that
+`PersistenceStore::load` returns.
+
+## 5. Compensations that are left out
+
+| When | What happens | What to do |
+|---|---|---|
+| A step of a `parallel` section finished and a later step fails | The step is not undone, and the cleanup report does not mention it | Put steps that have to be undone one after another, with `then_compensated` |
+| A `CleanupBudget` runs out while the compensation of the failing step runs | The steps before it are not undone, and the trace is completed as a plain fault that nothing lists as open | Check `report.cleanup()`: `is_complete()` is `false`. In the store, look for events with the outcome kind `CompensationIncomplete` |
+| A trace is moved to a new version with `MigrationStrategy::MigrateActiveNode` or `FallbackToNode` and a later step fails | The steps that ran in the old version are not undone | Let executions with compensations finish in the old version: `MigrationStrategy::CompleteOnOldVersion` |
+
+## 6. `Inspector::serve` listens on every address
+
+Without a bind address, `Inspector::serve` listens on `0.0.0.0`. In the
+development profile it asks for no credentials either, so everyone who can reach
+the port can read it. `validate(..)?.serve()` listens on `127.0.0.1`.
+
+**What to do:** always name the address:
+`.with_bind_address(IpAddr::V4(Ipv4Addr::LOCALHOST))`.
+
+## 7. A jump to an unknown node is dropped
+
+If the `target_node` of a stored `Intervention` is not a node of the workflow,
+the runtime logs a warning and continues the execution as if there were no
+intervention: the step you wanted to pass over runs.
+
+**What to do:** take the id from `axon.schematic().nodes` of the version that
+runs the trace, and compare before you save the intervention.
+
+## Limits that are not defects
+
+- **A compensation is not exactly-once.** The hook may have run without a
+  recorded result, for example after a crash. It is not run again: the trace is
+  blocked with `PendingIntent` until you settle it. Make the hook idempotent and
+  pass `CompensationContext::intent_sequence` to the provider as the key.
+- **Nothing is replayed or retried by itself.** Writes to the store are not
+  retried, and a stream that is dropped before its end leaves its intent open.
+- **Streams held for recovery live in memory.** After a restart only the trace
+  store is left.
+- **Servers.** Several processes can share a trace with PostgreSQL 16 or later,
+  or with a single Redis node of 7.4 or later. `InMemoryPersistenceStore` works
+  within one process.
+- **Traces of 0.51 and earlier are refused.** They are not migrated.
+
+The page of 0.51.x is in
+[its tag](https://github.com/ranvier-rs/ranvier/blob/v0.51.1/docs/KNOWN_ISSUES.md).

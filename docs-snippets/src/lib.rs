@@ -111,6 +111,9 @@ mod ranvier_security;
 #[path = "docs/ranvier_docs_contributing.rs"]
 mod ranvier_docs_contributing;
 #[rustfmt::skip]
+#[path = "docs/ranvier_docs_known_issues.rs"]
+mod ranvier_docs_known_issues;
+#[rustfmt::skip]
 #[path = "docs/ranvier_docs_migration.rs"]
 mod ranvier_docs_migration;
 #[rustfmt::skip]
