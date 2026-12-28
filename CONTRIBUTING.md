@@ -6,7 +6,15 @@ changes that were agreed on in an issue are merged.
 ## Checking a change
 
 You need [rustup](https://rustup.rs) (it installs the toolchain in `rust-toolchain.toml`) and, for the gate,
-the oldest supported toolchain (`rust-version` in `Cargo.toml`) and `cargo install cargo-deny --version 0.22.3 --locked`.
+the oldest supported toolchain (`rust-version` in `Cargo.toml`), `cargo install cargo-deny --version 0.22.3 --locked`
+and a PostgreSQL that may be written to:
+
+```sh
+docker run -d -p 127.0.0.1:55432:5432 -e POSTGRES_USER=ranvier -e POSTGRES_PASSWORD=ranvier postgres:16
+export RANVIER_TEST_PG=postgres://ranvier:ranvier@127.0.0.1:55432/ranvier
+```
+
+A test that fails leaves its tables there.
 
 | Command | What it does | Where |
 |---|---|---|

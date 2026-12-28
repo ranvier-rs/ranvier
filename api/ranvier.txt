@@ -1,6 +1,13 @@
 pub mod ranvier
 pub mod ranvier::node
 pub struct ranvier::node::Lanes
+pub struct ranvier::node::Rounds
+impl ranvier::node::Refuses for ranvier::node::Rounds
+impl ranvier::node::Tries for ranvier::node::Rounds
+pub struct ranvier::node::Sql
+impl ranvier::node::Refuses for ranvier::node::Sql
+impl ranvier::node::Tries for ranvier::node::Sql
+impl ranvier::node::Undoes for ranvier::node::Sql
 pub struct ranvier::node::Start
 pub struct ranvier::node::Step
 impl ranvier::node::IsStep for ranvier::node::Step
@@ -10,10 +17,15 @@ impl ranvier::node::Undoes for ranvier::node::Step
 pub trait ranvier::node::IsStep
 impl ranvier::node::IsStep for ranvier::node::Step
 pub trait ranvier::node::Refuses
+impl ranvier::node::Refuses for ranvier::node::Rounds
+impl ranvier::node::Refuses for ranvier::node::Sql
 impl ranvier::node::Refuses for ranvier::node::Step
 pub trait ranvier::node::Tries
+impl ranvier::node::Tries for ranvier::node::Rounds
+impl ranvier::node::Tries for ranvier::node::Sql
 impl ranvier::node::Tries for ranvier::node::Step
 pub trait ranvier::node::Undoes
+impl ranvier::node::Undoes for ranvier::node::Sql
 impl ranvier::node::Undoes for ranvier::node::Step
 #[non_exhaustive] pub enum ranvier::Cause
 pub ranvier::Cause::Fault
@@ -36,6 +48,7 @@ pub ranvier::Failure::Refused(alloc::string::String)
 pub ranvier::Failure::Temporary(alloc::string::String)
 pub ranvier::Failure::Unknown(alloc::string::String)
 impl ranvier::Failure
+pub fn ranvier::Failure::database(sqlx_core::error::Error) -> Self
 pub fn ranvier::Failure::refused(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn ranvier::Failure::temporary(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn ranvier::Failure::unknown(impl core::convert::Into<alloc::string::String>) -> Self
@@ -66,7 +79,11 @@ pub ranvier::Stop::Refused
 pub ranvier::Stop::Shutdown
 #[non_exhaustive] pub enum ranvier::StoreError
 pub ranvier::StoreError::Corrupt(alloc::string::String)
+#[non_exhaustive] pub ranvier::StoreError::Format
+pub ranvier::StoreError::Format::found: i32
 pub ranvier::StoreError::NotFound
+pub ranvier::StoreError::NotInitialized
+pub ranvier::StoreError::Prefix(alloc::string::String)
 pub ranvier::StoreError::Unavailable
 impl core::convert::From<ranvier::StoreError> for ranvier::StartError
 pub fn ranvier::StartError::from(ranvier::StoreError) -> Self
@@ -122,6 +139,10 @@ pub fn ranvier::Flow<A, I, O, P, K>::timeout(self, core::time::Duration) -> Self
 pub fn ranvier::Flow<A, I, O, P, K>::undo<F, Fut>(self, F) -> Self where K: ranvier::node::Undoes, F: core::ops::function::Fn(ranvier::Cx<A>, P, O) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), ranvier::Failure>> + core::marker::Send + 'static
 pub fn ranvier::Flow<A, I, O, P, K>::undo_repeatable<F, Fut>(self, F) -> Self where K: ranvier::node::Undoes, F: core::ops::function::Fn(ranvier::Cx<A>, P, O) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), ranvier::Failure>> + core::marker::Send + 'static
 pub fn ranvier::Flow<A, I, O, P, K>::version(self, &'static str) -> Self
+impl<A: core::marker::Send + core::marker::Sync + 'static, I: ranvier::Data, O: ranvier::Data, P: ranvier::Data, K> ranvier::Flow<A, I, O, P, K>
+pub fn ranvier::Flow<A, I, O, P, K>::repeat_tx<N, Q, F, Fut>(self, &'static str, F) -> ranvier::Flow<A, I, N, O, ranvier::node::Rounds> where N: ranvier::Data, Q: ranvier::Data, F: core::ops::function::Fn(ranvier::Cx<A>, ranvier::Tx, O, core::option::Option<Q>) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<ranvier::Round<Q, N>, ranvier::Failure>> + core::marker::Send + 'static
+pub fn ranvier::Flow<A, I, O, P, K>::step_tx<N, F, Fut>(self, &'static str, F) -> ranvier::Flow<A, I, N, O, ranvier::node::Sql> where N: ranvier::Data, F: core::ops::function::Fn(ranvier::Cx<A>, ranvier::Tx, O) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<N, ranvier::Failure>> + core::marker::Send + 'static
+pub fn ranvier::Flow<A, I, O, P, K>::undo_tx<F, Fut>(self, F) -> Self where K: ranvier::node::Undoes, F: core::ops::function::Fn(ranvier::Cx<A>, ranvier::Tx, P, O) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), ranvier::Failure>> + core::marker::Send + 'static
 impl<A: core::marker::Send + core::marker::Sync + 'static, I: ranvier::Data> ranvier::Flow<A, I, I, I, ranvier::node::Start>
 pub fn ranvier::Flow<A, I, I, I, ranvier::node::Start>::new(&'static str) -> Self
 pub struct ranvier::Flows<A>
@@ -155,6 +176,15 @@ pub fn ranvier::MemoryStore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::
 pub struct ranvier::Optional<W>(_)
 impl<A, I, O: ranvier::Data> ranvier::Lane<A, I> for ranvier::Optional<ranvier::Workflow<A, I, O>>
 pub type ranvier::Optional<ranvier::Workflow<A, I, O>>::Out = core::result::Result<O, ranvier::Refusal>
+pub struct ranvier::PgStore
+impl ranvier::PgStore
+pub async fn ranvier::PgStore::create(sqlx_postgres::PgPool, &str) -> core::result::Result<Self, ranvier::StoreError>
+pub async fn ranvier::PgStore::open(sqlx_postgres::PgPool, &str) -> core::result::Result<Self, ranvier::StoreError>
+pub fn ranvier::PgStore::schema_sql(&str) -> core::result::Result<alloc::string::String, ranvier::StoreError>
+pub fn ranvier::PgStore::timeout(self, core::time::Duration) -> Self
+pub fn ranvier::PgStore::value_limit(self, usize) -> Self
+impl core::fmt::Debug for ranvier::PgStore
+pub fn ranvier::PgStore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ranvier::Refusal
 pub ranvier::Refusal::reason: alloc::string::String
 pub ranvier::Refusal::step: alloc::string::String
@@ -172,6 +202,16 @@ pub fn ranvier::Runner<S, A>::new(&ranvier::Client<S>, A, ranvier::Flows<A>) -> 
 pub async fn ranvier::Runner<S, A>::run(self, impl core::future::future::Future<Output = ()> + core::marker::Send) -> core::result::Result<(), ranvier::StoreError>
 impl<S: ranvier::Store, A> core::fmt::Debug for ranvier::Runner<S, A>
 pub fn ranvier::Runner<S, A>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier::Tx
+impl core::fmt::Debug for ranvier::Tx
+pub fn ranvier::Tx::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::deref::Deref for ranvier::Tx
+pub type ranvier::Tx::Target = sqlx_postgres::connection::PgConnection
+pub fn ranvier::Tx::deref(&self) -> &sqlx_postgres::connection::PgConnection
+impl core::ops::deref::DerefMut for ranvier::Tx
+pub fn ranvier::Tx::deref_mut(&mut self) -> &mut sqlx_postgres::connection::PgConnection
+impl core::ops::drop::Drop for ranvier::Tx
+pub fn ranvier::Tx::drop(&mut self)
 pub struct ranvier::Workflow<A, I, O>
 impl<A, I, O> ranvier::Workflow<A, I, O>
 pub fn ranvier::Workflow<A, I, O>::optional(self) -> ranvier::Optional<Self>

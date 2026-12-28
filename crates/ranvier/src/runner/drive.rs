@@ -1,17 +1,19 @@
 //! One execution, as long as this runner has something to do with it.
 
-use super::attempt::{Key, attempt};
+use super::attempt::{Key, Said, Word, attempt};
 use super::{BEAT, READ_AGAIN, Read, Shared};
 use crate::client::Prepared;
 use crate::flow::{Code, Ready};
 use crate::machine::decide::Answered;
 use crate::machine::next::{Answer, next};
-use crate::machine::plan::{Node, Plan, Step};
-use crate::machine::record::{Cause, Record, Started, Time};
-use crate::machine::state::{At, Done, Lane, State};
+use crate::machine::plan::{Kind, Node, Plan, Step, UndoKind};
+use crate::machine::record::{Cause, Record, Started, Then, Time};
+use crate::machine::state::{At, Done, Folded, Lane, State};
 use crate::machine::view::{Due, Phase};
 use crate::step::{Attempt, Cx, Stop};
-use crate::store::{Change, Head, Loaded, Positions, Result, Store, read};
+use crate::store::{
+    Appended, Call, Change, Head, Loaded, Position, Positions, Result, Store, read,
+};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,11 +37,13 @@ pub(super) struct Drive<S: Store, A> {
     takes_over: Option<TakesOver<S>>,
     /// The highest revision anybody has heard of.
     heard: watch::Receiver<u64>,
-    attempts: JoinSet<(Key, Answered)>,
+    attempts: JoinSet<Said<S>>,
     open: HashMap<Key, Open>,
     /// Answers that are not written yet. They are kept as they are and not as
     /// records: what they mean depends on what others write meanwhile.
-    answers: Vec<(Key, Answered)>,
+    answers: Vec<Said<S>>,
+    /// Writes in a row that the store did not take.
+    failures: u32,
 }
 
 /// An attempt whose answer is not written yet.
@@ -47,6 +51,7 @@ struct Open {
     stop: watch::Sender<Option<Stop>>,
     /// Nothing if it never began.
     task: Option<Id>,
+    needs_sql: bool,
 }
 
 enum TakesOver<S: Store> {
@@ -61,7 +66,9 @@ struct Launch<A> {
     key: Key,
     ready: Ready<A>,
     limit: Duration,
+    /// Empty until the record is there that has it.
     idempotency_key: String,
+    needs_sql: bool,
 }
 
 /// What to write next, and what follows from it.
@@ -70,6 +77,8 @@ struct Decided<A> {
     records: Vec<Record>,
     launches: Vec<Launch<A>>,
     head: Head,
+    /// The answers that are in it, by their place in the list.
+    answers: Vec<usize>,
     /// The drive is over with this write.
     leaves: bool,
 }
@@ -96,6 +105,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             attempts: JoinSet::new(),
             open: HashMap::new(),
             answers: Vec::new(),
+            failures: 0,
             shared: shared.clone(),
         })
     }
@@ -122,6 +132,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             attempts: JoinSet::new(),
             open: HashMap::new(),
             answers: Vec::new(),
+            failures: 0,
         }
     }
 
@@ -133,9 +144,13 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     /// that is known.
     pub(super) async fn run(mut self) -> Option<Time> {
         loop {
+            self.forget_what_is_undone();
             let decided = self.decide();
-            let is_written =
-                decided.records.is_empty() && self.takes_over.is_none() && !decided.leaves;
+            // The position of a repeated step changes without a record.
+            let is_written = decided.records.is_empty()
+                && decided.answers.is_empty()
+                && self.takes_over.is_none()
+                && !decided.leaves;
             if !is_written {
                 let (leaves, wake_at) = (decided.leaves, decided.head.wake_at);
                 match self.write(decided).await {
@@ -173,12 +188,47 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 .expect("what the state machine decides fits");
             records.push(record);
         };
-        for (key, answered) in &self.answers {
-            let answered = answered.clone();
-            let written = match is_open(&state, plan, key) {
-                Some(at) if key.undo => vec![state.answer_undo(plan, &at, answered, now)],
-                Some(at) => state.answer(plan, &at, answered, now),
-                None => state.late(plan, &key.step, key.undo, key.attempt, answered, now),
+        let mut positions = self.positions.clone();
+        let mut launches = Vec::new();
+        let mut unread = None;
+        let answers = self.for_one_write();
+        for Said { key, word, .. } in answers.iter().map(|&index| &self.answers[index]) {
+            let at = is_open(&state, plan, key);
+            let written = match (word, at) {
+                (Word::Answer(answered), Some(at)) => {
+                    self.records_of(&state, &at, key, answered.clone(), now)
+                }
+                (Word::Answer(answered), None) => {
+                    let answered = answered.clone();
+                    state.late(plan, &key.step, key.undo, key.attempt, answered, now)
+                }
+                (Word::More(value), Some(at)) => {
+                    let count = positions
+                        .get(&key.step)
+                        .map_or(0, |position| position.count);
+                    let position = Position {
+                        value: value.clone(),
+                        attempt: key.attempt,
+                        count: count + 1,
+                    };
+                    positions.insert(key.step.clone(), position);
+                    state
+                        .progress(plan, &key.step)
+                        .expect("the step is under way");
+                    let may_go_on = self.is_mine() && self.shared.may_begin();
+                    let launch = self.launch(&state, &at, &positions, key.attempt);
+                    match launch {
+                        Ok(launch) if may_go_on && self.asks(&state, key).is_none() => {
+                            launches.push(launch);
+                            Vec::new()
+                        }
+                        // A round that cannot be read is found again below.
+                        _ => self.records_of(&state, &at, key, Answered::Stopped, now),
+                    }
+                }
+                (Word::Lost, Some(at)) => self.lost(&state, &at, key.undo, self.shared.id, now),
+                (Word::Escaped, Some(_)) => vec![escaped(key)],
+                (_, None) => Vec::new(),
             };
             written
                 .into_iter()
@@ -189,8 +239,6 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 write(&mut state, &mut records, record);
             }
         }
-        let mut launches = Vec::new();
-        let mut unread = None;
         while self.is_mine() {
             let mut goes_on = false;
             for answer in next(plan, &state) {
@@ -200,7 +248,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 match answer {
                     Answer::End(end) => write(&mut state, &mut records, Record::Ended(end)),
                     Answer::Run { at, not_before } if begins(not_before) => {
-                        match self.launch(&state, &at) {
+                        let attempt = state.lane(plan, &at.path).1.now.attempt + 1;
+                        match self.launch(&state, &at, &positions, attempt) {
                             Ok(launch) => {
                                 launches.push(launch);
                                 let record = state.begin(plan, &at, &self.started.key);
@@ -231,10 +280,15 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         }
         // The key is in the record: a later attempt has that of the first one.
         for launch in &mut launches {
-            launch.idempotency_key = begun_with(&records, &launch.key);
+            if launch.idempotency_key.is_empty() {
+                launch.idempotency_key = begun_with(&records, &launch.key);
+            }
         }
 
-        let answered = |key: &Key| self.answers.iter().any(|(other, _)| other == key);
+        let answered = |key: &Key| {
+            let mut answers = answers.iter().map(|&index| &self.answers[index].key);
+            answers.any(|other| other == key)
+        };
         let leaves = launches.is_empty() && self.open.keys().all(answered);
         let view = state.view(plan);
         let mut head = Head {
@@ -252,7 +306,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 self.owner
             },
             plan: self.plan.fingerprint(),
-            positions: self.positions.clone(),
+            positions,
         };
         if let Some(step) = unread
             && leaves
@@ -268,7 +322,60 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             records,
             launches,
             head,
+            answers,
             leaves,
+        }
+    }
+
+    /// The answers that can be written together: only one can bring its own
+    /// transaction.
+    fn for_one_write(&self) -> Vec<usize> {
+        let mut has_work = false;
+        let fits = |&index: &usize| {
+            let brings = self.answers[index].work.is_some();
+            let fits = !(brings && has_work);
+            has_work |= brings;
+            fits
+        };
+        (0..self.answers.len()).filter(fits).collect()
+    }
+
+    /// An answer with a transaction, to an attempt that was closed without it:
+    /// it is rolled back, so that nothing has happened.
+    fn forget_what_is_undone(&mut self) {
+        let is_undone = |said: &Said<S>| {
+            let needs_sql = self.open.get(&said.key).is_some_and(|open| open.needs_sql);
+            needs_sql && is_open(&self.state, &self.plan, &said.key).is_none()
+        };
+        let undone: Vec<_> = self
+            .answers
+            .extract_if(.., |said| is_undone(said))
+            .collect();
+        for said in undone {
+            self.open.remove(&said.key);
+        }
+    }
+
+    fn records_of(
+        &self,
+        state: &State,
+        at: &At,
+        key: &Key,
+        answered: Answered,
+        now: Time,
+    ) -> Vec<Record> {
+        if key.undo {
+            vec![state.answer_undo(&self.plan, at, answered, now)]
+        } else {
+            state.answer(&self.plan, at, answered, now)
+        }
+    }
+
+    fn lost(&self, state: &State, at: &At, undo: bool, by: Uuid, now: Time) -> Vec<Record> {
+        if undo {
+            vec![state.lose_undo(&self.plan, at, &by.to_string(), now)]
+        } else {
+            state.lose(&self.plan, at, &by.to_string(), now)
         }
     }
 
@@ -287,23 +394,26 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             }
             match &self.takes_over {
                 Some(TakesOver::Claimed(_, before)) => {
-                    let before = before.map_or_else(|| "nobody".to_owned(), |id| id.to_string());
-                    if undo {
-                        records.push(state.lose_undo(plan, at, &before, now));
-                    } else {
-                        records.extend(state.lose(plan, at, &before, now));
-                    }
+                    records.extend(self.lost(state, at, undo, before.unwrap_or_default(), now));
                 }
                 // The confirmation of the write was lost, so that this runner
                 // never began the effect.
-                _ if undo => records.push(state.answer_undo(plan, at, Answered::Stopped, now)),
-                _ => records.extend(state.answer(plan, at, Answered::Stopped, now)),
+                _ => {
+                    let key = key(state, plan, at, undo);
+                    records.extend(self.records_of(state, at, &key, Answered::Stopped, now));
+                }
             }
         }
         records
     }
 
-    fn launch(&self, state: &State, at: &At) -> serde_json::Result<Launch<A>> {
+    fn launch(
+        &self,
+        state: &State,
+        at: &At,
+        positions: &Positions,
+        attempt: u32,
+    ) -> serde_json::Result<Launch<A>> {
         let (step, code, lane) = self.find(state, at);
         let Code::Step { run, instead, .. } = code else {
             unreachable!("only steps begin")
@@ -313,15 +423,18 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         } else {
             run
         };
+        let address = state.address(&self.plan, at);
+        let position = positions.get(&address).map(|position| &position.value);
         Ok(Launch {
+            ready: run(lane.input_of(at.node), position)?,
             key: Key {
-                step: state.address(&self.plan, at),
+                step: address,
                 undo: false,
-                attempt: lane.now.attempt + 1,
+                attempt,
             },
-            ready: run(lane.input_of(at.node))?,
             limit: step.policy(lane.now.instead).timeout,
-            idempotency_key: String::new(),
+            idempotency_key: lane.now.key.clone().unwrap_or_default(),
+            needs_sql: matches!(step.kind(lane.now.instead), Kind::Tx | Kind::Rounds),
         })
     }
 
@@ -344,7 +457,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             },
             ready: run(lane.input_of(at.node), output)?,
             limit: step.policy.timeout,
-            idempotency_key: String::new(),
+            idempotency_key: undo.key.clone().unwrap_or_default(),
+            needs_sql: step.undo == Some(UndoKind::Tx),
         })
     }
 
@@ -365,21 +479,35 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     }
 
     async fn write(&mut self, decided: Decided<A>) -> Written {
-        let (hold, birth) = match &mut self.takes_over {
-            Some(TakesOver::Claimed(hold, _)) => (hold.take(), None),
-            Some(TakesOver::New(plan, _)) => (None, Some(plan.clone())),
-            None => (None, None),
+        let mut answers = decided.answers.iter().copied();
+        let with = answers.find(|&index| self.answers[index].work.is_some());
+        let (hold, birth) = match (&mut self.takes_over, with) {
+            (Some(TakesOver::Claimed(hold, _)), _) => (hold.take(), None),
+            (Some(TakesOver::New(plan, _)), _) => (None, Some(plan.clone())),
+            (None, Some(index)) => (self.answers[index].work.take(), None),
+            (None, None) => (None, None),
         };
         let change = Change {
             id: self.id.clone(),
             expect: self.revision,
             write: Uuid::new_v4(),
             records: decided.records,
+            calls: match &decided.head {
+                head if head.stands => Call::Waiters,
+                // It is let go of while there is something to do.
+                Head {
+                    owner: None,
+                    wake_at: Some(time),
+                    ..
+                } if *time <= self.shared.now() => Call::Runners,
+                _ => Call::Nobody,
+            },
             head: decided.head,
             birth,
         };
-        let written = match self.shared.store.append(hold, &change).await {
-            Ok(written) => written.is_ok(),
+        let appended = self.shared.store.append(hold, &change).await;
+        let is_written = match &appended {
+            Ok(appended) => matches!(appended, Appended::Written),
             Err(error) => {
                 tracing::warn!(execution = self.id, %error, "a write was not confirmed");
                 let store = &self.shared.store;
@@ -387,7 +515,16 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 self.shared.until_it_answers(ask).await
             }
         };
-        if !written {
+        if !is_written {
+            let took_part = !matches!(appended, Ok(Appended::Changed(_)));
+            if let Some(index) = with {
+                self.not_committed(index, appended);
+            }
+            if took_part {
+                self.failures += 1;
+                let pause = Duration::from_millis(100 << self.failures.min(6));
+                tokio::time::sleep(pause.min(BEAT)).await;
+            }
             if let Some(TakesOver::New(_, tell)) = self
                 .takes_over
                 .take_if(|takes| matches!(takes, TakesOver::New(..)))
@@ -401,14 +538,17 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 Written::Never
             };
         }
+        self.failures = 0;
         self.revision += 1;
         self.state = decided.state;
+        self.positions = change.head.positions;
         self.owner = change.head.owner;
         if let Some(TakesOver::New(_, tell)) = self.takes_over.take() {
             _ = tell.send(Ok(true));
         }
-        for (key, _) in std::mem::take(&mut self.answers) {
-            self.open.remove(&key);
+        for index in decided.answers.into_iter().rev() {
+            let said = self.answers.remove(index);
+            self.open.remove(&said.key);
         }
         for launch in decided.launches {
             self.begin(launch);
@@ -416,14 +556,38 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         Written::Yes
     }
 
+    /// What an answer means whose transaction was not committed.
+    fn not_committed(&mut self, index: usize, appended: Result<Appended<S::Hold>>) {
+        let said = &mut self.answers[index];
+        match appended {
+            Ok(Appended::Changed(hold)) => said.work = hold,
+            Ok(Appended::RolledBack { code, conflict }) => {
+                let reason = format!("its transaction was rolled back ({code})");
+                said.word = Word::Answer(if conflict {
+                    Answered::Temporary(reason)
+                } else {
+                    Answered::Accident(Cause::Fault, reason)
+                });
+            }
+            Ok(Appended::Escaped) => said.word = Word::Escaped,
+            Ok(Appended::Written) | Err(_) => said.word = Word::Lost,
+        }
+    }
+
     /// Begins an attempt that is in the journal.
     fn begin(&mut self, launch: Launch<A>) {
         let (stop, stopped) = watch::channel(None);
         let key = launch.key.clone();
+        let needs_sql = launch.needs_sql;
         // The last look before the effect: the write may have taken long.
         if !self.shared.may_begin() {
-            self.open.insert(key.clone(), Open { stop, task: None });
-            self.answers.push((key, Answered::Stopped));
+            let open = Open {
+                stop,
+                task: None,
+                needs_sql,
+            };
+            self.open.insert(key.clone(), open);
+            self.answers.push(Said::only(key, Answered::Stopped));
             return;
         }
         let cx = Cx::new(
@@ -437,11 +601,21 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 stop: stopped,
             },
         );
-        let limit = self.shared.store.value_limit();
-        let work = attempt(launch.ready, cx, launch.limit, limit);
-        let task = self.attempts.spawn(async move { (launch.key, work.await) });
-        let task = Some(task.id());
-        self.open.insert(key, Open { stop, task });
+        let shared = self.shared.clone();
+        let Launch {
+            key: of,
+            ready,
+            limit,
+            ..
+        } = launch;
+        let work = async move { attempt(&shared, of, ready, cx, limit, needs_sql).await };
+        let task = Some(self.attempts.spawn(work).id());
+        let open = Open {
+            stop,
+            task,
+            needs_sql,
+        };
+        self.open.insert(key, open);
     }
 
     fn was_asked(&self, key: &Key) -> bool {
@@ -449,20 +623,23 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         open.is_some_and(|open| open.stop.borrow().is_some())
     }
 
-    fn take(&mut self, done: Result<(Key, Answered), JoinError>) {
+    fn take(&mut self, done: Result<Said<S>, JoinError>) {
         match done {
             // Whoever asked may have taken it back since.
-            Ok((key, Answered::Interrupted)) if self.was_asked(&key) => {
-                self.answers.push((key, Answered::Stopped));
+            Ok(said)
+                if matches!(said.word, Word::Answer(Answered::Interrupted))
+                    && self.was_asked(&said.key) =>
+            {
+                self.answers.push(Said::only(said.key, Answered::Stopped));
             }
-            Ok(answer) => self.answers.push(answer),
+            Ok(said) => self.answers.push(said),
             // It panicked while its future was dropped.
             Err(error) => {
                 let is_it = |(_, open): &(&Key, &Open)| open.task == Some(error.id());
                 if let Some((key, _)) = self.open.iter().find(is_it) {
                     let reason = "it panicked".to_owned();
                     let answered = Answered::Accident(Cause::Fault, reason);
-                    self.answers.push((key.clone(), answered));
+                    self.answers.push(Said::only(key.clone(), answered));
                 }
             }
         }
@@ -472,15 +649,19 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     /// another runner has it and nothing is left to do here.
     async fn refresh(&mut self) -> bool {
         let store = &self.shared.store;
-        let again = || async {
-            match store.load(None, &self.id).await? {
-                Some(loaded) => read(store, &loaded)
-                    .await
-                    .map(|folded| Some((loaded, folded))),
-                None => Ok(None),
-            }
+        // With the connection that is here already: when every connection of a
+        // pool waits for this, there is no other one.
+        let mut work = self.answers.iter_mut().find_map(|said| said.work.as_mut());
+        let found = match &mut work {
+            Some(work) => load(store, Some(work), &self.id).await.ok(),
+            None => None,
         };
-        let Some((loaded, folded)) = self.shared.until_it_answers(again).await else {
+        let again = || load(store, None, &self.id);
+        let found = match found {
+            Some(found) => found,
+            None => self.shared.until_it_answers(again).await,
+        };
+        let Some((loaded, folded)) = found else {
             return false;
         };
         self.revision = loaded.revision;
@@ -499,20 +680,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     /// Tells the steps that are under way what is asked of them.
     fn ask_to_stop(&self) {
         for (key, Open { stop, .. }) in &self.open {
-            let why = match is_open(&self.state, &self.plan, key) {
-                _ if self.shared.stops() => Some(Stop::Shutdown),
-                Some(at) if !key.undo => {
-                    let lane = self.state.lane(&self.plan, &at.path).1;
-                    if lane.stops(self.state.cancel.is_some()) {
-                        Some(Stop::Cancel)
-                    } else if lane.stops(self.state.halts(&self.plan, &at.path)) {
-                        Some(Stop::Refused)
-                    } else {
-                        self.state.paused.then_some(Stop::Pause)
-                    }
-                }
-                _ => self.state.paused.then_some(Stop::Pause),
-            };
+            let why = self.asks(&self.state, key);
             stop.send_if_modified(|now| {
                 let is_new = why.is_some() && *now != why;
                 if is_new {
@@ -520,6 +688,24 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 }
                 is_new
             });
+        }
+    }
+
+    /// Why an attempt is to stop, if it is.
+    fn asks(&self, state: &State, key: &Key) -> Option<Stop> {
+        match is_open(state, &self.plan, key) {
+            _ if self.shared.stops() => Some(Stop::Shutdown),
+            Some(at) if !key.undo => {
+                let lane = state.lane(&self.plan, &at.path).1;
+                if lane.stops(state.cancel.is_some()) {
+                    Some(Stop::Cancel)
+                } else if lane.stops(state.halts(&self.plan, &at.path)) {
+                    Some(Stop::Refused)
+                } else {
+                    state.paused.then_some(Stop::Pause)
+                }
+            }
+            _ => state.paused.then_some(Stop::Pause),
         }
     }
 
@@ -540,9 +726,14 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             () = self.shared.grace_is_over() => {
                 self.attempts.abort_all();
                 self.attempts = JoinSet::new();
-                for key in self.open.keys() {
+                for (key, open) in &self.open {
                     let reason = "the process ended before the step did".to_owned();
-                    self.answers.push((key.clone(), Answered::Accident(Cause::Fault, reason)));
+                    let answered = if open.needs_sql {
+                        Answered::Stopped // its transaction ends with it
+                    } else {
+                        Answered::Accident(Cause::Fault, reason)
+                    };
+                    self.answers.push(Said::only(key.clone(), answered));
                 }
             }
             () = self.shared.stop_begins(), if !self.open.values().all(|open| *open.stop.borrow() == Some(Stop::Shutdown)) => {}
@@ -559,6 +750,30 @@ enum Written {
     Changed,
     /// The execution is not for this runner any more.
     Never,
+}
+
+async fn load<S: Store>(
+    store: &S,
+    mut hold: Option<&mut S::Hold>,
+    id: &str,
+) -> Result<Option<(Loaded, Folded)>> {
+    let Some(loaded) = store.load(hold.as_deref_mut(), id).await? else {
+        return Ok(None);
+    };
+    let folded = read(store, hold, &loaded).await?;
+    Ok(Some((loaded, folded)))
+}
+
+/// Nobody can say what a step did that ended its transaction itself.
+fn escaped(key: &Key) -> Record {
+    let step = key.step.clone();
+    let reason = "it ended its transaction itself, and what it did may be there".to_owned();
+    let then = Then::Hold;
+    if key.undo {
+        Record::UndoUnknown { step, reason, then }
+    } else {
+        Record::Unknown { step, reason, then }
+    }
 }
 
 async fn sleep(pause: Duration) {

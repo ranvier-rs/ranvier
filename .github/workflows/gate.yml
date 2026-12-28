@@ -23,6 +23,16 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:15 # the oldest that is supported
+        env:
+          POSTGRES_USER: ranvier
+          POSTGRES_PASSWORD: ranvier
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+    env:
+      RANVIER_TEST_PG: postgres://ranvier:ranvier@127.0.0.1:5432/ranvier
     steps:
       - uses: actions/checkout@v5
         with:
@@ -33,7 +43,7 @@ jobs:
           rustup toolchain install "$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)" --profile minimal
       - uses: Swatinem/rust-cache@v2
         with:
-          cache-directories: target/gate target/oldest target/alone target/api
+          cache-directories: target/gate target/database target/oldest target/alone target/api
       - run: cargo install cargo-deny --version 0.22.3 --locked
       - run: cargo xtask gate
 

@@ -213,6 +213,22 @@ impl Plan {
         hex(&Sha256::digest(text)[..16])
     }
 
+    /// Its steps, those of the lanes too.
+    pub(crate) fn steps(&self) -> Vec<&Step> {
+        fn of(node: &Node) -> Vec<&Step> {
+            match node {
+                Node::Step(step) => vec![step],
+                Node::All(all) => {
+                    let lanes = all.lanes.iter();
+                    lanes.flat_map(|lane| lane.plan.steps()).collect()
+                }
+                Node::Each(each) => each.lane.plan.steps(),
+                Node::Choose(choose) => choose.arms.iter().flat_map(Plan::steps).collect(),
+            }
+        }
+        self.nodes.iter().flat_map(of).collect()
+    }
+
     /// Its last step hands out items: it lives only as long as its consumer.
     pub(crate) fn streams(&self) -> bool {
         matches!(self.nodes.last(), Some(Node::Step(step)) if step.kind == Kind::Stream)
@@ -235,6 +251,11 @@ impl Node {
 }
 
 impl Step {
+    /// Whether the step or its undo is a transaction of the store.
+    pub(crate) fn needs_sql(&self) -> bool {
+        matches!(self.kind, Kind::Tx | Kind::Rounds) || self.undo == Some(UndoKind::Tx)
+    }
+
     pub(crate) fn policy(&self, instead: bool) -> &Policy {
         match &self.instead {
             Some(other) if instead => &other.policy,

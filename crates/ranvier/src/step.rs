@@ -45,6 +45,19 @@ impl Failure {
     pub fn unknown(reason: impl Into<String>) -> Self {
         Self::Unknown(reason.into())
     }
+
+    /// An error of SQL in a transaction of the runner. The transaction is rolled
+    /// back, so this is [`Temporary`](Self::Temporary). Only the code of the
+    /// error is kept: its text can contain values.
+    #[cfg(feature = "postgres")]
+    #[allow(clippy::needless_pass_by_value)] // for `map_err`
+    pub fn database(error: sqlx::Error) -> Self {
+        let code = error.as_database_error().and_then(|error| error.code());
+        Self::Temporary(match code {
+            Some(code) => format!("the database refused ({code})"),
+            None => "the database could not be asked".to_owned(),
+        })
+    }
 }
 
 /// Why a step is asked to stop.

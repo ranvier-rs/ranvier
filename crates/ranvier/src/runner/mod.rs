@@ -2,7 +2,7 @@
 
 mod attempt;
 #[cfg(test)]
-mod deaths;
+pub(crate) mod deaths;
 mod drive;
 #[cfg(test)]
 mod tests;
@@ -10,12 +10,12 @@ mod tests;
 use crate::caller::Caller;
 use crate::client::{Client, Outcome, Prepared, StartError};
 use crate::flow::{Code, Workflow};
-use crate::machine::plan::{Kind, Node, Plan, UndoKind};
+use crate::machine::plan::{Kind, Plan, Step, UndoKind};
 use crate::machine::record::Time;
 use crate::machine::state::Folded;
 use crate::machine::view::Phase;
 use crate::step::Data;
-use crate::store::{Change, Head, Loaded, Result, Store, StoreError, read};
+use crate::store::{Call, Change, Changed, Head, Loaded, Result, Store, StoreError, read};
 use drive::Drive;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
@@ -102,34 +102,16 @@ impl<A> Flows<A> {
 
     /// The longest time limit of an attempt that must not be repeated.
     fn longest_effect(&self) -> Duration {
-        fn longest(plan: &Plan) -> Duration {
-            let of = |node: &Node| match node {
-                Node::Step(step) => {
-                    let main = (step.kind == Kind::Once || step.undo == Some(UndoKind::Once))
-                        .then_some(step.policy.timeout);
-                    let instead = step
-                        .instead
-                        .as_ref()
-                        .filter(|instead| instead.kind == Kind::Once);
-                    main.max(instead.map(|instead| instead.policy.timeout))
-                        .unwrap_or_default()
-                }
-                Node::All(all) => all
-                    .lanes
-                    .iter()
-                    .map(|lane| longest(&lane.plan))
-                    .max()
-                    .unwrap_or_default(),
-                Node::Each(each) => longest(&each.lane.plan),
-                Node::Choose(choose) => choose.arms.iter().map(longest).max().unwrap_or_default(),
-            };
-            plan.nodes.iter().map(of).max().unwrap_or_default()
-        }
-        self.all
-            .values()
-            .map(|(plan, _)| longest(plan))
-            .max()
-            .unwrap_or_default()
+        let of = |step: &Step| {
+            let is_once = step.kind == Kind::Once || step.undo == Some(UndoKind::Once);
+            let instead = step.instead.as_ref();
+            let instead = instead.filter(|instead| instead.kind == Kind::Once);
+            let main = is_once.then_some(step.policy.timeout);
+            main.max(instead.map(|instead| instead.policy.timeout))
+        };
+        let plans = self.all.values().map(|(plan, _)| plan);
+        let longest = plans.flat_map(|plan| plan.steps()).filter_map(of).max();
+        longest.unwrap_or_default()
     }
 }
 
@@ -253,8 +235,8 @@ impl<S: Store, A> Shared<S, A> {
         true
     }
 
-    async fn read(&self, loaded: &Loaded) -> Result<Read<A>> {
-        let folded = read(&self.store, loaded).await?;
+    async fn read(&self, hold: Option<&mut S::Hold>, loaded: &Loaded) -> Result<Read<A>> {
+        let folded = read(&self.store, hold, loaded).await?;
         let flow = self.flow(&folded.plan.fingerprint());
         let flow = flow.ok_or_else(|| StoreError::Corrupt("the row has another plan".into()))?;
         Ok((folded, flow.1))
@@ -283,6 +265,7 @@ impl<S: Store, A> Shared<S, A> {
                 owner: None,
                 ..loaded.head
             },
+            calls: Call::Waiters,
             birth: None,
         };
         // Without this write it is tried again, which is no harm.
@@ -344,7 +327,19 @@ impl<S: Store, A> Drop for Listed<S, A> {
 impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
     /// A runner for these definitions. `app` is what the steps see as
     /// [`Cx`](crate::Cx).
+    ///
+    /// # Panics
+    ///
+    /// If a workflow has a step that is a transaction, and the store is not a
+    /// database.
     pub fn new(client: &Client<S>, app: A, flows: Flows<A>) -> Self {
+        for (plan, _) in flows.all.values() {
+            assert!(
+                client.store.lends() || !plan.steps().iter().any(|step| step.needs_sql()),
+                "{:?} has a step that is a transaction, which this store does not have",
+                plan.name
+            );
+        }
         let (starts, locals) = mpsc::channel(1024);
         let shared = Shared {
             id: Uuid::new_v4(),
@@ -455,8 +450,10 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
                 }
                 changed = changes.recv() => {
                     looks = match changed {
-                        Ok(changed) => !shared.heard(&changed.id, changed.revision),
-                        Err(RecvError::Lagged(_)) => true,
+                        Ok(Changed::One { id, revision, calls }) => {
+                            !shared.heard(&id, revision) && calls == Call::Runners
+                        }
+                        Ok(Changed::Anything) | Err(RecvError::Lagged(_)) => true,
                         Err(RecvError::Closed) => false,
                     };
                 }
@@ -538,14 +535,14 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         &self,
         drives: &mut JoinSet<Option<Time>>,
         loaded: Loaded,
-        hold: Option<S::Hold>,
+        mut hold: Option<S::Hold>,
     ) -> bool {
         let Some((listed, hears)) = self.list(&loaded.id, loaded.revision) else {
             return false;
         };
         let shared = self.shared.clone();
         drives.spawn(async move {
-            let wake_at = match shared.read(&loaded).await {
+            let wake_at = match shared.read(hold.as_mut(), &loaded).await {
                 Ok(read) => {
                     Drive::claimed(&shared, loaded, read, hold, hears)
                         .run()

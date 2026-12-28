@@ -18,3 +18,5 @@ pub use machine::record::Cause;
 pub use runner::{Flows, Local, Runner};
 pub use step::{Cx, Data, Failure, Round, Stop};
 pub use store::{MemoryStore, Store, StoreError};
+#[cfg(feature = "postgres")]
+pub use store::{PgStore, Tx};

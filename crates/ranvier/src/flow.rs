@@ -9,6 +9,7 @@ use crate::machine::plan::{
 };
 use crate::machine::record::Cause;
 use crate::step::{Cx, Data, Failure};
+use crate::store::Work;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::marker::PhantomData;
@@ -18,14 +19,26 @@ use std::time::Duration;
 
 pub(crate) type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// A step whose input was read: what is left is its effect.
-pub(crate) type Ready<A> = Box<dyn FnOnce(Cx<A>) -> BoxFuture<'static, Answered> + Send>;
-/// Reads the input of a step. An error means that this build does not
-/// understand the value; nothing has begun then.
-pub(crate) type Run<A> = Arc<dyn Fn(&Json) -> serde_json::Result<Ready<A>> + Send + Sync>;
+/// A step whose input was read: what is left is its effect. It gets a
+/// transaction if its effect is one.
+pub(crate) type Ready<A> = Box<dyn FnOnce(Cx<A>, Option<Work>) -> BoxFuture<'static, Given> + Send>;
+/// Reads the input of a step, and how far it has come if it has rounds. An
+/// error means that this build does not understand the value; nothing has begun
+/// then.
+pub(crate) type Run<A> =
+    Arc<dyn Fn(&Json, Option<&Json>) -> serde_json::Result<Ready<A>> + Send + Sync>;
 /// The same for an undo, which gets the input and the result of its step.
 pub(crate) type RunUndo<A> =
     Arc<dyn Fn(&Json, &Json) -> serde_json::Result<Ready<A>> + Send + Sync>;
+
+/// What the code of a step gives back.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Given {
+    Answer(Answered),
+    /// A round is done, and the next one goes on from here.
+    #[cfg_attr(not(feature = "postgres"), allow(dead_code))]
+    More(Json),
+}
 
 /// The code of a [`Plan`], node by node.
 pub(crate) enum Code<A> {
@@ -169,6 +182,14 @@ pub mod node {
     /// A step with an effect outside.
     #[derive(Debug)]
     pub struct Step;
+    /// A step whose effect is a transaction.
+    #[cfg(feature = "postgres")]
+    #[derive(Debug)]
+    pub struct Sql;
+    /// A step that repeats a transaction.
+    #[cfg(feature = "postgres")]
+    #[derive(Debug)]
+    pub struct Rounds;
     /// Lanes.
     #[derive(Debug)]
     pub struct Lanes;
@@ -185,6 +206,16 @@ pub mod node {
     /// It can be refused.
     pub trait Refuses {}
     impl Refuses for Step {}
+
+    #[cfg(feature = "postgres")]
+    mod sql {
+        use super::*;
+        impl Tries for Sql {}
+        impl Undoes for Sql {}
+        impl Refuses for Sql {}
+        impl Tries for Rounds {}
+        impl Refuses for Rounds {}
+    }
 }
 
 /// A workflow that is being defined. `I` is its input, `O` the value so far,
@@ -224,8 +255,18 @@ fn checked(name: &str) -> String {
     }
 }
 
+const LONGEST_REASON: usize = 4096;
 const NOT_WRITTEN: &str = "its result cannot be written to the journal";
 const NOT_READ: &str = "its result cannot be read back from the journal";
+
+/// A reason is read by people, and by everybody who reads the journal.
+fn cut(mut reason: String) -> String {
+    if reason.len() > LONGEST_REASON {
+        reason.truncate(reason.floor_char_boundary(LONGEST_REASON));
+        reason.push('…');
+    }
+    reason
+}
 
 /// The answer of a step, written the way the next one will read it.
 fn answered<T: Data>(result: Result<T, Failure>) -> Answered {
@@ -237,9 +278,9 @@ fn answered<T: Data>(result: Result<T, Failure>) -> Answered {
             }
             Ok(json) => Answered::Ok(json),
         },
-        Err(Failure::Refused(reason)) => Answered::Refused(reason),
-        Err(Failure::Temporary(reason)) => Answered::Temporary(reason),
-        Err(Failure::Unknown(reason)) => Answered::Unknown(reason),
+        Err(Failure::Refused(reason)) => Answered::Refused(cut(reason)),
+        Err(Failure::Temporary(reason)) => Answered::Temporary(cut(reason)),
+        Err(Failure::Unknown(reason)) => Answered::Unknown(cut(reason)),
         Err(Failure::Interrupted) => Answered::Interrupted,
     }
 }
@@ -253,11 +294,11 @@ where
     Fut: Future<Output = Result<O, Failure>> + Send + 'static,
 {
     let run = Arc::new(run);
-    Arc::new(move |input| {
+    Arc::new(move |input, _| {
         let input = input.read::<P>()?;
         let run = run.clone();
-        Ok(Box::new(move |cx| {
-            Box::pin(async move { answered(run(cx, input).await) })
+        Ok(Box::new(move |cx, _| {
+            Box::pin(async move { Given::Answer(answered(run(cx, input).await)) })
         }))
     })
 }
@@ -324,22 +365,24 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K> Flow<A, I, O, P, K>
         F: Fn(Cx<A>, O) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<N, Failure>> + Send + 'static,
     {
+        self.with_step(name, Kind::Once, plain(run))
+    }
+
+    fn with_step<N, L>(self, name: &'static str, kind: Kind, run: Run<A>) -> Flow<A, I, N, O, L> {
         let step = Step {
             name: checked(name),
-            kind: Kind::Once,
+            kind,
             undo: None,
             instead: None,
             hold_on_refusal: false,
             policy: Policy::default(),
         };
-        self.with(
-            Node::Step(step),
-            Code::Step {
-                run: plain(run),
-                instead: None,
-                undo: None,
-            },
-        )
+        let code = Code::Step {
+            run,
+            instead: None,
+            undo: None,
+        };
+        self.with(Node::Step(step), code)
     }
 
     /// Runs these workflows at the same time, each with the value so far, and
@@ -464,8 +507,8 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K> Flow<A, I, O, P, K>
         let undo: RunUndo<A> = Arc::new(move |input, output| {
             let (input, output) = (input.read::<P>()?, output.read::<O>()?);
             let run = run.clone();
-            Ok(Box::new(move |cx| {
-                Box::pin(async move { answered(run(cx, input, output).await) })
+            Ok(Box::new(move |cx, _| {
+                Box::pin(async move { Given::Answer(answered(run(cx, input, output).await)) })
             }))
         });
         self.set_undo(kind, undo);
@@ -525,6 +568,105 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K> Flow<A, I, O, P, K>
             plan: self.plan,
             code: self.code,
             types: PhantomData,
+        }
+    }
+}
+
+#[cfg(feature = "postgres")]
+mod sql {
+    use super::*;
+    use crate::step::Round;
+    use crate::store::Tx;
+
+    const LENT: &str = "the runner lends a transaction to this kind of step";
+
+    impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K> Flow<A, I, O, P, K> {
+        /// A step whose effect is SQL with this [`Tx`] and nothing else. It
+        /// happens exactly once: it is committed together with its result, or
+        /// not at all.
+        pub fn step_tx<N, F, Fut>(self, name: &'static str, run: F) -> Flow<A, I, N, O, node::Sql>
+        where
+            N: Data,
+            F: Fn(Cx<A>, Tx, O) -> Fut + Send + Sync + 'static,
+            Fut: Future<Output = Result<N, Failure>> + Send + 'static,
+        {
+            let run = Arc::new(run);
+            let run: Run<A> = Arc::new(move |input, _| {
+                let input = input.read::<O>()?;
+                let run = run.clone();
+                Ok(Box::new(move |cx, tx| {
+                    let step = run(cx, tx.expect(LENT), input);
+                    Box::pin(async move { Given::Answer(answered(step.await)) })
+                }))
+            });
+            self.with_step(name, Kind::Tx, run)
+        }
+
+        /// A step that repeats a transaction until it says [`Round::Done`].
+        /// Every round is committed together with how far it has come, and the
+        /// next one goes on from there, in this process or another one. Between
+        /// two rounds the step can stop. Retries count from the last round, and
+        /// the time limit is that of one round.
+        ///
+        /// Once a round is committed, the step cannot be refused any more: a
+        /// refusal waits for a person.
+        pub fn repeat_tx<N, Q, F, Fut>(
+            self,
+            name: &'static str,
+            run: F,
+        ) -> Flow<A, I, N, O, node::Rounds>
+        where
+            N: Data,
+            Q: Data,
+            F: Fn(Cx<A>, Tx, O, Option<Q>) -> Fut + Send + Sync + 'static,
+            Fut: Future<Output = Result<Round<Q, N>, Failure>> + Send + 'static,
+        {
+            let run = Arc::new(run);
+            let run: Run<A> = Arc::new(move |input, position| {
+                let input = input.read::<O>()?;
+                let position = position.map(Json::read::<Q>).transpose()?;
+                let run = run.clone();
+                Ok(Box::new(move |cx, tx| {
+                    let step = run(cx, tx.expect(LENT), input, position);
+                    Box::pin(async move {
+                        match step.await {
+                            Ok(Round::Done(value)) => Given::Answer(answered(Ok(value))),
+                            Ok(Round::More(position)) => match answered(Ok(position)) {
+                                Answered::Ok(position) => Given::More(position),
+                                accident => Given::Answer(accident),
+                            },
+                            Err(failure) => Given::Answer(answered::<N>(Err(failure))),
+                        }
+                    })
+                }))
+            });
+            self.with_step(name, Kind::Rounds, run)
+        }
+
+        /// Undoes the step with SQL. It is committed together with the journal,
+        /// so that it happens exactly once.
+        ///
+        /// # Panics
+        ///
+        /// If the step has an undo already.
+        #[must_use]
+        pub fn undo_tx<F, Fut>(mut self, run: F) -> Self
+        where
+            K: node::Undoes,
+            F: Fn(Cx<A>, Tx, P, O) -> Fut + Send + Sync + 'static,
+            Fut: Future<Output = Result<(), Failure>> + Send + 'static,
+        {
+            let run = Arc::new(run);
+            let undo: RunUndo<A> = Arc::new(move |input, output| {
+                let (input, output) = (input.read::<P>()?, output.read::<O>()?);
+                let run = run.clone();
+                Ok(Box::new(move |cx, tx| {
+                    let step = run(cx, tx.expect(LENT), input, output);
+                    Box::pin(async move { Given::Answer(answered(step.await)) })
+                }))
+            });
+            self.set_undo(UndoKind::Tx, undo);
+            self
         }
     }
 }
@@ -636,6 +778,16 @@ mod tests {
             panics(twice),
             r#"the step "a" has two that are done instead"#
         );
+    }
+
+    #[test]
+    fn stp_015_a_long_reason_is_cut() {
+        let reason = |length| match answered::<()>(Err(Failure::refused("é".repeat(length)))) {
+            Answered::Refused(reason) => reason,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(reason(2048).len(), 4096);
+        assert_eq!(reason(2049), "é".repeat(2048) + "…");
     }
 
     #[test]

@@ -9,10 +9,12 @@ use crate::machine::decide::Said;
 use crate::machine::plan::{Plan, Retry};
 use crate::step::{Cx, Failure};
 use crate::store::backend::Backend;
-use crate::store::{Beat, Change, Changes, Loaded, MemoryStore, Result, Store, StoreError, read};
+use crate::store::{
+    Appended, Beat, Change, Changes, Loaded, MemoryStore, Result, Store, StoreError, Work, read,
+};
 use std::future::pending;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
@@ -83,12 +85,22 @@ pub(super) struct Fated<S> {
 
 impl<S: Store> Backend for Fated<S> {
     type Hold = S::Hold;
+    type Lent = S::Lent;
 
-    async fn append(
-        &self,
-        hold: Option<S::Hold>,
-        change: &Change,
-    ) -> Result<Result<(), Option<S::Hold>>> {
+    fn lends(&self) -> bool {
+        self.store.lends()
+    }
+    async fn lend(&self, limit: Duration) -> Result<(Work, S::Lent)> {
+        self.store.lend(limit).await
+    }
+    fn back(&self, lent: S::Lent) -> Option<S::Hold> {
+        self.store.back(lent)
+    }
+    async fn roll_back(&self, hold: S::Hold) -> Result<()> {
+        self.store.roll_back(hold).await
+    }
+
+    async fn append(&self, hold: Option<S::Hold>, change: &Change) -> Result<Appended<S::Hold>> {
         match self.fate.moment() {
             None => self.store.append(hold, change).await,
             Some(Fault::DieBefore) => self.fate.die().await,
@@ -110,8 +122,12 @@ impl<S: Store> Backend for Fated<S> {
     async fn load(&self, hold: Option<&mut S::Hold>, id: &str) -> Result<Option<Loaded>> {
         self.store.load(hold, id).await
     }
-    async fn plan(&self, fingerprint: &str) -> Result<Option<Arc<Plan>>> {
-        self.store.plan(fingerprint).await
+    async fn plan(
+        &self,
+        hold: Option<&mut S::Hold>,
+        fingerprint: &str,
+    ) -> Result<Option<Arc<Plan>>> {
+        self.store.plan(hold, fingerprint).await
     }
     async fn register(&self, runner: Uuid, name: &str, plans: &[Arc<Plan>]) -> Result<()> {
         *self.fate.runner.lock().unwrap() = Some(runner);
@@ -138,66 +154,104 @@ impl<S: Store> Backend for Fated<S> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Effect {
-    step: &'static str,
-    undo: bool,
-    key: String,
-    value: u32,
+pub(crate) struct Effect {
+    /// Its place in the order of all effects.
+    pub(crate) at: i64,
+    pub(crate) step: String,
+    pub(crate) undo: bool,
+    pub(crate) key: String,
+    pub(crate) value: u32,
 }
 
 /// What really happened, whatever the journal says.
-type World = Arc<Mutex<Vec<Effect>>>;
+#[derive(Default)]
+pub(crate) struct World {
+    effects: Mutex<Vec<Effect>>,
+    count: AtomicI64,
+    /// The effects of SQL are in a table.
+    #[cfg(feature = "postgres")]
+    pub(crate) table: Option<crate::store::EffectTable>,
+}
 
-struct App {
-    world: World,
+impl World {
+    async fn all(&self, _execution: &str) -> Vec<Effect> {
+        #[allow(unused_mut)]
+        let mut all = self.effects.lock().unwrap().clone();
+        #[cfg(feature = "postgres")]
+        if let Some(table) = &self.table {
+            all.extend(table.effects(_execution).await);
+        }
+        all.sort_by_key(|effect| effect.at);
+        all
+    }
+}
+
+pub(crate) struct App {
+    pub(crate) world: Arc<World>,
     fate: Arc<Fate>,
 }
 
 impl App {
-    async fn effect(&self, step: &'static str, undo: bool, key: &str, value: u32) {
+    /// Does something that may go wrong before and after it.
+    pub(crate) async fn effect(
+        &self,
+        step: &str,
+        undo: bool,
+        key: &str,
+        value: u32,
+        act: impl AsyncFnOnce(&Effect) -> Result<(), Failure>,
+    ) -> Result<(), Failure> {
         let fault = self.fate.moment();
         if fault == Some(Fault::DieBefore) {
             self.fate.die::<()>().await;
         }
-        self.world.lock().unwrap().push(Effect {
-            step,
+        let effect = Effect {
+            at: self.world.count.fetch_add(1, Ordering::SeqCst),
+            step: step.to_owned(),
             undo,
             key: key.to_owned(),
             value,
-        });
+        };
+        act(&effect).await?;
         if fault == Some(Fault::DieAfter) {
             self.fate.die::<()>().await;
         }
+        Ok(())
+    }
+
+    async fn outside(&self, step: &str, undo: bool, key: &str, value: u32) -> Result<(), Failure> {
+        let act = async |effect: &Effect| {
+            self.world.effects.lock().unwrap().push(effect.clone());
+            Ok(())
+        };
+        self.effect(step, undo, key, value, act).await
     }
 }
 
-type Doing<T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send>>;
+pub(crate) type Doing<T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send>>;
 
-fn does(step: &'static str) -> impl Fn(Cx<App>, u32) -> Doing<u32> {
+pub(crate) fn does(step: &'static str) -> impl Fn(Cx<App>, u32) -> Doing<u32> {
     move |cx, value| {
         Box::pin(async move {
             let value = value + 1;
-            cx.effect(step, false, cx.idempotency_key(), value).await;
+            cx.outside(step, false, cx.idempotency_key(), value).await?;
             Ok(value)
         })
     }
 }
 
-fn undoes(step: &'static str) -> impl Fn(Cx<App>, u32, u32) -> Doing<()> {
+pub(crate) fn undoes(step: &'static str) -> impl Fn(Cx<App>, u32, u32) -> Doing<()> {
     move |cx, _, value| {
-        Box::pin(async move {
-            cx.effect(step, true, cx.idempotency_key(), value).await;
-            Ok(())
-        })
+        Box::pin(async move { cx.outside(step, true, cx.idempotency_key(), value).await })
     }
 }
 
-fn refuses(_: Cx<App>, _: u32) -> Doing<u32> {
+pub(crate) fn refuses(_: Cx<App>, _: u32) -> Doing<u32> {
     Box::pin(async { Err(Failure::refused("no")) })
 }
 
-type Begun = Flow<App, u32, u32, u32, node::Start>;
-type Whole = Workflow<App, u32, u32>;
+pub(crate) type Begun = Flow<App, u32, u32, u32, node::Start>;
+pub(crate) type Whole = Workflow<App, u32, u32>;
 
 fn add_up<T>(sum: impl Fn(T) -> u32 + Copy + Send + 'static) -> impl Fn(Cx<App>, T) -> Doing<u32>
 where
@@ -209,9 +263,11 @@ where
     }
 }
 
-/// Definitions; how many steps have to succeed; whether every step may be
-/// repeated, so that no person is ever needed.
-fn flows() -> Vec<(Whole, usize, bool)> {
+/// A definition; how many effects are there if it succeeds; whether every step
+/// may be repeated, so that no person is ever needed.
+pub(crate) type Case = (Whole, usize, bool);
+
+pub(crate) fn cases() -> Vec<Case> {
     let line = Begun::new("line")
         .step("a", does("a"))
         .undo(undoes("a"))
@@ -311,10 +367,15 @@ struct Played {
 }
 
 /// Runs an execution. Every runner has its fate, and the last one has none.
-async fn play<S: Store>(store: &S, workflow: &Whole, id: &str, fates: &[(usize, Fault)]) -> Played {
+async fn play<S: Store>(
+    store: &S,
+    world: Arc<World>,
+    workflow: &Whole,
+    id: &str,
+    fates: &[(usize, Fault)],
+) -> Played {
     let client = Client::new(store.clone());
     client.start(workflow, id, &1).await.unwrap();
-    let world = World::default();
     let mut asked = 0;
     let mut moments = None;
     let last = (usize::MAX, Fault::DieBefore);
@@ -331,7 +392,7 @@ async fn play<S: Store>(store: &S, workflow: &Whole, id: &str, fates: &[(usize, 
         let flows = Flows::new().with(workflow.clone());
         let runner = Runner::new(&Client::new(fated), app, flows);
         let (stop, stopped) = oneshot::channel::<()>();
-        let running = tokio::spawn(runner.run(async { _ = stopped.await }));
+        let mut running = tokio::spawn(runner.run(async { _ = stopped.await }));
         let ended = tokio::select! {
             end = to_its_end(&client, workflow, id, &world, &mut asked) => Some(end),
             () = fate.dies.notified() => None,
@@ -339,18 +400,24 @@ async fn play<S: Store>(store: &S, workflow: &Whole, id: &str, fates: &[(usize, 
         moments.get_or_insert_with(|| fate.moments.load(Ordering::SeqCst));
         if let Some(end) = ended {
             stop.send(()).unwrap();
-            running.await.unwrap().unwrap();
+            tokio::select! {
+                stopped = &mut running => stopped.unwrap().unwrap(),
+                // It died right after it wrote the end.
+                () = fate.dies.notified() => running.abort(),
+            }
             let loaded = store.load(None, id).await.unwrap().unwrap();
             assert_eq!(loaded.head.owner, None);
             return Played {
                 end,
-                world: world.lock().unwrap().clone(),
+                world: world.all(id).await,
                 asked,
                 moments: moments.unwrap_or_default(),
             };
         }
         running.abort();
         _ = running.await;
+        // A connection that it had gives back its locks in a moment.
+        tokio::time::sleep(Duration::from_millis(20)).await;
         // Nobody has to wait until the dead runner is taken for dead.
         let dead = fate.runner.lock().unwrap().expect("it was registered");
         store.leave(dead).await.unwrap();
@@ -363,7 +430,7 @@ async fn to_its_end<S: Store>(
     client: &Client<S>,
     workflow: &Whole,
     id: &str,
-    world: &World,
+    world: &Arc<World>,
     asked: &mut usize,
 ) -> End<u32> {
     loop {
@@ -374,14 +441,14 @@ async fn to_its_end<S: Store>(
         };
         for Held { step, reason } in held {
             let loaded = client.store.load(None, id).await.unwrap().unwrap();
-            let folded = read(&client.store, &loaded).await.unwrap();
+            let folded = read(&client.store, None, &loaded).await.unwrap();
             let Ok((undo, _)) = folded.state.settle(&folded.plan, &step, Said::RunAgain) else {
                 continue;
             };
             // The step that is done instead does what the first one was to do.
             let effect = world
-                .lock()
-                .unwrap()
+                .all(id)
+                .await
                 .iter()
                 .rev()
                 .find(|effect| effect.step == step && effect.undo == undo)
@@ -413,15 +480,15 @@ fn check(name: &str, calm: &Played, played: &Played, succeeds: usize) {
             ),
         }
     }
-    let position = |step, undo| {
+    let position = |step: &str, undo| {
         effects
             .iter()
             .position(|effect| effect.step == step && effect.undo == undo)
     };
     let undone: Vec<_> = effects.iter().filter(|effect| effect.undo).collect();
     for undo in &undone {
-        let did = position(undo.step, false);
-        assert!(did.is_some() && did < position(undo.step, true), "{all:?}");
+        let did = position(&undo.step, false);
+        assert!(did.is_some() && did < position(&undo.step, true), "{all:?}");
     }
     if let End::Completed(_) = played.end {
         let done = effects.len() - 2 * undone.len();
@@ -429,7 +496,7 @@ fn check(name: &str, calm: &Played, played: &Played, succeeds: usize) {
     } else {
         assert_eq!(undone.len() * 2, effects.len(), "{name}: {all:?}");
         if name != "lane-refused" {
-            let mut order: Vec<_> = undone.iter().map(|undo| undo.step).collect();
+            let mut order: Vec<_> = undone.iter().map(|undo| &undo.step).collect();
             order.reverse();
             assert!(order.is_sorted(), "{name}: {all:?}");
         }
@@ -445,55 +512,68 @@ fn may_repeat(name: &str, effect: &Effect) -> bool {
     }
 }
 
-/// Every fault at every moment of every definition.
-pub(crate) async fn one_fault<S: Store>(store: &S) -> usize {
+/// Every fault at every moment.
+pub(crate) async fn one_fault<S: Store>(
+    store: &S,
+    world: impl Fn() -> World,
+    (workflow, succeeds, repeats): &Case,
+) -> usize {
     let mut plays = 0;
-    for (workflow, succeeds, repeats) in flows() {
-        let name = workflow.plan.name.clone();
-        let calm = play(store, &workflow, &format!("{name}-calm"), &[]).await;
-        assert_eq!(calm.asked, 0);
-        check(&name, &calm, &calm, succeeds);
-        for at in 0..calm.moments {
-            for fault in FAULTS {
-                let id = format!("{name}-{at}-{fault:?}");
-                let played = play(store, &workflow, &id, &[(at, fault)]).await;
-                check(&name, &calm, &played, succeeds);
-                let lives = matches!(fault, Fault::NotWritten | Fault::NotConfirmed);
-                if lives || repeats {
-                    assert_eq!(played.asked, 0, "{id}: nobody has to be asked");
-                }
-                plays += 1;
+    let name = &workflow.plan.name;
+    let play = async |id: &str, fates: &[_]| {
+        let world = Arc::new(world());
+        play(store, world, workflow, id, fates).await
+    };
+    let calm = play(&format!("{name}-calm"), &[]).await;
+    assert_eq!(calm.asked, 0);
+    check(name, &calm, &calm, *succeeds);
+    for at in 0..calm.moments {
+        for fault in FAULTS {
+            let id = format!("{name}-{at}-{fault:?}");
+            let played = play(&id, &[(at, fault)]).await;
+            check(name, &calm, &played, *succeeds);
+            let lives = matches!(fault, Fault::NotWritten | Fault::NotConfirmed);
+            if lives || *repeats {
+                assert_eq!(played.asked, 0, "{id}: nobody has to be asked");
             }
+            plays += 1;
         }
     }
     plays
 }
 
-/// The second runner has a fate, too.
-pub(crate) async fn two_faults<S: Store>(store: &S) -> usize {
+/// The second runner has a fate, too. Only every `step`th moment of the first.
+pub(crate) async fn two_faults<S: Store>(
+    store: &S,
+    world: impl Fn() -> World,
+    (workflow, succeeds, repeats): &Case,
+    step: usize,
+) -> usize {
     let mut plays = 0;
-    for (workflow, succeeds, repeats) in flows() {
-        let name = workflow.plan.name.clone();
-        let calm = play(store, &workflow, &format!("{name}-calm2"), &[]).await;
-        for first in 0..calm.moments {
-            for second in 0..calm.moments {
-                for faults in [
-                    [Fault::DieBefore, Fault::DieBefore],
-                    [Fault::DieBefore, Fault::DieAfter],
-                    [Fault::DieAfter, Fault::DieBefore],
-                    [Fault::DieAfter, Fault::DieAfter],
-                    [Fault::DieAfter, Fault::NotConfirmed],
-                ] {
-                    let id = format!("{name}-{first}-{second}-{faults:?}").replace(' ', "");
-                    let fates = [(first, faults[0]), (second, faults[1])];
-                    let played = play(store, &workflow, &id, &fates).await;
-                    check(&name, &calm, &played, succeeds);
-                    assert!(
-                        !repeats || played.asked == 0,
-                        "{id}: nobody has to be asked"
-                    );
-                    plays += 1;
-                }
+    let name = &workflow.plan.name;
+    let play = async |id: &str, fates: &[_]| {
+        let world = Arc::new(world());
+        play(store, world, workflow, id, fates).await
+    };
+    let calm = play(&format!("{name}-calm2"), &[]).await;
+    for first in (0..calm.moments).step_by(step) {
+        for second in 0..calm.moments {
+            for faults in [
+                [Fault::DieBefore, Fault::DieBefore],
+                [Fault::DieBefore, Fault::DieAfter],
+                [Fault::DieAfter, Fault::DieBefore],
+                [Fault::DieAfter, Fault::DieAfter],
+                [Fault::DieAfter, Fault::NotConfirmed],
+            ] {
+                let id = format!("{name}-{first}-{second}-{faults:?}").replace(' ', "");
+                let fates = [(first, faults[0]), (second, faults[1])];
+                let played = play(&id, &fates).await;
+                check(name, &calm, &played, *succeeds);
+                assert!(
+                    !repeats || played.asked == 0,
+                    "{id}: nobody has to be asked"
+                );
+                plays += 1;
             }
         }
     }
@@ -502,12 +582,18 @@ pub(crate) async fn two_faults<S: Store>(store: &S) -> usize {
 
 #[tokio::test(start_paused = true)]
 async fn run_001_a_fault_at_every_moment() {
-    let plays = one_fault(&MemoryStore::new()).await;
+    let mut plays = 0;
+    for case in cases() {
+        plays += one_fault(&MemoryStore::new(), World::default, &case).await;
+    }
     assert!(plays > 200, "only {plays}");
 }
 
 #[tokio::test(start_paused = true)]
 async fn run_001_two_faults_at_all_moments() {
-    let plays = two_faults(&MemoryStore::new()).await;
+    let mut plays = 0;
+    for case in cases() {
+        plays += two_faults(&MemoryStore::new(), World::default, &case, 1).await;
+    }
     assert!(plays > 2000, "only {plays}");
 }

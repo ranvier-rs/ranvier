@@ -10,7 +10,7 @@ use crate::machine::record::{Record, Time};
 use crate::machine::view::Phase;
 use crate::step::{Cx, Failure, Stop};
 use crate::store::backend::Backend;
-use crate::store::{Change, Head, Loaded, MemoryStore, Store, StoreError};
+use crate::store::{Call, Change, Head, Loaded, MemoryStore, Store, StoreError};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -544,18 +544,13 @@ async fn run_009_what_cannot_be_read_waits_and_stops_nothing_else() {
         }],
         head: Head {
             phase: Phase::Ready,
-            wake_at: Some(Time(i64::MIN)),
+            wake_at: Some(Time::AT_ONCE),
             ..loaded.head
         },
+        calls: Call::Nobody,
         birth: None,
     };
-    client
-        .store
-        .append(None, &nonsense)
-        .await
-        .unwrap()
-        .ok()
-        .unwrap();
+    client.store.append(None, &nonsense).await.unwrap();
     client.start(&workflow, "h", &1).await.unwrap();
     client.wait(&workflow, "h").await.unwrap();
     let head = load(&client.store, "g").await.head;
@@ -639,15 +634,10 @@ async fn run_012_an_execution_that_its_runner_has_forgotten() {
             owner,
             ..loaded.head
         },
+        calls: Call::Nobody,
         birth: None,
     };
-    client
-        .store
-        .append(None, &owned)
-        .await
-        .unwrap()
-        .ok()
-        .unwrap();
+    client.store.append(None, &owned).await.unwrap();
     let since = Instant::now();
     client.wait(&workflow, "e").await.unwrap();
     assert!(since.elapsed() <= seconds(5));

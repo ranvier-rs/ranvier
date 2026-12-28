@@ -151,7 +151,7 @@ impl State {
             Answer::Held {
                 why: Held::LostRepeatedly,
                 ..
-            } => "three runners were lost in a row".into(),
+            } => "it was lost three times in a row".into(),
             Answer::Held {
                 why: Held::Partial, ..
             } if reason.is_none() => "it is done in part".into(),

@@ -1,8 +1,22 @@
 //! Where the journals are.
 
 mod memory;
+#[cfg(feature = "postgres")]
+mod postgres;
 
 pub use memory::MemoryStore;
+#[cfg(all(test, feature = "postgres"))]
+pub(crate) use postgres::tests::EffectTable;
+#[cfg(feature = "postgres")]
+pub use postgres::{PgStore, Tx};
+
+/// What a step gets whose effect is a transaction.
+#[cfg(feature = "postgres")]
+pub(crate) type Work = Tx;
+/// Without a store that has transactions there is none.
+#[cfg(not(feature = "postgres"))]
+#[derive(Debug)]
+pub enum Work {}
 
 use crate::json::Json;
 use crate::machine::plan::Plan;
@@ -32,6 +46,16 @@ pub enum StoreError {
     Unavailable,
     /// The journal does not fit its definition: something else wrote to it.
     Corrupt(String),
+    /// The tables do not exist. Create them, or apply their SQL.
+    NotInitialized,
+    /// Another version of Ranvier made the tables.
+    #[non_exhaustive]
+    Format {
+        /// The version of their format.
+        found: i32,
+    },
+    /// The prefix of the tables is not a name.
+    Prefix(String),
 }
 
 impl fmt::Display for StoreError {
@@ -40,6 +64,14 @@ impl fmt::Display for StoreError {
             Self::NotFound => f.write_str("there is no execution with this id"),
             Self::Unavailable => f.write_str("the store cannot be reached"),
             Self::Corrupt(why) => write!(f, "the journal cannot be read: {why}"),
+            Self::NotInitialized => f.write_str("the tables of the store do not exist"),
+            Self::Format { found } => {
+                write!(
+                    f,
+                    "the store has format {found}, which this version does not know"
+                )
+            }
+            Self::Prefix(why) => write!(f, "the prefix of the tables cannot be used: {why}"),
         }
     }
 }
@@ -75,6 +107,16 @@ pub(crate) struct Head {
     pub(crate) positions: Positions,
 }
 
+/// Who is to hear of a write at once. Whoever misses it looks again in seconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Call {
+    Nobody,
+    /// Whoever waits for the execution: it ended, or does not go on by itself.
+    Waiters,
+    /// Runners have something to do now, and waiters may see it as well.
+    Runners,
+}
+
 /// One write: all of it, or nothing.
 #[derive(Clone, Debug)]
 pub struct Change {
@@ -86,6 +128,7 @@ pub struct Change {
     pub(crate) write: Uuid,
     pub(crate) records: Vec<Record>,
     pub(crate) head: Head,
+    pub(crate) calls: Call,
     /// The definition, for the first write, which expects revision 0. Its first
     /// record is the start.
     pub(crate) birth: Option<Arc<Plan>>,
@@ -109,21 +152,48 @@ pub struct Beat {
     pub(crate) owned: Vec<(String, u64)>,
 }
 
-/// An execution was written.
+/// What a store hears.
 #[derive(Clone, Debug)]
-pub struct Changed {
-    pub(crate) id: Arc<str>,
-    pub(crate) revision: u64,
+pub enum Changed {
+    /// An execution was written.
+    One {
+        id: Arc<str>,
+        revision: u64,
+        calls: Call,
+    },
+    /// It did not hear until now, so there may be anything.
+    #[cfg_attr(not(feature = "postgres"), allow(dead_code))]
+    Anything,
 }
 
 pub(crate) type Changes = broadcast::Receiver<Changed>;
 
+/// What became of a write.
+pub enum Appended<H> {
+    Written,
+    /// Another write came first. The transaction is still open.
+    Changed(Option<H>),
+    /// The database refused, and the transaction is rolled back.
+    RolledBack {
+        /// The kind of error, for people.
+        code: String,
+        /// It came into the way of another transaction and may be tried again.
+        conflict: bool,
+    },
+    /// The step ended the transaction it was lent. What it did may be there.
+    Escaped,
+}
+
 /// Reads the journal with the definitions it was written with.
-pub(crate) async fn read<S: Store>(store: &S, loaded: &Loaded) -> Result<Folded> {
+pub(crate) async fn read<S: Store>(
+    store: &S,
+    mut hold: Option<&mut S::Hold>,
+    loaded: &Loaded,
+) -> Result<Folded> {
     let mut plans = HashMap::new();
     for record in &loaded.records {
         if let Record::Started(Started { plan, .. }) | Record::Adopted { plan } = record
-            && let Some(found) = store.plan(plan).await?
+            && let Some(found) = store.plan(hold.as_deref_mut(), plan).await?
         {
             plans.insert(plan.clone(), found);
         }
@@ -148,17 +218,35 @@ pub(crate) mod backend {
     /// What the runner and the client need. Correctness rests on
     /// [`append`](Self::append) alone; the rest decides who moves first.
     pub trait Backend: Clone + Send + Sync + 'static {
-        /// A transaction that a write can be a part of.
+        /// A transaction that a write can be a part of. It is rolled back if it
+        /// is dropped.
         type Hold: Send + 'static;
 
-        /// Writes a change, in `hold` if there is one, and commits. If another
-        /// write came first nothing is written and the transaction comes back,
-        /// still open.
+        /// What gets a transaction back that was lent to a step. If it is
+        /// dropped before, the connection is cut: nobody knows what the step
+        /// left there.
+        type Lent: Send + 'static;
+
+        /// Writes a change, in `hold` if there is one, and commits.
         fn append(
             &self,
             hold: Option<Self::Hold>,
             change: &Change,
-        ) -> impl Future<Output = Result<Result<(), Option<Self::Hold>>>> + Send;
+        ) -> impl Future<Output = Result<Appended<Self::Hold>>> + Send;
+
+        /// Whether steps can have a transaction.
+        fn lends(&self) -> bool;
+
+        /// Opens a transaction for a step. The database ends it if nothing
+        /// happens in it for `limit`.
+        fn lend(&self, limit: Duration) -> impl Future<Output = Result<(Work, Self::Lent)>> + Send;
+
+        /// The transaction, if the step has let go of it.
+        fn back(&self, lent: Self::Lent) -> Option<Self::Hold>;
+
+        /// Rolls back what a step did. An error means that the connection was
+        /// lost before.
+        fn roll_back(&self, hold: Self::Hold) -> impl Future<Output = Result<()>> + Send;
 
         /// Whether this write is in the journal.
         fn is_written(&self, id: &str, write: Uuid) -> impl Future<Output = Result<bool>> + Send;
@@ -170,8 +258,11 @@ pub(crate) mod backend {
         ) -> impl Future<Output = Result<Option<Loaded>>> + Send;
 
         /// A definition that was ever offered.
-        fn plan(&self, fingerprint: &str)
-        -> impl Future<Output = Result<Option<Arc<Plan>>>> + Send;
+        fn plan(
+            &self,
+            hold: Option<&mut Self::Hold>,
+            fingerprint: &str,
+        ) -> impl Future<Output = Result<Option<Arc<Plan>>>> + Send;
 
         /// Makes a runner known, with the definitions it has.
         fn register(

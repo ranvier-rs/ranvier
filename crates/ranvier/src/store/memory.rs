@@ -1,10 +1,13 @@
 //! Journals in the memory of the process, for tests and trying things out.
 
 use super::backend::Backend;
-use super::{Beat, Change, Changed, Changes, Head, Loaded, Result, StoreError, VALUE_LIMIT};
+use super::{
+    Appended, Beat, Change, Changed, Changes, Head, Loaded, Result, StoreError, VALUE_LIMIT, Work,
+};
 use crate::machine::plan::Plan;
 use crate::machine::record::{Record, Time};
 use std::collections::{BTreeMap, HashMap};
+use std::convert::Infallible;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -113,18 +116,32 @@ impl Execution {
 impl Backend for MemoryStore {
     type Hold = Hold;
 
-    async fn append(
-        &self,
-        hold: Option<Hold>,
-        change: &Change,
-    ) -> Result<Result<(), Option<Hold>>> {
+    type Lent = Infallible;
+
+    fn lends(&self) -> bool {
+        false
+    }
+
+    async fn lend(&self, _: Duration) -> Result<(Work, Infallible)> {
+        unreachable!("a runner with such a step cannot be made")
+    }
+
+    fn back(&self, lent: Infallible) -> Option<Hold> {
+        match lent {}
+    }
+
+    async fn roll_back(&self, _: Hold) -> Result<()> {
+        Ok(())
+    }
+
+    async fn append(&self, hold: Option<Hold>, change: &Change) -> Result<Appended<Hold>> {
         let mut inner = self.lock();
         let revision = inner
             .executions
             .get(&change.id)
             .map_or(0, |execution| execution.revision);
         if revision != change.expect {
-            return Ok(Err(hold));
+            return Ok(Appended::Changed(hold));
         }
         if let Some(plan) = &change.birth {
             inner
@@ -154,11 +171,12 @@ impl Backend for MemoryStore {
         drop(inner);
         drop(hold);
         let revision = change.expect + 1;
-        _ = self.changes.send(Changed {
+        _ = self.changes.send(Changed::One {
             id: change.id.as_str().into(),
             revision,
+            calls: change.calls,
         });
-        Ok(Ok(()))
+        Ok(Appended::Written)
     }
 
     async fn is_written(&self, id: &str, write: Uuid) -> Result<bool> {
@@ -175,7 +193,7 @@ impl Backend for MemoryStore {
             .map(|execution| execution.loaded(id)))
     }
 
-    async fn plan(&self, fingerprint: &str) -> Result<Option<Arc<Plan>>> {
+    async fn plan(&self, _: Option<&mut Hold>, fingerprint: &str) -> Result<Option<Arc<Plan>>> {
         Ok(self.lock().plans.get(fingerprint).cloned())
     }
 

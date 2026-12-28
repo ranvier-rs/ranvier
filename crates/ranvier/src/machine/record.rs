@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 #[serde(transparent)]
 pub(crate) struct Time(pub(crate) i64);
 
+impl Time {
+    /// Longer ago than anything else.
+    pub(crate) const AT_ONCE: Self = Self(0);
+}
+
 /// One thing that happened. `step` is always the address of a step: names
 /// joined by `/`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

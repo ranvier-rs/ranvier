@@ -1,0 +1,815 @@
+//! What only a database can do and suffer. These tests need one:
+//! `RANVIER_TEST_PG=postgres://… cargo test -- --include-ignored`.
+
+use super::*;
+use crate::caller::Caller;
+use crate::client::{Client, End, Held, Outcome};
+use crate::flow::{Flow, node};
+use crate::machine::plan::Retry;
+use crate::runner::deaths::{self, App, Begun, Case, Doing, Effect, World, does, undoes};
+use crate::runner::{Flows, Runner};
+use crate::step::{Cx, Failure, Round};
+use std::sync::atomic::{AtomicU32, Ordering};
+use tokio::sync::oneshot;
+use tokio::task::{JoinHandle, JoinSet};
+use tokio::time::{Instant, sleep, timeout};
+
+/// Tables of its own for one test. They stay if the test fails.
+struct Place {
+    pool: PgPool,
+    store: PgStore,
+    prefix: String,
+}
+
+fn options() -> sqlx::postgres::PgConnectOptions {
+    let url = std::env::var("RANVIER_TEST_PG").expect("RANVIER_TEST_PG names a database");
+    let options: sqlx::postgres::PgConnectOptions = url.parse().unwrap();
+    // The server does not go down in these tests, so nothing waits for the disk.
+    options.options([("synchronous_commit", "off")])
+}
+
+async fn pool(size: u32) -> PgPool {
+    let pool = PgPoolOptions::new().max_connections(size);
+    pool.connect_with(options()).await.unwrap()
+}
+
+async fn place(size: u32) -> Place {
+    let pool = pool(size).await;
+    let prefix = format!("t{}", Uuid::new_v4().simple());
+    let store = PgStore::create(pool.clone(), &prefix).await.unwrap();
+    let table = format!(
+        "CREATE TABLE {prefix}_did (at int8, execution text, step text, undo bool, key text, value int8)"
+    );
+    sqlx::query(AssertSqlSafe(table))
+        .execute(&pool)
+        .await
+        .unwrap();
+    Place {
+        pool,
+        store,
+        prefix,
+    }
+}
+
+impl Place {
+    async fn run(&self, sql: &str) {
+        let sql = sql.replace("{t}", &self.prefix);
+        let run = sqlx::raw_sql(AssertSqlSafe(sql));
+        run.execute(&self.pool).await.unwrap();
+    }
+
+    async fn ask<T>(&self, sql: &str) -> T
+    where
+        T: Send + Unpin + for<'r> sqlx::Decode<'r, sqlx::Postgres> + sqlx::Type<sqlx::Postgres>,
+    {
+        let sql = sql.replace("{t}", &self.prefix);
+        let ask = sqlx::query_scalar(AssertSqlSafe(sql));
+        ask.fetch_one(&self.pool).await.unwrap()
+    }
+
+    fn world(&self) -> World {
+        let mut world = World::default();
+        world.table = Some(EffectTable {
+            pool: self.pool.clone(),
+            prefix: self.prefix.clone(),
+        });
+        world
+    }
+
+    async fn clean_up(self) {
+        let tables = ["execution", "record", "plan", "runner", "format", "did"];
+        let names = tables.map(|table| format!("{}_{table}", self.prefix));
+        self.run(&format!("DROP TABLE {} CASCADE", names.join(", ")))
+            .await;
+    }
+}
+
+/// The effects of the steps with SQL.
+pub(crate) struct EffectTable {
+    pool: PgPool,
+    prefix: String,
+}
+
+impl EffectTable {
+    pub(crate) async fn effects(&self, execution: &str) -> Vec<Effect> {
+        let sql = format!(
+            "SELECT at, step, undo, key, value FROM {}_did WHERE execution = $1",
+            self.prefix
+        );
+        let rows: Vec<(i64, String, bool, String, i64)> = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(execution)
+            .fetch_all(&self.pool)
+            .await
+            .unwrap();
+        let effect = |(at, step, undo, key, value)| Effect {
+            at,
+            step,
+            undo,
+            key,
+            value: u32::try_from(value).unwrap(),
+        };
+        rows.into_iter().map(effect).collect()
+    }
+}
+
+async fn writes(
+    cx: &Cx<App>,
+    tx: &mut Tx,
+    step: &str,
+    undo: bool,
+    value: u32,
+) -> Result<(), Failure> {
+    let table = cx.world.table.as_ref().unwrap();
+    let sql = format!(
+        "INSERT INTO {}_did VALUES ($1, $2, $3, $4, $5, $6)",
+        table.prefix
+    );
+    let act = async |effect: &Effect| {
+        sqlx::query(AssertSqlSafe(sql))
+            .bind(effect.at)
+            .bind(cx.execution_id())
+            .bind(&effect.step)
+            .bind(effect.undo)
+            .bind(&effect.key)
+            .bind(i64::from(effect.value))
+            .execute(&mut **tx)
+            .await
+            .map(drop)
+            .map_err(Failure::database)
+    };
+    cx.effect(step, undo, cx.idempotency_key(), value, act)
+        .await
+}
+
+fn does_tx(step: &'static str) -> impl Fn(Cx<App>, Tx, u32) -> Doing<u32> {
+    move |cx, mut tx, value| {
+        Box::pin(async move {
+            writes(&cx, &mut tx, step, false, value + 1).await?;
+            Ok(value + 1)
+        })
+    }
+}
+
+fn undoes_tx(step: &'static str) -> impl Fn(Cx<App>, Tx, u32, u32) -> Doing<()> {
+    move |cx, mut tx, _, value| {
+        Box::pin(async move { writes(&cx, &mut tx, step, true, value).await })
+    }
+}
+
+fn refuses_tx(_: Cx<App>, _: Tx, _: u32) -> Doing<u32> {
+    Box::pin(async { Err(Failure::refused("no")) })
+}
+
+/// Three rounds with an effect, and one more that ends.
+fn rounds(step: &'static str) -> impl Fn(Cx<App>, Tx, u32, Option<u32>) -> Doing<Round<u32, u32>> {
+    move |cx, mut tx, value, round| {
+        Box::pin(async move {
+            let round = round.unwrap_or(0);
+            if round == 3 {
+                return Ok(Round::Done(value + 1));
+            }
+            let step = format!("{step}/{round}");
+            writes(&cx, &mut tx, &step, false, value).await?;
+            Ok(Round::More(round + 1))
+        })
+    }
+}
+
+fn cases() -> Vec<Case> {
+    let line = Begun::new("sql-line")
+        .step("a", does("a"))
+        .undo(undoes("a"))
+        .step_tx("b", does_tx("b"))
+        .undo_tx(undoes_tx("b"))
+        .repeat_tx("c", rounds("c"))
+        .step("d", does("d"))
+        .build();
+    let refused = Begun::new("sql-refused")
+        .step_tx("a", does_tx("a"))
+        .undo_tx(undoes_tx("a"))
+        .step("b", does("b"))
+        .undo_tx(undoes_tx("b"))
+        .step_tx("c", refuses_tx)
+        .build();
+    let only = Begun::new("sql-only")
+        .step_tx("a", does_tx("a"))
+        .undo_tx(undoes_tx("a"))
+        .step_tx("b", does_tx("b"))
+        .undo_tx(undoes_tx("b"))
+        .step_tx("c", refuses_tx)
+        .build();
+    let left = Begun::new("x")
+        .step_tx("x1", does_tx("l/x/x1"))
+        .step_tx("x2", does_tx("l/x/x2"))
+        .build();
+    let right = Begun::new("y").repeat_tx("y1", rounds("l/y/y1")).build();
+    let lanes = Begun::new("sql-lanes")
+        .all("l", (left, right))
+        .step_tx("sum", |cx, tx, (x, y): (u32, u32)| {
+            does_tx("sum")(cx, tx, x + y)
+        })
+        .build();
+    vec![
+        (line, 6, false),
+        (refused, 0, false),
+        (only, 0, true),
+        (lanes, 6, true),
+    ]
+}
+
+/// The definitions side by side, each in tables of its own.
+async fn play_all(play: impl AsyncFn(&Place, &Case) -> usize + Copy + Send + 'static, sql: bool) {
+    let all = deaths::cases().into_iter().chain(cases());
+    let local = tokio::task::LocalSet::new();
+    let mut plays = JoinSet::new();
+    for case in all.filter(|case| !sql || case.0.plan.name.starts_with("sql")) {
+        let play = async move {
+            let place = place(10).await;
+            let plays = play(&place, &case).await;
+            place.clean_up().await;
+            plays
+        };
+        plays.spawn_local_on(play, &local);
+    }
+    let count = local.run_until(async { plays.join_all().await }).await;
+    assert!(count.iter().all(|plays| *plays > 10), "{count:?}");
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn run_001_a_fault_at_every_moment_in_postgres() {
+    let play = async |place: &Place, case: &Case| {
+        deaths::one_fault(&place.store, || place.world(), case).await
+    };
+    play_all(play, false).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn run_001_two_faults_in_postgres() {
+    let play = async |place: &Place, case: &Case| {
+        deaths::two_faults(&place.store, || place.world(), case, 3).await
+    };
+    play_all(play, true).await;
+}
+
+// ---- One thing at a time.
+
+type Plain = Flow<Place, u32, u32, u32, node::Start>;
+type Workflow = crate::flow::Workflow<Arc<Place>, u32, u32>;
+type Start = Flow<Arc<Place>, u32, u32, u32, node::Start>;
+
+struct Running {
+    stop: oneshot::Sender<()>,
+    task: JoinHandle<Result<()>>,
+}
+
+fn run(store: &PgStore, place: &Arc<Place>, workflow: &Workflow) -> Running {
+    let (stop, stopped) = oneshot::channel();
+    let flows = Flows::new().with(workflow.clone());
+    let runner = Runner::new(&Client::new(store.clone()), place.clone(), flows);
+    let task = tokio::spawn(runner.run(async { _ = stopped.await }));
+    Running { stop, task }
+}
+
+/// Runs one execution to where it stands.
+async fn outcome(place: &Arc<Place>, workflow: &Workflow) -> Outcome<u32> {
+    let running = run(&place.store, place, workflow);
+    let client = Client::new(place.store.clone());
+    client.start(workflow, "e", &1).await.unwrap();
+    let waits = client.wait(workflow, "e");
+    let outcome = timeout(Duration::from_secs(20), waits).await;
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    outcome.expect("it takes too long").unwrap()
+}
+
+fn held(step: &str, reason: &str) -> Outcome<u32> {
+    Outcome::Held(vec![Held {
+        step: step.into(),
+        reason: reason.into(),
+    }])
+}
+
+const DONE: Outcome<u32> = Outcome::Ended(End::Completed(2));
+
+async fn ends(place: Arc<Place>) {
+    let Some(place) = Arc::into_inner(place) else {
+        panic!("a step still has it")
+    };
+    place.clean_up().await;
+}
+
+async fn note(tx: &mut Tx, place: &Place, step: &str) -> Result<(), Failure> {
+    let sql = format!("INSERT INTO {}_did (step) VALUES ($1)", place.prefix);
+    let note = sqlx::query(AssertSqlSafe(sql)).bind(step);
+    note.execute(&mut **tx)
+        .await
+        .map(drop)
+        .map_err(Failure::database)
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_002_tables_are_created_only_when_asked() {
+    let pool = pool(8).await;
+    let prefix = format!("t{}", Uuid::new_v4().simple());
+    let missing = PgStore::open(pool.clone(), &prefix).await;
+    assert_eq!(missing.err(), Some(StoreError::NotInitialized));
+    let bad = PgStore::create(pool.clone(), "a; DROP TABLE b").await;
+    assert!(matches!(bad, Err(StoreError::Prefix(_))));
+    let create = || PgStore::create(pool.clone(), &prefix);
+    let created = tokio::join!(create(), create(), create(), create());
+    created.0.unwrap();
+    created.1.unwrap();
+    created.2.unwrap();
+    created.3.unwrap();
+    PgStore::open(pool.clone(), &prefix).await.unwrap();
+    let next = format!("UPDATE {prefix}_format SET version = 2");
+    sqlx::query(AssertSqlSafe(next))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let later = PgStore::open(pool.clone(), &prefix).await;
+    assert_eq!(later.err(), Some(StoreError::Format { found: 2 }));
+
+    // In a schema, with quotes.
+    let schema = format!("\"S {prefix}\"");
+    let new = format!("CREATE SCHEMA {schema}");
+    sqlx::query(AssertSqlSafe(new))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let sql = PgStore::schema_sql(&format!("{schema}.app")).unwrap();
+    sqlx::raw_sql(AssertSqlSafe(sql))
+        .execute(&pool)
+        .await
+        .unwrap();
+    PgStore::open(pool.clone(), &format!("{schema}.app"))
+        .await
+        .unwrap();
+    let gone = format!(
+        "DROP SCHEMA {schema} CASCADE; DROP TABLE {prefix}_execution, {prefix}_record, \
+         {prefix}_plan, {prefix}_runner, {prefix}_format"
+    );
+    sqlx::raw_sql(AssertSqlSafe(gone))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_003_the_connection_of_an_accident_is_ended() {
+    static TRIES: AtomicU32 = AtomicU32::new(0);
+    static PANICS: AtomicU32 = AtomicU32::new(0);
+    static KEEPS: AtomicU32 = AtomicU32::new(0);
+    /// Leaves a setting on the connection, a lock and a long statement.
+    async fn slow(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        let left = "SELECT set_config('application_name', 'left behind', false)";
+        sqlx::query(left).execute(&mut *tx).await.unwrap();
+        let sql = format!("LOCK TABLE {}_did IN ACCESS EXCLUSIVE MODE", cx.prefix);
+        sqlx::query(AssertSqlSafe(sql))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        if TRIES.fetch_add(1, Ordering::SeqCst) == 0 {
+            sqlx::query("SELECT pg_sleep(60)")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        note(&mut tx, &cx, "slow").await?;
+        sqlx::query("SET LOCAL application_name = 'x'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("SELECT set_config('application_name', '', false)")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        Ok(value)
+    }
+    async fn panics(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        note(&mut tx, &cx, "panics").await?;
+        assert!(PANICS.fetch_add(1, Ordering::SeqCst) > 0, "the first time");
+        Ok(value)
+    }
+    /// The runner does not get the transaction back.
+    async fn keeps(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        note(&mut tx, &cx, "keeps").await?;
+        if KEEPS.fetch_add(1, Ordering::SeqCst) == 0 {
+            tokio::spawn(async move {
+                sleep(Duration::from_secs(2)).await;
+                drop(tx);
+            });
+        }
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(4).await);
+    let twice = Retry::attempts(2);
+    let workflow = Start::new("w")
+        .step_tx("slow", slow)
+        .timeout(Duration::from_secs(1))
+        .retry(twice)
+        .step_tx("panics", panics)
+        .retry(twice)
+        .step_tx("keeps", keeps)
+        .retry(twice)
+        .build();
+    let since = Instant::now();
+    assert_eq!(outcome(&place, &workflow).await, DONE);
+    assert!(
+        since.elapsed() < Duration::from_secs(8),
+        "{:?}",
+        since.elapsed()
+    );
+    let did: Vec<String> = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT step FROM {}_did ORDER BY step",
+        place.prefix
+    )))
+    .fetch_all(&place.pool)
+    .await
+    .unwrap();
+    assert_eq!(did, ["keeps", "panics", "slow"]);
+    let left: i64 = place
+        .ask("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'left behind'")
+        .await;
+    assert_eq!(left, 0);
+    // The pool has all of its connections again.
+    let mut all = Vec::new();
+    for _ in 0..4 {
+        all.push(
+            timeout(Duration::from_secs(5), place.pool.acquire())
+                .await
+                .unwrap()
+                .unwrap(),
+        );
+    }
+    drop(all);
+    place.pool.close().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_004_a_step_that_ends_its_transaction_itself() {
+    async fn commits(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        note(&mut tx, &cx, "commits").await?;
+        sqlx::query("COMMIT").execute(&mut *tx).await.unwrap();
+        Ok(value)
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w")
+        .step_tx("a", commits)
+        .retry(Retry::attempts(5))
+        .build();
+    let why = "it ended its transaction itself, and what it did may be there";
+    assert_eq!(outcome(&place, &workflow).await, held("a", why));
+    let did: i64 = place.ask("SELECT count(*) FROM {t}_did").await;
+    assert_eq!(did, 1, "it is not repeated");
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_005_what_a_step_may_do_with_its_transaction() {
+    use sqlx::Connection;
+    async fn step(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        // A part that is given up, and one that is not.
+        let mut part = tx.begin().await.map_err(Failure::database)?;
+        let sql = format!("INSERT INTO {}_did (step) VALUES ('given up')", cx.prefix);
+        sqlx::query(AssertSqlSafe(sql))
+            .execute(&mut *part)
+            .await
+            .unwrap();
+        part.rollback().await.map_err(Failure::database)?;
+        note(&mut tx, &cx, "kept").await?;
+        // The journal is found where it was, whatever the step looks at.
+        let sql = "SET LOCAL search_path TO nowhere; SET LOCAL timezone TO 'Asia/Seoul'; \
+             SET LOCAL datestyle TO 'German'; SELECT 1";
+        sqlx::raw_sql(sql).execute(&mut *tx).await.unwrap();
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").step_tx("a", step).build();
+    assert_eq!(outcome(&place, &workflow).await, DONE);
+    let did: String = place.ask("SELECT string_agg(step, ',') FROM {t}_did").await;
+    assert_eq!(did, "kept");
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_006_a_commit_that_the_database_refuses() {
+    static TRIES: AtomicU32 = AtomicU32::new(0);
+    async fn twice(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        note(&mut tx, &cx, "same").await?;
+        note(&mut tx, &cx, "same").await?;
+        Ok(value)
+    }
+    /// Does not look at the error.
+    async fn ignores(_: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        _ = sqlx::query("SELECT 1 / 0").execute(&mut *tx).await;
+        Ok(value)
+    }
+    async fn conflict(_: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        if TRIES.fetch_add(1, Ordering::SeqCst) < 2 {
+            let sql = "DO $$ BEGIN RAISE serialization_failure; END $$";
+            sqlx::raw_sql(sql)
+                .execute(&mut *tx)
+                .await
+                .map_err(Failure::database)?;
+        }
+        Ok(value + 1)
+    }
+    for (name, workflow, expected) in [
+        (
+            "unique",
+            Start::new("w").step_tx("a", twice).build(),
+            held("a", "its transaction was rolled back (23505)"),
+        ),
+        (
+            "ignores",
+            Start::new("w").step_tx("a", ignores).build(),
+            held("a", "its transaction was rolled back (25P02)"),
+        ),
+        (
+            "conflict",
+            Start::new("w")
+                .step_tx("a", conflict)
+                .retry(Retry::attempts(3))
+                .build(),
+            DONE,
+        ),
+    ] {
+        let place = Arc::new(place(4).await);
+        place
+            .run("ALTER TABLE {t}_did ADD UNIQUE (step) DEFERRABLE INITIALLY DEFERRED")
+            .await;
+        assert_eq!(outcome(&place, &workflow).await, expected, "{name}");
+        let did: i64 = place.ask("SELECT count(*) FROM {t}_did").await;
+        assert_eq!(did, 0, "{name}");
+        ends(place).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_007_a_lost_connection_is_nobodys_fault() {
+    static TRIES: AtomicU32 = AtomicU32::new(0);
+    /// The server ends the connection, once while the step looks and once
+    /// while it does not.
+    async fn step(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        note(&mut tx, &cx, "a").await?;
+        let looks = TRIES.fetch_add(1, Ordering::SeqCst);
+        if looks < 2 {
+            let me: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(Failure::database)?;
+            let end = sqlx::query("SELECT pg_terminate_backend($1)").bind(me);
+            end.execute(&cx.pool).await.unwrap();
+            sleep(Duration::from_millis(50)).await;
+        }
+        if looks == 0 {
+            note(&mut tx, &cx, "b").await?;
+        }
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").step_tx("a", step).build();
+    assert_eq!(outcome(&place, &workflow).await, DONE);
+    assert_eq!(TRIES.load(Ordering::SeqCst), 3);
+    let did: i64 = place.ask("SELECT count(*) FROM {t}_did").await;
+    assert_eq!(did, 1);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_008_a_request_in_the_last_moment_costs_no_attempt() {
+    static TRIES: AtomicU32 = AtomicU32::new(0);
+    /// Somebody writes to the journal between the step and its commit.
+    async fn step(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        TRIES.fetch_add(1, Ordering::SeqCst);
+        note(&mut tx, &cx, "a").await?;
+        // Another store: this runner has not heard of it yet.
+        let other = PgStore::open(cx.pool.clone(), &cx.prefix).await.unwrap();
+        let client = Client::new(other);
+        client.pause("e").await.unwrap();
+        client.resume("e").await.unwrap();
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").step_tx("a", step).build();
+    assert_eq!(outcome(&place, &workflow).await, DONE);
+    assert_eq!(TRIES.load(Ordering::SeqCst), 1);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_009_locks_do_not_outlive_a_silent_process() {
+    let place = place(6).await;
+    place.run("INSERT INTO {t}_did (step) VALUES ('row')").await;
+    // A step of a process that says nothing any more.
+    let limit = Duration::from_millis(500);
+    let (mut tx, lent) = lent::lend(&place.pool, limit).await.unwrap();
+    let sql = format!("UPDATE {}_did SET value = 1", place.prefix);
+    sqlx::query(AssertSqlSafe(sql))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let since = Instant::now();
+    place.run("UPDATE {t}_did SET value = 2").await;
+    let waited = since.elapsed();
+    assert!(waited > limit / 2 && waited < 4 * limit, "{waited:?}");
+    drop(tx);
+    drop(lent);
+
+    // A runner that took an execution and says nothing any more.
+    let workflow = Plain::new("w").build();
+    let slow = place.store.clone().timeout(limit);
+    Client::new(place.store.clone())
+        .start(&workflow, "e", &1)
+        .await
+        .unwrap();
+    let plans = [workflow.plan.clone()];
+    let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
+    let long = Duration::from_secs(30);
+    slow.register(first, "first", &plans).await.unwrap();
+    slow.register(second, "second", &plans).await.unwrap();
+    let held = slow.claim(first, long).await.unwrap();
+    assert!(held.is_some());
+    assert!(slow.claim(second, long).await.unwrap().is_none());
+    sleep(2 * limit).await;
+    assert!(slow.claim(second, long).await.unwrap().is_some());
+    drop(held);
+
+    // A commit that never comes holds the row for the time limit of the store:
+    // what is set when the commit runs is seen by a deferred trigger.
+    place
+        .run(
+            "CREATE TABLE {t}_seen (value text);
+            CREATE FUNCTION {t}_look() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+              INSERT INTO {t}_seen VALUES (current_setting('idle_in_transaction_session_timeout'));
+              RETURN NULL; END $$;
+            CREATE CONSTRAINT TRIGGER look AFTER INSERT ON {t}_did DEFERRABLE INITIALLY DEFERRED
+              FOR EACH ROW EXECUTE FUNCTION {t}_look()",
+        )
+        .await;
+    let place = Arc::new(place);
+    async fn step(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        note(&mut tx, &cx, "a").await?;
+        Ok(value + 1)
+    }
+    let workflow = Start::new("s").step_tx("a", step).build();
+    let client = Client::new(place.store.clone());
+    client.start(&workflow, "s", &1).await.unwrap();
+    let running = run(&place.store, &place, &workflow);
+    client.wait(&workflow, "s").await.unwrap();
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    let seen: String = place.ask("SELECT value FROM {t}_seen").await;
+    assert_eq!(seen, "10s");
+    place
+        .run("DROP TABLE {t}_seen; DROP FUNCTION {t}_look CASCADE")
+        .await;
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_010_a_small_pool_is_enough() {
+    async fn step(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        note(&mut tx, &cx, "a").await?;
+        sleep(Duration::from_millis(5)).await;
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(2).await);
+    let workflow = Start::new("w")
+        .step_tx("a", step)
+        .step_tx("b", step)
+        .build();
+    let client = Client::new(place.store.clone());
+    let running = run(&place.store, &place, &workflow);
+    let ids: Vec<_> = (0..40).map(|number| format!("e{number}")).collect();
+    for id in &ids {
+        client.start(&workflow, id, &0).await.unwrap();
+    }
+    for id in &ids {
+        let waits = client.wait(&workflow, id);
+        let outcome = timeout(Duration::from_secs(20), waits).await.unwrap();
+        assert_eq!(outcome, Ok(DONE));
+    }
+    let did: i64 = place.ask("SELECT count(*) FROM {t}_did").await;
+    assert_eq!(did, 80);
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_011_processes_hear_of_each_other() {
+    async fn listens(cx: Cx<Arc<Place>>, _: u32) -> Result<u32, Failure> {
+        cx.stop_requested().await;
+        Err(Failure::Interrupted)
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").step("a", listens).build();
+    let running = run(&place.store, &place, &workflow);
+    // It listens by now, and has looked for the first time.
+    sleep(Duration::from_secs(1)).await;
+    let other = PgStore::open(place.pool.clone(), &place.prefix)
+        .await
+        .unwrap();
+    let client = Client::new(other);
+    let since = Instant::now();
+    client.start(&workflow, "e", &1).await.unwrap();
+    let begun = async {
+        while place.ask::<String>("SELECT state FROM {t}_execution").await != "running" {
+            sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(Duration::from_secs(10), begun).await.unwrap();
+    client.cancel("e").await.unwrap();
+    client.wait(&workflow, "e").await.unwrap();
+    assert!(
+        since.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        since.elapsed()
+    );
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_011_a_runner_that_stops_hands_over() {
+    static TRIES: AtomicU32 = AtomicU32::new(0);
+    async fn listens(cx: Cx<Arc<Place>>, value: u32) -> Result<u32, Failure> {
+        if TRIES.fetch_add(1, Ordering::SeqCst) > 0 {
+            return Ok(value + 1);
+        }
+        cx.stop_requested().await;
+        Err(Failure::Interrupted)
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").step("a", listens).build();
+    let first = run(&place.store, &place, &workflow);
+    let client = Client::new(place.store.clone());
+    client.start(&workflow, "e", &1).await.unwrap();
+    let begun = async {
+        while TRIES.load(Ordering::SeqCst) == 0 {
+            sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(Duration::from_secs(10), begun).await.unwrap();
+    let other = PgStore::open(place.pool.clone(), &place.prefix)
+        .await
+        .unwrap();
+    let second = run(&other, &place, &workflow);
+    // It listens by now, and has looked for the first time.
+    sleep(Duration::from_secs(1)).await;
+    let since = Instant::now();
+    first.stop.send(()).unwrap();
+    first.task.await.unwrap().unwrap();
+    assert_eq!(client.wait(&workflow, "e").await, Ok(DONE));
+    assert!(
+        since.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        since.elapsed()
+    );
+    second.stop.send(()).unwrap();
+    second.task.await.unwrap().unwrap();
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_012_the_row_of_an_execution() {
+    async fn refuses(_: Cx<Arc<Place>>, _: u32) -> Result<u32, Failure> {
+        Err(Failure::unknown("who \0 knows"))
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").step("a", refuses).build();
+    let running = run(&place.store, &place, &workflow);
+    let mut kim = Caller::new("kim");
+    kim.tenant = Some("t1".into());
+    let client = Client::new(place.store.clone()).by(kim);
+    client.start(&workflow, "e", &1).await.unwrap();
+    client.wait(&workflow, "e").await.unwrap();
+    let row = "SELECT concat_ws(' ', workflow, state, step, tenant, caller->>'subject',
+        ended_at IS NULL, late, revision) FROM {t}_execution";
+    let row: String = place.ask(row).await;
+    assert_eq!(row, "w held a t1 kim t f 3");
+    client.cancel("e").await.unwrap();
+    let kinds = "SELECT string_agg(kind, ' ' ORDER BY seq) FROM {t}_record";
+    let kinds: String = place.ask(kinds).await;
+    assert_eq!(kinds, "started began unknown requested");
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    ends(place).await;
+}

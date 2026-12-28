@@ -4,6 +4,9 @@ use crate::{PUBLISHED, Result, api, rules, size};
 use std::process::Command;
 use std::time::Instant;
 
+/// Names the database for the tests that are ignored without one.
+const DATABASE: &str = "RANVIER_TEST_PG";
+
 /// One thing to run, and its output if it fails.
 struct Step {
     name: String,
@@ -124,6 +127,12 @@ pub(crate) fn gate() -> Result {
     // Cargo.lock names every byte this downloads; nothing below needs a network.
     run(vec![vec![cargo("gate", "fetch --locked", &[])]])?;
 
+    if std::env::var_os(DATABASE).is_none() {
+        return Err(format!(
+            "the gate needs a PostgreSQL to test with: {DATABASE}=postgres://user:password@host/database"
+        )
+        .into());
+    }
     let mut latest = quick();
     latest.push(cargo(
         "gate",
@@ -144,7 +153,12 @@ pub(crate) fn gate() -> Result {
         &[],
     )];
     other.extend(alone()?);
-    run(vec![latest, other])
+    let database = vec![cargo(
+        "database",
+        "test --locked -p ranvier --all-features --lib -- --ignored",
+        &[],
+    )];
+    run(vec![latest, other, database])
 }
 
 /// Compiles each published crate as its users do: by itself, without

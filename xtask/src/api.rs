@@ -9,11 +9,14 @@ use std::process::Command;
 /// The crates of others whose names may appear in the public API. A breaking
 /// release of one of them is a breaking release of Ranvier, so adding one here
 /// is a decision, not a fix.
-const BORROWED: [&str; 2] = [
+const BORROWED: [&str; 4] = [
     // Every value goes through the journal. `serde` itself is only its front.
     "serde_core",
     // A value that is not typed yet: the claims of a caller. 1.0 since 2017.
     "serde_json",
+    // The pool of the application, and the transaction of a step: `sqlx`.
+    "sqlx_core",
+    "sqlx_postgres",
 ];
 
 pub(crate) fn compare() -> Result {
@@ -112,8 +115,8 @@ mod tests {
 
     #[test]
     fn a_crate_of_others_is_found_in_a_signature() {
-        let api = "pub fn ranvier::Tx::raw(&mut self) -> &mut sqlx_postgres::PgConnection\n\
+        let api = "pub fn ranvier::Tx::raw(&mut self) -> &mut tokio_postgres::PgConnection\n\
                    pub fn ranvier::Flow::new(alloc::string::String) -> Self::Output";
-        assert_eq!(strangers(api), ["sqlx_postgres"].into());
+        assert_eq!(strangers(api), ["tokio_postgres"].into());
     }
 }

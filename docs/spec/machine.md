@@ -20,7 +20,7 @@ What an execution does next follows from its definition and its journal alone.
 | STP-004 | After a final refusal the step that is done instead has its turn, with attempts of its own; after that, what was done before is undone and the execution fails. |
 | STP-005 | A temporary refusal is tried again until the attempts are used up, and is a refusal then. |
 | STP-006 | A step that stops because it was asked to has used no attempt. If nobody asked, it was a temporary refusal. |
-| STP-007 | A lost runner uses no attempt. A step that lost three runners in a row waits for a person. |
+| STP-007 | A lost runner uses no attempt, and neither does a lost connection of a transaction. A step that was lost three times in a row waits for a person. |
 | STP-008 | A committed round of a repeated transaction gives the step all its attempts back. After it, a refusal waits for a person. |
 | STP-009 | With `hold_on_refusal` a final refusal waits for a person instead of undoing. If the person says that it did not happen, the execution undoes. |
 | STP-010 | All attempts of a step have the same idempotency key. Its undo, other steps and other executions have other keys. |
@@ -28,6 +28,7 @@ What an execution does next follows from its definition and its journal alone.
 | STP-012 | A person can say that a step happened only if nobody knows; that it did not happen only if no round of it was committed; and nothing about a step that does not wait. |
 | STP-013 | The result of a step is read back before it counts. One that cannot be written or read is an accident. |
 | STP-014 | A step knows the id, the input and the caller of its execution, the number of its attempt, and its idempotency key. |
+| STP-015 | The reason a step gives is cut after 4,096 bytes. |
 | POL-001 | The pause between attempts doubles up to the longest one. |
 
 ## Undoing, cancelling, pausing

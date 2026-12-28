@@ -9,7 +9,9 @@ use crate::machine::plan::{Plan, is_id};
 use crate::machine::record::{self, Cause, Record, Request, Started, Time};
 use crate::machine::view::Phase;
 use crate::step::Data;
-use crate::store::{Change, Head, Loaded, Positions, Store, StoreError, read};
+use crate::store::{
+    Appended, Call, Change, Changed, Head, Loaded, Positions, Store, StoreError, read,
+};
 use serde_json::Value;
 use std::fmt;
 use std::sync::Arc;
@@ -179,17 +181,21 @@ impl<S: Store> Client<S> {
                 step: None,
                 reason: None,
                 stands: false,
-                wake_at: Some(Time(i64::MIN)),
+                wake_at: Some(Time::AT_ONCE),
                 owner: None,
                 plan: new.started.plan.clone(),
                 positions: Positions::new(),
             },
             records: vec![Record::Started(new.started.clone())],
+            calls: Call::Runners,
             birth: Some(new.plan.clone()),
         };
         match self.store.append(None, &change).await? {
-            Ok(()) => Ok(()),
-            Err(_) => self.is_same(&new).await,
+            Appended::Written => Ok(()),
+            Appended::Changed(_) => self.is_same(&new).await,
+            Appended::RolledBack { .. } | Appended::Escaped => {
+                Err(StartError::Store(StoreError::Unavailable))
+            }
         }
     }
 
@@ -292,8 +298,11 @@ impl<S: Store> Client<S> {
             let changed = async {
                 loop {
                     match changes.recv().await {
-                        Ok(changed)
-                            if *changed.id != *id || changed.revision <= loaded.revision => {}
+                        Ok(Changed::One {
+                            id: other,
+                            revision,
+                            ..
+                        }) if *other != *id || revision <= loaded.revision => {}
                         Ok(_) | Err(RecvError::Lagged(_)) => return,
                         Err(RecvError::Closed) => std::future::pending().await,
                     }
@@ -304,7 +313,7 @@ impl<S: Store> Client<S> {
     }
 
     async fn standing<O>(&self, loaded: &Loaded) -> Result<Outcome<O>, StoreError> {
-        let folded = read(&self.store, loaded).await?;
+        let folded = read(&self.store, None, loaded).await?;
         let waits = folded.state.view(&folded.plan).waits;
         let mut held: Vec<_> = waits
             .into_iter()
@@ -383,13 +392,18 @@ impl<S: Store> Client<S> {
             write: Uuid::new_v4(),
             records: vec![record],
             head: Head {
-                wake_at: Some(Time(i64::MIN)),
+                wake_at: Some(Time::AT_ONCE),
                 stands: false,
                 ..loaded.head
             },
+            calls: Call::Runners,
             birth: None,
         };
-        Ok(self.store.append(None, &change).await?.is_ok())
+        match self.store.append(None, &change).await? {
+            Appended::Written => Ok(true),
+            Appended::Changed(_) => Ok(false),
+            Appended::RolledBack { .. } | Appended::Escaped => Err(StoreError::Unavailable),
+        }
     }
 
     // Not public before the operations for people are.
@@ -403,7 +417,7 @@ impl<S: Store> Client<S> {
         reason: &str,
     ) -> Result<bool, StoreError> {
         let loaded = self.find(id).await?;
-        let folded = read(&self.store, &loaded).await?;
+        let folded = read(&self.store, None, &loaded).await?;
         let Ok((undo, decision)) = folded.state.settle(&folded.plan, step, said) else {
             return Ok(false);
         };
