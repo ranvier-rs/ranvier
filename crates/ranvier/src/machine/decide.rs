@@ -126,7 +126,7 @@ impl State {
             at: time.after(delay),
         });
         let interrupted = |step, cancel: bool| {
-            let cancel = cancel.then(|| Record::Requested {
+            let cancel = (cancel && self.cancel.is_none()).then(|| Record::Requested {
                 what: Request::Cancel,
                 by: Actor::library("stream"),
             });
@@ -165,7 +165,8 @@ impl State {
                 let then = self.after_refusal(plan, at, cause, false);
                 vec![Record::Refused { step, reason, then }]
             }
-            Answered::Stopped => interrupted(step, plan.streams()),
+            // What a stream has handed out cannot be handed out again.
+            Answered::Stopped => interrupted(step, kind == Kind::Stream),
             Answered::Interrupted if kind == Kind::Stream => interrupted(step, true),
             Answered::Interrupted if self.paused || lane.stops(self.halts(plan, &at.path)) => {
                 interrupted(step, false)

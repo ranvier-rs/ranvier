@@ -3,12 +3,17 @@
 use crate::caller::{Actor, Caller};
 use crate::flow::Workflow;
 use crate::json::Json;
-#[cfg(test)]
-use crate::machine::decide::Said;
 use crate::machine::plan::{Plan, is_id};
 use crate::machine::record::{self, Cause, Record, Request, Started, Time};
 use crate::machine::view::Phase;
+use crate::operate::ActError;
+#[cfg(test)]
+use crate::operate::Acted;
+#[cfg(test)]
+use crate::operate::{Action, Decision};
 use crate::step::Data;
+#[cfg(feature = "postgres")]
+use crate::store::PgStore;
 use crate::store::{
     Appended, Call, Change, Changed, Head, Loaded, Positions, Store, StoreError, read,
 };
@@ -41,6 +46,10 @@ pub enum StartError {
     BadInput,
     /// The input is larger than the store takes.
     TooLarge,
+    /// There is this execution already. Only
+    /// [`Local::open`](crate::Local::open) says this: nobody can take part in a
+    /// stream later.
+    AlreadyStarted,
     /// There is an execution with this id and another input.
     InputDiffers,
     /// The id is used for something else.
@@ -58,6 +67,7 @@ impl fmt::Display for StartError {
             Self::BadId => "an id has 1 to 255 bytes without `/`, spaces and control characters, and does not start with `~`",
             Self::BadInput => "the input cannot be written as JSON",
             Self::TooLarge => "the input is too large",
+            Self::AlreadyStarted => "the stream was opened before",
             Self::InputDiffers => "there is an execution with this id and another input",
             Self::IdTaken => "the id is used for something else",
             Self::NotRunning => "the runner does not run",
@@ -127,10 +137,35 @@ pub struct Held {
 }
 
 /// A start that is ready to be written.
+#[derive(Clone)]
 pub(crate) struct Prepared {
     pub(crate) id: String,
     pub(crate) started: Started,
     pub(crate) plan: Arc<Plan>,
+}
+
+impl Prepared {
+    /// The first write, which leaves the execution to any runner.
+    fn change(&self) -> Change {
+        Change {
+            id: self.id.clone(),
+            expect: 0,
+            write: Uuid::new_v4(),
+            head: Head {
+                phase: Phase::Ready,
+                step: None,
+                reason: None,
+                stands: false,
+                wake_at: Some(Time::AT_ONCE),
+                owner: None,
+                plan: self.started.plan.clone(),
+                positions: Positions::new(),
+            },
+            records: vec![Record::Started(self.started.clone())],
+            calls: Call::Runners,
+            birth: Some(self.plan.clone()),
+        }
+    }
 }
 
 /// How often whoever waits looks again, in case it missed a change.
@@ -166,31 +201,13 @@ impl<S: Store> Client<S> {
         id: &str,
         input: &I,
     ) -> Result<(), StartError> {
-        let new = self.prepare(workflow, id, input)?;
+        let new = self.prepare(&workflow.plan, id, input)?;
         self.write_start(new).await
     }
 
     /// Writes a start for any runner, unless it is there already.
     pub(crate) async fn write_start(&self, new: Prepared) -> Result<(), StartError> {
-        let change = Change {
-            id: new.id.clone(),
-            expect: 0,
-            write: Uuid::new_v4(),
-            head: Head {
-                phase: Phase::Ready,
-                step: None,
-                reason: None,
-                stands: false,
-                wake_at: Some(Time::AT_ONCE),
-                owner: None,
-                plan: new.started.plan.clone(),
-                positions: Positions::new(),
-            },
-            records: vec![Record::Started(new.started.clone())],
-            calls: Call::Runners,
-            birth: Some(new.plan.clone()),
-        };
-        match self.store.append(None, &change).await? {
+        match self.store.append(None, &new.change()).await? {
             Appended::Written => Ok(()),
             Appended::Changed(_) => self.is_same(&new).await,
             Appended::RolledBack { .. } | Appended::Escaped => {
@@ -199,9 +216,9 @@ impl<S: Store> Client<S> {
         }
     }
 
-    pub(crate) fn prepare<A, I: Data, O>(
+    pub(crate) fn prepare<I: Data>(
         &self,
-        workflow: &Workflow<A, I, O>,
+        plan: &Arc<Plan>,
         id: &str,
         input: &I,
     ) -> Result<Prepared, StartError> {
@@ -216,7 +233,7 @@ impl<S: Store> Client<S> {
             return Err(StartError::BadInput);
         }
         let started = Started {
-            plan: workflow.plan.fingerprint(),
+            plan: plan.fingerprint(),
             input,
             key: Uuid::new_v4().simple().to_string(),
             caller: self.caller.clone(),
@@ -227,13 +244,17 @@ impl<S: Store> Client<S> {
         Ok(Prepared {
             id: id.to_owned(),
             started,
-            plan: workflow.plan.clone(),
+            plan: plan.clone(),
         })
     }
 
     /// Whether the execution that is there is the one that was to be started.
-    async fn is_same(&self, new: &Prepared) -> Result<(), StartError> {
-        let Some(found) = self.store.load(None, &new.id).await? else {
+    pub(crate) async fn is_same(&self, new: &Prepared) -> Result<(), StartError> {
+        self.compare(new, self.store.load(None, &new.id).await?)
+    }
+
+    fn compare(&self, new: &Prepared, found: Option<Loaded>) -> Result<(), StartError> {
+        let Some(found) = found else {
             // Deleted between the two: the caller may try again.
             return Err(StartError::Store(StoreError::Unavailable));
         };
@@ -256,7 +277,7 @@ impl<S: Store> Client<S> {
         }
     }
 
-    async fn find(&self, id: &str) -> Result<Loaded, StoreError> {
+    pub(crate) async fn find(&self, id: &str) -> Result<Loaded, StoreError> {
         let found = self.store.load(None, id).await?;
         let visible = |loaded: &Loaded| match loaded.records.first() {
             Some(Record::Started(started)) => {
@@ -278,10 +299,18 @@ impl<S: Store> Client<S> {
         workflow: &Workflow<A, I, O>,
         id: &str,
     ) -> Result<Outcome<O>, StoreError> {
+        self.wait_for(&workflow.plan.name, id).await
+    }
+
+    pub(crate) async fn wait_for<O: Data>(
+        &self,
+        workflow: &str,
+        id: &str,
+    ) -> Result<Outcome<O>, StoreError> {
         let mut changes = self.store.changes();
         loop {
             let loaded = self.find(id).await?;
-            if loaded.workflow != workflow.plan.name {
+            if loaded.workflow != workflow {
                 return Err(StoreError::NotFound);
             }
             if let Some(Record::Ended(end)) = loaded
@@ -345,7 +374,7 @@ impl<S: Store> Client<S> {
     /// # Errors
     ///
     /// If the store cannot be reached or there is no such execution.
-    pub async fn cancel(&self, id: &str) -> Result<(), StoreError> {
+    pub async fn cancel(&self, id: &str) -> Result<(), ActError> {
         self.request(id, Request::Cancel).await
     }
 
@@ -353,8 +382,9 @@ impl<S: Store> Client<S> {
     ///
     /// # Errors
     ///
-    /// If the store cannot be reached or there is no such execution.
-    pub async fn pause(&self, id: &str) -> Result<(), StoreError> {
+    /// If the store cannot be reached, there is no such execution, or it is a
+    /// stream, whose consumer waits.
+    pub async fn pause(&self, id: &str) -> Result<(), ActError> {
         self.request(id, Request::Pause).await
     }
 
@@ -363,15 +393,22 @@ impl<S: Store> Client<S> {
     /// # Errors
     ///
     /// If the store cannot be reached or there is no such execution.
-    pub async fn resume(&self, id: &str) -> Result<(), StoreError> {
+    pub async fn resume(&self, id: &str) -> Result<(), ActError> {
         self.request(id, Request::Resume).await
     }
 
-    async fn request(&self, id: &str, what: Request) -> Result<(), StoreError> {
+    async fn request(&self, id: &str, what: Request) -> Result<(), ActError> {
         loop {
             let loaded = self.find(id).await?;
             if loaded.head.phase.has_ended() {
                 return Ok(());
+            }
+            if what == Request::Pause {
+                let plan = self.store.plan(None, &loaded.head.plan).await?;
+                if plan.is_some_and(|plan| plan.streams()) {
+                    let why = "a stream cannot be paused: its consumer waits";
+                    return Err(ActError::NotApplicable(why.to_owned()));
+                }
             }
             let record = Record::Requested {
                 what,
@@ -406,30 +443,67 @@ impl<S: Store> Client<S> {
         }
     }
 
-    // Not public before the operations for people are.
+    /// Decides what a person decided about a step that waits, and another one
+    /// approved. False if the step does not wait, or somebody was faster.
     #[cfg(test)]
-    /// Writes what a person decided about a step that waits.
     pub(crate) async fn settle(
         &self,
         id: &str,
         step: &str,
-        said: Said,
-        reason: &str,
+        decision: Decision,
     ) -> Result<bool, StoreError> {
-        let loaded = self.find(id).await?;
-        let folded = read(&self.store, None, &loaded).await?;
-        let Ok((undo, decision)) = folded.state.settle(&folded.plan, step, said) else {
-            return Ok(false);
-        };
-        let record = Record::Settled {
-            step: step.to_owned(),
-            undo,
-            decision,
-            by: self.caller.actor(),
-            reason: reason.to_owned(),
-            approved_by: None,
-        };
-        self.write(loaded, record).await
+        let step = step.to_owned();
+        let revision = self.find(id).await?.revision;
+        let action = Action::Settle { step, decision };
+        let mut acted = self.act(id, revision, action, "I looked").await;
+        if let Ok(Acted::Proposed { revision }) = acted {
+            let other = self.by(Caller::new("lee"));
+            acted = other.act(id, revision, Action::Approve, "").await;
+        }
+        match acted {
+            Ok(_) => Ok(true),
+            Err(ActError::Store(error)) => Err(error),
+            Err(_) => Ok(false),
+        }
+    }
+}
+
+#[cfg(feature = "postgres")]
+impl Client<PgStore> {
+    /// Starts an execution as a part of a transaction of the application: both
+    /// are there after the commit, or neither. A step with a
+    /// [`Tx`](crate::Tx) can start others the same way. Starting it again does
+    /// nothing, as with [`start`](Self::start).
+    ///
+    /// A runner finds it within five seconds. After the commit,
+    /// [`wake`](Self::wake) tells it at once.
+    ///
+    /// # Errors
+    ///
+    /// See [`StartError`]. After [`StartError::Store`] the transaction may be
+    /// of no use any more.
+    pub async fn start_in<A, I: Data, O: Data>(
+        &self,
+        tx: &mut sqlx::PgConnection,
+        workflow: &Workflow<A, I, O>,
+        id: &str,
+        input: &I,
+    ) -> Result<(), StartError> {
+        let new = self.prepare(&workflow.plan, id, input)?;
+        if self.store.append_in(tx, &new.change()).await? {
+            return Ok(());
+        }
+        self.compare(&new, self.store.load_in(tx, id).await?)
+    }
+
+    /// Tells the runners of an execution that [`start_in`](Self::start_in) has
+    /// started, once its transaction is committed. If this is left out or gets
+    /// lost, they find it a few seconds later.
+    ///
+    /// PostgreSQL would commit transactions that call others one after the
+    /// other: that is why this is not a part of `start_in`.
+    pub async fn wake(&self, id: &str) {
+        self.store.tell(id, 1, Call::Runners).await;
     }
 }
 

@@ -880,7 +880,7 @@ fn start(plan: &Plan) -> Stand {
 }
 
 fn follow(plan: &Plan, from: &Stand, step: &Move) -> Stand {
-    let loses_consumer = matches!(step.label, "consumer lost" | "lost" | "shutdown");
+    let loses_consumer = matches!(step.label, "consumer lost" | "lost");
     Stand {
         state: from.state.after(plan, step),
         gone: from.gone || plan.streams() && loses_consumer,

@@ -117,9 +117,17 @@ async fn run<A>(
     limit_of_values: usize,
 ) -> Given {
     let accident = |cause, why: &str| Given::Answer(Answered::Accident(cause, why.to_owned()));
+    let outflow = cx.of_attempt().outflow.clone();
     let step = caught(async move { ready(cx, work).await });
-    match tokio::time::timeout(limit, step).await {
-        Err(_) => accident(Cause::Timeout, "it ran out of time"),
+    let done = match outflow {
+        Some(outflow) => outflow.within(step).await,
+        None => tokio::time::timeout(limit, step)
+            .await
+            .map_err(|_| Cause::Timeout),
+    };
+    match done {
+        Err(Cause::Idle) => accident(Cause::Idle, "its next item took too long"),
+        Err(cause) => accident(cause, "it ran out of time"),
         Ok(None) => accident(Cause::Fault, "it panicked"),
         Ok(Some(Given::Answer(Answered::Ok(value)) | Given::More(value)))
             if value.text().len() > limit_of_values =>

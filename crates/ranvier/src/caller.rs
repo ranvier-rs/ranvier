@@ -48,6 +48,16 @@ impl Caller {
         self.via.as_deref()
     }
 
+    /// Whether this caller can approve what somebody else proposed. The same
+    /// person cannot, whatever credential they come with, and neither can
+    /// whoever acts for the other one.
+    pub(crate) fn may_approve(&self, proposer: &Actor) -> bool {
+        !self.agent
+            && self.subject != proposer.subject
+            && proposer.via.as_ref() != Some(&self.subject)
+            && self.via.as_ref() != Some(&proposer.subject)
+    }
+
     /// The caller as it is written next to what they did.
     pub fn actor(&self) -> Actor {
         Actor {
@@ -97,5 +107,18 @@ mod tests {
             r#"{"subject":"kim","via":"desk","agent":true}"#
         });
         assert_eq!(Caller::new("kim").via(), None);
+    }
+
+    #[test]
+    fn ops_003_who_approves() {
+        let caller = |text: &str| serde_json::from_str::<Caller>(text).unwrap();
+        let kim = caller(r#"{"subject":"kim"}"#);
+        let kim_at_the_desk = caller(r#"{"subject":"kim","via":"desk"}"#);
+        let lee_for_kim = caller(r#"{"subject":"lee","via":"kim"}"#);
+        let lee = caller(r#"{"subject":"lee"}"#);
+        assert!(lee.may_approve(&kim.actor()) && kim_at_the_desk.may_approve(&lee.actor()));
+        assert!(!kim_at_the_desk.may_approve(&kim.actor()));
+        assert!(!lee_for_kim.may_approve(&kim.actor()));
+        assert!(!kim.may_approve(&lee_for_kim.actor()));
     }
 }

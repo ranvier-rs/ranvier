@@ -19,8 +19,9 @@ use lent::{Hold, Lent};
 use names::Names;
 use serde::de::{DeserializeOwned, IntoDeserializer, value::Error as Unknown};
 use serde::{Deserialize, Serialize};
-use sqlx::postgres::{PgListener, PgPoolOptions, PgRow};
-use sqlx::{AssertSqlSafe, PgPool, Row, SqlSafeStr, SqlStr};
+use sqlx::postgres::{PgArguments, PgListener, PgPoolOptions, PgRow};
+use sqlx::query::Query;
+use sqlx::{AssertSqlSafe, PgConnection, PgPool, Postgres, Row, SqlSafeStr, SqlStr};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -351,7 +352,7 @@ impl PgStore {
     }
 
     /// Writes definitions down, unless they are there.
-    async fn offer(&self, plans: &[Arc<Plan>]) -> Result<()> {
+    async fn offer(&self, pool: &PgPool, plans: &[Arc<Plan>]) -> Result<()> {
         let new: Vec<_> = plans
             .iter()
             .map(|plan| (plan.fingerprint(), plan))
@@ -372,7 +373,7 @@ impl PgStore {
             .bind(of(|plan| Some(plan.name.clone())))
             .bind(of(|plan| plan.version.clone()))
             .bind(texts.map_err(Error::from)?)
-            .execute(&self.pool);
+            .execute(pool);
         in_time(self.limit, offer).await?;
         for (fingerprint, plan) in new {
             self.remember(fingerprint, plan.clone());
@@ -380,7 +381,57 @@ impl PgStore {
         Ok(())
     }
 
+    /// The first write of an execution, in a transaction of the application.
+    /// False if there is one with this id.
+    pub(crate) async fn append_in(&self, tx: &mut PgConnection, change: &Change) -> Result<bool> {
+        if let Some(plan) = &change.birth {
+            // Not with the pool of the application: whoever holds its last
+            // connection may be waiting for this.
+            let own = &self.shared.own;
+            self.offer(own, std::slice::from_ref(plan)).await?;
+        }
+        let write = self.query(change, None).map_err(StoreError::from)?;
+        let written = in_time(self.limit, write.fetch_optional(tx)).await?;
+        Ok(written.is_some())
+    }
+
+    pub(crate) async fn load_in(&self, tx: &mut PgConnection, id: &str) -> Result<Option<Loaded>> {
+        let load = sqlx::query(self.shared.sql.load.clone()).bind(id);
+        let row = in_time(self.limit, load.fetch_optional(tx)).await?;
+        Ok(row.map(|row| loaded(id, &row)).transpose()?)
+    }
+
     async fn write(&self, hold: Option<Hold>, change: &Change) -> Result<Appended<Hold>, Error> {
+        let query = self.query(change, hold.as_ref().and_then(|hold| hold.began))?;
+        let Some(mut hold) = hold else {
+            let written = query.fetch_optional(&self.pool).await?;
+            return Ok(if written.is_some() {
+                Appended::Written
+            } else {
+                Appended::Changed(None)
+            });
+        };
+        if query.fetch_optional(&mut *hold.tx).await?.is_some() {
+            hold.tx.commit().await?;
+            return Ok(Appended::Written);
+        }
+        if let Some(began) = hold.began {
+            let same = "SELECT (extract(epoch FROM pg_catalog.now()) * 1000000)::int8 = $1";
+            let same = sqlx::query_scalar(same).bind(began);
+            if !same.fetch_one(&mut *hold.tx).await? {
+                return Ok(Appended::Escaped);
+            }
+        }
+        Ok(Appended::Changed(Some(hold)))
+    }
+
+    /// The statement of a write. `began` is when the transaction it is to be a
+    /// part of has begun, if a step had it.
+    fn query(
+        &self,
+        change: &Change,
+        began: Option<i64>,
+    ) -> Result<Query<'static, Postgres, PgArguments>, Error> {
         let (mut kinds, mut bodies) = (Vec::new(), Vec::new());
         for record in &change.records {
             let row = record.row()?;
@@ -408,8 +459,7 @@ impl PgStore {
             .bind(head.owner)
             .bind(&head.plan);
         let positions = serde_json::to_string(&head.positions)?;
-        let began = hold.as_ref().and_then(|hold| hold.began);
-        let query = match (birth, change.records.first()) {
+        Ok(match (birth, change.records.first()) {
             (Some(plan), Some(Record::Started(started))) => query
                 .bind(&plan.name)
                 .bind(positions)
@@ -426,45 +476,35 @@ impl PgStore {
                     .bind(began)
                     .bind(self.limit.as_millis().max(1).to_string())
             }
-        };
-        let Some(mut hold) = hold else {
-            let written = query.fetch_optional(&self.pool).await?;
-            return Ok(if written.is_some() {
-                Appended::Written
-            } else {
-                Appended::Changed(None)
-            });
-        };
-        if query.fetch_optional(&mut *hold.tx).await?.is_some() {
-            hold.tx.commit().await?;
-            return Ok(Appended::Written);
-        }
-        if let Some(began) = hold.began {
-            let same = "SELECT (extract(epoch FROM pg_catalog.now()) * 1000000)::int8 = $1";
-            let same = sqlx::query_scalar(same).bind(began);
-            if !same.fetch_one(&mut *hold.tx).await? {
-                return Ok(Appended::Escaped);
-            }
-        }
-        Ok(Appended::Changed(Some(hold)))
+        })
     }
 
     /// Tells other processes of a write. Not in the transaction of the write:
     /// PostgreSQL commits the transactions with a `NOTIFY` one after the other,
     /// each with its wait for the disk.
-    async fn call(&self, change: &Change) {
-        let word = match change.calls {
+    async fn call(&self, id: &str, revision: u64, calls: Call) {
+        let word = match calls {
             Call::Nobody => return,
             Call::Waiters => "waiters",
             Call::Runners => "runners",
         };
         let call = sqlx::query("SELECT pg_catalog.pg_notify($1, $2)")
             .bind(&self.shared.channel)
-            .bind(format!("{} {word} {}", change.expect + 1, change.id))
+            .bind(format!("{revision} {word} {id}"))
             .execute(&self.pool);
         if let Err(error) = in_time(self.limit.min(LONGEST_CALL), call).await {
             tracing::debug!(?error, "other processes were not told of a write");
         }
+    }
+
+    /// Tells everybody of a write, here and elsewhere.
+    pub(crate) async fn tell(&self, id: &str, revision: u64, calls: Call) {
+        self.call(id, revision, calls).await;
+        _ = self.shared.changes.send(Changed::One {
+            id: id.into(),
+            revision,
+            calls,
+        });
     }
 
     async fn look(&self, hold: Option<&mut Hold>, id: &str) -> Result<Option<Loaded>, Error> {
@@ -565,16 +605,11 @@ impl Backend for PgStore {
 
     async fn append(&self, hold: Option<Hold>, change: &Change) -> Result<Appended<Hold>> {
         if let Some(plan) = &change.birth {
-            self.offer(std::slice::from_ref(plan)).await?;
+            self.offer(&self.pool, std::slice::from_ref(plan)).await?;
         }
         match in_time(self.limit, self.write(hold, change)).await {
             Ok(Appended::Written) => {
-                self.call(change).await;
-                _ = self.shared.changes.send(Changed::One {
-                    id: change.id.as_str().into(),
-                    revision: change.expect + 1,
-                    calls: change.calls,
-                });
+                self.tell(&change.id, change.expect + 1, change.calls).await;
                 Ok(Appended::Written)
             }
             Ok(appended) => Ok(appended),
@@ -637,7 +672,7 @@ impl Backend for PgStore {
     }
 
     async fn register(&self, runner: Uuid, name: &str, plans: &[Arc<Plan>]) -> Result<()> {
-        self.offer(plans).await?;
+        self.offer(&self.pool, plans).await?;
         let sql = &self.shared.sql;
         let fingerprints: Vec<_> = plans.iter().map(|plan| plan.fingerprint()).collect();
         let register = async {

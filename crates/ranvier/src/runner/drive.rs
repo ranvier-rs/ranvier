@@ -2,22 +2,25 @@
 
 use super::attempt::{Key, Said, Word, attempt};
 use super::{BEAT, READ_AGAIN, Read, Shared};
+use crate::caller::Actor;
 use crate::client::Prepared;
 use crate::flow::{Code, Ready};
+use crate::json::Json;
 use crate::machine::decide::Answered;
 use crate::machine::next::{Answer, next};
 use crate::machine::plan::{Kind, Node, Plan, Step, UndoKind};
-use crate::machine::record::{Cause, Record, Started, Then, Time};
+use crate::machine::record::{Cause, Record, Request, Started, Then, Time};
 use crate::machine::state::{At, Done, Folded, Lane, State};
 use crate::machine::view::{Due, Phase};
 use crate::step::{Attempt, Cx, Stop};
 use crate::store::{
     Appended, Call, Change, Head, Loaded, Position, Positions, Result, Store, read,
 };
+use crate::stream::{Mark, Outflow, Outlet};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{Id, JoinError, JoinSet};
 use uuid::Uuid;
 
@@ -42,6 +45,14 @@ pub(super) struct Drive<S: Store, A> {
     /// Answers that are not written yet. They are kept as they are and not as
     /// records: what they mean depends on what others write meanwhile.
     answers: Vec<Said<S>>,
+    /// The consumer of a stream, who is in this process or nowhere.
+    outlet: Option<Outlet>,
+    /// How far the stream says it has come. Not written yet.
+    marks: Vec<Mark>,
+    marked: mpsc::UnboundedReceiver<Mark>,
+    marker: mpsc::UnboundedSender<Mark>,
+    /// Whether what follows from the end of the process is decided.
+    knows_the_end: bool,
     /// Writes in a row that the store did not take.
     failures: u32,
 }
@@ -52,11 +63,13 @@ struct Open {
     /// Nothing if it never began.
     task: Option<Id>,
     needs_sql: bool,
+    /// Hands out items.
+    streams: bool,
 }
 
 enum TakesOver<S: Store> {
     /// An execution that is not in the store yet, and whom to tell.
-    New(Arc<Plan>, oneshot::Sender<Result<bool>>),
+    New(Arc<Plan>, oneshot::Sender<bool>),
     /// One that belonged to nobody, or to a runner without a sign of life.
     Claimed(Option<S::Hold>, Option<Uuid>),
 }
@@ -66,6 +79,8 @@ struct Launch<A> {
     key: Key,
     ready: Ready<A>,
     limit: Duration,
+    idle: Option<Duration>,
+    streams: bool,
     /// Empty until the record is there that has it.
     idempotency_key: String,
     needs_sql: bool,
@@ -79,6 +94,8 @@ struct Decided<A> {
     head: Head,
     /// The answers that are in it, by their place in the list.
     answers: Vec<usize>,
+    /// How many of the marks are in it.
+    marks: usize,
     /// The drive is over with this write.
     leaves: bool,
 }
@@ -88,9 +105,11 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         shared: &Arc<Shared<S, A>>,
         new: Prepared,
         heard: watch::Receiver<u64>,
-        tell: oneshot::Sender<Result<bool>>,
+        tell: oneshot::Sender<bool>,
+        outlet: Option<Outlet>,
     ) -> Option<Self> {
         let (plan, code) = shared.flow(&new.started.plan)?;
+        let (marker, marked) = mpsc::unbounded_channel();
         Some(Self {
             id: new.id,
             revision: 0,
@@ -105,6 +124,11 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             attempts: JoinSet::new(),
             open: HashMap::new(),
             answers: Vec::new(),
+            outlet,
+            marks: Vec::new(),
+            marked,
+            marker,
+            knows_the_end: false,
             failures: 0,
             shared: shared.clone(),
         })
@@ -117,6 +141,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         hold: Option<S::Hold>,
         heard: watch::Receiver<u64>,
     ) -> Self {
+        let (marker, marked) = mpsc::unbounded_channel();
         Self {
             shared: shared.clone(),
             id: loaded.id,
@@ -132,6 +157,11 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             attempts: JoinSet::new(),
             open: HashMap::new(),
             answers: Vec::new(),
+            outlet: None,
+            marks: Vec::new(),
+            marked,
+            marker,
+            knows_the_end: false,
             failures: 0,
         }
     }
@@ -145,9 +175,11 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     pub(super) async fn run(mut self) -> Option<Time> {
         loop {
             self.forget_what_is_undone();
+            self.forget_late_marks();
             let decided = self.decide();
-            // The position of a repeated step changes without a record.
+            // A position changes without a record.
             let is_written = decided.records.is_empty()
+                && decided.marks == 0
                 && decided.answers.is_empty()
                 && self.takes_over.is_none()
                 && !decided.leaves;
@@ -155,7 +187,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 let (leaves, wake_at) = (decided.leaves, decided.head.wake_at);
                 match self.write(decided).await {
                     Written::Yes if leaves => return wake_at,
-                    Written::Yes | Written::Changed => {}
+                    Written::Yes => {}
+                    Written::Changed => continue,
                     Written::Never => return None,
                 }
                 if !self.answers.is_empty() {
@@ -191,9 +224,25 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         let mut positions = self.positions.clone();
         let mut launches = Vec::new();
         let mut unread = None;
+        for mark in &self.marks {
+            put(
+                &mut positions,
+                &self.stream_key(mark.attempt),
+                &mark.position,
+            );
+        }
         let answers = self.for_one_write();
         for Said { key, word, .. } in answers.iter().map(|&index| &self.answers[index]) {
             let at = is_open(&state, plan, key);
+            // Who has gone first is the cause of the end.
+            if at.is_some()
+                && self.streams(key)
+                && !self.has_consumer()
+                && !matches!(word, Word::Answer(Answered::Ok(_)))
+                && state.cancel.is_none()
+            {
+                write(&mut state, &mut records, consumer_left());
+            }
             let written = match (word, at) {
                 (Word::Answer(answered), Some(at)) => {
                     self.records_of(&state, &at, key, answered.clone(), now)
@@ -203,15 +252,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                     state.late(plan, &key.step, key.undo, key.attempt, answered, now)
                 }
                 (Word::More(value), Some(at)) => {
-                    let count = positions
-                        .get(&key.step)
-                        .map_or(0, |position| position.count);
-                    let position = Position {
-                        value: value.clone(),
-                        attempt: key.attempt,
-                        count: count + 1,
-                    };
-                    positions.insert(key.step.clone(), position);
+                    put(&mut positions, key, value);
                     state
                         .progress(plan, &key.step)
                         .expect("the step is under way");
@@ -237,6 +278,9 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             for record in self.forgotten(&state, now) {
                 write(&mut state, &mut records, record);
             }
+        }
+        if self.is_mine() && self.lacks_a_consumer(&state) {
+            write(&mut state, &mut records, consumer_left());
         }
         while self.is_mine() {
             let mut goes_on = false;
@@ -273,6 +317,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 }
                 goes_on = true;
             }
+            if self.lacks_a_consumer(&state) {
+                write(&mut state, &mut records, consumer_left());
+                goes_on = true;
+            }
             if !goes_on {
                 break;
             }
@@ -288,8 +336,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             let mut answers = answers.iter().map(|&index| &self.answers[index].key);
             answers.any(|other| other == key)
         };
-        let leaves = launches.is_empty() && self.open.keys().all(answered);
         let view = state.view(plan);
+        // Whoever waits for items is in this process and nowhere else.
+        let stays = self.has_consumer() && !view.stands && unread.is_none() && !self.shared.stops();
+        let leaves = launches.is_empty() && self.open.keys().all(answered) && !stays;
         let mut head = Head {
             phase: view.phase,
             step: view.step,
@@ -322,8 +372,43 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             launches,
             head,
             answers,
+            marks: self.marks.len(),
             leaves,
         }
+    }
+
+    fn streams(&self, key: &Key) -> bool {
+        self.open.get(key).is_some_and(|open| open.streams)
+    }
+
+    /// The step that hands out items is always the last one of the root.
+    fn stream_key(&self, attempt: u32) -> Key {
+        Key {
+            step: self.plan.nodes.last().map_or("", Node::name).to_owned(),
+            undo: false,
+            attempt,
+        }
+    }
+
+    fn has_consumer(&self) -> bool {
+        self.outlet
+            .as_ref()
+            .is_some_and(|outlet| !outlet.is_closed())
+    }
+
+    /// Whether this is a stream that would go on, but nobody will take its
+    /// items. While it hands them out, the step itself learns that.
+    fn lacks_a_consumer(&self, state: &State) -> bool {
+        let root = &state.root;
+        let goes_on = self.plan.streams()
+            && state.ended.is_none()
+            && state.cancel.is_none()
+            && root.failed.is_none()
+            && !root.is_through(&self.plan);
+        let hands_out = root.now.open && root.now.kind == Some(Kind::Stream);
+        goes_on
+            && !hands_out
+            && (!self.has_consumer() || self.shared.stops() || state.view(&self.plan).stands)
     }
 
     /// The answers that can be written together: only one can bring its own
@@ -353,6 +438,14 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         for said in undone {
             self.open.remove(&said.key);
         }
+    }
+
+    /// A step that is not waited for any more hears nothing about its marks.
+    fn forget_late_marks(&mut self) {
+        let marks = std::mem::take(&mut self.marks).into_iter();
+        let is_open =
+            |mark: &Mark| is_open(&self.state, &self.plan, &self.stream_key(mark.attempt));
+        self.marks = marks.filter(|mark| is_open(mark).is_some()).collect();
     }
 
     fn records_of(
@@ -432,6 +525,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 attempt,
             },
             limit: step.policy(lane.now.instead).timeout,
+            idle: step.policy.idle,
+            streams: step.kind == Kind::Stream,
             idempotency_key: lane.now.key.clone().unwrap_or_default(),
             needs_sql: matches!(step.kind(lane.now.instead), Kind::Tx | Kind::Rounds),
         })
@@ -456,6 +551,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             },
             ready: run(lane.input_of(at.node), output)?,
             limit: step.policy.timeout,
+            idle: None,
+            streams: false,
             idempotency_key: undo.key.clone().unwrap_or_default(),
             needs_sql: step.undo == Some(UndoKind::Tx),
         })
@@ -528,7 +625,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 .takes_over
                 .take_if(|takes| matches!(takes, TakesOver::New(..)))
             {
-                _ = tell.send(Ok(false));
+                _ = tell.send(false);
                 return Written::Never;
             }
             return if self.refresh().await {
@@ -543,7 +640,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         self.positions = change.head.positions;
         self.owner = change.head.owner;
         if let Some(TakesOver::New(_, tell)) = self.takes_over.take() {
-            _ = tell.send(Ok(true));
+            _ = tell.send(true);
+        }
+        for mark in self.marks.drain(..decided.marks) {
+            _ = mark.written.send(());
         }
         for index in decided.answers.into_iter().rev() {
             let said = self.answers.remove(index);
@@ -577,18 +677,33 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     fn begin(&mut self, launch: Launch<A>) {
         let (stop, stopped) = watch::channel(None);
         let key = launch.key.clone();
-        let needs_sql = launch.needs_sql;
+        let (needs_sql, streams) = (launch.needs_sql, launch.streams);
         // The last look before the effect: the write may have taken long.
         if !self.shared.may_begin() {
             let open = Open {
                 stop,
                 task: None,
                 needs_sql,
+                streams,
             };
             self.open.insert(key.clone(), open);
             self.answers.push(Said::only(key, Answered::Stopped));
             return;
         }
+        let values = self.shared.store.value_limit();
+        let outlet = self.outlet.as_ref().filter(|_| streams);
+        let outflow = outlet.map(|outlet| {
+            let marker = self.marker.clone();
+            Arc::new(Outflow::new(
+                outlet,
+                marker,
+                values,
+                launch.limit,
+                launch.idle,
+            ))
+        });
+        let mark = self.positions.get(&self.stream_key(0).step);
+        let mark = mark.filter(|_| self.plan.streams());
         let cx = Cx::new(
             self.shared.app.clone(),
             Attempt {
@@ -598,6 +713,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 caller: self.started.caller.clone(),
                 input: self.started.input.clone(),
                 stop: stopped,
+                outflow,
+                mark: mark.map(|position| position.value.clone()),
             },
         );
         let shared = self.shared.clone();
@@ -613,6 +730,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             stop,
             task,
             needs_sql,
+            streams,
         };
         self.open.insert(key, open);
     }
@@ -690,7 +808,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
 
     /// Why an attempt is to stop, if it is.
     fn asks(&self, state: &State, key: &Key) -> Option<Stop> {
+        let is_cancelled = || !self.has_consumer() || state.cancel.is_some();
         match is_open(state, &self.plan, key) {
+            // It goes on when the process ends, as long as somebody listens.
+            _ if self.streams(key) && is_cancelled() => Some(Stop::Cancel),
             _ if self.shared.stops() => Some(Stop::Shutdown),
             Some(at) if !key.undo => {
                 let lane = state.lane(&self.plan, &at.path).1;
@@ -718,6 +839,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         };
         tokio::select! {
             Some(done) = self.attempts.join_next() => self.take(done),
+            Some(mark) = self.marked.recv() => self.marks.push(mark),
+            () = left(self.outlet.as_ref()) => self.outlet = None,
             _ = self.heard.changed() => {}
             () = sleep(pause) => {}
             () = self.shared.grace_is_over() => {
@@ -725,15 +848,20 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 self.attempts = JoinSet::new();
                 for (key, open) in &self.open {
                     let reason = "the process ended before the step did".to_owned();
-                    let answered = if open.needs_sql {
-                        Answered::Stopped // its transaction ends with it
+                    // A transaction ends with its step, and items end with the
+                    // process.
+                    let answered = if open.needs_sql || open.streams {
+                        Answered::Stopped
                     } else {
                         Answered::Accident(Cause::Fault, reason)
                     };
                     self.answers.push(Said::only(key.clone(), answered));
                 }
             }
-            () = self.shared.stop_begins(), if !self.open.values().all(|open| *open.stop.borrow() == Some(Stop::Shutdown)) => {}
+            () = self.shared.stop_begins(), if !self.knows_the_end => self.knows_the_end = true,
+        }
+        while let Ok(mark) = self.marked.try_recv() {
+            self.marks.push(mark);
         }
         while let Some(done) = self.attempts.try_join_next() {
             self.take(done);
@@ -771,6 +899,33 @@ fn escaped(key: &Key) -> Record {
     } else {
         Record::Unknown { step, reason, then }
     }
+}
+
+fn consumer_left() -> Record {
+    Record::Requested {
+        what: Request::Cancel,
+        by: Actor::library("stream"),
+    }
+}
+
+/// Ends when the consumer is gone.
+async fn left(outlet: Option<&Outlet>) {
+    match outlet {
+        Some(outlet) => outlet.closed().await,
+        None => std::future::pending().await,
+    }
+}
+
+fn put(positions: &mut Positions, key: &Key, value: &Json) {
+    let count = positions
+        .get(&key.step)
+        .map_or(0, |position| position.count);
+    let position = Position {
+        value: value.clone(),
+        attempt: key.attempt,
+        count: count + 1,
+    };
+    positions.insert(key.step.clone(), position);
 }
 
 async fn sleep(pause: Duration) {

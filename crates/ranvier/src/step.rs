@@ -2,6 +2,7 @@
 
 use crate::caller::Caller;
 use crate::json::Json;
+use crate::stream::Outflow;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::ops::Deref;
 use std::sync::Arc;
@@ -89,6 +90,10 @@ pub(crate) struct Attempt {
     pub(crate) caller: Caller,
     pub(crate) input: Json,
     pub(crate) stop: watch::Receiver<Option<Stop>>,
+    /// For a step that hands out items.
+    pub(crate) outflow: Option<Arc<Outflow>>,
+    /// The last position of the stream at the end of the workflow.
+    pub(crate) mark: Option<Json>,
 }
 
 impl<A> Clone for Cx<A> {
@@ -144,6 +149,20 @@ impl<A> Cx<A> {
     /// Who started the execution.
     pub fn caller(&self) -> &Caller {
         &self.attempt.caller
+    }
+
+    /// How far the stream at the end of the workflow said that it has come, for
+    /// the undo of a step before it. There is nothing if it said nothing.
+    ///
+    /// # Errors
+    ///
+    /// If it is not a value of this type.
+    pub fn mark<P: DeserializeOwned>(&self) -> Result<Option<P>, serde_json::Error> {
+        self.attempt.mark.as_ref().map(Json::read).transpose()
+    }
+
+    pub(crate) fn of_attempt(&self) -> &Attempt {
+        &self.attempt
     }
 
     /// Ends when the step is asked to stop. A step that takes long and can stop

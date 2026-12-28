@@ -523,7 +523,7 @@ impl State {
                 self.signals.entry(step.clone()).or_insert(answer);
             }
             Record::Adopted { .. } => return Err(unfit("", "only a journal that is read adopts")),
-            Record::Late { .. } => {}
+            Record::Late { .. } | Record::Proposed { .. } => {}
             Record::Chose { step, arm } => self.chose(plan, step, arm)?,
             Record::Settled {
                 step,
@@ -907,7 +907,12 @@ impl Undo {
                 self.open = false;
                 self.not_before = Some(*at);
             }
-            _ => self.close(held),
+            _ => {
+                // Whether a person may have it repeated depends on what it was.
+                let kind = self.kind;
+                self.close(held);
+                self.kind = kind;
+            }
         }
     }
 }

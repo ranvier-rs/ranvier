@@ -159,7 +159,7 @@ async fn sta_002_a_client_of_a_tenant_sees_only_its_own() {
         client.by(caller)
     };
     of("t1").start(&workflow, "e", &1).await.unwrap();
-    let not_there = Err(StoreError::NotFound);
+    let not_there = Err(StoreError::NotFound.into());
     assert_eq!(
         of("t2").wait(&workflow, "e").await,
         Err(StoreError::NotFound)

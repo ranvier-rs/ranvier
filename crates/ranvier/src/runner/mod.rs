@@ -5,17 +5,20 @@ mod attempt;
 pub(crate) mod deaths;
 mod drive;
 #[cfg(test)]
+mod streams;
+#[cfg(test)]
 mod tests;
 
 use crate::caller::Caller;
 use crate::client::{Client, Outcome, Prepared, StartError};
-use crate::flow::{Code, Workflow};
+use crate::flow::{Code, StreamWorkflow, Workflow};
 use crate::machine::plan::{Kind, Plan, Step, UndoKind};
 use crate::machine::record::Time;
 use crate::machine::state::Folded;
 use crate::machine::view::Phase;
 use crate::step::Data;
 use crate::store::{Call, Change, Changed, Head, Loaded, Result, Store, StoreError, read};
+use crate::stream::{self, Outlet, Running};
 use drive::Drive;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
@@ -89,14 +92,32 @@ impl<A> Flows<A> {
     ///
     /// If there is one with the same name.
     #[must_use]
-    pub fn with<I: Data, O: Data>(mut self, workflow: Workflow<A, I, O>) -> Self {
-        let name = &workflow.plan.name;
+    pub fn with<I: Data, O: Data>(self, workflow: Workflow<A, I, O>) -> Self {
+        self.with_plan(workflow.plan, workflow.code)
+    }
+
+    /// Adds a workflow whose last step hands out items. Every runner of an
+    /// application needs it: one that never has a consumer undoes the steps of
+    /// a stream whose process is gone.
+    ///
+    /// # Panics
+    ///
+    /// If there is one with the same name.
+    #[must_use]
+    pub fn with_stream<I: Data, T: Send + 'static, O: Data>(
+        self,
+        workflow: StreamWorkflow<A, I, T, O>,
+    ) -> Self {
+        self.with_plan(workflow.plan, workflow.code)
+    }
+
+    fn with_plan(mut self, plan: Arc<Plan>, code: Arc<[Code<A>]>) -> Self {
+        let name = &plan.name;
         assert!(
             self.all.values().all(|(plan, _)| plan.name != *name),
             "two workflows have the name {name:?}"
         );
-        self.all
-            .insert(workflow.plan.fingerprint(), (workflow.plan, workflow.code));
+        self.all.insert(plan.fingerprint(), (plan, code));
         self
     }
 
@@ -131,7 +152,9 @@ impl<S: Store, A> fmt::Debug for Runner<S, A> {
 /// An execution that is to begin here.
 struct Start {
     new: Prepared,
-    tell: oneshot::Sender<Result<bool>>,
+    /// Whether it began here.
+    tell: oneshot::Sender<bool>,
+    outlet: Option<Outlet>,
 }
 
 /// What all parts of a runner know.
@@ -494,10 +517,13 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
 
     fn begin(&self, drives: &mut JoinSet<Option<Time>>, start: Start) {
         let Some((listed, hears)) = self.list(&start.new.id, 0) else {
-            _ = start.tell.send(Ok(false));
+            _ = start.tell.send(false);
             return;
         };
-        if let Some(drive) = Drive::new(&self.shared, start.new, hears, start.tell) {
+        if start.outlet.as_ref().is_some_and(Outlet::is_closed) {
+            return; // Whoever opened it is gone already.
+        }
+        if let Some(drive) = Drive::new(&self.shared, start.new, hears, start.tell, start.outlet) {
             drives.spawn(async move {
                 let wake_at = drive.run().await;
                 drop(listed);
@@ -620,31 +646,60 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         id: &str,
         input: &I,
     ) -> Result<Outcome<O>, StartError> {
-        let new = self.client.prepare(workflow, id, input)?;
-        let name = &workflow.plan.name;
+        let new = self.client.prepare(&workflow.plan, id, input)?;
+        if !self.begin(&new, None).await? {
+            // There is one already, or it is just beginning here.
+            self.client.write_start(new).await?;
+        }
+        Ok(self.client.wait(workflow, id).await?)
+    }
+
+    /// Starts an execution whose last step hands out items, for a consumer in
+    /// this process. Whoever drops the [`Running`] cancels the execution. The
+    /// same happens when the process ends, after the
+    /// [`grace`](Runner::grace), or dies.
+    ///
+    /// # Errors
+    ///
+    /// See [`StartError`]. A stream can be opened only once.
+    ///
+    /// # Panics
+    ///
+    /// If the runner does not have this workflow.
+    pub async fn open<I: Data, T: Send + 'static, O: Data>(
+        &self,
+        workflow: &StreamWorkflow<A, I, T, O>,
+        id: &str,
+        input: &I,
+    ) -> Result<Running<T, O>, StartError> {
+        let new = self.client.prepare(&workflow.plan, id, input)?;
+        let (outlet, inlet) = stream::channel(workflow.buffer);
+        if !self.begin(&new, Some(outlet)).await? {
+            self.client.is_same(&new).await?;
+            return Err(StartError::AlreadyStarted);
+        }
+        let name = workflow.plan.name.clone();
+        Ok(Running::new(inlet, self.client.clone(), name, new.id))
+    }
+
+    /// Lets the runner of this process begin it. False if it is there already.
+    async fn begin(&self, new: &Prepared, outlet: Option<Outlet>) -> Result<bool, StartError> {
         assert!(
             self.shared.flow(&new.started.plan).is_some(),
-            "the runner does not have the workflow {name:?}"
+            "the runner does not have the workflow {:?}",
+            new.plan.name
         );
         if !*self.shared.runs.borrow() {
             return Err(StartError::NotRunning);
         }
-        let again = Prepared {
-            id: new.id.clone(),
-            started: new.started.clone(),
-            plan: new.plan.clone(),
-        };
         let (tell, told) = oneshot::channel();
-        let start = Start { new, tell };
-        self.shared
-            .starts
-            .send(start)
-            .await
-            .map_err(|_| StartError::NotRunning)?;
-        if !told.await.map_err(|_| StartError::NotRunning)?? {
-            // There is one already, or it is just beginning here.
-            self.client.write_start(again).await?;
-        }
-        Ok(self.client.wait(workflow, id).await?)
+        let start = Start {
+            new: new.clone(),
+            tell,
+            outlet,
+        };
+        let sent = self.shared.starts.send(start).await;
+        sent.map_err(|_| StartError::NotRunning)?;
+        told.await.map_err(|_| StartError::NotRunning)
     }
 }

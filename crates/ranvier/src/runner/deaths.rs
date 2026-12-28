@@ -4,13 +4,12 @@
 use super::{Flows, Runner};
 use crate::client::{Client, End, Held, Outcome};
 use crate::flow::{Flow, Workflow, node};
-use crate::json::Json;
-use crate::machine::decide::Said;
 use crate::machine::plan::{Plan, Retry};
+use crate::operate::{Decision, Offer};
 use crate::step::{Cx, Failure};
 use crate::store::backend::Backend;
 use crate::store::{
-    Appended, Beat, Change, Changes, Loaded, MemoryStore, Result, Store, StoreError, Work, read,
+    Appended, Beat, Change, Changes, Loaded, MemoryStore, Result, Store, StoreError, Work,
 };
 use std::future::pending;
 use std::pin::Pin;
@@ -56,7 +55,7 @@ impl Fate {
         Self::new(usize::MAX, Fault::DieBefore)
     }
 
-    fn new(at: usize, fault: Fault) -> Arc<Self> {
+    pub(super) fn new(at: usize, fault: Fault) -> Arc<Self> {
         Arc::new(Self {
             at,
             fault,
@@ -71,6 +70,22 @@ impl Fate {
     fn moment(&self) -> Option<Fault> {
         let moment = self.moments.fetch_add(1, Ordering::SeqCst);
         (moment == self.at).then_some(self.fault)
+    }
+
+    /// Something that is no write.
+    pub(super) async fn passes(&self) {
+        if matches!(self.moment(), Some(Fault::DieBefore | Fault::DieAfter)) {
+            self.die().await
+        }
+    }
+
+    pub(super) async fn dies(&self) {
+        self.dies.notified().await;
+    }
+
+    /// Whether what was to happen has happened.
+    pub(super) fn is_past(&self) -> bool {
+        self.moments.load(Ordering::SeqCst) > self.at
     }
 
     async fn die<T>(&self) -> T {
@@ -444,9 +459,9 @@ async fn to_its_end<S: Store>(
             Outcome::Paused => panic!("nobody paused it"),
         };
         for Held { step, reason } in held {
-            let loaded = client.store.load(None, id).await.unwrap().unwrap();
-            let folded = read(&client.store, None, &loaded).await.unwrap();
-            let Ok((undo, _)) = folded.state.settle(&folded.plan, &step, Said::RunAgain) else {
+            let offers = client.explain(id).await.unwrap().offers;
+            let again = |offer: &&Offer| offer.step == step && offer.decision == "run_again";
+            let Some(undo) = offers.iter().find(again).map(|offer| offer.undo) else {
                 continue;
             };
             // The step that is done instead does what the first one was to do.
@@ -457,12 +472,10 @@ async fn to_its_end<S: Store>(
                 .rev()
                 .find(|effect| effect.step == step && effect.undo == undo)
                 .map(|effect| effect.value);
-            let said = effect.map_or(Said::RunAgain, |value| {
-                Said::Happened(Json::of(&value).unwrap())
-            });
+            let said = effect.map_or(Decision::RunAgain, |value| Decision::Happened(value.into()));
             *asked += 1;
             assert!(*asked < 20, "{step} waits again and again: {reason}");
-            client.settle(id, &step, said, "I looked").await.unwrap();
+            client.settle(id, &step, said).await.unwrap();
         }
     }
 }

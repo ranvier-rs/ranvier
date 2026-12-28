@@ -112,7 +112,19 @@ pub(crate) enum Record {
     Adopted {
         plan: String,
     },
-    /// What a person decided about a step that waited for one.
+    /// What a person would do about a step that waits for one, if another
+    /// person agrees. It changes nothing.
+    Proposed {
+        step: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        undo: bool,
+        decision: Decision,
+        by: Actor,
+        reason: String,
+    },
+    /// What a person decided about a step that waited for one. If it was
+    /// approved, the reason is that of the approval, and the proposal is the
+    /// record before.
     Settled {
         step: String,
         #[serde(default, skip_serializing_if = "is_false")]
@@ -353,6 +365,16 @@ mod tests {
                     approved_by: None,
                 },
                 r#"{"kind":"settled","body":{"step":"a","undo":true,"decision":{"did_not_happen":{}},"by":{"subject":"ranvier:deadline"},"reason":"seen"}}"#,
+            ),
+            (
+                Record::Proposed {
+                    step: "a".into(),
+                    undo: true,
+                    decision: Decision::DidNotHappen { then: None },
+                    by: Actor::library("test"),
+                    reason: "gone".into(),
+                },
+                r#"{"kind":"proposed","body":{"step":"a","undo":true,"decision":{"did_not_happen":{}},"by":{"subject":"ranvier:test"},"reason":"gone"}}"#,
             ),
             (
                 Record::Late {

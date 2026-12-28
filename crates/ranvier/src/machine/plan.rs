@@ -136,6 +136,8 @@ impl UndoKind {
 pub(crate) struct Policy {
     pub(crate) retry: Retry,
     pub(crate) timeout: Duration,
+    /// For a stream, the time to the next item.
+    pub(crate) idle: Option<Duration>,
 }
 
 impl Default for Policy {
@@ -143,6 +145,7 @@ impl Default for Policy {
         Self {
             retry: Retry::attempts(1),
             timeout: Duration::from_secs(300),
+            idle: None,
         }
     }
 }

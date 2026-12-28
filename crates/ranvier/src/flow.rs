@@ -10,6 +10,7 @@ use crate::machine::plan::{
 use crate::machine::record::Cause;
 use crate::step::{Cx, Data, Failure};
 use crate::store::Work;
+use crate::stream::Items;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::marker::PhantomData;
@@ -83,6 +84,89 @@ impl<A, I, O> Workflow<A, I, O> {
     pub fn optional(self) -> Optional<Self> {
         Optional(self)
     }
+}
+
+/// A workflow whose last step hands out items of the type `T`, see
+/// [`Flow::stream`]. It is cheap to clone.
+pub struct StreamWorkflow<A, I, T, O> {
+    pub(crate) plan: Arc<Plan>,
+    pub(crate) code: Arc<[Code<A>]>,
+    pub(crate) buffer: usize,
+    types: PhantomData<fn(I) -> (T, O)>,
+}
+
+impl<A, I, T, O> Clone for StreamWorkflow<A, I, T, O> {
+    fn clone(&self) -> Self {
+        Self {
+            plan: self.plan.clone(),
+            code: self.code.clone(),
+            buffer: self.buffer,
+            types: PhantomData,
+        }
+    }
+}
+
+impl<A, I, T, O> std::fmt::Debug for StreamWorkflow<A, I, T, O> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "StreamWorkflow({:?})", self.plan.name)
+    }
+}
+
+impl<A, I, T, O> StreamWorkflow<A, I, T, O> {
+    /// The time limit of the stream from its beginning to its end, 5 minutes if
+    /// there is none. The time it waits for the consumer counts.
+    ///
+    /// # Panics
+    ///
+    /// If the limit is 0 or more than 100 years.
+    #[must_use]
+    pub fn timeout(mut self, limit: Duration) -> Self {
+        self.policy().timeout = checked_limit(limit);
+        self
+    }
+
+    /// The time limit from one item to the next one, and to the first one. The
+    /// time it waits for the consumer does not count. There is none if this is
+    /// not set.
+    ///
+    /// # Panics
+    ///
+    /// If the limit is 0 or more than 100 years.
+    #[must_use]
+    pub fn idle(mut self, limit: Duration) -> Self {
+        self.policy().idle = Some(checked_limit(limit));
+        self
+    }
+
+    /// How many items may wait for the consumer, 64 if not set. If there are
+    /// more, the step waits.
+    ///
+    /// # Panics
+    ///
+    /// If it is 0.
+    #[must_use]
+    pub fn buffer(self, items: usize) -> Self {
+        assert!(items > 0, "a stream needs room for one item");
+        Self {
+            buffer: items,
+            ..self
+        }
+    }
+
+    fn policy(&mut self) -> &mut Policy {
+        match Arc::make_mut(&mut self.plan).nodes.last_mut() {
+            Some(Node::Step(step)) => &mut step.policy,
+            _ => unreachable!("its last node is a step"),
+        }
+    }
+}
+
+/// A limit that a clock can show. One that it cannot show would be none.
+fn checked_limit(limit: Duration) -> Duration {
+    const LONGEST: Duration = Duration::from_secs(100 * 366 * 24 * 60 * 60);
+    assert!(!limit.is_zero(), "a time limit of 0 lets nothing happen");
+    assert!(limit <= LONGEST, "a time limit is at most 100 years");
+    limit
 }
 
 /// A lane that may be refused, see [`Workflow::optional`].
@@ -260,7 +344,7 @@ const NOT_WRITTEN: &str = "its result cannot be written to the journal";
 const NOT_READ: &str = "its result cannot be read back from the journal";
 
 /// A reason is read by people, and by everybody who reads the journal.
-fn cut(mut reason: String) -> String {
+pub(crate) fn cut(mut reason: String) -> String {
     if reason.len() > LONGEST_REASON {
         reason.truncate(reason.floor_char_boundary(LONGEST_REASON));
         reason.push('…');
@@ -269,7 +353,7 @@ fn cut(mut reason: String) -> String {
 }
 
 /// The answer of a step, written the way the next one will read it.
-fn answered<T: Data>(result: Result<T, Failure>) -> Answered {
+pub(crate) fn answered<T: Data>(result: Result<T, Failure>) -> Answered {
     match result {
         Ok(value) => match Json::of(&value) {
             Err(_) => Answered::Accident(Cause::Fault, NOT_WRITTEN.to_owned()),
@@ -385,6 +469,47 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K> Flow<A, I, O, P, K>
         self.with(Node::Step(step), code)
     }
 
+    /// The last step of a workflow that hands out items, one after the other, to
+    /// a consumer in the same process, see [`Local::open`](crate::Local::open).
+    ///
+    /// Its only effect is to hand out items, and the items are not in the
+    /// journal. It is not tried again. If it does not succeed or nobody takes
+    /// the items any more, the steps before it are undone: whatever costs money
+    /// or changes something belongs into one of those.
+    pub fn stream<T, N, Q, F, Fut>(self, name: &'static str, run: F) -> StreamWorkflow<A, I, T, N>
+    where
+        T: Send + 'static,
+        N: Data,
+        Q: Data,
+        F: Fn(Cx<A>, O, Items<T, Q>) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<N, Failure>> + Send + 'static,
+    {
+        let run = Arc::new(run);
+        let run: Run<A> = Arc::new(move |input, _| {
+            let input = input.read::<O>()?;
+            let run = run.clone();
+            Ok(Box::new(move |cx, _| {
+                let attempt = cx.of_attempt();
+                let outflow = attempt.outflow.clone();
+                let outflow = outflow.expect("the runner has a consumer for this step");
+                let items = Items::new(outflow.clone(), attempt.number, attempt.stop.clone());
+                let step = run(cx, input, items);
+                Box::pin(async move {
+                    let answered = answered(step.await);
+                    Given::Answer(outflow.accident().unwrap_or(answered))
+                })
+            }))
+        });
+        let flow = self.with_step::<N, node::Lanes>(name, Kind::Stream, run);
+        let Workflow { plan, code, .. } = flow.build();
+        StreamWorkflow {
+            plan,
+            code,
+            buffer: 64,
+            types: PhantomData,
+        }
+    }
+
     /// Runs these workflows at the same time, each with the value so far, and
     /// goes on with the tuple of their results when all are finished. If one is
     /// refused, the others finish the step they are at, and all of them are
@@ -447,12 +572,16 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K> Flow<A, I, O, P, K>
 
     /// The time limit of one attempt, 5 minutes if there is none. To exceed it
     /// is an accident and not a refusal: nobody knows what happened.
+    ///
+    /// # Panics
+    ///
+    /// If the limit is 0 or more than 100 years.
     #[must_use]
     pub fn timeout(mut self, limit: Duration) -> Self
     where
         K: node::Tries,
     {
-        self.policy().timeout = limit;
+        self.policy().timeout = checked_limit(limit);
         self
     }
 
@@ -778,6 +907,39 @@ mod tests {
             panics(twice),
             r#"the step "a" has two that are done instead"#
         );
+    }
+
+    #[test]
+    fn def_008_a_limit_that_cannot_be() {
+        async fn none(_: Cx<()>, _: u32, _: Items<u32>) -> Result<u32, Failure> {
+            Ok(0)
+        }
+        let panics = |build: &dyn Fn()| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(build)).is_err()
+        };
+        let year = Duration::from_secs(365 * 24 * 60 * 60);
+        let stream = || Start::new("w").step("a", add).stream("s", none);
+        for (limit, is_wrong) in [
+            (Duration::ZERO, true),
+            (Duration::from_nanos(1), false),
+            (100 * year, false),
+            (101 * year, true),
+            (Duration::MAX, true),
+        ] {
+            let step = || drop(Start::new("w").step("a", add).timeout(limit));
+            assert_eq!(panics(&step), is_wrong);
+            assert_eq!(panics(&|| drop(stream().timeout(limit))), is_wrong);
+            assert_eq!(panics(&|| drop(stream().idle(limit))), is_wrong);
+        }
+        assert!(panics(&|| drop(stream().buffer(0))));
+        let limited = stream().timeout(year).idle(2 * year).buffer(3);
+        let Some(Node::Step(step)) = limited.plan.nodes.last() else {
+            panic!("no step")
+        };
+        assert_eq!(step.policy.timeout, year);
+        assert_eq!(step.policy.idle, Some(2 * year));
+        assert_eq!(limited.buffer, 3);
+        assert_eq!(limited.plan.fingerprint(), stream().plan.fingerprint());
     }
 
     #[test]
