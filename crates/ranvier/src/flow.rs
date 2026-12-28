@@ -364,6 +364,7 @@ pub(crate) fn answered<T: Data>(result: Result<T, Failure>) -> Answered {
         },
         Err(Failure::Refused(reason)) => Answered::Refused(cut(reason)),
         Err(Failure::Temporary(reason)) => Answered::Temporary(cut(reason)),
+        Err(Failure::Later(reason, after)) => Answered::Later(cut(reason), after),
         Err(Failure::Unknown(reason)) => Answered::Unknown(cut(reason)),
         Err(Failure::Interrupted) => Answered::Interrupted,
     }

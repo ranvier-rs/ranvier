@@ -22,6 +22,8 @@ pub(crate) enum Answered {
     Refused(String),
     /// The same, and it may work later.
     Temporary(String),
+    /// The same, but not before this time has passed.
+    Later(String, Duration),
     /// Nobody knows. An execution that was closed by a person is an answer of
     /// this kind to its parent.
     Unknown(String),
@@ -148,7 +150,12 @@ impl State {
                 let then = self.after_refusal(plan, at, Cause::Refused, false);
                 vec![Record::Refused { step, reason, then }]
             }
-            Answered::Temporary(reason) => {
+            Answered::Later(reason, after) if again.is_some() => {
+                let at = time.after(after);
+                let then = Then::Again { at };
+                vec![Record::Refused { step, reason, then }]
+            }
+            Answered::Temporary(reason) | Answered::Later(reason, _) => {
                 let then =
                     again.unwrap_or_else(|| self.after_refusal(plan, at, Cause::Refused, false));
                 vec![Record::Refused { step, reason, then }]
@@ -227,6 +234,16 @@ impl State {
                 reason,
                 then: again,
             },
+            Answered::Later(reason, after) => Record::UndoRefused {
+                step,
+                reason,
+                then: match again {
+                    Then::Again { .. } => Then::Again {
+                        at: time.after(after),
+                    },
+                    last => last,
+                },
+            },
             Answered::Unknown(reason) | Answered::Accident(_, reason) => {
                 let then = if repeats { again } else { Then::Hold };
                 Record::UndoUnknown { step, reason, then }
@@ -296,7 +313,7 @@ impl State {
     ) -> Vec<Record> {
         let answer = match answered {
             Answered::Ok(_) => "succeeded",
-            Answered::Refused(_) | Answered::Temporary(_) => "refused",
+            Answered::Refused(_) | Answered::Temporary(_) | Answered::Later(..) => "refused",
             Answered::Unknown(_) | Answered::Accident(..) => "unknown",
             Answered::Interrupted | Answered::Stopped => "interrupted",
         };

@@ -94,9 +94,9 @@ pub(super) async fn attempt<S: Store, A: Send + Sync + 'static>(
         ),
         // The step saw the errors of a lost connection, which say nothing about
         // the step.
-        (Given::Answer(Answered::Temporary(reason)), Some(work)) => {
+        (Given::Answer(answered @ (Answered::Temporary(_) | Answered::Later(..))), Some(work)) => {
             match shared.store.roll_back(work).await {
-                Ok(()) => Word::Answer(Answered::Temporary(reason)),
+                Ok(()) => Word::Answer(answered),
                 Err(_) => Word::Lost,
             }
         }

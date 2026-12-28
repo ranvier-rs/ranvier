@@ -1,5 +1,9 @@
 //! Typed, journaled business workflows.
 
+#[cfg(feature = "http")]
+#[doc(inline)]
+pub use ranvier_http as http;
+
 mod caller;
 mod client;
 mod flow;

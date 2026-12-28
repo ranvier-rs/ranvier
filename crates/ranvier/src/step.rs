@@ -6,6 +6,7 @@ use crate::stream::Outflow;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::ops::Deref;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::watch;
 
 /// A value that can be written to the journal.
@@ -23,6 +24,10 @@ pub enum Failure {
     Refused(String),
     /// The effect surely did not happen, and it is worth another try.
     Temporary(String),
+    /// The same, but not before this time has passed: what was asked says so,
+    /// as with `Retry-After`. It stands for the pause of
+    /// [`Retry`](crate::Retry), which still says how often.
+    Later(String, Duration),
     /// Nobody knows whether the effect happened. The execution waits for a
     /// person, unless the step may be repeated.
     Unknown(String),
@@ -40,6 +45,12 @@ impl Failure {
     /// The effect surely did not happen, and it is worth another try.
     pub fn temporary(reason: impl Into<String>) -> Self {
         Self::Temporary(reason.into())
+    }
+
+    /// The effect surely did not happen, and it is worth another try after this
+    /// time.
+    pub fn later(reason: impl Into<String>, after: Duration) -> Self {
+        Self::Later(reason.into(), after)
     }
 
     /// Nobody knows whether the effect happened.

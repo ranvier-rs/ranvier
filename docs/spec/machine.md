@@ -30,6 +30,7 @@ What an execution does next follows from its definition and its journal alone.
 | STP-014 | A step knows the id, the input and the caller of its execution, the number of its attempt, and its idempotency key. |
 | STP-015 | The reason a step gives is cut after 4,096 bytes. |
 | POL-001 | The pause between attempts doubles up to the longest one. |
+| POL-002 | A step or an undo that says after how long it is worth another try is tried again after that time and not after the pause of its policy, which still says how often. |
 
 ## Undoing, cancelling, pausing
 

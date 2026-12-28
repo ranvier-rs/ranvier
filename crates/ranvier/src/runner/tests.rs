@@ -40,6 +40,10 @@ async fn add(cx: Cx<Log>, value: u32) -> Result<u32, Failure> {
     Ok(value + 1)
 }
 
+async fn refuse(_: Cx<Log>, _: u32) -> Result<u32, Failure> {
+    Err(Failure::refused("no"))
+}
+
 async fn take_back(cx: Cx<Log>, value: u32, _: u32) -> Result<(), Failure> {
     say(&cx, format!("take back {value}"));
     Ok(())
@@ -629,6 +633,42 @@ async fn run_011_nobody_holds_what_only_waits_for_its_time() {
     client.wait(&workflow, "f").await.unwrap();
     assert!(since.elapsed() < seconds(1));
     running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn pol_002_a_step_that_knows_when_it_may_try_again() {
+    async fn busy(cx: Cx<Log>, value: u32) -> Result<u32, Failure> {
+        say(&cx, "busy");
+        match cx.attempt() {
+            1 => Err(Failure::later("busy", seconds(90))),
+            2 => Err(Failure::temporary("busy")),
+            3 => Ok(value),
+            _ => Err(Failure::later("busy", seconds(90))),
+        }
+    }
+    async fn undo(cx: Cx<Log>, _: u32, _: u32) -> Result<(), Failure> {
+        busy(cx, 1).await.map(drop)
+    }
+    async fn always(_: Cx<Log>, _: u32) -> Result<u32, Failure> {
+        Err(Failure::later("full", seconds(90)))
+    }
+    let often = |count| Retry::attempts(count).every(seconds(10));
+    let step = Begun::new("w").step("a", busy).retry(often(3)).build();
+    let undone = Begun::new("w")
+        .step("a", add)
+        .retry(often(3))
+        .undo(undo)
+        .step("b", refuse)
+        .build();
+    let last = Begun::new("w").step("a", always).retry(often(2)).build();
+    for (workflow, takes) in [(step, 100), (undone, 100), (last, 90)] {
+        let (client, _, running) = begin(&workflow).await;
+        let since = Instant::now();
+        let outcome = client.wait(&workflow, "e").await.unwrap();
+        assert!(matches!(outcome, Outcome::Ended(_)), "{outcome:?}");
+        assert_eq!(since.elapsed().as_secs(), takes);
+        running.ends().await;
+    }
 }
 
 #[tokio::test(start_paused = true)]
