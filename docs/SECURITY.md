@@ -39,8 +39,8 @@ maintainer works toward, not guarantees.
 | High fix | **14 calendar days** |
 | Public disclosure | After fix is released, or **90 days** max |
 
-The release/security owner is **Sanghyo Lee**. There is no backup owner: when
-the maintainer is unavailable, reports wait until the maintainer returns.
+There is no guaranteed response time: when the maintainer is unavailable, a
+reply can take longer.
 A High or Critical dependency finding blocks publication even after it is
 triaged.
 

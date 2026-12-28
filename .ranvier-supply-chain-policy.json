@@ -27,7 +27,7 @@
   },
   "ownership": {
     "model": "single-maintainer",
-    "primary": "Sanghyo Lee",
+    "primary": "maintainer",
     "backup": null,
     "independent_review": "separate-session AI review with primary approval",
     "response_targets_best_effort": true,
