@@ -697,6 +697,21 @@ fn stp_010_attempts_have_one_key() {
             vec![("undo", 1), ("undo", 2), ("undo", 3)]
         ]
     );
+
+    // It is the one in the journal, however this version would make one.
+    let mut run = Run::new([made("charge").into(), once("ship").into()]);
+    run.step("charge", ok()).step("ship", no());
+    let mut began = run.state.begin_undo(&run.plan, &run.at("charge"), "k");
+    if let Record::UndoBegan { key, .. } = &mut began {
+        *key = "of before".into();
+    }
+    run.write([began]);
+    let refused = run
+        .state
+        .answer_undo(&run.plan, &run.at("charge"), no(), NOW);
+    run.write([refused]);
+    run.settle("charge", Said::RunAgain).begin_undo("charge");
+    assert!(matches!(run.last(), Record::UndoBegan { key, .. } if key == "of before"));
 }
 
 #[test]
@@ -945,6 +960,28 @@ fn can_002_it_finds_out_what_happened_before_it_undoes() {
         .step("b", unknown())
         .request(Request::Cancel);
     assert_eq!(run.next(), "held b Unknown");
+    run.settle("b", Said::RunAgain);
+    assert!(matches!(
+        run.last(),
+        Record::Settled {
+            decision: Decision::RunAgain { finish: false },
+            ..
+        }
+    ));
+
+    // The runner is lost in the middle: the same, unless it is rolled back.
+    for (kind, then) in [
+        (Kind::Repeatable, "run b at 100"),
+        (Kind::Tx, "undo a"),
+        (Kind::Rounds, "undo a"),
+    ] {
+        let mut run = Run::new([made("a").into(), step("b", kind).into()]);
+        run.step("a", ok())
+            .begin("b")
+            .lose("b")
+            .request(Request::Cancel);
+        assert_eq!(run.next(), then, "{kind:?}");
+    }
 }
 
 #[test]

@@ -16,3 +16,5 @@ timeout_multiplier = 3.0
 # - `Drive::decide`, a round that is not to begin: it is stopped once more
 #   before it gets its transaction.
 # - `Runner::grace`: only the text of a warning.
+# - `Waiting::begin`, `Items::mark`: one more look at a limit or a count that is
+#   as it should be.

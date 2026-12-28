@@ -11,7 +11,9 @@ use crate::step::{Cx, Failure, Stop};
 use crate::store::backend::Backend;
 use crate::store::{Loaded, MemoryStore, Store};
 use crate::stream::{Disconnected, Items, Running};
-use std::future::pending;
+use futures_core::Stream;
+use std::future::{pending, poll_fn};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -175,7 +177,13 @@ async fn str_001_items_in_order_and_an_end_that_is_written() {
     sleep(seconds(1)).await;
     let mut stream = local.open(&workflow, "e", &200).await.unwrap();
     for expected in 0..200 {
-        assert_eq!(stream.next().await.unwrap().0.get(), expected);
+        // For whoever takes any `Stream`, it is one.
+        let next = if expected % 2 == 0 {
+            stream.next().await
+        } else {
+            poll_fn(|cx| Pin::new(&mut stream).poll_next(cx)).await
+        };
+        assert_eq!(next.unwrap().0.get(), expected);
     }
     assert!(stream.next().await.is_none());
     let written = load(&store, "e").await;
@@ -571,6 +579,12 @@ async fn str_006_the_time_limits() {
     // The item is ready at the moment the limit is over.
     let (outcome, count, _) = play(&workflow().timeout(seconds(9)), 9, quick).await;
     assert_eq!((failed(outcome), count), (timeout(), 2));
+    // The limit that comes first is the cause, and the whole if both do.
+    for longer in [2, 20] {
+        let both = workflow().timeout(seconds(2)).idle(seconds(longer));
+        let (outcome, count, took) = play(&both, 9, quick).await;
+        assert_eq!((failed(outcome), count, took), (timeout(), 0, 2));
+    }
     let (outcome, count, took) = play(&workflow().idle(seconds(3)), 9, quick).await;
     assert_eq!((failed(outcome), count, took), (idle(), 0, 3));
     assert_eq!(play(&workflow().idle(seconds(4)), 9, quick).await.0, done);
