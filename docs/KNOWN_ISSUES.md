@@ -1,9 +1,9 @@
 # Known Issues — 0.59.x
 
 0.59 is the latest published release. The next one, 0.60, is written anew, and
-until it is out **0.59.x gets no fixes**, not for the defects on this page and
-not for new ones ([Security Policy](SECURITY.md)). This page says what goes
-wrong and what to do about it. The defects and the ways around them are held by
+until it is out **the defects on this page are not fixed in 0.59.x**. A newly
+reported vulnerability is judged on its own ([Security Policy](SECURITY.md)).
+This page says what goes wrong and what to do about it. The defects and the ways around them are held by
 tests in this repository: `known_issues.rs` in
 [`runtime/tests`](../runtime/tests/known_issues.rs),
 [`http/tests`](../http/tests/known_issues.rs) and

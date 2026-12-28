@@ -4,13 +4,13 @@
 
 | Version | Supported |
 |---------|-----------|
-| 0.59.x  | ⚠️ Latest published line. Reports are answered, but **no fixes are released** until 0.60 |
+| 0.59.x  | ⚠️ Latest published line. Its known defects are **not fixed** until 0.60; new reports are judged one by one |
 | < 0.59  | ❌ No active maintenance promise |
 
 Ranvier is a **single-maintainer project**. Only the latest 0.x minor line is
 supported, and it normally receives security and correctness fixes. **0.59.x is
-an exception:** 0.60 is being written anew, and until it is published there is
-no 0.59.1. What is wrong with 0.59 and how to protect an application is on the
+an exception:** 0.60 is being written anew, and the known defects of 0.59 are
+fixed only there. What they are and how to protect an application is on the
 [Known Issues](KNOWN_ISSUES.md) page. Two entries concern security: JSON
 requests sent by a page of another site, and the address the Inspector listens
 on. Support and MSRV are never changed silently.
@@ -31,10 +31,9 @@ We take security issues seriously. If you discover a security vulnerability in R
 ### What to Expect
 
 Security response is **best-effort**. The times below are targets that the
-maintainer works toward, not guarantees. The times for a fix do not apply to
-0.59.x: there the target is to publish a way around the problem on the
-[Known Issues](KNOWN_ISSUES.md) page in the same time, and to have the fix in
-0.60.
+maintainer works toward, not guarantees. For 0.59.x the times for
+a fix are times for an answer: a way around the problem on the
+[Known Issues](KNOWN_ISSUES.md) page, or a release if there is none.
 
 | Stage | Target |
 |-------|--------|
