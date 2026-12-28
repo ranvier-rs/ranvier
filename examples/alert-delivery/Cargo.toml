@@ -1,0 +1,21 @@
+[package]
+name = "example-alert-delivery"
+description = "An alert that is sent once, to a webhook or into a file"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ranvier = { workspace = true, features = ["postgres"] }
+reqwest = { workspace = true }
+serde = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "net"] }
+
+[lints]
+workspace = true

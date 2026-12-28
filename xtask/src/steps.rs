@@ -155,7 +155,7 @@ pub(crate) fn gate() -> Result {
     other.extend(alone()?);
     let database = vec![cargo(
         "database",
-        "test --locked -p ranvier --all-features --lib -- --ignored",
+        "test --locked -p ranvier -p example-alert-delivery --all-features --lib --bins -- --ignored",
         &[],
     )];
     run(vec![latest, other, database])
