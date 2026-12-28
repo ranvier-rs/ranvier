@@ -127,6 +127,11 @@ fn is_farewell(code: &str) -> bool {
     code.starts_with("57P") || code.starts_with("08") || code == "25P03" || code == "25P04"
 }
 
+/// Whether the same may work at once: another transaction was in the way.
+fn is_conflict(code: &str) -> bool {
+    code.starts_with("40") || code == "55P03"
+}
+
 struct Sql {
     create: SqlStr,
     append: SqlStr,
@@ -617,7 +622,7 @@ impl Backend for PgStore {
                 // An answer, so that surely nothing was written.
                 Some(code) if !is_farewell(&code) => {
                     tracing::warn!(execution = change.id, code, "a write was refused");
-                    let conflict = code.starts_with("40") || code == "55P03";
+                    let conflict = is_conflict(&code);
                     Ok(Appended::RolledBack { code, conflict })
                 }
                 _ => Err(error.into()),

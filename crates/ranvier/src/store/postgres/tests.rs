@@ -1012,6 +1012,41 @@ fn pgs_007_what_the_server_says_at_the_end_of_a_connection() {
     assert!(farewells.into_iter().all(is_farewell));
     let others = ["57014", "23505", "25P02", "40001", "25001"];
     assert!(!others.into_iter().any(is_farewell));
+    assert!(["40001", "40P01", "55P03"].into_iter().all(is_conflict));
+    assert!(!["23505", "55000", "57014"].into_iter().any(is_conflict));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_011_what_processes_hear() {
+    let place = place(4).await;
+    let other = PgStore::open(place.pool.clone(), &place.prefix);
+    let other = other.await.unwrap();
+    let mut changes = other.changes();
+    assert!(matches!(changes.recv().await, Ok(Changed::Anything)));
+    let workflow = Begun::new("w").build();
+    let client = Client::new(place.store.clone());
+    client.start(&workflow, "e", &1).await.unwrap();
+    client.pause("e").await.unwrap();
+    for expected in [1, 2] {
+        let limit = Duration::from_secs(5);
+        let heard = timeout(limit, changes.recv()).await.unwrap().unwrap();
+        let Changed::One {
+            id,
+            revision,
+            calls,
+        } = heard
+        else {
+            panic!("{heard:?}");
+        };
+        assert_eq!((&*id, revision, calls), ("e", expected, Call::Runners));
+    }
+    let heard = heard_of("7 waiters a b");
+    let Some(Changed::One { id, calls, .. }) = heard else {
+        panic!("{heard:?}");
+    };
+    assert_eq!((&*id, calls), ("a b", Call::Waiters));
+    place.clean_up().await;
 }
 
 #[tokio::test]

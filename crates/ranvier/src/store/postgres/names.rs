@@ -147,6 +147,7 @@ mod tests {
         assert!(table(&"a".repeat(46)).is_ok());
         assert!(table(&"a".repeat(47)).is_err());
         assert!(table(&format!("\"{}\"", "é".repeat(24))).is_err());
+        assert!(table(&format!("{}.a", "s".repeat(63))).is_ok());
         assert!(table(&format!("{}.a", "s".repeat(64))).is_err());
         let names = Names::read("ops.app").unwrap();
         assert_eq!(
@@ -154,5 +155,7 @@ mod tests {
             r#""app_execution_wake" "ops"."app_execution""#
         );
         assert!(names.channel().len() <= LONGEST);
+        let other = Names::read("app").unwrap();
+        assert_ne!(names.channel(), other.channel());
     }
 }
