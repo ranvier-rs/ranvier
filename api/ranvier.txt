@@ -1,1 +1,209 @@
 pub mod ranvier
+pub mod ranvier::node
+pub struct ranvier::node::Lanes
+pub struct ranvier::node::Start
+pub struct ranvier::node::Step
+impl ranvier::node::IsStep for ranvier::node::Step
+impl ranvier::node::Refuses for ranvier::node::Step
+impl ranvier::node::Tries for ranvier::node::Step
+impl ranvier::node::Undoes for ranvier::node::Step
+pub trait ranvier::node::IsStep
+impl ranvier::node::IsStep for ranvier::node::Step
+pub trait ranvier::node::Refuses
+impl ranvier::node::Refuses for ranvier::node::Step
+pub trait ranvier::node::Tries
+impl ranvier::node::Tries for ranvier::node::Step
+pub trait ranvier::node::Undoes
+impl ranvier::node::Undoes for ranvier::node::Step
+#[non_exhaustive] pub enum ranvier::Cause
+pub ranvier::Cause::Fault
+pub ranvier::Cause::Idle
+pub ranvier::Cause::Refused
+pub ranvier::Cause::Timeout
+#[non_exhaustive] pub enum ranvier::End<O>
+#[non_exhaustive] pub ranvier::End::Cancelled
+pub ranvier::End::Cancelled::by: ranvier::Actor
+#[non_exhaustive] pub ranvier::End::Closed
+pub ranvier::End::Closed::by: ranvier::Actor
+pub ranvier::End::Completed(O)
+#[non_exhaustive] pub ranvier::End::Failed
+pub ranvier::End::Failed::cause: ranvier::Cause
+pub ranvier::End::Failed::reason: alloc::string::String
+pub ranvier::End::Failed::step: alloc::string::String
+pub enum ranvier::Failure
+pub ranvier::Failure::Interrupted
+pub ranvier::Failure::Refused(alloc::string::String)
+pub ranvier::Failure::Temporary(alloc::string::String)
+pub ranvier::Failure::Unknown(alloc::string::String)
+impl ranvier::Failure
+pub fn ranvier::Failure::refused(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier::Failure::temporary(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier::Failure::unknown(impl core::convert::Into<alloc::string::String>) -> Self
+#[non_exhaustive] pub enum ranvier::Outcome<O>
+pub ranvier::Outcome::Ended(ranvier::End<O>)
+pub ranvier::Outcome::Held(alloc::vec::Vec<ranvier::Held>)
+pub ranvier::Outcome::Paused
+pub enum ranvier::Round<P, O>
+pub ranvier::Round::Done(O)
+pub ranvier::Round::More(P)
+#[non_exhaustive] pub enum ranvier::StartError
+pub ranvier::StartError::BadId
+pub ranvier::StartError::BadInput
+pub ranvier::StartError::IdTaken
+pub ranvier::StartError::InputDiffers
+pub ranvier::StartError::NotRunning
+pub ranvier::StartError::Store(ranvier::StoreError)
+pub ranvier::StartError::TooLarge
+impl core::convert::From<ranvier::StoreError> for ranvier::StartError
+pub fn ranvier::StartError::from(ranvier::StoreError) -> Self
+impl core::error::Error for ranvier::StartError
+impl core::fmt::Display for ranvier::StartError
+pub fn ranvier::StartError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum ranvier::Stop
+pub ranvier::Stop::Cancel
+pub ranvier::Stop::Pause
+pub ranvier::Stop::Refused
+pub ranvier::Stop::Shutdown
+#[non_exhaustive] pub enum ranvier::StoreError
+pub ranvier::StoreError::Corrupt(alloc::string::String)
+pub ranvier::StoreError::NotFound
+pub ranvier::StoreError::Unavailable
+impl core::convert::From<ranvier::StoreError> for ranvier::StartError
+pub fn ranvier::StartError::from(ranvier::StoreError) -> Self
+impl core::error::Error for ranvier::StoreError
+impl core::fmt::Display for ranvier::StoreError
+pub fn ranvier::StoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct ranvier::Actor
+pub ranvier::Actor::agent: bool
+pub ranvier::Actor::subject: alloc::string::String
+pub ranvier::Actor::via: core::option::Option<alloc::string::String>
+#[non_exhaustive] pub struct ranvier::Caller
+pub ranvier::Caller::agent: bool
+pub ranvier::Caller::claims: alloc::collections::btree::map::BTreeMap<alloc::string::String, serde_json::value::Value>
+pub ranvier::Caller::roles: alloc::vec::Vec<alloc::string::String>
+pub ranvier::Caller::subject: alloc::string::String
+pub ranvier::Caller::tenant: core::option::Option<alloc::string::String>
+impl ranvier::Caller
+pub fn ranvier::Caller::actor(&self) -> ranvier::Actor
+pub fn ranvier::Caller::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier::Caller::via(&self) -> core::option::Option<&str>
+pub struct ranvier::Client<S>
+impl<S: ranvier::Store> ranvier::Client<S>
+pub fn ranvier::Client<S>::by(&self, ranvier::Caller) -> Self
+pub async fn ranvier::Client<S>::cancel(&self, &str) -> core::result::Result<(), ranvier::StoreError>
+pub fn ranvier::Client<S>::new(S) -> Self
+pub async fn ranvier::Client<S>::pause(&self, &str) -> core::result::Result<(), ranvier::StoreError>
+pub async fn ranvier::Client<S>::resume(&self, &str) -> core::result::Result<(), ranvier::StoreError>
+pub async fn ranvier::Client<S>::start<A, I: ranvier::Data, O: ranvier::Data>(&self, &ranvier::Workflow<A, I, O>, &str, &I) -> core::result::Result<(), ranvier::StartError>
+pub async fn ranvier::Client<S>::wait<A, I: ranvier::Data, O: ranvier::Data>(&self, &ranvier::Workflow<A, I, O>, &str) -> core::result::Result<ranvier::Outcome<O>, ranvier::StoreError>
+pub struct ranvier::Cx<A>
+impl<A> ranvier::Cx<A>
+pub fn ranvier::Cx<A>::attempt(&self) -> u32
+pub fn ranvier::Cx<A>::caller(&self) -> &ranvier::Caller
+pub fn ranvier::Cx<A>::execution_id(&self) -> &str
+pub fn ranvier::Cx<A>::idempotency_key(&self) -> &str
+pub fn ranvier::Cx<A>::input<I: serde_core::de::DeserializeOwned>(&self) -> core::result::Result<I, serde_json::error::Error>
+pub async fn ranvier::Cx<A>::stop_requested(&self) -> ranvier::Stop
+impl<A> core::clone::Clone for ranvier::Cx<A>
+pub fn ranvier::Cx<A>::clone(&self) -> Self
+impl<A> core::ops::deref::Deref for ranvier::Cx<A>
+pub type ranvier::Cx<A>::Target = A
+pub fn ranvier::Cx<A>::deref(&self) -> &A
+pub struct ranvier::Flow<A, I, O, P, K>
+impl<A: core::marker::Send + core::marker::Sync + 'static, I: ranvier::Data, O: ranvier::Data, P: ranvier::Data, K> ranvier::Flow<A, I, O, P, K>
+pub fn ranvier::Flow<A, I, O, P, K>::all<L: ranvier::Lanes<A, O>>(self, &'static str, L) -> ranvier::Flow<A, I, <L as ranvier::Lanes>::Out, O, ranvier::node::Lanes>
+pub fn ranvier::Flow<A, I, O, P, K>::build(self) -> ranvier::Workflow<A, I, O>
+pub fn ranvier::Flow<A, I, O, P, K>::hold_on_refusal(self) -> Self where K: ranvier::node::Refuses
+pub fn ranvier::Flow<A, I, O, P, K>::or_else<F, Fut>(self, &'static str, F) -> ranvier::Flow<A, I, O, P, ranvier::node::Step> where K: ranvier::node::Undoes, F: core::ops::function::Fn(ranvier::Cx<A>, P) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<O, ranvier::Failure>> + core::marker::Send + 'static
+pub fn ranvier::Flow<A, I, O, P, K>::repeatable(self) -> Self where K: ranvier::node::IsStep
+pub fn ranvier::Flow<A, I, O, P, K>::retry(self, ranvier::Retry) -> Self where K: ranvier::node::Tries
+pub fn ranvier::Flow<A, I, O, P, K>::step<N, F, Fut>(self, &'static str, F) -> ranvier::Flow<A, I, N, O, ranvier::node::Step> where N: ranvier::Data, F: core::ops::function::Fn(ranvier::Cx<A>, O) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<N, ranvier::Failure>> + core::marker::Send + 'static
+pub fn ranvier::Flow<A, I, O, P, K>::timeout(self, core::time::Duration) -> Self where K: ranvier::node::Tries
+pub fn ranvier::Flow<A, I, O, P, K>::undo<F, Fut>(self, F) -> Self where K: ranvier::node::Undoes, F: core::ops::function::Fn(ranvier::Cx<A>, P, O) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), ranvier::Failure>> + core::marker::Send + 'static
+pub fn ranvier::Flow<A, I, O, P, K>::undo_repeatable<F, Fut>(self, F) -> Self where K: ranvier::node::Undoes, F: core::ops::function::Fn(ranvier::Cx<A>, P, O) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), ranvier::Failure>> + core::marker::Send + 'static
+pub fn ranvier::Flow<A, I, O, P, K>::version(self, &'static str) -> Self
+impl<A: core::marker::Send + core::marker::Sync + 'static, I: ranvier::Data> ranvier::Flow<A, I, I, I, ranvier::node::Start>
+pub fn ranvier::Flow<A, I, I, I, ranvier::node::Start>::new(&'static str) -> Self
+pub struct ranvier::Flows<A>
+impl<A> ranvier::Flows<A>
+pub fn ranvier::Flows<A>::new() -> Self
+pub fn ranvier::Flows<A>::with<I: ranvier::Data, O: ranvier::Data>(self, ranvier::Workflow<A, I, O>) -> Self
+impl<A> core::clone::Clone for ranvier::Flows<A>
+pub fn ranvier::Flows<A>::clone(&self) -> Self
+impl<A> core::default::Default for ranvier::Flows<A>
+pub fn ranvier::Flows<A>::default() -> Self
+impl<A> core::fmt::Debug for ranvier::Flows<A>
+pub fn ranvier::Flows<A>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct ranvier::Held
+pub ranvier::Held::reason: alloc::string::String
+pub ranvier::Held::step: alloc::string::String
+pub struct ranvier::Local<S, A>
+impl<S: ranvier::Store, A: core::marker::Send + core::marker::Sync + 'static> ranvier::Local<S, A>
+pub fn ranvier::Local<S, A>::by(&self, ranvier::Caller) -> Self
+pub async fn ranvier::Local<S, A>::run<I: ranvier::Data, O: ranvier::Data>(&self, &ranvier::Workflow<A, I, O>, &str, &I) -> core::result::Result<ranvier::Outcome<O>, ranvier::StartError>
+impl<S, A> core::fmt::Debug for ranvier::Local<S, A>
+pub fn ranvier::Local<S, A>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S: core::clone::Clone, A> core::clone::Clone for ranvier::Local<S, A>
+pub fn ranvier::Local<S, A>::clone(&self) -> Self
+pub struct ranvier::MemoryStore
+impl ranvier::MemoryStore
+pub fn ranvier::MemoryStore::new() -> Self
+impl core::default::Default for ranvier::MemoryStore
+pub fn ranvier::MemoryStore::default() -> Self
+impl core::fmt::Debug for ranvier::MemoryStore
+pub fn ranvier::MemoryStore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier::Optional<W>(_)
+impl<A, I, O: ranvier::Data> ranvier::Lane<A, I> for ranvier::Optional<ranvier::Workflow<A, I, O>>
+pub type ranvier::Optional<ranvier::Workflow<A, I, O>>::Out = core::result::Result<O, ranvier::Refusal>
+pub struct ranvier::Refusal
+pub ranvier::Refusal::reason: alloc::string::String
+pub ranvier::Refusal::step: alloc::string::String
+pub struct ranvier::Retry
+impl ranvier::Retry
+pub fn ranvier::Retry::attempts(u32) -> Self
+pub fn ranvier::Retry::doubling(self, core::time::Duration, core::time::Duration) -> Self
+pub fn ranvier::Retry::every(self, core::time::Duration) -> Self
+pub struct ranvier::Runner<S: ranvier::Store, A>
+impl<S: ranvier::Store, A: core::marker::Send + core::marker::Sync + 'static> ranvier::Runner<S, A>
+pub fn ranvier::Runner<S, A>::concurrency(self, usize) -> Self
+pub fn ranvier::Runner<S, A>::grace(self, core::time::Duration) -> Self
+pub fn ranvier::Runner<S, A>::local(&self) -> ranvier::Local<S, A>
+pub fn ranvier::Runner<S, A>::new(&ranvier::Client<S>, A, ranvier::Flows<A>) -> Self
+pub async fn ranvier::Runner<S, A>::run(self, impl core::future::future::Future<Output = ()> + core::marker::Send) -> core::result::Result<(), ranvier::StoreError>
+impl<S: ranvier::Store, A> core::fmt::Debug for ranvier::Runner<S, A>
+pub fn ranvier::Runner<S, A>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier::Workflow<A, I, O>
+impl<A, I, O> ranvier::Workflow<A, I, O>
+pub fn ranvier::Workflow<A, I, O>::optional(self) -> ranvier::Optional<Self>
+impl<A, I, O: ranvier::Data> ranvier::Lane<A, I> for ranvier::Workflow<A, I, O>
+pub type ranvier::Workflow<A, I, O>::Out = O
+impl<A, I, O> core::clone::Clone for ranvier::Workflow<A, I, O>
+pub fn ranvier::Workflow<A, I, O>::clone(&self) -> Self
+impl<A, I, O> core::fmt::Debug for ranvier::Workflow<A, I, O>
+pub fn ranvier::Workflow<A, I, O>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub trait ranvier::Data: serde_core::ser::Serialize + serde_core::de::DeserializeOwned + core::marker::Send + 'static
+impl<T: serde_core::ser::Serialize + serde_core::de::DeserializeOwned + core::marker::Send + 'static> ranvier::Data for T
+pub trait ranvier::Lane<A, I>: ranvier::flow::sealed::Lane<A>
+pub type ranvier::Lane::Out: ranvier::Data
+impl<A, I, O: ranvier::Data> ranvier::Lane<A, I> for ranvier::Optional<ranvier::Workflow<A, I, O>>
+pub type ranvier::Optional<ranvier::Workflow<A, I, O>>::Out = core::result::Result<O, ranvier::Refusal>
+impl<A, I, O: ranvier::Data> ranvier::Lane<A, I> for ranvier::Workflow<A, I, O>
+pub type ranvier::Workflow<A, I, O>::Out = O
+pub trait ranvier::Lanes<A, I>: ranvier::flow::sealed::Lanes<A>
+pub type ranvier::Lanes::Out: ranvier::Data
+impl<A, I, L1: ranvier::Lane<A, I>, L2: ranvier::Lane<A, I>, L3: ranvier::Lane<A, I>, L4: ranvier::Lane<A, I>, L5: ranvier::Lane<A, I>, L6: ranvier::Lane<A, I>, L7: ranvier::Lane<A, I>, L8: ranvier::Lane<A, I>> ranvier::Lanes<A, I> for (L1, L2, L3, L4, L5, L6, L7, L8)
+pub type (L1, L2, L3, L4, L5, L6, L7, L8)::Out = (<L1 as ranvier::Lane<A, I>>::Out, <L2 as ranvier::Lane<A, I>>::Out, <L3 as ranvier::Lane<A, I>>::Out, <L4 as ranvier::Lane<A, I>>::Out, <L5 as ranvier::Lane<A, I>>::Out, <L6 as ranvier::Lane<A, I>>::Out, <L7 as ranvier::Lane<A, I>>::Out, <L8 as ranvier::Lane<A, I>>::Out)
+impl<A, I, L1: ranvier::Lane<A, I>, L2: ranvier::Lane<A, I>, L3: ranvier::Lane<A, I>, L4: ranvier::Lane<A, I>, L5: ranvier::Lane<A, I>, L6: ranvier::Lane<A, I>, L7: ranvier::Lane<A, I>> ranvier::Lanes<A, I> for (L1, L2, L3, L4, L5, L6, L7)
+pub type (L1, L2, L3, L4, L5, L6, L7)::Out = (<L1 as ranvier::Lane<A, I>>::Out, <L2 as ranvier::Lane<A, I>>::Out, <L3 as ranvier::Lane<A, I>>::Out, <L4 as ranvier::Lane<A, I>>::Out, <L5 as ranvier::Lane<A, I>>::Out, <L6 as ranvier::Lane<A, I>>::Out, <L7 as ranvier::Lane<A, I>>::Out)
+impl<A, I, L1: ranvier::Lane<A, I>, L2: ranvier::Lane<A, I>, L3: ranvier::Lane<A, I>, L4: ranvier::Lane<A, I>, L5: ranvier::Lane<A, I>, L6: ranvier::Lane<A, I>> ranvier::Lanes<A, I> for (L1, L2, L3, L4, L5, L6)
+pub type (L1, L2, L3, L4, L5, L6)::Out = (<L1 as ranvier::Lane<A, I>>::Out, <L2 as ranvier::Lane<A, I>>::Out, <L3 as ranvier::Lane<A, I>>::Out, <L4 as ranvier::Lane<A, I>>::Out, <L5 as ranvier::Lane<A, I>>::Out, <L6 as ranvier::Lane<A, I>>::Out)
+impl<A, I, L1: ranvier::Lane<A, I>, L2: ranvier::Lane<A, I>, L3: ranvier::Lane<A, I>, L4: ranvier::Lane<A, I>, L5: ranvier::Lane<A, I>> ranvier::Lanes<A, I> for (L1, L2, L3, L4, L5)
+pub type (L1, L2, L3, L4, L5)::Out = (<L1 as ranvier::Lane<A, I>>::Out, <L2 as ranvier::Lane<A, I>>::Out, <L3 as ranvier::Lane<A, I>>::Out, <L4 as ranvier::Lane<A, I>>::Out, <L5 as ranvier::Lane<A, I>>::Out)
+impl<A, I, L1: ranvier::Lane<A, I>, L2: ranvier::Lane<A, I>, L3: ranvier::Lane<A, I>, L4: ranvier::Lane<A, I>> ranvier::Lanes<A, I> for (L1, L2, L3, L4)
+pub type (L1, L2, L3, L4)::Out = (<L1 as ranvier::Lane<A, I>>::Out, <L2 as ranvier::Lane<A, I>>::Out, <L3 as ranvier::Lane<A, I>>::Out, <L4 as ranvier::Lane<A, I>>::Out)
+impl<A, I, L1: ranvier::Lane<A, I>, L2: ranvier::Lane<A, I>, L3: ranvier::Lane<A, I>> ranvier::Lanes<A, I> for (L1, L2, L3)
+pub type (L1, L2, L3)::Out = (<L1 as ranvier::Lane<A, I>>::Out, <L2 as ranvier::Lane<A, I>>::Out, <L3 as ranvier::Lane<A, I>>::Out)
+impl<A, I, L1: ranvier::Lane<A, I>, L2: ranvier::Lane<A, I>> ranvier::Lanes<A, I> for (L1, L2)
+pub type (L1, L2)::Out = (<L1 as ranvier::Lane<A, I>>::Out, <L2 as ranvier::Lane<A, I>>::Out)
+pub trait ranvier::Store: ranvier::store::backend::Backend
+impl<S: ranvier::store::backend::Backend> ranvier::Store for S

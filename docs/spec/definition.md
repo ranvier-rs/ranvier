@@ -1,0 +1,15 @@
+# Definitions, names and the journal
+
+| Rule | |
+|---|---|
+| DEF-001 | The name of a workflow, step, lane, signal or schedule has 1 to 100 bytes, no `/`, `*`, `~`, `@`, space or control character, and is not a number. |
+| DEF-002 | The id an application gives an execution has 1 to 255 bytes, no `/`, space or control character, and does not start with `~`. |
+| DEF-003 | The fingerprint of a definition does not contain what has its default value, nor retries and time limits. The fingerprint of a given definition never changes. |
+| DEF-004 | A different name, kind, undo, step that is done instead, lane, choice, `hold_on_refusal`, `optional` or version gives a different fingerprint. |
+| DEF-005 | A definition is stored as JSON in the order it was written, with what is not the default. |
+| DEF-006 | A definition with a name that is not allowed, two steps or lanes of the same name, two undos or two steps that are done instead panics while it is built. |
+| JRN-001 | A record is stored as its kind and a body in JSON. |
+| JRN-002 | A value is stored and read back as the same text: numbers of any size, the order of keys, and `\u0000`. |
+| JRN-003 | The texts of the records are the format of the store. |
+| JRN-004 | Records are read with the definition they were written with. Where another definition took the execution over, the state is carried over into that one; the journal is not changed. |
+| JRN-005 | A journal that cannot have come from its definition is refused, with the step that does not fit. |

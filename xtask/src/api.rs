@@ -9,7 +9,12 @@ use std::process::Command;
 /// The crates of others whose names may appear in the public API. A breaking
 /// release of one of them is a breaking release of Ranvier, so adding one here
 /// is a decision, not a fix.
-const BORROWED: [&str; 0] = [];
+const BORROWED: [&str; 2] = [
+    // Every value goes through the journal. `serde` itself is only its front.
+    "serde_core",
+    // A value that is not typed yet: the claims of a caller. 1.0 since 2017.
+    "serde_json",
+];
 
 pub(crate) fn compare() -> Result {
     let mut broken = Vec::new();

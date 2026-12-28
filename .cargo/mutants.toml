@@ -1,0 +1,8 @@
+# `cargo mutants -p ranvier -f 'crates/ranvier/src/machine/**'` changes the
+# state machine in one place after another and runs the tests: whatever survives
+# is a promise that no test asks for.
+exclude_globs = ["**/rules.rs", "**/explore/**", "**/explore.rs"]
+# A hash that is always the same is slow and not wrong.
+exclude_re = ["impl.*fmt::Debug", "impl.*Hash for"]
+additional_cargo_test_args = ["--lib"]
+timeout_multiplier = 3.0

@@ -1,0 +1,85 @@
+//! Who starts an execution and who asks something of it.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+/// Who starts an execution or asks something of it, as the caller of the
+/// library has authenticated them. It is written to the journal: never put a
+/// token into it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Caller {
+    /// The name of the person or the program. The same person must have the
+    /// same name wherever they come from. Names that start with `ranvier:`
+    /// belong to the library.
+    pub subject: String,
+    /// The tenant the caller belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tenant: Option<String>,
+    /// The roles at the time of the request.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
+    /// Anything else a decision needs, such as a department.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub claims: BTreeMap<String, Value>,
+    /// Whether this is an automated tool.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    via: Option<String>,
+}
+
+impl Caller {
+    /// A caller with this name and nothing else.
+    pub fn new(subject: impl Into<String>) -> Self {
+        Self {
+            subject: subject.into(),
+            tenant: None,
+            roles: Vec::new(),
+            claims: BTreeMap::new(),
+            agent: false,
+            via: None,
+        }
+    }
+
+    /// The credential that acts for this caller.
+    pub fn via(&self) -> Option<&str> {
+        self.via.as_deref()
+    }
+
+    /// The caller as it is written next to what they did.
+    pub fn actor(&self) -> Actor {
+        Actor {
+            subject: self.subject.clone(),
+            via: self.via.clone(),
+            agent: self.agent,
+        }
+    }
+}
+
+/// Who did something. What the library does itself is done by names that start
+/// with `ranvier:`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Actor {
+    /// The name of the person or the program.
+    pub subject: String,
+    /// The credential that acted for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+    /// Whether this is an automated tool.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent: bool,
+}
+
+impl Actor {
+    /// The library itself: `ranvier:` and the part of it that acted.
+    pub(crate) fn library(part: &str) -> Self {
+        Self {
+            subject: format!("ranvier:{part}"),
+            via: None,
+            agent: false,
+        }
+    }
+}

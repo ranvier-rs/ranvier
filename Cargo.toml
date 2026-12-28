@@ -18,6 +18,12 @@ categories = ["asynchronous", "web-programming"]
 ranvier = { path = "crates/ranvier", version = "=0.60.0-dev" }
 ranvier-http = { path = "crates/ranvier-http", version = "=0.60.0-dev" }
 
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+tokio = { version = "1.44", default-features = false, features = ["macros", "rt", "sync", "time"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+uuid = { version = "1", features = ["v4"] }
 sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio"] }
 
 [workspace.lints.rust]
@@ -30,3 +36,7 @@ dbg_macro = "warn"
 print_stdout = "warn"
 todo = "warn"
 unwrap_used = "warn"
+
+# The state machine is tested in every state it can reach.
+[profile.test.package.ranvier]
+opt-level = 2
