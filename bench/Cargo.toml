@@ -1,0 +1,16 @@
+[package]
+name = "bench"
+description = "How fast it is, compared with others"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+axum = "0.8"
+ranvier-http = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net", "rt-multi-thread"] }
+
+[lints]
+workspace = true

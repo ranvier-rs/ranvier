@@ -22,7 +22,12 @@ allow = [
 ]
 
 # Only the gate itself uses it (xtask → public-api).
-exceptions = [{ allow = ["Unlicense"], crate = "snapshot-testing" }]
+exceptions = [
+    { allow = ["Unlicense"], crate = "snapshot-testing" },
+    # The router. The part under this license is the one it took from
+    # `httprouter`; it asks for the notice to be kept, and nothing else.
+    { allow = ["BSD-3-Clause"], crate = "matchit" },
+]
 
 [sources]
 unknown-registry = "deny"

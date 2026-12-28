@@ -9,7 +9,7 @@ use std::process::Command;
 /// The crates of others whose names may appear in the public API. A breaking
 /// release of one of them is a breaking release of Ranvier, so adding one here
 /// is a decision, not a fix.
-const BORROWED: [&str; 4] = [
+const BORROWED: [&str; 8] = [
     // Every value goes through the journal. `serde` itself is only its front.
     "serde_core",
     // A value that is not typed yet: the claims of a caller. 1.0 since 2017.
@@ -17,6 +17,13 @@ const BORROWED: [&str; 4] = [
     // The pool of the application, and the transaction of a step: `sqlx`.
     "sqlx_core",
     "sqlx_postgres",
+    // A stream of items is one for whoever takes it. Its own crate since 2018.
+    "futures_core",
+    // Requests and responses are the ones of every other crate, so that what
+    // exists for them can be used. All of them are 1.x.
+    "http",
+    "http_body",
+    "bytes",
 ];
 
 pub(crate) fn compare() -> Result {
