@@ -195,7 +195,7 @@ async fn ins_005_a_credential_acts_for_a_person() {
         ("ranvier-for-roles", "admin, operator"),
     ];
     let (_, about) = web(&desk, &person, Method::GET, "/", Value::Null).await;
-    let you = json!({"subject": "김, kim", "via": "web", "agent": false, "tenant": "red", "roles": ["operator"]});
+    let you = json!({"subject": "김, kim", "via": "web", "agent": false, "tenant": "red", "roles": ["operator"], "may_approve": false});
     assert_eq!(about["you"], you);
     let path = "/v1/executions/r-1/pause";
     assert_eq!(
@@ -302,7 +302,16 @@ async fn ins_006_approving_for_somebody() {
         let body = json!({"revision": revision, "action": action, "reason": "yes"});
         web(desk, &person(name), Method::POST, path, body).await.0
     };
+    let may_approve = async |desk: &Desk, name| {
+        let (_, about) = web(desk, &person(name), Method::GET, "/", Value::Null).await;
+        about["you"]["may_approve"].clone()
+    };
     let approve = json!({"kind": "approve"});
+    assert_eq!(may_approve(&desk, "two").await, false);
+    for (token, expected) in [(KIM, true), (RED, true), (ANN, false), (BOT, false)] {
+        let about = desk.get(token, "/").await;
+        assert_eq!(about["you"]["may_approve"], expected, "{token}");
+    }
     assert_eq!(decide(&desk, "one", again).await, 200);
     assert_eq!(decide(&desk, "two", approve.clone()).await, 403);
 
@@ -320,6 +329,7 @@ async fn ins_006_approving_for_somebody() {
         client: desk.client.clone(),
         endpoint: inspector.into(),
     };
+    assert_eq!(may_approve(&other, "two").await, true);
     assert_eq!(decide(&other, "one", approve.clone()).await, 403);
     assert_eq!(decide(&other, "two", approve).await, 200);
 

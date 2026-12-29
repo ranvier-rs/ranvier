@@ -1,0 +1,390 @@
+{
+  "components": {
+    "schemas": {
+      "Operator": {
+        "description": "Somebody who has logged in. What they may do is decided by each service.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tenant": {
+            "description": "The only tenant whose executions they see. Nothing: all of them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "roles",
+          "tenant"
+        ],
+        "type": "object"
+      },
+      "Password": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "password"
+        ],
+        "type": "object"
+      },
+      "Problem": {
+        "additionalProperties": true,
+        "description": "An error as the client gets it (RFC 9457): a status and a text for people.",
+        "properties": {
+          "detail": {
+            "description": "What went wrong, for people.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The status.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": {
+            "description": "The name of the status.",
+            "type": "string"
+          },
+          "type": {
+            "description": "What programs tell the problem by, if the status is not enough.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "status",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "Service": {
+        "description": "A service, and whether its Inspector can be used.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "trouble": {
+            "description": "Why it cannot be used.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "Where its Inspector is, for the command line.",
+            "type": "string"
+          },
+          "you": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/You"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who the Inspector takes you for. Nothing: it cannot be used."
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "you",
+          "trouble"
+        ],
+        "type": "object"
+      },
+      "ServicePage": {
+        "description": "A part of a list.",
+        "properties": {
+          "items": {
+            "description": "What is in this part.",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Where the next part begins: the `after` of the next request. Nothing if\nthis is the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
+      "You": {
+        "description": "What an Inspector lets somebody do.",
+        "properties": {
+          "may_approve": {
+            "description": "Whether they can approve here. If not, they do it with a credential of their own.",
+            "type": "boolean"
+          },
+          "roles": {
+            "description": "Those of their roles that Studio can hand on.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "tenant": {
+            "description": "The only tenant they see. Nothing: all of them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "via": {
+            "description": "The credential of Studio.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "subject",
+          "via",
+          "tenant",
+          "roles",
+          "may_approve"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "__Host-ranvier-studio": {
+        "in": "cookie",
+        "name": "__Host-ranvier-studio",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Ranvier Studio",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/services": {
+      "get": {
+        "operationId": "listServices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicePage"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          }
+        },
+        "security": [
+          {
+            "__Host-ranvier-studio": []
+          }
+        ],
+        "summary": "What there is to look after"
+      }
+    },
+    "/api/session": {
+      "delete": {
+        "operationId": "logOut",
+        "responses": {
+          "204": {
+            "description": "it was done"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "summary": "Log out"
+      },
+      "get": {
+        "operationId": "whoAmI",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operator"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          }
+        },
+        "security": [
+          {
+            "__Host-ranvier-studio": []
+          }
+        ],
+        "summary": "Who is logged in"
+      },
+      "post": {
+        "operationId": "logIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Password"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Operator"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body is not what is expected, or the body did not arrive"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the name or the password is wrong"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body took too long"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body is too large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body is not JSON"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there were too many wrong passwords"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          }
+        },
+        "summary": "Log in"
+      }
+    }
+  }
+}

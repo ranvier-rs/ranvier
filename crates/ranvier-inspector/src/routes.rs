@@ -188,6 +188,7 @@ fn whole<T, U: From<T>>(all: Vec<T>) -> Json<Page<U>> {
 }
 
 async fn tell_about<S: Store>(asks: Sees<S>) -> Json<About> {
+    let may_approve = asks.may_approve();
     let caller = asks.caller;
     Json(About {
         name: "ranvier-inspector",
@@ -199,6 +200,7 @@ async fn tell_about<S: Store>(asks: Sees<S>) -> Json<About> {
             agent: caller.agent,
             tenant: caller.tenant,
             roles: caller.roles,
+            may_approve,
         },
     })
 }

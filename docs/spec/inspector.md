@@ -9,7 +9,7 @@
 | INS-003 | Everybody with a credential reads. Only the role `operator` changes something, others get a 403. An automated tool with that role can propose and take back actions, and nothing else. |
 | INS-004 | Who has a tenant sees and changes the executions of that one only. For the others the answer is the same as if there were none. |
 | INS-005 | A credential that may act for others says for whom with `ranvier-for`, `ranvier-for-tenant` and `ranvier-for-roles`: the person is then the caller, and the credential is the `via` of the journal. It is a 403 if the credential may not do so or not for that tenant, a role that it may not hand on is left out, and it is a 400 if the person or the tenant is missing. All tenants are `*`. |
-| INS-006 | Who has a credential acting for them cannot approve, unless the credential says so. If one does, that is found before the start, see [startup.md](startup.md). |
+| INS-006 | Who has a credential acting for them cannot approve, unless the credential says so. `/` tells whoever asks whether they can. If one does, that is found before the start, see [startup.md](startup.md). |
 | INS-007 | A request that changes something and comes from the page of another site is a 403, and no page of another site can read an answer. |
 | INS-008 | Lists come in pages, and `next` is the `after` of the next one. Times are RFC 3339 in UTC. |
 | INS-009 | No answer has a value from a journal, but that of an action which waits for approval. Only an operator sees it: the others are told that there is one. |

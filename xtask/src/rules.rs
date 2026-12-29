@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// A crate, and what it must not depend on, directly or not.
-const NEVER: [(&str, &[&str]); 4] = [
+const NEVER: [(&str, &[&str]); 5] = [
     // An application that only serves HTTP does not pull in the executor.
     ("ranvier-http", &["ranvier", "sqlx"]),
     ("ranvier-openapi", &["ranvier", "sqlx"]),
@@ -16,7 +16,11 @@ const NEVER: [(&str, &[&str]); 4] = [
     ("ranvier", &["ranvier-inspector"]),
     // The tool talks to the operations API, never to the journal.
     ("ranvier-cli", &["ranvier", "sqlx"]),
+    ("ranvier-studio", &["ranvier", "sqlx"]),
 ];
+
+/// What only a browser can show.
+const BROWSER_TESTS: &str = "studio/web/tests/studio.spec.ts";
 
 /// `next(definition, journal)` decides from its arguments alone.
 const MACHINE: &str = "crates/ranvier/src/machine";
@@ -122,11 +126,12 @@ fn specification() -> Result<Vec<String>> {
         }
     }
     let mut tested = BTreeSet::new();
-    for directory in ["crates", "cli"] {
+    for directory in ["crates", "cli", "studio"] {
         for file in size::rust_files(Path::new(directory))? {
             tested.extend(tested_rules(size::tokens(&file)?));
         }
     }
+    tested.extend(titles(&std::fs::read_to_string(BROWSER_TESTS)?));
     broken.extend(
         rules
             .difference(&tested)
@@ -148,6 +153,14 @@ fn rule_id(text: &str) -> Option<String> {
         && number.len() == 3
         && number.chars().all(|c| c.is_ascii_digit());
     is_rule.then(|| format!("{}-{number}", area.to_ascii_uppercase()))
+}
+
+/// The rules named by `test("STU-010 …"`.
+fn titles(script: &str) -> BTreeSet<String> {
+    let titles = script.split("\ntest(\"").skip(1);
+    titles
+        .filter_map(|title| title.get(..7).and_then(rule_id))
+        .collect()
 }
 
 /// The rules named by functions with a `#[test]` of any kind.
@@ -196,6 +209,12 @@ mod tests {
             }";
         let found = tested_rules(source.parse().unwrap());
         assert_eq!(found, ["RUN-001", "RUN-002"].map(str::to_owned).into());
+    }
+
+    #[test]
+    fn a_rule_is_tested_in_a_browser() {
+        let script = "// test(\"STU-003\n\ntest(\"STU-001 one\", …);\ntest(\"other\");\n";
+        assert_eq!(titles(script), ["STU-001".to_owned()].into());
     }
 
     #[test]

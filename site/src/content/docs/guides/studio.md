@@ -1,0 +1,87 @@
+---
+title: In a browser
+description: Look after the executions of several services with Studio, where people log in with a name and a password
+sidebar:
+  order: 16
+---
+
+Studio shows the executions of all your services in one place, and lets people decide about them there. It asks the
+[operations API](/guides/operators/) of each service, in the name of whoever has logged in. It has no database, and
+nothing to operate but itself.
+
+| Page | |
+|---|---|
+| Executions | Those that wait for a person, then those that have failed. The others with a filter |
+| One of them | Why it stands where it does, its steps as a drawing, what can be done and what follows from it, and all that has happened |
+| Schedules | When something starts next, and what was skipped. Hold one, or let it go on |
+| Runners | Who does the work with which definitions, which executions they cannot go on with, and whether the service takes new ones |
+| Audit | What people have done, and whether the log is as it was written |
+
+## Starting it
+
+There is no image to download before the release. Make one:
+
+```sh
+git clone --branch next https://github.com/ranvier-rs/ranvier && cd ranvier
+docker build -f studio/Dockerfile -t ranvier-studio .
+```
+
+It needs one file, `studio.json`, and next to it the tokens that it names:
+
+```json
+{
+  "listen": "0.0.0.0:8080",
+  "trust_proxies": ["10.0.0.0/8"],
+  "services": [
+    { "name": "refunds", "url": "https://refunds.internal:9090", "token_file": "refunds.token" }
+  ],
+  "operators": [
+    { "name": "kim", "password": "$argon2id$…", "roles": ["operator"], "all_tenants": true },
+    { "name": "lee", "password": "$argon2id$…", "roles": ["operator"], "tenant": "acme" },
+    { "name": "ann", "password": "$argon2id$…", "all_tenants": true }
+  ]
+}
+```
+
+```sh
+docker run --rm -i ranvier-studio hash < password.txt    # what the file has for a password
+docker run -v ./studio:/etc/ranvier-studio:ro -p 8080:8080 ranvier-studio
+```
+
+`check` instead of `hash` reads the file and the tokens, and says what is wrong with them.
+
+- **People need HTTPS.** Without it a browser does not keep the session. A proxy in front has the certificate, and
+  `trust_proxies` are its networks, so that Studio knows who comes. Or give Studio the certificate:
+  `"tls": { "certificate": "studio.pem", "key": "studio.key" }`. On your own computer say `"without_https": true`. If all of
+  that host has HTTPS, let the proxy say so to browsers (`strict-transport-security`): Studio cannot know.
+- **Whoever has no role `operator` only looks.** Who has a `tenant` sees its executions and no others.
+- **It is one process.** The sessions are in its memory: after a restart people log in again. They end by themselves 30
+  minutes after somebody did something last, and 12 hours after they have logged in.
+- Change the file, and start it anew.
+
+## What a service gives it
+
+Studio has a credential of its own at each service, which may act for people:
+
+```json
+{
+  "token": "…", "subject": "studio", "all_tenants": true,
+  "acts_for": { "all_tenants": true, "roles": ["operator"], "approvals": false }
+}
+```
+
+So the service decides how far Studio reaches, whatever the file of Studio says: only these tenants, and only these
+roles. In the journal and in the audit log there is the person, and that they came by way of Studio.
+
+## Two people
+
+Some decisions need a second person. **By default nobody can approve in Studio.** They propose there, and the other one
+approves with a credential of their own. Studio shows them the command for it:
+
+```sh
+ranvier ops approve refund-1 --url https://refunds.internal:9090/ --revision 4
+```
+
+The reason is that Studio could do both: whoever takes over its host has its token, and with that every name. If
+that is good enough for you, say `"approvals": true`. From then on, the login of Studio is all that makes sure that they
+were two people, and the service [says so](/guides/production/) when it starts.

@@ -20,6 +20,9 @@ what can safely be done next. A thin HTTP server comes with it.
 | `ranvier-audit` | Who did what, in PostgreSQL, and proof that nobody has changed it since |
 | `ranvier-cli` | The command `ranvier`: new projects, operations, workflow definitions |
 
+[Studio](studio) is an application made with them: people look after the executions of several services in a browser. It
+comes as a container image.
+
 [Changes](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Rules of behavior](docs/spec/README.md)
 
 Licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.

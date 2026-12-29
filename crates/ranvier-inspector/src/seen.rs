@@ -43,6 +43,9 @@ pub(crate) struct You {
     /// The only tenant whose executions there are for them. Nothing: all of them.
     pub(crate) tenant: Option<String>,
     pub(crate) roles: Vec<String>,
+    /// Whether they can approve what somebody else has proposed. Who has a credential acting
+    /// for them cannot, unless it says so.
+    pub(crate) may_approve: bool,
 }
 
 /// Who did something. The library itself has names that start with `ranvier:`.

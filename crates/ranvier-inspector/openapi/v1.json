@@ -514,6 +514,10 @@
             "description": "Whether it is an automated tool, which can only propose.",
             "type": "boolean"
           },
+          "may_approve": {
+            "description": "Whether they can approve what somebody else has proposed. Who has a credential acting\nfor them cannot, unless it says so.",
+            "type": "boolean"
+          },
           "roles": {
             "items": {
               "type": "string"
@@ -543,7 +547,8 @@
           "via",
           "agent",
           "tenant",
-          "roles"
+          "roles",
+          "may_approve"
         ],
         "type": "object"
       },

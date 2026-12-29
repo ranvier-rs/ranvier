@@ -10,6 +10,9 @@ const DATABASE: &str = "RANVIER_TEST_PG";
 /// No package gets to run a script.
 const INSTALL: &str = "ci --ignore-scripts --no-audit --no-fund";
 
+/// The pages of Studio.
+const STUDIO: &str = "studio/web";
+
 /// One thing to run, and its output if it fails.
 struct Step {
     name: String,
@@ -148,7 +151,12 @@ pub(crate) fn gate() -> Result {
     // network.
     run(vec![
         vec![cargo("gate", "fetch --locked", &[])],
-        vec![npm("site", INSTALL), npm("clients", INSTALL)],
+        vec![
+            npm("site", INSTALL),
+            npm("clients", INSTALL),
+            npm(STUDIO, INSTALL),
+            npm(STUDIO, "run browser"),
+        ],
     ])?;
 
     if std::env::var_os(DATABASE).is_none() {
@@ -166,6 +174,9 @@ pub(crate) fn gate() -> Result {
     latest.push(step("a new project of each template", templates::test));
     // Clients that are made of an OpenAPI document ask the server it describes.
     latest.push(npm("clients", "run check"));
+    // Two people look after two services in a browser.
+    latest.push(npm(STUDIO, "run build"));
+    latest.push(npm(STUDIO, "test"));
     latest.push(step("public API", api::compare));
     latest.push(cargo(
         "gate",
@@ -234,6 +245,7 @@ pub(crate) fn audit() -> Result {
         vec![
             npm("site", "audit --audit-level=critical"),
             npm("clients", "audit --audit-level=critical"),
+            npm(STUDIO, "audit --audit-level=critical"),
         ],
     ])
 }

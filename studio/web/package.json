@@ -1,0 +1,22 @@
+{
+  "name": "ranvier-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "openapi-typescript studio.json -o src/made/studio.ts && openapi-typescript ../../crates/ranvier-inspector/openapi/v1.json -o src/made/inspector.ts",
+    "dev": "npm run types && vite",
+    "build": "npm run types && svelte-check --fail-on-warnings && node --test \"unit/*.ts\" && vite build",
+    "browser": "playwright install chromium-headless-shell",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@types/node": "24.13.6",
+    "openapi-typescript": "7.13.0",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}

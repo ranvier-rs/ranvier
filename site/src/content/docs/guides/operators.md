@@ -76,7 +76,8 @@ The list is read when the service starts. If something is wrong with it, the ser
 
 ## Looking and deciding
 
-In a terminal there is [`ranvier ops`](/guides/terminal/) for all of this. What it does is here, for a client of your own.
+In a terminal there is [`ranvier ops`](/guides/terminal/) for all of this, and in a browser [Studio](/guides/studio/). What
+they do is here, for a client of your own.
 
 ```sh
 curl localhost:9090/v1/executions?state=held -H "authorization: Bearer $KIM"
@@ -142,7 +143,7 @@ What people change here can go into a [log that nobody can change](/guides/audit
 
 ## Acting for people
 
-An application that your operators log in to has one credential, and says with each request whom it acts for:
+An application that your operators log in to, such as [Studio](/guides/studio/), has one credential, and says with each request whom it acts for:
 
 ```json
 { "token": "…", "subject": "desk", "all_tenants": true,

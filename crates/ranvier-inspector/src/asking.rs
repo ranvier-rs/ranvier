@@ -21,9 +21,15 @@ const OPERATOR: &str = "operator";
 pub(crate) struct Sees<S> {
     pub(crate) client: Client<S>,
     pub(crate) caller: Caller,
+    may_approve: bool,
 }
 
 impl<S: Store> Sees<S> {
+    /// Whether they can agree with what somebody else has proposed.
+    pub(crate) fn may_approve(&self) -> bool {
+        self.may_approve && self.is_operator() && !self.caller.agent
+    }
+
     pub(crate) fn is_operator(&self) -> bool {
         self.caller.roles.iter().any(|role| role == OPERATOR)
     }
@@ -40,6 +46,7 @@ impl<S: Store> FromRequest<Inspector<S>> for Sees<S> {
         Some(Self {
             client: self.client.clone(),
             caller: self.caller.clone(),
+            may_approve: self.may_approve,
         })
     }
 
@@ -47,10 +54,14 @@ impl<S: Store> FromRequest<Inspector<S>> for Sees<S> {
         request: &mut Request,
         inspector: &Arc<Inspector<S>>,
     ) -> Result<Self, Response> {
-        let caller = who(request.headers(), inspector)?;
+        let (caller, may_approve) = who(request.headers(), inspector)?;
         // Whoever has no tenant has said so.
         let client = inspector.client.by(caller.clone()).across_tenants();
-        Ok(Self { client, caller })
+        Ok(Self {
+            client,
+            caller,
+            may_approve,
+        })
     }
 }
 
@@ -109,7 +120,8 @@ impl From<Unknown> for Response {
     }
 }
 
-fn who<S>(headers: &HeaderMap, inspector: &Inspector<S>) -> Result<Caller, Response> {
+/// The caller, and whether their credential lets them approve.
+fn who<S>(headers: &HeaderMap, inspector: &Inspector<S>) -> Result<(Caller, bool), Response> {
     let said = headers.get(header::AUTHORIZATION);
     let said = said.ok_or(Unknown("send a token: `authorization: Bearer …`"))?;
     let token = said.to_str().ok().and_then(|said| said.split_once(' '));
@@ -127,7 +139,7 @@ fn who<S>(headers: &HeaderMap, inspector: &Inspector<S>) -> Result<Caller, Respo
     let Some(person) = person else {
         return match tenant.or(roles) {
             Some(_) => Err(refused(400, "it does not say who the person is")),
-            None => Ok(credential.caller.clone()),
+            None => Ok((credential.caller.clone(), true)),
         };
     };
     let Some(scope) = &credential.acts else {
@@ -150,7 +162,8 @@ fn who<S>(headers: &HeaderMap, inspector: &Inspector<S>) -> Result<Caller, Respo
         .collect();
     let caller = &credential.caller;
     let person = caller.acting_for(scope, person, tenant.as_deref(), &roles);
-    person.map_err(|error| refused(403, &error.to_string()))
+    let person = person.map_err(|error| refused(403, &error.to_string()))?;
+    Ok((person, scope.may_approve()))
 }
 
 /// What a header says. Names can have any letters, and headers cannot.

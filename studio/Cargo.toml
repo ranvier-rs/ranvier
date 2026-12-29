@@ -1,0 +1,35 @@
+[package]
+name = "ranvier-studio"
+description = "The operations of several services in a browser"
+version.workspace = true
+# It is a container image, and no crate.
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+argon2 = { workspace = true }
+async-trait = { workspace = true }
+clap = { workspace = true }
+percent-encoding = { workspace = true }
+ranvier-http = { workspace = true, features = ["tls"] }
+reqwest = { workspace = true, features = ["rustls"] }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+tower-http = { workspace = true, features = ["fs"] }
+tower-sessions = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["ansi", "fmt"] }
+
+[dev-dependencies]
+ranvier = { workspace = true, features = ["http", "schedule"] }
+ranvier-inspector = { workspace = true }
+ranvier-openapi = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

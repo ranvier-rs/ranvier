@@ -18,6 +18,9 @@ export RANVIER_TEST_PG=postgres://ranvier:ranvier@127.0.0.1:55432/ranvier
 
 A test that fails leaves its tables there.
 
+The gate tests [Studio](studio) in a browser, which it downloads itself. What that one needs from a Linux that has no
+desktop comes with `cd studio/web && npx playwright install-deps chromium-headless-shell`.
+
 | Command | What it does | Where |
 |---|---|---|
 | `cargo xtask check` | Format, lints, tests, the rules between crates | Any system |
@@ -39,6 +42,9 @@ examples: a block names a file and its items, and `cargo xtask docs --write` put
 ```rust title="examples/order/src/main.rs" items="charge refund"
 ```
 ````
+
+To work on the pages of Studio, start its [example](studio/examples/service.rs) and Studio itself as it says there, and
+then `npm run dev` in `studio/web`.
 
 A Korean page (`ko/`) names in its head the Git hash of the English text it was made from. `cargo xtask docs`
 says which ones are out of date. That stops a release, not a commit.
