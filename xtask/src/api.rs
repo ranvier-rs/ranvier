@@ -9,7 +9,7 @@ use std::process::Command;
 /// The crates of others whose names may appear in the public API. A breaking
 /// release of one of them is a breaking release of Ranvier, so adding one here
 /// is a decision, not a fix.
-const BORROWED: [&str; 8] = [
+const BORROWED: [&str; 12] = [
     // Every value goes through the journal. `serde` itself is only its front.
     "serde_core",
     // A value that is not typed yet: the claims of a caller. 1.0 since 2017.
@@ -24,6 +24,14 @@ const BORROWED: [&str; 8] = [
     "http",
     "http_body",
     "bytes",
+    // A layer or a service that exists is used as it is. 0.3 since 2019.
+    "tower_layer",
+    "tower_service",
+    // The contract says what a type looks like. 1.0 since 2025.
+    "schemars",
+    // Only with a feature of its name: the rules of a type are written with it. It
+    // is not 1.0 yet.
+    "validator",
 ];
 
 pub(crate) fn compare() -> Result {
@@ -111,7 +119,8 @@ fn strangers(api: &str) -> BTreeSet<&str> {
         .filter_map(|path| path.split_once("::"))
         .map(|(first, _)| first)
         .filter(|first| first.starts_with(|c: char| c.is_ascii_lowercase()))
-        .filter(|first| !["alloc", "core", "std"].contains(first))
+        // `str` is the type: `&'static str::describe`.
+        .filter(|first| !["alloc", "core", "std", "str"].contains(first))
         .filter(|first| !BORROWED.contains(first) && own.iter().all(|own| own != first))
         .collect()
 }

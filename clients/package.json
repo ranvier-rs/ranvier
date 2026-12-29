@@ -1,0 +1,15 @@
+{
+  "name": "clients",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node check.ts"
+  },
+  "dependencies": {
+    "@types/node": "24.13.6",
+    "openapi-typescript": "7.13.0",
+    "orval": "8.57.0",
+    "typescript": "5.9.3",
+    "zod": "4.6.7"
+  }
+}

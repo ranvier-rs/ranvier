@@ -1,11 +1,19 @@
+use crate::contract::Contract;
+use crate::{Problem, Reply, Response};
 use bytes::Bytes;
 use http_body::{Frame, SizeHint};
-use http_body_util::BodyExt;
+use http_body_util::{BodyExt, LengthLimitError};
 use hyper::body::Incoming;
+use std::any::Any;
 use std::fmt;
 use std::pin::Pin;
+use std::sync::{Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
+
+/// An error of something borrowed.
+pub(crate) type BoxError = Box<dyn std::error::Error + Send + Sync>;
+type Boxed = Pin<Box<dyn http_body::Body<Data = Bytes, Error = BodyError> + Send>>;
 
 /// The body of a request or a response.
 pub struct Body(Inner);
@@ -14,32 +22,72 @@ enum Inner {
     /// Nothing once it was read.
     Whole(Option<Bytes>),
     Incoming(Incoming),
+    /// The lock is never waited for: it makes this one `Sync`.
+    Other(Mutex<Boxed>),
 }
 
-/// The body did not come to its end: the client went away, or did not follow
-/// the protocol.
+/// Why a body was not read. As a [`Reply`] it is the answer to the client.
 #[derive(Debug)]
-pub struct BodyError(hyper::Error);
+pub struct BodyError(Why);
+
+#[derive(Debug)]
+enum Why {
+    TooLarge,
+    /// The client went away, or did not follow the protocol.
+    Broken(BoxError),
+    /// Nothing came for a long time.
+    Slow,
+}
+
+impl Why {
+    /// A layer around the body may have packed the reason into an error of its own.
+    fn of(error: BoxError) -> Self {
+        let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(&*error);
+        while let Some(error) = cause {
+            match error.downcast_ref::<BodyError>() {
+                Some(BodyError(Self::TooLarge)) => return Self::TooLarge,
+                _ if error.is::<LengthLimitError>() => return Self::TooLarge,
+                _ => cause = error.source(),
+            }
+        }
+        Self::Broken(error)
+    }
+}
 
 impl fmt::Display for BodyError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("the body did not come to its end")
+        f.write_str(match self.0 {
+            Why::TooLarge => "the body is too large",
+            Why::Broken(_) => "the body did not arrive",
+            Why::Slow => "the body took too long",
+        })
     }
 }
 
 impl std::error::Error for BodyError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(&self.0)
+        match &self.0 {
+            Why::Broken(error) => Some(&**error),
+            _ => None,
+        }
     }
 }
 
-/// Why a body was not read.
-pub(crate) enum Unread {
-    TooLarge,
-    /// The client went away, or did not follow the protocol.
-    Broken,
-    /// Nothing came for a long time.
-    Slow,
+impl Reply for BodyError {
+    fn describe(contract: &mut Contract) {
+        contract.refuses(400, "the body did not arrive");
+        contract.refuses(408, "the body took too long");
+        contract.refuses(413, "the body is too large");
+    }
+
+    fn into_response(self) -> Response {
+        let status = match self.0 {
+            Why::TooLarge => 413,
+            Why::Broken(_) => 400,
+            Why::Slow => 408,
+        };
+        Problem::new(status, self.to_string()).into_response()
+    }
 }
 
 /// How long a client may take for the next part of a body, as for the headers.
@@ -51,30 +99,54 @@ impl Body {
         Self(Inner::Whole(None))
     }
 
+    /// Any other body, such as one that is made while it is sent.
+    pub fn new<B>(body: B) -> Self
+    where
+        B: http_body::Body<Data = Bytes> + Send + 'static,
+        B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+    {
+        let mut body = Some(body);
+        // One of these is not packed again.
+        if let Some(own) = (&mut body as &mut dyn Any).downcast_mut::<Option<Self>>() {
+            return own.take().unwrap_or_else(Self::empty);
+        }
+        let body = body.map(|body| body.map_err(|error| BodyError(Why::of(error.into()))));
+        body.map_or_else(Self::empty, |body| {
+            Self(Inner::Other(Mutex::new(Box::pin(body))))
+        })
+    }
+
     pub(crate) fn incoming(body: Incoming) -> Self {
         Self(Inner::Incoming(body))
     }
 
-    /// All of it, if it is not larger than `limit`. What is there already is
-    /// left out if it was read before.
-    pub(crate) async fn read(&mut self, limit: usize) -> Result<Bytes, Unread> {
+    /// All of it that was not read before.
+    ///
+    /// # Errors
+    ///
+    /// If it has more bytes than `limit`, breaks off, or nothing comes for 30
+    /// seconds.
+    pub async fn read(&mut self, limit: usize) -> Result<Bytes, BodyError> {
         let announced = http_body::Body::size_hint(self).lower();
         if usize::try_from(announced).map_or(true, |announced| announced > limit) {
-            return Err(Unread::TooLarge);
+            return Err(BodyError(Why::TooLarge));
+        }
+        if let Inner::Whole(bytes) = &mut self.0 {
+            return Ok(bytes.take().unwrap_or_default());
         }
         let mut parts: Vec<Bytes> = Vec::new();
         let mut length = 0;
         loop {
             let next = tokio::time::timeout(NEXT_PART, self.frame()).await;
-            let Some(frame) = next.map_err(|_| Unread::Slow)? else {
+            let Some(frame) = next.map_err(|_| BodyError(Why::Slow))? else {
                 break;
             };
-            let Ok(part) = frame.map_err(|_| Unread::Broken)?.into_data() else {
+            let Ok(part) = frame?.into_data() else {
                 continue; // Headers after the body.
             };
             length += part.len();
             if length > limit {
-                return Err(Unread::TooLarge);
+                return Err(BodyError(Why::TooLarge));
             }
             parts.push(part);
         }
@@ -110,7 +182,14 @@ impl http_body::Body for Body {
                 let bytes = bytes.take().filter(|bytes| !bytes.is_empty());
                 Poll::Ready(bytes.map(|bytes| Ok(Frame::data(bytes))))
             }
-            Inner::Incoming(body) => Pin::new(body).poll_frame(cx).map_err(BodyError),
+            Inner::Incoming(body) => {
+                let broken = |error: hyper::Error| BodyError(Why::Broken(error.into()));
+                Pin::new(body).poll_frame(cx).map_err(broken)
+            }
+            Inner::Other(body) => {
+                let body = body.get_mut().unwrap_or_else(PoisonError::into_inner);
+                body.as_mut().poll_frame(cx)
+            }
         }
     }
 
@@ -118,6 +197,7 @@ impl http_body::Body for Body {
         match &self.0 {
             Inner::Whole(bytes) => bytes.as_ref().is_none_or(Bytes::is_empty),
             Inner::Incoming(body) => body.is_end_stream(),
+            Inner::Other(body) => locked(body).is_end_stream(),
         }
     }
 
@@ -127,6 +207,11 @@ impl http_body::Body for Body {
                 SizeHint::with_exact(bytes.as_ref().map_or(0, |bytes| bytes.len() as u64))
             }
             Inner::Incoming(body) => body.size_hint(),
+            Inner::Other(body) => locked(body).size_hint(),
         }
     }
+}
+
+fn locked(body: &Mutex<Boxed>) -> std::sync::MutexGuard<'_, Boxed> {
+    body.lock().unwrap_or_else(PoisonError::into_inner)
 }

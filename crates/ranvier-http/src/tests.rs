@@ -1,4 +1,13 @@
+mod borrowed;
+mod routes;
+mod safe;
+mod types;
+#[cfg(feature = "validator")]
+mod valid;
+
+use crate::client_ip::{Peer, Proxies};
 use crate::*;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -15,13 +24,17 @@ struct App {
     begun: Notify,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct Point {
     x: u32,
 }
 
 struct User(String);
 impl FromRequest<App> for User {
+    fn describe(contract: &mut Contract) {
+        contract.refuses(401, "nobody has said who asks");
+    }
+
     async fn from_request(request: &mut Request, _: &Arc<App>) -> Result<Self, Response> {
         let name = request.headers().get("x-user");
         name.and_then(|name| name.to_str().ok())
@@ -53,7 +66,7 @@ async fn never(State(app): State<App>) -> Json<()> {
     app.begun.notify_one();
     std::future::pending().await
 }
-async fn panics() -> Json<()> {
+async fn breaks() -> Json<()> {
     panic!("a secret")
 }
 async fn unwritable() -> Json<std::collections::BTreeMap<(u8, u8), u8>> {
@@ -74,10 +87,10 @@ fn serve(finish_within: Duration) -> Running {
         .post("/double", double)
         .get("/slow", slow)
         .get("/never", never)
-        .get("/panics", panics)
+        .get("/panics", breaks)
         .get("/unwritable", unwritable);
     let app = Arc::new(App::default());
-    let server = Server::bind(([127, 0, 0, 1], 0), routes, app.clone()).unwrap();
+    let server = Server::bind(([127, 0, 0, 1], 0), routes.with_state(app.clone())).unwrap();
     let (address, stop) = (server.address(), Arc::new(Notify::new()));
     let stopped = stop.clone();
     let run = server
@@ -107,6 +120,25 @@ async fn ask(address: SocketAddr, line: &str, headers: &str, body: &str) -> Stri
         "{line} HTTP/1.1\r\nhost: here\r\nconnection: close\r\ncontent-length: {length}\r\n{headers}\r\n{body}"
     );
     send(address, &text).await
+}
+
+/// Without a connection.
+async fn answer(endpoint: &Endpoint, method: &str, path: &str) -> Response {
+    let request = http::Request::builder().method(method).uri(path);
+    endpoint.ask(request.body(Body::empty()).unwrap()).await
+}
+
+async fn text(endpoint: &Endpoint, method: &str, path: &str) -> String {
+    let mut answer = answer(endpoint, method, path).await;
+    let body = answer.body_mut().read(10_000).await.unwrap();
+    String::from_utf8(body.to_vec()).unwrap()
+}
+
+/// What a panic says.
+fn panics<T>(run: impl FnOnce() -> T) -> String {
+    let run = std::panic::AssertUnwindSafe(|| drop(run()));
+    let panic = std::panic::catch_unwind(run).unwrap_err();
+    *panic.downcast::<String>().unwrap()
 }
 
 const JSON: &str = "x-user: ann\r\ncontent-type: application/json\r\n";
@@ -182,18 +214,14 @@ async fn htt_003_what_is_read_as_json() {
 
 #[test]
 fn htt_004_two_routes_for_one_request() {
-    fn panics(routes: impl FnOnce() -> Routes<()> + std::panic::UnwindSafe) -> String {
-        let panic = std::panic::catch_unwind(|| drop(routes())).unwrap_err();
-        *panic.downcast::<String>().unwrap()
-    }
-    let one = || Routes::new().get("/a/{id}", hello);
+    let one = || Routes::<()>::new().get("/a/{id}", hello);
     assert_eq!(
         panics(move || one().get("/a/{id}", hello)),
         "GET /a/{id} has two handlers"
     );
     assert!(panics(move || one().get("/a/{name}", hello)).contains("cannot be used"));
     assert_eq!(
-        panics(|| Routes::new().get("a", hello)),
+        panics(|| Routes::<()>::new().get("a", hello)),
         r#"the path "a" has no / at its beginning"#
     );
     let both = one().post("/a/{id}", hello).get("/b", hello);
@@ -245,7 +273,7 @@ async fn htt_006_the_end_of_a_server() {
 #[tokio::test]
 async fn htt_006_an_address_that_is_in_use() {
     let running = serve(MINUTE);
-    let again = Server::bind(running.address, Routes::new(), Arc::new(()));
+    let again = Server::bind(running.address, Routes::new());
     assert!(again.is_err());
 }
 
@@ -261,12 +289,9 @@ async fn htt_004_a_name_that_is_written_out_comes_first() {
         } else {
             routes.get("/a/{id}", any).get("/a/new", hello)
         };
+        let endpoint = Endpoint::from(routes);
         for (path, body) in [("/a/new", "\"hello\""), ("/a/newer", "\"any\"")] {
-            let mut request = Request::new(Body::empty());
-            *request.uri_mut() = path.parse().unwrap();
-            let mut answer = routes.answer(request, &Arc::new(())).await;
-            let read = answer.body_mut().read(100).await;
-            assert_eq!(read.ok().unwrap(), body);
+            assert_eq!(text(&endpoint, "GET", path).await, body);
         }
     }
 }

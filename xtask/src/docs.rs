@@ -106,7 +106,8 @@ fn attribute<'a>(info: &'a str, name: &str) -> Option<&'a str> {
     rest.split_once('"').map(|(value, _)| value)
 }
 
-/// The lines of a top-level item, with its comments and attributes.
+/// The lines of a top-level item, with its comments and attributes. The name of
+/// `impl From<User> for Caller` is `From:Caller`.
 fn item(source: &str, wanted: &str) -> Result<String> {
     let tokens = source.parse::<TokenStream>();
     let mut tokens = tokens
@@ -114,7 +115,7 @@ fn item(source: &str, wanted: &str) -> Result<String> {
         .into_iter()
         .peekable();
     // Where the item began, its keyword and its name.
-    let (mut first, mut keyword, mut name) = (None, String::new(), None);
+    let (mut first, mut keyword, mut name) = (None, String::new(), None::<String>);
     while let Some(token) = tokens.next() {
         let begun = *first.get_or_insert(token.span().start().line);
         let ends = match &token {
@@ -123,12 +124,22 @@ fn item(source: &str, wanted: &str) -> Result<String> {
                 if keyword.is_empty() {
                     if matches!(
                         ident.as_str(),
-                        "fn" | "struct" | "enum" | "trait" | "type" | "static" | "mod" | "use"
+                        "fn" | "impl"
+                            | "struct"
+                            | "enum"
+                            | "trait"
+                            | "type"
+                            | "static"
+                            | "mod"
+                            | "use"
                     ) || (ident == "const"
                         && !matches!(tokens.peek(), Some(TokenTree::Ident(next)) if next == "fn"))
                     {
                         keyword = ident;
                     }
+                } else if let Some(name) = name.as_mut().filter(|_| keyword == "impl") {
+                    let first = name.split(':').next().unwrap_or_default();
+                    *name = format!("{first}:{ident}");
                 } else if name.is_none() {
                     name = Some(ident);
                 }
@@ -239,6 +250,10 @@ impl Unit {
     fn hidden() {}
 }
 
+impl From<u8> for Unit {
+    fn from(_: u8) -> Self {}
+}
+
 /// The last.
 async fn two(_: Unit) {}
 ";
@@ -256,6 +271,10 @@ async fn two(_: Unit) {}
                 "pub const fn one() -> Unit {\n    // Not lost.\n    Unit(1)\n}\n",
             ),
             ("two", "/// The last.\nasync fn two(_: Unit) {}\n"),
+            (
+                "From:Unit",
+                "impl From<u8> for Unit {\n    fn from(_: u8) -> Self {}\n}\n",
+            ),
         ] {
             assert_eq!(item(SOURCE, name).unwrap(), code);
         }

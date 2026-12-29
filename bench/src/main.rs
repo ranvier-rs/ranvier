@@ -52,7 +52,7 @@ async fn serve(which: &str) -> Result {
         .await?;
     } else {
         let routes = ranvier_http::Routes::new().get("/", async || ranvier_http::Json("ok"));
-        let server = ranvier_http::Server::bind(address, routes, Arc::new(()))?;
+        let server = ranvier_http::Server::bind(address, routes)?;
         println!("{}", server.address());
         server.run(std::future::pending()).await?;
     }

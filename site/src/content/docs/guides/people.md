@@ -5,7 +5,8 @@ sidebar:
   order: 6
 ---
 
-Ranvier does not log anybody in. Your application does, and says who it is with a `Caller`. Everything that is
+Ranvier does not log anybody in. Your application does ([over HTTP](/guides/signing-in/), for example), and says who it
+is with a `Caller`. Everything that is
 done through `client.by(caller)` is then done by them, and the journal says so.
 
 A `Caller` has a name, which has to be the same wherever the person comes from. It can have a tenant, roles and

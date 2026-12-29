@@ -2,7 +2,7 @@
 title: Before production
 description: Do not start with a configuration that is only for trying things out
 sidebar:
-  order: 8
+  order: 20
 ---
 
 Some configurations are good for trying things out and bad for everybody else: a store that forgets, a test account, a

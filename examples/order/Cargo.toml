@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 ranvier = { workspace = true, features = ["http"] }
+schemars = { workspace = true }
 serde = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
 

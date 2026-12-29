@@ -18,7 +18,7 @@ fn open() -> Open {
     let shop = Shop::open();
     let client = Client::new(MemoryStore::new());
     let (runner, api) = build(&client, shop.clone());
-    let server = Server::bind(([127, 0, 0, 1], 0), routes(), api).unwrap();
+    let server = Server::bind(([127, 0, 0, 1], 0), routes().with_state(api)).unwrap();
     let address = server.address();
     let (stop, stopped) = oneshot::channel();
     let served = tokio::spawn(serve(server, runner, async { _ = stopped.await }));

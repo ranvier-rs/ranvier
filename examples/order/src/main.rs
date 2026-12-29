@@ -19,6 +19,7 @@ use ranvier::{
     Client, Cx, End, Failure, Flow, Flows, Local, MemoryStore, Outcome, Refusal, Retry, Runner,
     StartError, Workflow,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shop::{Bank, Shop};
 use std::error::Error;
@@ -26,7 +27,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::oneshot;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct Order {
     item: String,
     card: String,
@@ -39,7 +40,7 @@ struct Paid {
     payment: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct Done {
     parcel: String,
     mailed: bool,
@@ -107,7 +108,7 @@ fn order() -> Workflow<Shop, Order, Done> {
         .build()
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct NewOrder {
     /// The client chooses it: whoever sends an order twice orders once.
     id: String,
@@ -152,7 +153,7 @@ fn routes() -> Routes<Api> {
 /// Until `stop`. The orders that clients wait for are finished before the runner
 /// stops.
 async fn serve(
-    server: Server<Api>,
+    server: Server,
     runner: Runner<MemoryStore, Shop>,
     stop: impl Future<Output = ()> + Send,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -171,7 +172,7 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     // This one forgets the orders when it stops: a shop would use `PgStore`.
     let client = Client::new(MemoryStore::new());
     let (runner, api) = build(&client, Shop::open());
-    let server = Server::bind(([127, 0, 0, 1], 3000), routes(), api)?;
+    let server = Server::bind(([127, 0, 0, 1], 3000), routes().with_state(api))?;
     let ctrl_c = async { _ = tokio::signal::ctrl_c().await };
     serve(server, runner, ctrl_c).await
 }

@@ -7,6 +7,9 @@ use std::time::Instant;
 /// Names the database for the tests that are ignored without one.
 const DATABASE: &str = "RANVIER_TEST_PG";
 
+/// No package gets to run a script.
+const INSTALL: &str = "ci --ignore-scripts --no-audit --no-fund";
+
 /// One thing to run, and its output if it fails.
 struct Step {
     name: String,
@@ -35,14 +38,19 @@ fn cargo(target: &str, arguments: &str, environment: &[(&str, &str)]) -> Step {
     step(format!("cargo {arguments}"), move || capture(command))
 }
 
-/// A call of npm for the site.
-fn npm(arguments: &str) -> Step {
+/// A call of npm for one of the directories with a `package.json`.
+fn npm(directory: &str, arguments: &str) -> Step {
     let mut command = Command::new(if cfg!(windows) { "npm.cmd" } else { "npm" });
     command
         .args(arguments.split_whitespace())
-        .current_dir("site")
+        .current_dir(directory)
         .env("ASTRO_TELEMETRY_DISABLED", "1");
-    step(format!("npm {arguments}"), move || capture(command))
+    if let Ok(here) = std::env::current_dir() {
+        command.env("CARGO_TARGET_DIR", here.join("target/gate"));
+    }
+    step(format!("npm {arguments} ({directory})"), move || {
+        capture(command)
+    })
 }
 
 fn capture(mut command: Command) -> Result {
@@ -136,10 +144,10 @@ pub(crate) fn gate() -> Result {
     println!("commit {}", String::from_utf8_lossy(&commit.stdout).trim());
 
     // The lock files name every byte this downloads; nothing below needs a
-    // network. No package gets to run a script while it is installed.
+    // network.
     run(vec![
         vec![cargo("gate", "fetch --locked", &[])],
-        vec![npm("ci --ignore-scripts --no-audit --no-fund")],
+        vec![npm("site", INSTALL), npm("clients", INSTALL)],
     ])?;
 
     if std::env::var_os(DATABASE).is_none() {
@@ -154,6 +162,8 @@ pub(crate) fn gate() -> Result {
         "doc --locked --workspace --no-deps --all-features",
         &[("RUSTDOCFLAGS", "-Dwarnings")],
     ));
+    // Clients that are made of an OpenAPI document ask the server it describes.
+    latest.push(npm("clients", "run check"));
     latest.push(step("public API", api::compare));
     latest.push(cargo(
         "gate",
@@ -174,7 +184,7 @@ pub(crate) fn gate() -> Result {
         &[],
     )];
     // It fails if a link leads nowhere.
-    let site = vec![npm("run build")];
+    let site = vec![npm("site", "run build")];
     run(vec![latest, other, database, site])
 }
 
@@ -217,8 +227,11 @@ fn oldest_toolchain() -> Result<String> {
 pub(crate) fn audit() -> Result {
     run(vec![
         vec![cargo("gate", "deny --locked check advisories", &[])],
-        // What builds the site reads only our own files, and none of it is in
-        // the pages. A malicious package is always critical.
-        vec![npm("audit --audit-level=critical")],
+        // These packages read only our own files, and nothing of them is published.
+        // A malicious one is always critical.
+        vec![
+            npm("site", "audit --audit-level=critical"),
+            npm("clients", "audit --audit-level=critical"),
+        ],
     ])
 }

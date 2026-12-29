@@ -13,6 +13,14 @@ categories.workspace = true
 
 [dependencies]
 ranvier-http = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+ranvier-http = { workspace = true, features = ["validator"] }
+schemars = { workspace = true }
+tokio = { workspace = true }
+validator = { workspace = true, features = ["derive"] }
 
 [lints]
 workspace = true

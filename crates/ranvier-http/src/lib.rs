@@ -3,17 +3,18 @@
 //!
 //! ```no_run
 //! use ranvier_http::{Json, Problem, Routes, Server, State};
+//! use schemars::JsonSchema;
 //! use serde::{Deserialize, Serialize};
 //! use std::sync::Arc;
 //!
 //! struct App {
 //!     longest: u32,
 //! }
-//! #[derive(Deserialize)]
+//! #[derive(Deserialize, JsonSchema)]
 //! struct Stay {
 //!     nights: u32,
 //! }
-//! #[derive(Serialize)]
+//! #[derive(Serialize, JsonSchema)]
 //! struct Offer {
 //!     price: u32,
 //! }
@@ -27,24 +28,45 @@
 //!
 //! # async fn serve(stop: impl Future<Output = ()> + Send) -> std::io::Result<()> {
 //! let routes = Routes::new().post("/offers", offer);
-//! let server = Server::bind(([127, 0, 0, 1], 8080), routes, Arc::new(App { longest: 30 }))?;
+//! let endpoint = routes.with_state(Arc::new(App { longest: 30 }));
+//! let server = Server::bind(([127, 0, 0, 1], 8080), endpoint)?;
 //! server.run(stop).await
 //! # }
 //! ```
 
 mod body;
+mod client_ip;
+mod contract;
+mod cookies;
+mod endpoint;
 mod extract;
+mod params;
+mod policy;
 mod reply;
 mod route;
+mod safe;
 mod server;
 #[cfg(test)]
 mod tests;
+#[cfg(feature = "validator")]
+mod valid;
 
 pub use body::{Body, BodyError};
-pub use extract::{FromRequest, State};
-pub use reply::{Json, Problem, Reply};
-pub use route::{Handler, Routes};
+pub use client_ip::ClientIp;
+pub use contract::{Answer, Content, Contract, Header, SecurityScheme, TypeSchema};
+pub use cookies::{Cookie, Cookies};
+pub use endpoint::Endpoint;
+pub use extract::{Extension, FromRequest, PageQuery, Path, Query, State};
+pub use policy::{Answered, Inner, Next, Policy};
+pub use reply::{Created, Html, Json, NoContent, Page, Problem, Redirect, Reply, Status, Untyped};
+pub use route::{Handler, Route, Routes};
+pub use safe::{BodyLimit, OwnSite, SafeHeaders};
 pub use server::Server;
+#[cfg(feature = "validator")]
+pub use valid::Valid;
+
+/// The types of a request: methods, headers and the status of an answer.
+pub use http;
 
 /// What a client sent.
 pub type Request = http::Request<Body>;

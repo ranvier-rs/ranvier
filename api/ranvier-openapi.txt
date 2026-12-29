@@ -1,1 +1,24 @@
 pub mod ranvier_openapi
+#[non_exhaustive] pub enum ranvier_openapi::FileError
+pub ranvier_openapi::FileError::Io(std::path::PathBuf, core::io::error::Error)
+pub ranvier_openapi::FileError::NotJson(std::path::PathBuf, serde_json::error::Error)
+pub ranvier_openapi::FileError::Outdated(std::path::PathBuf, alloc::vec::Vec<alloc::string::String>)
+impl core::error::Error for ranvier_openapi::FileError
+pub fn ranvier_openapi::FileError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Display for ranvier_openapi::FileError
+pub fn ranvier_openapi::FileError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier_openapi::Document(_)
+impl ranvier_openapi::Document
+pub fn ranvier_openapi::Document::check_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::result::Result<(), ranvier_openapi::FileError>
+pub fn ranvier_openapi::Document::to_json(&self) -> alloc::string::String
+pub fn ranvier_openapi::Document::value(&self) -> &serde_json::value::Value
+pub fn ranvier_openapi::Document::write_file(&self, impl core::convert::AsRef<std::path::Path>) -> core::result::Result<(), ranvier_openapi::FileError>
+pub struct ranvier_openapi::OpenApi
+impl ranvier_openapi::OpenApi
+pub fn ranvier_openapi::OpenApi::description(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier_openapi::OpenApi::document(&self, &[ranvier_http::contract::Contract]) -> core::result::Result<ranvier_openapi::Document, ranvier_openapi::OpenApiError>
+pub fn ranvier_openapi::OpenApi::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub struct ranvier_openapi::OpenApiError(_)
+impl core::error::Error for ranvier_openapi::OpenApiError
+impl core::fmt::Display for ranvier_openapi::OpenApiError
+pub fn ranvier_openapi::OpenApiError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

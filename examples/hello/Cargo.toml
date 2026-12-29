@@ -1,0 +1,23 @@
+[package]
+name = "example-hello"
+description = "An HTTP API whose contract is made of its functions"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ranvier-http = { workspace = true, features = ["validator"] }
+ranvier-openapi = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+tower-http = { workspace = true, features = ["compression-gzip"] }
+validator = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

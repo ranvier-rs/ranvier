@@ -33,7 +33,7 @@ A step is an async function. It gets the context `Cx`, which leads to what your 
 `Serialize` and `Deserialize`.
 
 ```rust title="examples/order/src/main.rs" items="Order Paid charge"
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct Order {
     item: String,
     card: String,

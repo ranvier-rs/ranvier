@@ -1,4 +1,5 @@
-use crate::{Body, Routes};
+use crate::client_ip::{Peer, Proxies};
+use crate::{Body, Endpoint};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
@@ -7,27 +8,27 @@ use std::fmt;
 use std::io;
 use std::net::{SocketAddr, TcpListener};
 use std::pin::pin;
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-/// Serves routes at an address.
-pub struct Server<S> {
+/// Answers requests at an address.
+pub struct Server {
     listener: TcpListener,
     address: SocketAddr,
-    app: Arc<(Routes<S>, Arc<S>)>,
+    endpoint: Endpoint,
     finish_within: Duration,
+    proxies: Proxies,
 }
 
-impl<S> fmt::Debug for Server<S> {
+impl fmt::Debug for Server {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Server({})", self.address)
     }
 }
 
-impl<S: Send + Sync + 'static> Server<S> {
+impl Server {
     /// Takes the address. Clients can connect from now on; they are answered
     /// once the server [runs](Self::run). With the port 0 the system chooses
     /// one, see [`address`](Self::address).
@@ -35,18 +36,15 @@ impl<S: Send + Sync + 'static> Server<S> {
     /// # Errors
     ///
     /// If the address cannot be used, for example because it is in use.
-    pub fn bind(
-        address: impl Into<SocketAddr>,
-        routes: Routes<S>,
-        state: Arc<S>,
-    ) -> io::Result<Self> {
+    pub fn bind(address: impl Into<SocketAddr>, endpoint: impl Into<Endpoint>) -> io::Result<Self> {
         let listener = TcpListener::bind(address.into())?;
         listener.set_nonblocking(true)?;
         Ok(Self {
             address: listener.local_addr()?,
             listener,
-            app: Arc::new((routes, state)),
+            endpoint: endpoint.into(),
             finish_within: Duration::from_secs(30),
+            proxies: Proxies::default(),
         })
     }
 
@@ -65,6 +63,23 @@ impl<S: Send + Sync + 'static> Server<S> {
         }
     }
 
+    /// Whose word counts for where a request comes from, see
+    /// [`ClientIp`](crate::ClientIp): the addresses of your own proxies, alone or as a
+    /// range like `10.0.0.0/8`. Nobody's, if not set.
+    ///
+    /// # Errors
+    ///
+    /// If one of them is no address.
+    pub fn trust_proxies<P: AsRef<str>>(
+        self,
+        proxies: impl IntoIterator<Item = P>,
+    ) -> io::Result<Self> {
+        Ok(Self {
+            proxies: Proxies::read(proxies)?,
+            ..self
+        })
+    }
+
     /// Answers requests until `stop` is ready. Then it takes no more, and
     /// returns when those under way are answered.
     ///
@@ -80,8 +95,13 @@ impl<S: Send + Sync + 'static> Server<S> {
             tokio::select! {
                 () = &mut stop => break,
                 accepted = listener.accept() => match accepted {
-                    Ok((stream, _)) => {
-                        connections.spawn(serve(stream, self.app.clone(), end.clone()));
+                    Ok((stream, client)) => {
+                        let peer = Peer {
+                            address: client.ip(),
+                            proxies: self.proxies.clone(),
+                        };
+                        let endpoint = self.endpoint.clone();
+                        connections.spawn(serve(stream, peer, endpoint, end.clone()));
                     }
                     Err(error) => {
                         tracing::warn!(%error, "a connection was not accepted");
@@ -114,18 +134,13 @@ fn is_of_the_client(error: &io::Error) -> bool {
     )
 }
 
-async fn serve<S: Send + Sync + 'static>(
-    stream: TcpStream,
-    app: Arc<(Routes<S>, Arc<S>)>,
-    mut end: watch::Receiver<bool>,
-) {
+async fn serve(stream: TcpStream, peer: Peer, endpoint: Endpoint, mut end: watch::Receiver<bool>) {
     _ = stream.set_nodelay(true);
     let service = service_fn(move |request: http::Request<hyper::body::Incoming>| {
-        let app = app.clone();
-        async move {
-            let (routes, state) = &*app;
-            Ok::<_, Infallible>(routes.answer(request.map(Body::incoming), state).await)
-        }
+        let endpoint = endpoint.clone();
+        let mut request = request.map(Body::incoming);
+        request.extensions_mut().insert(peer.clone());
+        async move { Ok::<_, Infallible>(endpoint.ask(request).await) }
     });
     // With a timer, a client has 30 seconds to send its headers.
     let connection = http1::Builder::new()

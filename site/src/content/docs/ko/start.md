@@ -33,7 +33,7 @@ curl localhost:3000/orders -H 'content-type: application/json' \
 닿습니다. 단계가 돌려준 값은 저널에 적히므로 `Serialize`와 `Deserialize`여야 합니다.
 
 ```rust title="examples/order/src/main.rs" items="Order Paid charge"
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct Order {
     item: String,
     card: String,
