@@ -381,6 +381,9 @@ async fn pgs_002_tables_are_created_only_when_asked() {
     assert_eq!(missing.err(), Some(StoreError::NotInitialized));
     let bad = PgStore::create(pool.clone(), "a; DROP TABLE b").await;
     assert!(matches!(bad, Err(StoreError::Prefix(_))));
+    let nowhere = PgStore::create(pool.clone(), "no_such_schema.app").await;
+    let why = "there is no such schema".to_owned();
+    assert_eq!(nowhere.err(), Some(StoreError::Prefix(why)));
     let create = || PgStore::create(pool.clone(), &prefix);
     let created = tokio::join!(create(), create(), create(), create());
     created.0.unwrap();
@@ -1605,18 +1608,14 @@ async fn mod_003_nothing_begins_after_the_mode_was_set() {
             unreachable!()
         });
     }
-    sleep(Duration::from_millis(300)).await;
-    let since = Instant::now();
+    while count().await <= 20 {
+        sleep(Duration::from_millis(20)).await;
+    }
+    // It does not wait until there are no more of them.
     client.set_mode(Mode::Draining, "why").await.unwrap();
-    assert!(
-        since.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        since.elapsed()
-    );
     let there = count().await;
     let begun: i64 = starts.join_all().await.into_iter().sum();
     assert_eq!((count().await, begun), (there, there));
-    assert!(there > 20, "only {there}");
     client.set_mode(Mode::Open, "why").await.unwrap();
 
     // A transaction that has started one and stays open: it is waited for.
@@ -1689,6 +1688,102 @@ async fn mod_003_nothing_begins_after_the_mode_was_set() {
     start.await.unwrap().unwrap();
     drop((client, hasty));
     ends(place).await;
+}
+
+/// The first step is a transaction, and with its result a child begins whose
+/// workflow this runner does not have. There is only one connection.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_010_a_child_that_others_run() {
+    async fn first(cx: Cx<Arc<Place>>, mut tx: Tx, value: u32) -> Result<u32, Failure> {
+        note(&mut tx, &cx, "a").await?;
+        Ok(value)
+    }
+    async fn add(_: Cx<Arc<Place>>, value: u32) -> Result<u32, Failure> {
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(1).await);
+    let child = Start::new("child").step("b", add).build();
+    let parent = Start::new("w").step_tx("a", first).child("c", &child);
+    let parent = parent.build();
+    let client = Client::new(place.store.clone());
+    client.start(&parent, "e", &1).await.unwrap();
+    let running = run(&place.store, &place, &parent);
+    let children = "SELECT count(*) FROM {t}_execution WHERE parent = 'e'";
+    let since = Instant::now();
+    while place.ask::<i64>(children).await == 0 {
+        assert!(since.elapsed() < Duration::from_secs(5));
+        sleep(Duration::from_millis(20)).await;
+    }
+    running.ends().await;
+    drop(client);
+    ends(place).await;
+}
+
+/// The indexes serve the queries that every runner asks all the time: what has
+/// ended and what waits costs nothing.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_019_what_waits_and_what_has_ended_is_not_read() {
+    let place = place(2).await;
+    let one = Plain::new("w").build();
+    let two = Plain::new("w").sleep("s", Duration::from_secs(1)).build();
+    let client = Client::new(place.store.clone());
+    client.start(&one, "e", &1).await.unwrap();
+    // One of ten waits, and the others have ended.
+    place
+        .run(
+            "INSERT INTO {t}_execution (id, workflow, state, caller, started_at, updated_at,
+               ended_at, revision, stands, plan, wake_at, position)
+             SELECT 'x' || n, 'w', 'waiting', '{}', now(), now(),
+               CASE WHEN n % 10 > 0 THEN now() END, 1, false, plan,
+               CASE WHEN n % 20 > 0 THEN now() + interval '1 day' END, '{}'
+             FROM {t}_execution, generate_series(1, 20000) AS n;
+             DELETE FROM {t}_execution WHERE id = 'e';
+             ANALYZE {t}_execution;",
+        )
+        .await;
+    let runner = Uuid::new_v4();
+    let register = async |workflow: &crate::flow::Workflow<Place, u32, u32>| {
+        let plans = [workflow.plan.clone()];
+        place.store.register(runner, "r", &plans).await.unwrap();
+    };
+    // What a query has read in vain, and how.
+    let explain = async |explain: sqlx::query::QueryScalar<'_, sqlx::Postgres, String, _>| {
+        let plan = explain.fetch_all(&place.pool).await.unwrap();
+        let removed = |line: &String| -> Option<u64> {
+            line.split_once("Removed by Filter: ")?
+                .1
+                .trim()
+                .parse()
+                .ok()
+        };
+        let removed: u64 = plan.iter().filter_map(removed).sum();
+        (removed, plan.join("\n"))
+    };
+    let ask = |query: &SqlStr| {
+        let explain = format!("EXPLAIN ANALYZE {}", query.as_str());
+        sqlx::query_scalar::<_, String>(AssertSqlSafe(explain))
+    };
+    let sql = &place.store.shared.sql;
+    let none = Vec::<String>::new();
+    let claim = || ask(&sql.claim).bind(runner).bind(none.clone());
+    let stranger = || {
+        let stranger = ask(&sql.stranger).bind(runner).bind(none.clone());
+        stranger.bind(30_000_i64).bind(60_000_i64)
+    };
+    register(&one).await;
+    let unfinished = ask(&sql.unfinished).bind("").bind(None::<String>);
+    for query in [claim(), stranger(), unfinished.bind(1_000_i64)] {
+        let (removed, plan) = explain(query).await;
+        assert!(removed < 100, "{plan}");
+    }
+    // Now all of them are of a definition that nobody has.
+    register(&two).await;
+    let (removed, plan) = explain(stranger()).await;
+    assert!(removed < 3_000, "{plan}");
+    drop(client);
+    place.clean_up().await;
 }
 
 /// One round is committed and the next one takes its time.

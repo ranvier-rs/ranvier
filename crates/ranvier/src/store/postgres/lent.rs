@@ -74,14 +74,16 @@ pub(super) struct Loan {
 
 /// Whether the transaction of a process is still the one that was lent. It is
 /// asked with another connection: after an error this one answers nothing, and
-/// PostgreSQL does not say any more when its transaction began.
+/// PostgreSQL does not say any more when its transaction began. A process that
+/// is younger has only got the number of the one that is meant.
 const IS_LENT: &str = "CASE state \
        WHEN 'idle in transaction (aborted)' \
          THEN pg_catalog.pg_xact_status($3::text::xid8) = 'aborted' \
        WHEN 'disabled' THEN pg_catalog.pg_xact_status($3::text::xid8) <> 'committed' \
        ELSE coalesce((extract(epoch FROM xact_start) * 1000000)::int8 = $2, false) END \
      FROM pg_catalog.pg_stat_activity \
-     WHERE pid = $1 AND datname = pg_catalog.current_database()";
+     WHERE pid = $1 AND datname = pg_catalog.current_database() \
+       AND backend_start <= pg_catalog.to_timestamp($2::float8 / 1000000)";
 
 impl Loan {
     /// False if the step ended the transaction itself. If the connection is

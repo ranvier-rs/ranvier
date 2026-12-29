@@ -320,12 +320,13 @@ fn moves(plan: &Plan, stand: &Stand) -> Vec<Move> {
                     }
                 }
                 if *why == Held::Lost {
+                    let attempt = state.lane(plan, &at.path).1.now.attempt;
                     for (label, answered) in outcomes() {
                         add(
                             late(label),
                             Some(at),
                             false,
-                            state.late(Some(plan), &step, false, 0, answered, NOW),
+                            state.late(Some(plan), &step, false, attempt, answered, NOW),
                         );
                     }
                     let (inner, lane) = state.lane(plan, &at.path);

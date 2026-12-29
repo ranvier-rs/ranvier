@@ -34,6 +34,7 @@ still lacks an undo. What has not begun may be anything.
 | Steps added, removed or changed after the place where the execution is | nothing |
 | A step added, removed or renamed before it | a new version |
 | Another type for the input or a result, or another meaning | a new version |
+| A stream after the place where the execution is | it cannot: nobody is there to take the items. Cancel it, or keep the old process until it has ended |
 
 A new type with an old version is a mistake that the definition does not show. If the old value cannot be read, the
 execution waits. If it can be read and means something else, nobody notices.
@@ -161,7 +162,9 @@ async fn be_patient(handle: &Handle<MemoryStore, Office>) -> Result<(), ReplaceE
   what does not fit.
 - `handle.concurrency(n)` changes how many executions run at the same time.
 
-It changes this process only, until it ends.
+It changes this process only, until it ends. But what has gone on with other steps does not go back by itself: when the
+process starts again with its own build, those executions wait as described in "Going back". Deploy the new definition
+before that, or prefer the old one.
 
 ## Taking nothing new
 

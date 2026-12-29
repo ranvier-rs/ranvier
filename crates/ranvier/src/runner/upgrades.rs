@@ -783,6 +783,207 @@ async fn rpl_003_a_definition_with_other_steps() {
     running.ends().await;
 }
 
+/// The attempt that is under way when it is replaced ends in a way that the new
+/// definition has no place for, or that it goes on from in another way.
+#[tokio::test(start_paused = true)]
+async fn rpl_003_what_an_attempt_under_way_leads_to() {
+    async fn refuses(cx: Cx<Log>, _: u32) -> Result<u32, Failure> {
+        say(&cx, "begin");
+        sleep(seconds(10)).await;
+        Err(Failure::refused("no"))
+    }
+    let lane = |name, step| Begun::new(name).step(step, add).build();
+    let chooses = |least: u32, name, step| {
+        let is_large = move |value: &u32| *value > least;
+        let choice = Choice::when(is_large, lane(name, step)).otherwise(lane("small", "s"));
+        Begun::new("w")
+            .step("a", slowly)
+            .choose("c", choice)
+            .build()
+    };
+    let both = |last: bool| {
+        let one = Begun::new("one").step("a", slowly);
+        let one = if last { one.step("z", add) } else { one };
+        let two = Begun::new("two").step("t", slowly).build();
+        let sum = async |_: Cx<Log>, (one, two): (u32, u32)| Ok::<_, Failure>(one + two);
+        Begun::new("w")
+            .all("both", (one.build(), two))
+            .step("sum", sum)
+            .build()
+    };
+    let waits = Begun::new("w").step("a", refuses).or_else("b", slowly);
+    let waits = waits
+        .wait_for(&STOP, seconds(100))
+        .step("c", async |_, (value, _): (u32, Option<Answer<u32>>)| {
+            Ok(value)
+        });
+    let other = Begun::new("w").step("a", refuses).step("d", add).build();
+    let longer = Begun::new("w").step("a", slowly).step("b", add).build();
+    for (one, two, value, log) in [
+        // The choice is that of the new one.
+        (
+            chooses(1, "large", "l"),
+            chooses(5, "huge", "h"),
+            3,
+            "begin, end, add 2",
+        ),
+        // It goes on with the old one, also when it waits.
+        (waits.build(), other, 2, "begin, begin, end"),
+        // What comes after the last step of the old one.
+        (
+            Begun::new("w").step("a", slowly).build(),
+            longer,
+            3,
+            "begin, end, add 2",
+        ),
+        // Both lanes are through at once, and the new one has more in one.
+        (both(false), both(true), 4, "begin, begin, end, end"),
+    ] {
+        let client = Client::new(MemoryStore::new());
+        let said_there = Log::default();
+        let runner = runner(&client.store, &said_there, &one);
+        let handle = runner.handle();
+        let running = run(runner);
+        client.start(&one, "e", &1).await.unwrap();
+        sleep(seconds(1)).await;
+        handle.replace(&two).await.unwrap();
+        assert_eq!(wait(&client, &two).await, completed(value), "{log}");
+        assert_eq!(said(&said_there), log);
+        running.ends().await;
+    }
+}
+
+/// Whoever replaces it can stop waiting for that.
+#[tokio::test(start_paused = true)]
+async fn rpl_002_nobody_waits_for_the_answer() {
+    let one = Begun::new("w").step("a", add).build();
+    let two = Begun::new("w").step("a", add).step("b", add).build();
+    let client = Client::new(MemoryStore::new());
+    let runner = runner(&client.store, &Log::default(), &one);
+    let handle = runner.handle();
+    let mut replaces = Box::pin(handle.replace(&two));
+    // It has begun, or is done when it is asked for the first time.
+    let is_done = tokio::select! {
+        biased;
+        _ = &mut replaces => true,
+        () = std::future::ready(()) => false,
+    };
+    drop(replaces);
+    let running = run(runner);
+    client.start(&one, "e", &1).await.unwrap();
+    let value = if is_done { 3 } else { 2 };
+    assert_eq!(wait(&client, &one).await, completed(value));
+    running.ends().await;
+}
+
+/// The process ends, and starts again with the build it has.
+#[tokio::test(start_paused = true)]
+async fn rpl_006_a_replacement_is_a_deployment() {
+    let flow = || {
+        let flow = Begun::new("w").step("a", add).sleep("s", seconds(100));
+        flow.step("b", add)
+    };
+    let (one, two) = (flow().build(), flow().step("c", add).build());
+    let client = Client::new(MemoryStore::new());
+    let log = Log::default();
+    client.start(&one, "e", &1).await.unwrap();
+    let first = runner(&client.store, &log, &one);
+    first.handle().replace(&two).await.unwrap();
+    let first = run(first);
+    sleep(seconds(5)).await;
+    first.ends().await;
+    let again = run(runner(&client.store, &log, &one));
+    sleep(seconds(200)).await;
+    assert_eq!(wait(&client, &one).await, held("s", NO_RUNNER));
+    client.prefer(&one).await.unwrap();
+    sleep(seconds(70)).await;
+    assert_eq!(wait(&client, &one).await, completed(3));
+    again.ends().await;
+}
+
+/// The old name belongs to another step now, and its effect to another key.
+#[tokio::test(start_paused = true)]
+async fn stp_010_a_name_that_comes_again() {
+    async fn takes(cx: Cx<Log>, value: u32) -> Result<u32, Failure> {
+        say(&cx, cx.idempotency_key().to_owned());
+        Ok(value)
+    }
+    async fn gives(cx: Cx<Log>, _: u32, _: u32) -> Result<(), Failure> {
+        say(&cx, cx.idempotency_key().to_owned());
+        Ok(())
+    }
+    async fn after(_: Cx<Log>, (value, _): (u32, Option<Answer<u32>>)) -> Result<u32, Failure> {
+        Ok(value)
+    }
+    let flow = |version, name| {
+        let flow = Begun::new("w").version(version);
+        let flow = flow.step(name, takes).undo(gives);
+        flow.wait_for(&STOP, seconds(3600)).step("b", after)
+    };
+    let one = flow("1", "charge").build();
+    let two = flow("2", "first").step("charge", takes).undo(gives);
+    let two = two.step("no", refuse);
+    let two = two.upgrade(Upgrade::from("1").renamed("charge", "first"));
+    let two = two.build();
+    let client = Client::new(MemoryStore::new());
+    let log = Log::default();
+    come_to_a_stop(&client, &log, &one, &1).await;
+    client.signal("e", &STOP, &1).await.unwrap();
+    let running = run(runner(&client.store, &log, &two));
+    let failed = wait(&client, &two).await;
+    assert!(
+        matches!(failed, Outcome::Ended(End::Failed { .. })),
+        "{failed:?}"
+    );
+    let said = said(&log);
+    let keys: Vec<_> = said.split(", ").filter(|text| text.len() == 32).collect();
+    let different: std::collections::BTreeSet<_> = keys.iter().collect();
+    assert_eq!((keys.len(), different.len()), (4, 4), "{said}");
+    running.ends().await;
+}
+
+/// The stream is ahead, but the execution was started without a consumer.
+#[tokio::test(start_paused = true)]
+async fn upg_013_a_stream_that_was_not_there() {
+    async fn items(_: Cx<Log>, value: u32, items: Items<u32>) -> Result<u32, Failure> {
+        items.send(value).await?;
+        Ok(value)
+    }
+    async fn after(_: Cx<Log>, (value, _): (u32, Option<Answer<u32>>)) -> Result<u32, Failure> {
+        Ok(value)
+    }
+    let flow = |version| {
+        let flow = Begun::new("w").version(version).step("a", add);
+        let flow = flow.undo(take_back).wait_for(&STOP, seconds(3600));
+        flow.step("b", after)
+    };
+    let one = flow("1").build();
+    let two = flow("2").stream("s", items);
+    let two: StreamWorkflow<_, _, _, _> = two.upgrade(Upgrade::from("1")).build();
+    let client = Client::new(MemoryStore::new());
+    let log = Log::default();
+    come_to_a_stop(&client, &log, &one, &1).await;
+    let flows = Flows::new().with_stream(two);
+    let misfits = client.check(&flows).await.unwrap();
+    let why = "the new definition has a stream ahead, and nobody would take its items";
+    assert_eq!(misfits.unfit[0].to_string(), format!("w e: {why}"));
+    let running = run(Runner::new(&client, log.clone(), flows));
+    client.signal("e", &STOP, &1).await.unwrap();
+    sleep(seconds(70)).await;
+    assert_eq!(wait(&client, &one).await, held("stop", why));
+    assert_eq!(said(&log), "add 1");
+    // It can be cancelled, for which nobody needs a consumer.
+    client.cancel("e").await.unwrap();
+    sleep(seconds(70)).await;
+    let cancelled = wait(&client, &one).await;
+    assert!(
+        matches!(cancelled, Outcome::Ended(End::Cancelled { .. })),
+        "{cancelled:?}"
+    );
+    assert_eq!(said(&log), "add 1, take back 1");
+    running.ends().await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn rpl_003_replaced_before_the_runner_runs() {
     let one = Begun::new("w").step("a", add).build();

@@ -21,6 +21,8 @@ pub(crate) struct State {
     pub(crate) signals: BTreeMap<String, Json>,
     /// How many other executions it has started for its steps.
     pub(crate) children: u32,
+    /// Through how many versions it went on. Names can come again then.
+    pub(crate) versions: usize,
 }
 
 /// The execution itself, or one of the lanes that run together in it.
@@ -359,6 +361,7 @@ impl State {
             ended: None,
             signals: BTreeMap::new(),
             children: 0,
+            versions: 0,
         }
     }
 

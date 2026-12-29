@@ -5,6 +5,7 @@ use super::{Flows, READ_AGAIN, Read, Shared, locked};
 use crate::check::{Unfit, look};
 use crate::flow::{StreamWorkflow, Workflow};
 use crate::machine::adopt::Misfit;
+use crate::machine::plan::Plan;
 use crate::machine::record::Record;
 use crate::store::{Loaded, Result, Store, StoreError, Stranger, read};
 use crate::upgrade::{Known, TakenOver, take_over};
@@ -88,7 +89,12 @@ impl<S: Store, A: Send + Sync + 'static> Handle<S, A> {
     /// has not ended cannot go on with the new definition, nothing changes.
     /// Otherwise the attempts that are under way end with the old one, and the
     /// executions go on with the new one once no runner has the old one any
-    /// more.
+    /// more. If such an attempt ends in a way that the new one has no place for,
+    /// its execution goes on with the old one here, as long as this runner runs.
+    ///
+    /// As with a deployment, what went on with the new definition does not go
+    /// back by itself: if the process starts again with the old one, see
+    /// [`Client::prefer`](crate::Client::prefer).
     ///
     /// # Errors
     ///
@@ -119,28 +125,28 @@ impl<S: Store, A: Send + Sync + 'static> Handle<S, A> {
         super::check_store(&shared.store, &new.plan);
         let _one = shared.replacing.lock().await;
         let old = shared.named(&new.plan.name).ok_or(ReplaceError::Unknown)?;
-        let is_same = old.plan.fingerprint() == new.plan.fingerprint();
-        if !is_same {
+        if old.plan.fingerprint() == new.plan.fingerprint() {
+            shared.exchange(&old.plan, new);
+        } else {
+            // The one before has to be there, or it would be the later one.
+            if !shared.is_registered.load(Ordering::SeqCst) {
+                shared.register().await?;
+            }
+            // From here on nothing begins with the old one, so that what is
+            // looked at stays as it is.
+            let mut trial = Trial {
+                shared,
+                before: Some(shared.exchange(&old.plan, new.clone())),
+            };
             let flows = Flows::new().with_known(new.clone());
             let name = Some(&*new.plan.name);
             let misfits = look(&shared.store, &flows, name, None).await?;
             if !misfits.unfit.is_empty() {
                 return Err(ReplaceError::Unfit(misfits.unfit));
             }
-            // The one before has to be there, or it would be the later one.
-            if !shared.is_registered.load(Ordering::SeqCst) {
-                shared.register().await?;
-            }
             shared.store.prefer(&new.plan).await?;
-        }
-        let before = locked(&shared.flows).exchange(&old.plan, new);
-        shared.exchanges.fetch_add(1, Ordering::SeqCst);
-        if !is_same && let Err(error) = shared.register().await {
-            // The row may have the new one.
-            *locked(&shared.flows) = before;
-            shared.exchanges.fetch_add(1, Ordering::SeqCst);
-            shared.is_registered.store(false, Ordering::SeqCst);
-            return Err(error.into());
+            shared.register().await?;
+            trial.before = None;
         }
         let longest = locked(&shared.flows).longest_effect();
         let grace = *locked(&shared.grace);
@@ -149,6 +155,34 @@ impl<S: Store, A: Send + Sync + 'static> Handle<S, A> {
         }
         shared.strangers.notify_one();
         Ok(())
+    }
+}
+
+/// Puts the definitions of before back, unless the new one is to stay. The
+/// caller may stop waiting at any time.
+struct Trial<'a, S, A> {
+    shared: &'a Shared<S, A>,
+    before: Option<Flows<A>>,
+}
+
+impl<S, A> Drop for Trial<'_, S, A> {
+    fn drop(&mut self) {
+        if let Some(before) = self.before.take() {
+            *locked(&self.shared.flows) = before;
+            self.shared.exchanges.fetch_add(1, Ordering::SeqCst);
+            // The row may have the new one.
+            self.shared.is_registered.store(false, Ordering::SeqCst);
+            self.shared.strangers.notify_one();
+        }
+    }
+}
+
+impl<S, A> Shared<S, A> {
+    /// Gives back what there was before.
+    fn exchange(&self, old: &Plan, new: Known<A>) -> Flows<A> {
+        let before = locked(&self.flows).exchange(old, new);
+        self.exchanges.fetch_add(1, Ordering::SeqCst);
+        before
     }
 }
 

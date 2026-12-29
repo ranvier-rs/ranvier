@@ -3,7 +3,15 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
 use serde_json::value::RawValue;
 use std::fmt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
+
+/// The code of a type can be that of the application, and can panic. Then the
+/// value cannot be read or written: nothing else may stop because of it.
+fn guarded<T>(run: impl FnOnce() -> serde_json::Result<T>) -> serde_json::Result<T> {
+    let panicked = |_| Err(serde::de::Error::custom("the code of its type panicked"));
+    catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(panicked)
+}
 
 /// A JSON text. It is kept as it was written: numbers, the order of keys and
 /// `\u0000` come back unchanged. Cheap to clone.
@@ -12,11 +20,11 @@ pub(crate) struct Json(Arc<RawValue>);
 
 impl Json {
     pub(crate) fn of<T: Serialize + ?Sized>(value: &T) -> serde_json::Result<Self> {
-        serde_json::value::to_raw_value(value).map(|raw| Self(raw.into()))
+        guarded(|| serde_json::value::to_raw_value(value)).map(|raw| Self(raw.into()))
     }
 
     pub(crate) fn read<T: DeserializeOwned>(&self) -> serde_json::Result<T> {
-        serde_json::from_str(self.text())
+        guarded(|| serde_json::from_str(self.text()))
     }
 
     pub(crate) fn text(&self) -> &str {

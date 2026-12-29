@@ -23,3 +23,4 @@ as well: the test of RUN-001 also runs against a database, with steps of every k
 | PGS-016 | A transaction of a runner that was taken for dead is rolled back if the execution has gone on without it. |
 | PGS-017 | An execution can be started in a transaction of the application or of a step: it is there if the transaction is committed, and only then. It needs no second connection of the pool. A runner finds it within five seconds, or at once if it is told. |
 | PGS-018 | A write that changes an execution and those it started locks the parent last. However their ends and cancellations overlap, none waits for the other in a circle. |
+| PGS-019 | To look for work costs the same however many executions wait or have ended. |

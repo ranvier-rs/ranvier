@@ -31,7 +31,8 @@ use tokio::sync::broadcast;
 use tokio::task::AbortHandle;
 use uuid::Uuid;
 
-/// The version of the tables and the records.
+/// The version of the tables and the records. It counts from the first version
+/// that is published: tables of an earlier commit are to be made anew.
 const FORMAT: i32 = 1;
 
 /// Keeps journals in PostgreSQL 15 or later, in tables whose names begin with a
@@ -252,22 +253,30 @@ impl Sql {
                 WHERE e.id = ANY ($1) AND e.ended_at IS NOT NULL"),
             offer: sql(
                 "INSERT INTO {plan} (fingerprint, workflow, version, plan, first_at, offered_at)
-                SELECT fingerprint, workflow, version, plan::json, clock_timestamp(), clock_timestamp()
+                SELECT fingerprint, workflow, version, plan::json, clock_timestamp(),
+                  greatest(clock_timestamp(), (SELECT max(offered_at) + interval '1 microsecond'
+                    FROM {plan} AS p WHERE p.workflow = new.workflow))
                 FROM unnest($1::text[], $2::text[], $3::text[], $4::text[])
                   AS new (fingerprint, workflow, version, plan)
                 ON CONFLICT DO NOTHING",
             ),
             prefer: sql(
                 "INSERT INTO {plan} (fingerprint, workflow, version, plan, first_at, offered_at)
-                VALUES ($1, $2, $3, $4::json, clock_timestamp(), clock_timestamp())
+                VALUES ($1, $2, $3, $4::json, clock_timestamp(),
+                  greatest(clock_timestamp(), (SELECT max(offered_at) + interval '1 microsecond'
+                    FROM {plan} WHERE workflow = $2)))
                 ON CONFLICT (fingerprint) DO UPDATE SET offered_at = excluded.offered_at",
             ),
             is_later: sql(
                 "SELECT coalesce((SELECT offered_at FROM {plan} WHERE fingerprint = $1)
                   > (SELECT offered_at FROM {plan} WHERE fingerprint = $2), true)",
             ),
+            // It says it in this way because of the two indexes: what has ended is
+            // not read.
             unfinished: sql(
-                "SELECT id FROM {execution} WHERE ended_at IS NULL AND id > $1
+                "SELECT id FROM {execution}
+                WHERE (runner IS NULL AND ended_at IS NULL OR runner IS NOT NULL)
+                  AND ended_at IS NULL AND id > $1
                   AND ($2::text IS NULL OR workflow = $2) ORDER BY id LIMIT $3",
             ),
             plan: sql("SELECT plan::text FROM {plan} WHERE fingerprint = $1"),
@@ -287,9 +296,11 @@ impl Sql {
                 ) AS own",
             ),
             leave: sql("DELETE FROM {runner} WHERE id = $1"),
+            // `now()` can be looked up in the index, another clock cannot. The
+            // transaction has just begun.
             claim: sql(
                 "SELECT id FROM {execution}
-                WHERE runner IS NULL AND ended_at IS NULL AND wake_at <= clock_timestamp()
+                WHERE runner IS NULL AND ended_at IS NULL AND wake_at <= now()
                   AND (SELECT mode FROM {format}) <> 'stopped'
                   AND plan = ANY ((SELECT plans FROM {runner} WHERE id = $1)::text[])
                   AND id <> ALL ($2)
@@ -305,7 +316,8 @@ impl Sql {
                     AND r.seen_at > clock_timestamp() - $3 * interval '1 millisecond')
                 LIMIT 1 FOR UPDATE OF e SKIP LOCKED",
             ),
-            // The first part is small: there are few definitions.
+            // There are few definitions, and mostly none that nobody has: then
+            // this does not look at the executions at all.
             stranger: sql(
                 "WITH living AS (
                   SELECT id, plans FROM {runner}
@@ -319,16 +331,17 @@ impl Sql {
                   FROM {plan} AS p JOIN own USING (workflow)
                   WHERE NOT EXISTS (SELECT FROM living WHERE p.fingerprint = ANY (living.plans))
                 )
-                SELECT e.id, s.is_later FROM {execution} AS e
-                JOIN strange AS s ON s.fingerprint = e.plan
-                WHERE e.ended_at IS NULL AND e.id <> ALL ($2)
-                  AND (SELECT mode FROM {format}) <> 'stopped'
-                  AND (e.runner IS NULL AND e.wake_at <= clock_timestamp()
-                    OR e.runner IS NOT NULL
-                      AND NOT EXISTS (SELECT FROM living WHERE living.id = e.runner))
-                  AND (s.is_later OR greatest(e.wake_at, e.updated_at)
-                    <= clock_timestamp() - $4 * interval '1 millisecond')
-                LIMIT 1 FOR UPDATE OF e SKIP LOCKED",
+                SELECT found.id, strange.is_later FROM strange CROSS JOIN LATERAL (
+                  SELECT e.id FROM {execution} AS e
+                  WHERE e.plan = strange.fingerprint AND e.ended_at IS NULL AND e.id <> ALL ($2)
+                    AND (SELECT mode FROM {format}) <> 'stopped'
+                    AND (e.runner IS NULL AND e.wake_at <= clock_timestamp()
+                      OR e.runner IS NOT NULL
+                        AND NOT EXISTS (SELECT FROM living WHERE living.id = e.runner))
+                    AND (strange.is_later OR greatest(e.wake_at, e.updated_at)
+                      <= clock_timestamp() - $4 * interval '1 millisecond')
+                  LIMIT 1 FOR UPDATE SKIP LOCKED
+                ) AS found LIMIT 1",
             ),
         }
     }
@@ -404,8 +417,15 @@ impl PgStore {
             sqlx::raw_sql(AssertSqlSafe(sql)).execute(&mut *tx).await?;
             tx.commit().await
         };
-        in_time(Duration::from_secs(60), create).await?;
-        Self::open(pool, prefix).await
+        match in_time(Duration::from_secs(60), create).await {
+            Err(error) if error.code().is_some_and(|code| code == "3F000") => {
+                Err(StoreError::Prefix("there is no such schema".to_owned()))
+            }
+            created => {
+                created?;
+                Self::open(pool, prefix).await
+            }
+        }
     }
 
     /// The SQL that creates the tables, for the migrations of an application.
@@ -447,8 +467,9 @@ impl PgStore {
         plans.insert(fingerprint, plan);
     }
 
-    /// Writes definitions down, unless they are there.
-    async fn offer(&self, pool: &PgPool, plans: &[Arc<Plan>]) -> Result<()> {
+    /// Writes definitions down, unless they are there. The connections of the
+    /// application may all be lent, one of them to whoever asks for this.
+    async fn offer(&self, plans: &[Arc<Plan>]) -> Result<()> {
         let new: Vec<_> = plans
             .iter()
             .map(|plan| (plan.fingerprint(), plan))
@@ -469,7 +490,7 @@ impl PgStore {
             .bind(of(|plan| Some(plan.name.clone())))
             .bind(of(|plan| plan.version.clone()))
             .bind(texts.map_err(Error::from)?)
-            .execute(pool);
+            .execute(&self.shared.own);
         in_time(self.limit, offer).await?;
         for (fingerprint, plan) in new {
             self.remember(fingerprint, plan.clone());
@@ -487,8 +508,7 @@ impl PgStore {
         if let Some(Birth { plan, .. }) = &change.birth {
             // Not with the pool of the application: whoever holds its last
             // connection may be waiting for this.
-            let own = &self.shared.own;
-            self.offer(own, std::slice::from_ref(plan)).await?;
+            self.offer(std::slice::from_ref(plan)).await?;
         }
         let write = self.query(change, None).map_err(StoreError::from)?;
         let sql = &self.shared.sql;
@@ -897,7 +917,7 @@ impl Backend for PgStore {
         });
         let births = births.chain(change.birth.clone());
         let plans: Vec<_> = births.map(|birth| birth.plan).collect();
-        self.offer(&self.pool, &plans).await?;
+        self.offer(&plans).await?;
         match in_time(self.limit, self.write(hold, change)).await {
             Ok((Appended::Written, others)) => {
                 let others = others
@@ -995,16 +1015,16 @@ impl Backend for PgStore {
     }
 
     async fn register(&self, runner: Uuid, name: &str, plans: &[Arc<Plan>]) -> Result<()> {
-        self.offer(&self.pool, plans).await?;
-        let sql = &self.shared.sql;
+        self.offer(plans).await?;
+        let (sql, own) = (&self.shared.sql, &self.shared.own);
         let fingerprints: Vec<_> = plans.iter().map(|plan| plan.fingerprint()).collect();
         let register = async {
-            sqlx::query(sql.clear.clone()).execute(&self.pool).await?;
+            sqlx::query(sql.clear.clone()).execute(own).await?;
             sqlx::query(sql.register.clone())
                 .bind(runner)
                 .bind(name)
                 .bind(fingerprints)
-                .execute(&self.pool)
+                .execute(own)
                 .await
         };
         in_time(self.limit, register).await?;

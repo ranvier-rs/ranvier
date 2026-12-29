@@ -4,7 +4,8 @@ use super::tests::{Begun, Log, Whole, add, load, refuse, run, runner, said, say,
 use super::{Flows, Runner};
 use crate::caller::Caller;
 use crate::client::{Client, End, Outcome, StartError};
-use crate::flow::{Flow, node};
+use crate::flow::{Choice, Flow, node};
+use crate::machine::record::Record;
 use crate::machine::view::Phase;
 use crate::mode::Mode;
 use crate::operate::{ActError, Decision};
@@ -166,6 +167,22 @@ async fn mod_004_nothing_begins_in_a_store_that_is_stopped() {
     sleep(Duration::from_millis(100)).await;
     assert_eq!(said(&log), "begin, end, take back 1", "at once");
     running.ends().await;
+
+    // Nor is a choice made.
+    let arm = |name| Begun::new(name).step("s", add).build();
+    let choice = Choice::when(|_: &u32| true, arm("one")).otherwise(arm("two"));
+    let chooses = Begun::new("chooses").step("a", slowly).choose("c", choice);
+    let chooses = chooses.build();
+    client.start(&chooses, "f", &1).await.unwrap();
+    let running = run(runner(&client.store, &log, &chooses));
+    sleep(seconds(1)).await;
+    client.set_mode(Mode::Stopped, "once more").await.unwrap();
+    sleep(seconds(60)).await;
+    let last = load(&client.store, "f").await.records.pop();
+    assert!(matches!(last, Some(Record::Succeeded { .. })), "{last:?}");
+    client.set_mode(Mode::Open, "it is clean").await.unwrap();
+    assert_eq!(client.wait(&chooses, "f").await, Ok(completed(3)));
+    running.ends().await;
 }
 
 #[tokio::test]
@@ -198,4 +215,10 @@ async fn mod_005_who_may_change_the_mode() {
     assert_eq!(mode.by.unwrap().subject, "kim");
     assert_eq!(mode.reason.as_deref(), Some("why"));
     assert!(mode.at.is_some());
+    kim.tenant = Some("a".into());
+    let mode = client.by(kim).mode().await.unwrap();
+    assert_eq!(
+        (mode.mode, mode.by, mode.reason),
+        (Mode::Draining, None, None)
+    );
 }

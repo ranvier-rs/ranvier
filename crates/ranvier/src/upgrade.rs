@@ -394,6 +394,11 @@ pub(crate) fn take_over<A>(
         changed: BTreeMap::new(),
     };
     let state = adopt(old, new, &folded.state, &names, &mut values)?;
+    // Whoever goes on with it here has nobody who takes the items.
+    let is_over = state.cancel.is_some() || state.ended.is_some() || state.root.failed.is_some();
+    if !is_over && state.needs_consumer(new) && !folded.state.needs_consumer(old) {
+        return Err(Misfit::new("", STREAM));
+    }
     let mut moved = Positions::new();
     let stream = old.stream().map(|node| old.nodes[node].name());
     let is_streaming = stream.filter(|_| folded.state.needs_consumer(old));
@@ -448,6 +453,7 @@ pub(crate) fn take_over<A>(
     })
 }
 
+const STREAM: &str = "the new definition has a stream ahead, and nobody would take its items";
 const UNREAD: &str = "the new definition cannot read a value it needs";
 
 /// Reads the values that the code will get, as far as they are known.

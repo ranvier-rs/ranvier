@@ -55,9 +55,13 @@ impl Time {
 
 /// The key a step hands to whoever takes its effect: the same for every
 /// attempt, another one for the undo and for every other step and execution.
-fn idempotency_key(execution: &str, address: &str, undo: bool) -> String {
+/// After `versions` another step may have the address.
+fn idempotency_key(execution: &str, address: &str, undo: bool, versions: usize) -> String {
     let undo = if undo { "undo" } else { "" };
-    let text = format!("{execution}\n{address}\n{undo}");
+    let mut text = format!("{execution}\n{address}\n{undo}");
+    if versions > 0 {
+        text.push_str(&format!("\n{versions}"));
+    }
     hex(&Sha256::digest(text)[..16])
 }
 
@@ -96,12 +100,13 @@ impl State {
         let (step, lane) = self.step(plan, at);
         let address = self.address(plan, at);
         let key = lane.now.key.clone();
+        let of = |undo| idempotency_key(execution_key, &address, undo, self.versions);
         let how = step.kind(lane.now.instead);
         let has_limit = matches!(how, Kind::Signal | Kind::Sleep);
         Record::Began {
             attempt: lane.now.attempt + 1,
             how,
-            key: key.unwrap_or_else(|| idempotency_key(execution_key, &address, false)),
+            key: key.unwrap_or_else(|| of(false)),
             step: address,
             until: has_limit.then(|| time.after(step.policy.timeout)),
             child: (how == Kind::Child).then(|| self.child_id(id, execution_key)),
@@ -126,7 +131,8 @@ impl State {
         Record::UndoBegan {
             attempt: undo.attempt + 1,
             how: step.undo.unwrap_or(UndoKind::Once),
-            key: key.unwrap_or_else(|| idempotency_key(execution_key, &address, true)),
+            key: key
+                .unwrap_or_else(|| idempotency_key(execution_key, &address, true, self.versions)),
             step: address,
         }
     }
@@ -433,10 +439,12 @@ mod tests {
     #[test]
     fn stp_010_idempotency_keys() {
         let keys = [
-            idempotency_key("k1", "charge", false),
-            idempotency_key("k1", "charge", true),
-            idempotency_key("k1", "pack/1/charge", false),
-            idempotency_key("k2", "charge", false),
+            idempotency_key("k1", "charge", false, 0),
+            idempotency_key("k1", "charge", true, 0),
+            idempotency_key("k1", "pack/1/charge", false, 0),
+            idempotency_key("k2", "charge", false, 0),
+            idempotency_key("k1", "charge", false, 1),
+            idempotency_key("k1", "charge", true, 1),
         ];
         let different: std::collections::BTreeSet<_> = keys.iter().collect();
         assert_eq!(different.len(), keys.len());

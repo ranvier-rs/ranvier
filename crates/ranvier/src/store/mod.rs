@@ -43,8 +43,10 @@ impl<S: backend::Backend> Store for S {}
 pub enum StoreError {
     /// There is no execution with this id.
     NotFound,
-    /// The database could not be reached. The cause is in the log only: it may
-    /// contain addresses and names.
+    /// The database did not answer, or not in time. The cause is in the log
+    /// only: it may contain addresses and names. What was to be written may be
+    /// there, or may still come: look, or do the same again, which changes
+    /// nothing if it is there.
     Unavailable,
     /// The journal does not fit its definition: something else wrote to it.
     Corrupt(String),

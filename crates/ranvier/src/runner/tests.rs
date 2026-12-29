@@ -1106,6 +1106,42 @@ async fn run_006_what_was_to_be_tried_again_waits_for_the_next_runner() {
     running.ends().await;
 }
 
+/// A type whose own code panics when it is read for the next step.
+#[tokio::test(start_paused = true)]
+async fn run_009_a_panic_while_a_value_is_read() {
+    #[derive(serde::Serialize)]
+    struct Bomb(u32);
+    impl<'de> serde::Deserialize<'de> for Bomb {
+        fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+            static READS: AtomicU32 = AtomicU32::new(0);
+            let value = u32::deserialize(from)?;
+            // The first time is right after the step.
+            assert!(READS.fetch_add(1, Ordering::SeqCst) == 0, "secret");
+            Ok(Self(value))
+        }
+    }
+    let bomb = Begun::new("bomb")
+        .step("a", async |_: Cx<Log>, value: u32| {
+            Ok::<_, Failure>(Bomb(value))
+        })
+        .step("b", async |_: Cx<Log>, bomb: Bomb| Ok::<_, Failure>(bomb.0))
+        .build();
+    let slow = Begun::new("slow").step("s", slowly).build();
+    let workflow = Begun::new("w").all("both", (bomb, slow)).build();
+    let client = Client::new(MemoryStore::new());
+    client.start(&workflow, "e", &1).await.unwrap();
+    let log = Log::default();
+    let flows = Flows::new().with(workflow.clone());
+    let running = run(Runner::new(&client, log.clone(), flows));
+    sleep(seconds(30)).await;
+    let head = load(&client.store, "e").await.head;
+    let unread = "this build cannot read a value the step needs";
+    assert_eq!(head.step.as_deref(), Some("both/bomb/b"));
+    assert_eq!(head.reason.as_deref(), Some(unread));
+    assert_eq!(said(&log), "begin, end");
+    running.ends().await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn run_009_a_journal_that_becomes_unreadable() {
     let workflow = Begun::new("w").step("a", slowly).build();

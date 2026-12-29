@@ -41,13 +41,18 @@ pub struct Setting {
 }
 
 impl<S: Store> Client<S> {
-    /// What the store takes, and who has said so.
+    /// What the store takes, and who has said so. A caller of a tenant hears
+    /// neither who it was nor why.
     ///
     /// # Errors
     ///
     /// If the store cannot be reached.
     pub async fn mode(&self) -> Result<Setting, StoreError> {
-        self.store.mode().await
+        let mut setting = self.store.mode().await?;
+        if self.caller.tenant.is_some() {
+            (setting.by, setting.reason) = (None, None);
+        }
+        Ok(setting)
     }
 
     /// Lets the store take nothing new, or stops it, or opens it again.

@@ -206,6 +206,7 @@ pub(crate) fn adopt(
     let root = Place { old, new, at: "" };
     let mut adopted = state.clone();
     adopted.root = walk.lane(&root, "", &state.root, input)?.0;
+    adopted.versions += names.len();
     adopted.signals = BTreeMap::new();
     for (step, answer) in &state.signals {
         if let Ok(step) = follow(names, step) {

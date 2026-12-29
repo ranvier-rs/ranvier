@@ -18,7 +18,7 @@ use crate::store::{
     StoreError, read,
 };
 use crate::stream::{Mark, Outflow, Outlet};
-use crate::upgrade::Known;
+use crate::upgrade::{Known, take_over};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -227,10 +227,25 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         }
     }
 
-    /// Nothing more begins with a definition that was replaced, except that a
-    /// stream goes on to its end: its consumer is here.
-    fn is_replaced(&self, state: &State) -> bool {
-        !self.is_known && !(self.has_consumer() && state.needs_consumer(&self.plan))
+    /// Whether it goes on with the definition that the runner has instead by
+    /// now. Nothing more begins with the old one then.
+    ///
+    /// A stream goes on to its end: its consumer is here. And an attempt that was
+    /// under way can lead to where the new one has no place for it: an execution
+    /// must not be left without any definition.
+    fn is_replaced(&self, state: &State, positions: &Positions) -> bool {
+        if self.is_known || self.has_consumer() && state.needs_consumer(&self.plan) {
+            return false;
+        }
+        let Some(known) = self.shared.named(&self.plan.name) else {
+            return false;
+        };
+        let folded = Folded {
+            plan: self.plan.clone(),
+            started: self.started.clone(),
+            state: state.clone(),
+        };
+        take_over(&known, &folded, positions, self.shared.store.value_limit()).is_ok()
     }
 
     fn is_mine(&self) -> bool {
@@ -365,12 +380,13 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         let mut crowded_out = HashSet::new();
         while self.is_mine() {
             let mut goes_on = false;
+            let is_replaced = self.is_replaced(&state, &positions);
             let todo = next(plan, &state);
             let mut crowds = self.crowds(&state, &todo);
             crowded_out.clear();
             for answer in todo {
                 let begins = |time: Option<Time>| {
-                    let may_begin = !self.is_replaced(&state) && self.shared.may_begin();
+                    let may_begin = !is_replaced && self.shared.may_begin();
                     may_begin && time.is_none_or(|time| time <= now)
                 };
                 if let Answer::Wait { at, .. } | Answer::StopChild { at } = &answer
@@ -388,8 +404,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                     break;
                 }
                 match answer {
-                    Answer::End(end) => write(&mut state, &mut records, Record::Ended(end)),
-                    Answer::Choose { at } => {
+                    Answer::End(end) if !is_replaced => {
+                        write(&mut state, &mut records, Record::Ended(end))
+                    }
+                    Answer::Choose { at } if begins(None) => {
                         let (_, code, lane) = self.node(&state, &at);
                         let Code::Choose { pick, .. } = code else {
                             unreachable!("only a choice is made")
@@ -505,12 +523,14 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         };
         let todo = next(plan, &state).into_iter().filter(is_free).collect();
         let view = state.view_of(plan, todo);
-        // Whoever waits for items is in this process and nowhere else.
-        let stays = self.has_consumer()
-            && state.needs_consumer(plan)
-            && !view.stands
-            && unread.is_none()
-            && !self.shared.stops();
+        // Whoever waits for items is in this process and nowhere else, and so is
+        // a definition that was replaced and has to go on.
+        let streams = self.has_consumer() && state.needs_consumer(plan) && !view.stands;
+        let is_left = !self.is_known
+            && self.is_mine()
+            && state.ended.is_none()
+            && !self.is_replaced(&state, &positions);
+        let stays = (streams || is_left) && unread.is_none() && !self.shared.stops();
         let is_quiet = launches.is_empty() && self.open.keys().all(answered);
         let leaves = is_quiet && !stays && !has_more;
         let mut head = Head {
