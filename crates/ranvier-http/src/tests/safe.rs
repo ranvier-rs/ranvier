@@ -188,8 +188,12 @@ async fn htt_024_where_a_request_comes_from() {
         let peer = Peer {
             address: peer.parse().unwrap(),
             proxies: proxies.clone(),
+            stopping: Stopping::default(),
         };
-        let mut request = request.extension(peer).body(Body::empty()).unwrap();
+        let mut request = request
+            .extension(Arc::new(peer))
+            .body(Body::empty())
+            .unwrap();
         let ClientIp(address) = ClientIp::take(&mut request, &Arc::new(())).await.unwrap();
         address.to_string()
     };

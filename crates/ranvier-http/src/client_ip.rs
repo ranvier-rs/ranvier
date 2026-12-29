@@ -1,5 +1,5 @@
 use crate::contract::Contract;
-use crate::{FromRequest, Problem, Reply, Request, Response};
+use crate::{FromRequest, Problem, Reply, Request, Response, Stopping};
 use ipnet::IpNet;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -17,11 +17,12 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ClientIp(pub IpAddr);
 
-/// Who has connected, and whom the server believes.
-#[derive(Clone)]
+/// Who has connected, and what a request has to know of its server.
 pub(crate) struct Peer {
     pub(crate) address: IpAddr,
+    /// Whom the server believes.
     pub(crate) proxies: Proxies,
+    pub(crate) stopping: Stopping,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -83,7 +84,7 @@ impl<S: Send + Sync> FromRequest<S> for ClientIp {
         if let Some(own) = request.extensions().get::<Self>() {
             return Ok(*own);
         }
-        let peer = request.extensions().get::<Peer>();
+        let peer = request.extensions().get::<Arc<Peer>>();
         peer.map(|peer| Self(peer.client(request))).ok_or_else(|| {
             tracing::error!("a request that no server has received has no ClientIp");
             Problem::new(500, "something went wrong").into_response()

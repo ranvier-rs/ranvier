@@ -209,6 +209,13 @@ pub fn ranvier::ReplaceError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core:
 pub enum ranvier::Round<P, O>
 pub ranvier::Round::Done(O)
 pub ranvier::Round::More(P)
+#[non_exhaustive] pub enum ranvier::ServiceError
+pub ranvier::ServiceError::Runner(ranvier::StoreError)
+pub ranvier::ServiceError::Server(core::io::error::Error)
+impl core::error::Error for ranvier::ServiceError
+pub fn ranvier::ServiceError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Display for ranvier::ServiceError
+pub fn ranvier::ServiceError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub enum ranvier::SignalError
 pub ranvier::SignalError::AlreadyAnswered
 pub ranvier::SignalError::Ambiguous
@@ -346,6 +353,8 @@ pub async fn ranvier::Client<S>::signal<T: ranvier::Data>(&self, &str, &ranvier:
 pub async fn ranvier::Client<S>::signal_within<T: ranvier::Data>(&self, &str, &str, &ranvier::Signal<T>, &T) -> core::result::Result<(), ranvier::SignalError>
 impl<S: ranvier::Store> ranvier::startup::Reviewed for ranvier::Client<S>
 pub fn ranvier::Client<S>::review(&self) -> alloc::vec::Vec<ranvier::startup::Finding>
+impl<S: ranvier::Store> ranvier_http::health::Check for ranvier::Client<S>
+pub async fn ranvier::Client<S>::ready(&self) -> core::result::Result<(), ranvier_http::health::CheckError>
 pub struct ranvier::Cx<A>
 impl<A> ranvier::Cx<A>
 pub fn ranvier::Cx<A>::attempt(&self) -> u32
@@ -457,6 +466,8 @@ impl<S, A> core::clone::Clone for ranvier::Handle<S, A>
 pub fn ranvier::Handle<S, A>::clone(&self) -> Self
 impl<S, A> core::fmt::Debug for ranvier::Handle<S, A>
 pub fn ranvier::Handle<S, A>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S: ranvier::Store, A: core::marker::Send + core::marker::Sync + 'static> ranvier_http::health::Check for ranvier::Handle<S, A>
+pub async fn ranvier::Handle<S, A>::ready(&self) -> core::result::Result<(), ranvier_http::health::CheckError>
 #[non_exhaustive] pub struct ranvier::Held
 pub ranvier::Held::reason: alloc::string::String
 pub ranvier::Held::step: alloc::string::String
@@ -555,6 +566,7 @@ pub fn ranvier::Runner<S, A>::concurrency(self, usize) -> Self
 pub fn ranvier::Runner<S, A>::grace(self, core::time::Duration) -> Self
 pub fn ranvier::Runner<S, A>::handle(&self) -> ranvier::Handle<S, A>
 pub fn ranvier::Runner<S, A>::local(&self) -> ranvier::Local<S, A>
+pub fn ranvier::Runner<S, A>::longest_stop(&self) -> core::time::Duration
 pub fn ranvier::Runner<S, A>::new(&ranvier::Client<S>, A, ranvier::Flows<A>) -> Self
 pub async fn ranvier::Runner<S, A>::run(self, impl core::future::future::Future<Output = ()> + core::marker::Send) -> core::result::Result<(), ranvier::StoreError>
 impl<S: ranvier::Store, A: core::marker::Send + core::marker::Sync + 'static> ranvier::startup::Reviewed for ranvier::Runner<S, A>
@@ -591,6 +603,16 @@ pub ranvier::Scheduled::skipped: u64
 pub ranvier::Scheduled::tenant: core::option::Option<alloc::string::String>
 pub ranvier::Scheduled::workflow: alloc::string::String
 pub ranvier::Scheduled::zone: alloc::string::String
+pub struct ranvier::Service
+impl ranvier::Service
+pub fn ranvier::Service::last(self, ranvier_http::server::Server) -> Self
+pub fn ranvier::Service::longest_stop(&self) -> core::time::Duration
+pub fn ranvier::Service::new() -> Self
+pub async fn ranvier::Service::run(self, impl core::future::future::Future<Output = ()> + core::marker::Send) -> core::result::Result<(), ranvier::ServiceError>
+pub fn ranvier::Service::runner<S: ranvier::Store, A: core::marker::Send + core::marker::Sync + 'static>(self, ranvier::Runner<S, A>) -> Self
+pub fn ranvier::Service::server(self, ranvier_http::server::Server) -> Self
+impl core::fmt::Debug for ranvier::Service
+pub fn ranvier::Service::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct ranvier::Setting
 pub ranvier::Setting::at: core::option::Option<i64>
 pub ranvier::Setting::by: core::option::Option<ranvier::Actor>

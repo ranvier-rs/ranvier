@@ -24,6 +24,8 @@ mod mode;
 mod operate;
 mod runner;
 mod schedule;
+#[cfg(feature = "http")]
+mod service;
 mod signal;
 pub mod startup;
 mod step;
@@ -56,6 +58,8 @@ pub use mode::{Mode, Setting};
 pub use operate::{ActError, Acted, Action, Decision};
 pub use runner::{Flows, Handle, Local, ReplaceError, Runner};
 pub use schedule::{Missed, Overlap, Scheduled};
+#[cfg(feature = "http")]
+pub use service::{Service, ServiceError};
 pub use signal::{Answer, Signal, SignalError};
 pub use step::{Cx, Data, Failure, Round, Stop};
 pub use store::{MemoryStore, Store, StoreError};

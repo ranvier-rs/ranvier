@@ -11,7 +11,7 @@ license.workspace = true
 ranvier = { workspace = true, features = ["http"] }
 schemars = { workspace = true }
 serde = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [dev-dependencies]
 serde_json = { workspace = true }

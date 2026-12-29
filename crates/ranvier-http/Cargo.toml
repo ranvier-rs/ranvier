@@ -19,14 +19,15 @@ http-body-util = { workspace = true }
 cookie = { workspace = true }
 form_urlencoded = { workspace = true }
 hyper = { workspace = true }
-hyper-util = { workspace = true }
+hyper-util = { workspace = true, features = ["http1", "server-auto"] }
 ipnet = { workspace = true }
 matchit = { workspace = true }
 percent-encoding = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true, features = ["net"] }
+tokio = { workspace = true, features = ["net", "signal"] }
+tokio-rustls = { workspace = true, optional = true }
 tower-http = { workspace = true, features = ["csrf"] }
 tower-layer = { workspace = true }
 tower-service = { workspace = true }
@@ -34,12 +35,18 @@ tracing = { workspace = true }
 validator = { workspace = true, optional = true }
 
 [dev-dependencies]
+hyper = { workspace = true, features = ["client", "http2"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 tower = { version = "0.5", features = ["limit", "util"] }
 tower-http = { workspace = true, features = ["compression-gzip", "decompression-gzip", "fs", "limit"] }
 tokio = { workspace = true, features = ["io-util", "rt-multi-thread", "test-util"] }
 validator = { workspace = true, features = ["derive"] }
 
 [features]
+# HTTP/2, over TLS and to clients that begin with it.
+http2 = ["hyper-util/http2"]
+# HTTPS without a proxy in front.
+tls = ["dep:tokio-rustls"]
 # `Valid`: a value that breaks a rule of its type is a 422.
 validator = ["dep:validator"]
 

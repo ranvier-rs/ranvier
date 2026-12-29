@@ -354,6 +354,27 @@
         "summary": "Places a book"
       }
     },
+    "/books/news": {
+      "get": {
+        "operationId": "getBooksNews",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "x-item-schema": {
+                  "$ref": "#/components/schemas/Placed"
+                }
+              }
+            },
+            "description": "events as they happen"
+          }
+        },
+        "summary": "Books as they are placed"
+      }
+    },
     "/books/{id}": {
       "delete": {
         "operationId": "deleteBooksById",

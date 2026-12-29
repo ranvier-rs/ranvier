@@ -14,18 +14,18 @@ mod shop;
 #[cfg(test)]
 mod tests;
 
-use ranvier::http::{Json, Problem, Routes, Server, State};
+use ranvier::http::{Health, Json, Problem, Routes, Server, State, terminated};
 use ranvier::{
     Client, Cx, End, Failure, Flow, Flows, Local, MemoryStore, Outcome, Refusal, Retry, Runner,
-    StartError, Workflow,
+    Service, StartError, Workflow,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shop::{Bank, Shop};
 use std::error::Error;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::oneshot;
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct Order {
@@ -150,29 +150,29 @@ fn routes() -> Routes<Api> {
     Routes::new().post("/orders", create)
 }
 
-/// Until `stop`. The orders that clients wait for are finished before the runner
-/// stops.
-async fn serve(
-    server: Server,
-    runner: Runner<MemoryStore, Shop>,
-    stop: impl Future<Output = ()> + Send,
-) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let (answered, all) = oneshot::channel::<()>();
-    let server = async {
-        server.run(stop).await?;
-        drop(answered);
-        Ok(())
-    };
-    let runner = async { Ok(runner.run(async { _ = all.await }).await?) };
-    tokio::try_join!(server, runner).map(drop)
+/// Everything that runs, and the address at which it answers.
+fn service(
+    client: &Client<MemoryStore>,
+    shop: Shop,
+    address: SocketAddr,
+) -> std::io::Result<(Service, SocketAddr)> {
+    let (runner, api) = build(client, shop);
+    let health = Health::new()
+        .check("store", client.clone())
+        .check("runner", runner.handle());
+    let routes = routes().nest("/", health.routes());
+    let server = Server::bind(address, routes.with_state(api))?
+        .health(&health)
+        // Nothing is in front of the example that has to notice its end.
+        .notice(Duration::ZERO);
+    let address = server.address();
+    Ok((Service::new().server(server).runner(runner), address))
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     // This one forgets the orders when it stops: a shop would use `PgStore`.
     let client = Client::new(MemoryStore::new());
-    let (runner, api) = build(&client, Shop::open());
-    let server = Server::bind(([127, 0, 0, 1], 3000), routes().with_state(api))?;
-    let ctrl_c = async { _ = tokio::signal::ctrl_c().await };
-    serve(server, runner, ctrl_c).await
+    let (service, _) = service(&client, Shop::open(), ([127, 0, 0, 1], 3000).into())?;
+    Ok(service.run(terminated()).await?)
 }

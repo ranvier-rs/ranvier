@@ -9,6 +9,7 @@ use http::header::{
 use http::{HeaderValue, Method};
 use std::fmt;
 use std::sync::Arc;
+use std::time::Duration;
 use tower_http::csrf::{Csrf, CsrfLayer, ProtectionError};
 use tower_layer::Layer;
 
@@ -178,5 +179,28 @@ impl<S: Send + Sync + 'static> Policy<S> for BodyLimit {
     async fn around(&self, mut request: Request, _: &Arc<S>, next: Next) -> Response {
         request.extensions_mut().insert(*self);
         next.run(request).await
+    }
+}
+
+/// How long the policies after it, the arguments and the handler may take. Then they are
+/// dropped where they wait, as if the client had gone away, and the answer is a 503.
+///
+/// What they did before that stays done, and so does an execution they have started: that one
+/// belongs to its runner. A body that is sent after the answer has begun, such as an
+/// [`Sse`](crate::Sse), is not meant. The limit of an inner group cannot be longer than that
+/// around it.
+#[derive(Clone, Copy, Debug)]
+pub struct TimeLimit(pub Duration);
+
+const TOO_LONG: &str = "it took too long";
+
+impl<S: Send + Sync + 'static> Policy<S> for TimeLimit {
+    fn describe(&self, contract: &mut Contract) {
+        contract.refuses(503, TOO_LONG);
+    }
+
+    async fn around(&self, request: Request, _: &Arc<S>, next: Next) -> Response {
+        let answered = tokio::time::timeout(self.0, next.run(request)).await;
+        answered.unwrap_or_else(|_| Problem::new(503, TOO_LONG).into_response())
     }
 }

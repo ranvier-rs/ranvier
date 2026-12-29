@@ -1,9 +1,10 @@
 use super::shop::Shop;
 use super::*;
-use ranvier::{Acted, Action, Caller, Decision};
+use ranvier::{Acted, Action, Caller, Decision, ServiceError};
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 struct Open {
@@ -11,17 +12,16 @@ struct Open {
     client: Client<MemoryStore>,
     address: SocketAddr,
     stop: oneshot::Sender<()>,
-    served: JoinHandle<Result<(), Box<dyn Error + Send + Sync>>>,
+    served: JoinHandle<Result<(), ServiceError>>,
 }
 
 fn open() -> Open {
     let shop = Shop::open();
     let client = Client::new(MemoryStore::new());
-    let (runner, api) = build(&client, shop.clone());
-    let server = Server::bind(([127, 0, 0, 1], 0), routes().with_state(api)).unwrap();
-    let address = server.address();
+    let anywhere = ([127, 0, 0, 1], 0).into();
+    let (service, address) = service(&client, shop.clone(), anywhere).unwrap();
     let (stop, stopped) = oneshot::channel();
-    let served = tokio::spawn(serve(server, runner, async { _ = stopped.await }));
+    let served = tokio::spawn(service.run(async { _ = stopped.await }));
     Open {
         shop,
         client,

@@ -10,8 +10,9 @@
 mod tests;
 
 use ranvier_http::{
-    Contract, Created, Json, Next, NoContent, Page, PageQuery, Path, Policy, Problem, Query, Reply,
-    Request, Response, Route, Routes, Server, State, Untyped, Valid,
+    Contract, Created, Event, Json, Next, NoContent, Page, PageQuery, Path, Policy, Problem, Query,
+    Reply, Request, Response, Route, Routes, Server, Sse, State, Stopping, Untyped, Valid,
+    terminated,
 };
 use ranvier_openapi::{Document, OpenApi, OpenApiError};
 use schemars::JsonSchema;
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use tokio::sync::broadcast::{self, error::RecvError};
 use tower_http::compression::CompressionLayer;
 use validator::Validate;
 
@@ -29,7 +31,7 @@ struct Book {
     author: Option<String>,
 }
 
-#[derive(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 struct Placed {
     id: u32,
     #[serde(flatten)]
@@ -37,10 +39,20 @@ struct Placed {
 }
 
 /// What the handlers need.
-#[derive(Default)]
 struct Shelf {
     books: Mutex<BTreeMap<u32, Book>>,
     is_closed: AtomicBool,
+    news: broadcast::Sender<Placed>,
+}
+
+impl Default for Shelf {
+    fn default() -> Self {
+        Self {
+            books: Mutex::default(),
+            is_closed: AtomicBool::default(),
+            news: broadcast::Sender::new(100),
+        }
+    }
 }
 
 impl Shelf {
@@ -87,7 +99,26 @@ async fn place(
     let mut books = shelf.books();
     let id = books.last_key_value().map_or(1, |(id, _)| id + 1);
     books.insert(id, book.clone());
-    Created::new(Placed { id, book }).at(format!("/books/{id}"))
+    let placed = Placed { id, book };
+    // An error says that nobody listens.
+    _ = shelf.news.send(placed.clone());
+    Created::new(placed).at(format!("/books/{id}"))
+}
+
+/// Every book that is placed from now on.
+async fn news(State(shelf): State<Shelf>, stopping: Stopping) -> Sse<Placed> {
+    let mut news = shelf.news.subscribe();
+    let news = Sse::new(async move |events| {
+        loop {
+            match news.recv().await {
+                Ok(placed) => events.send(Event::new(placed)).await,
+                // Whoever takes them too slowly misses some.
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
+            }
+        }
+    });
+    news.until(stopping)
 }
 
 async fn show(State(shelf): State<Shelf>, Path(id): Path<u32>) -> Result<Json<Book>, Problem> {
@@ -133,6 +164,10 @@ fn routes() -> Routes<Shelf> {
         .policy(WhileOpen);
     let books = Routes::new()
         .get(Route::new("/").summary("The books"), list)
+        .get(
+            Route::new("/news").summary("Books as they are placed"),
+            news,
+        )
         .get(show_one, show)
         .nest("/", changes);
     Routes::new()
@@ -156,6 +191,5 @@ fn all() -> Result<Routes<Shelf>, OpenApiError> {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let endpoint = all()?.with_state(Arc::default());
     let server = Server::bind(([127, 0, 0, 1], 3000), endpoint)?;
-    let stop = async { _ = tokio::signal::ctrl_c().await };
-    Ok(server.run(stop).await?)
+    Ok(server.run(terminated()).await?)
 }

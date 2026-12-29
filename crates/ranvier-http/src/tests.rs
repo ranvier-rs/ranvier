@@ -1,6 +1,9 @@
 mod borrowed;
+mod life;
 mod routes;
 mod safe;
+#[cfg(feature = "tls")]
+mod secure;
 mod types;
 #[cfg(feature = "validator")]
 mod valid;
@@ -252,10 +255,12 @@ async fn htt_006_the_end_of_a_server() {
     let get = "GET /slow HTTP/1.1\r\nhost: here\r\n\r\n";
     let answer = tokio::spawn(send(running.address, get));
     running.app.begun.notified().await;
+    let since = Instant::now();
     running.stop.notify_one();
     let answer = answer.await.unwrap();
     assert!(answer.ends_with(r#""at last""#), "{answer}");
     running.server.await.unwrap().unwrap();
+    assert!(since.elapsed() < Duration::from_secs(10));
     assert!(TcpStream::connect(running.address).await.is_err());
     drop(idle);
 

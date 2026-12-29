@@ -205,9 +205,17 @@ fn written(contents: Vec<Media>, names: &Names) -> Map<String, Value> {
     }
     let written = by_type.into_iter().map(|(media_type, schemas)| {
         let schemas: Option<Vec<Value>> = schemas.into_iter().collect();
-        let media = match schemas {
-            Some(schemas) if schemas.len() == 1 => json!({ "schema": schemas[0] }),
-            Some(schemas) => json!({ "schema": { "anyOf": schemas } }),
+        let schema = schemas.map(|mut schemas| match schemas.len() {
+            1 => schemas.remove(0),
+            _ => json!({ "anyOf": schemas }),
+        });
+        let media = match schema {
+            // The whole body is a text. That each event has one of these can be said since
+            // OpenAPI 3.2 only (`itemSchema`), but their types are of use to clients.
+            Some(schema) if media_type == "text/event-stream" => {
+                json!({ "schema": { "type": "string" }, "x-item-schema": schema })
+            }
+            Some(schema) => json!({ "schema": schema }),
             None => json!({}),
         };
         (media_type, media)

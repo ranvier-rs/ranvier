@@ -15,12 +15,13 @@
 mod tests;
 
 use ranvier::{
-    Answer, Caller, Client, Cx, Failure, Flow, Flows, MemoryStore, Runner, Signal, SignalError,
-    StartError, StoreError, Workflow,
+    Answer, Caller, Client, Cx, Failure, Flow, Flows, MemoryStore, Runner, Service, Signal,
+    SignalError, StartError, StoreError, Workflow,
 };
 use ranvier_http::{
     Contract, Cookie, Cookies, FromRequest, Json, NoContent, OwnSite, Path, Problem, Reply,
     Request, Response, Route, Routes, SafeHeaders, SecurityScheme, Server, State, Status, http,
+    terminated,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -29,7 +30,6 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
-use tokio::sync::oneshot;
 
 /// Browsers make sure that only this host has set one with such a name.
 const SESSION: &str = "__Host-session";
@@ -302,14 +302,6 @@ async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let server = Server::bind(([127, 0, 0, 1], 3000), routes().with_state(app))?;
     let runner = Runner::new(&client, (), Flows::new().with(days_off()));
 
-    let (answered, all) = oneshot::channel::<()>();
-    let server = async {
-        server
-            .run(async { _ = tokio::signal::ctrl_c().await })
-            .await?;
-        drop(answered);
-        Ok(())
-    };
-    let runner = async { Ok(runner.run(async { _ = all.await }).await?) };
-    tokio::try_join!(server, runner).map(drop)
+    let service = Service::new().server(server).runner(runner);
+    Ok(service.run(terminated()).await?)
 }

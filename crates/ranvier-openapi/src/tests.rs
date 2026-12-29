@@ -1,7 +1,7 @@
 use crate::*;
 use ranvier_http::{
     Answer, Created, FromRequest, Header, Json, NoContent, Page, PageQuery, Path, Problem, Query,
-    Request, Response, Route, Routes, SecurityScheme, Status, Untyped, http,
+    Request, Response, Route, Routes, SecurityScheme, Sse, Status, Untyped, http,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -530,4 +530,26 @@ fn oas_005_a_file_that_is_old() {
     let of = |value: u8| (0..20).map(|n| (n.to_string(), json!(value))).collect();
     document::differences(&Value::Object(of(1)), &Value::Object(of(2)), "", &mut many);
     assert_eq!(many.len(), 10);
+}
+
+#[test]
+fn oas_007_events() {
+    #[derive(Serialize, JsonSchema)]
+    struct News {
+        text: String,
+    }
+    async fn news() -> Sse<News> {
+        Sse::new(async |_| {})
+    }
+    let document = build(&Routes::new().get("/", news));
+    let answer = &document["paths"]["/"]["get"]["responses"]["200"];
+    assert_eq!(
+        answer["content"]["text/event-stream"],
+        json!({
+            "schema": {"type": "string"},
+            "x-item-schema": {"$ref": "#/components/schemas/News"},
+        })
+    );
+    let news = &document["components"]["schemas"]["News"];
+    assert_eq!(news["properties"]["text"]["type"], "string");
 }

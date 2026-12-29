@@ -9,7 +9,7 @@
 | HTT-005 | An error is `application/problem+json` (RFC 9457) with its status, the name of the status and a text, and what the application adds. A response that cannot be written as JSON is a 500, and its cause is only in the log. |
 | HTT-006 | An address that cannot be used is an error before anything runs. When the server is told to stop, it takes no more connections, answers the requests that are under way, and cuts those that take longer than the limit. |
 | HTT-007 | A handler or a policy that panics is answered with 500, and the connection goes on with the next request. What the panic said is not in the answer. |
-| HTT-008 | A client has 30 seconds for the headers of a request and for every next part of a body that is read; after that the answer is 408. |
+| HTT-008 | A client has 30 seconds until its first request is there, for the headers of each, and for every next part of a body that is read. After that the connection ends; if it is a body that is missing, the answer is 408. |
 | HTT-009 | The parameters of a path are read by their names, in their order, or as the only one, and those of a query by their names. They are decoded first. A name that is there several times fills a list, and an empty value is nothing for an option. What does not fit is a 400 that names the parameter. A type that does not go with the parameters of the path is found before anything is served: that panics. |
 | HTT-010 | A request goes through the layers, the search for the route, the policies of the outer groups and then of the inner ones, the arguments and the handler, and its answer back. Within a group layers and policies are in the order they are written, and around all its routes. The layers of a nested group come before its policies. A layer is applied once, however many routes there are. |
 | HTT-011 | A value that its type keeps is taken once for each request, whoever asks for it. The body is not: two that take it, be they arguments or policies, are found before anything is served, and that panics. |
@@ -27,3 +27,10 @@
 | HTT-023 | With `SafeHeaders`, every answer has them, also an error. One that the answer has already stays. |
 | HTT-024 | The address of a client is the one that has connected. If that is a proxy that the server was told to trust, it is the last address in `x-forwarded-for` that is not one of these proxies. What is written before that is not believed. |
 | HTT-025 | A `BodyLimit` holds for whatever reads the body in its group. The inner one counts. |
+| HTT-026 | A server that has a `Health` goes on for its notice after it was told to stop, and is not ready meanwhile. Then it takes no more requests. One without does so at once. |
+| HTT-027 | `/livez` is a 200 as long as the process answers. `/readyz` is a 503 if a check fails, panics or takes longer than 2 seconds, and says which. Why is only in the log. All checks are done at the same time, and at most once in a second, however many ask. |
+| HTT-028 | An `Sse` sends each event as it comes, and nothing that a client does not take is made beforehand. If nothing comes for 15 seconds, it says so. What tells the events is dropped when the client goes away. |
+| HTT-029 | Events and handlers without an end hear when the server takes no more requests. The server waits for whoever wants to hear it, also outside of a request, up to its limit. Events that have an end go on to it. |
+| HTT-030 | With a `TimeLimit`, a handler that takes longer is dropped, and the answer is a 503. A body that has begun is not cut off. |
+| HTT-031 | With `Tls`, a server speaks HTTPS only. A certificate that was renewed is used within a minute and a bit, and one that does not fit its key never. |
+| HTT-032 | With the feature `http2`, a client can choose it over TLS or begin with it. Everything else is the same. A client that is gone without a word is found within a minute. |

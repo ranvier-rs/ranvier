@@ -16,6 +16,8 @@ confidence-threshold = 0.8
 allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
+    # What MIT says, in fewer words: rustls and its cryptography.
+    "ISC",
     "MIT",
     "Unicode-3.0",
     "Zlib",
@@ -27,6 +29,9 @@ exceptions = [
     # The router. The part under this license is the one it took from
     # `httprouter`; it asks for the notice to be kept, and nothing else.
     { allow = ["BSD-3-Clause"], crate = "matchit" },
+    # Only with the feature `tls`. It asks for the same.
+    { allow = ["BSD-3-Clause"], crate = "aws-lc-sys" },
+    { allow = ["BSD-3-Clause"], crate = "subtle" },
 ]
 
 [sources]

@@ -72,6 +72,8 @@ pub(crate) const DEAD_AFTER: Duration = Duration::from_secs(30);
 const BEGINS_UNTIL: Duration = Duration::from_secs(20);
 /// For the last writes, when the process ends.
 const LAST_WRITES: Duration = Duration::from_secs(10);
+/// For letting go of its executions after that. Others wait for a sign of life otherwise.
+const LEAVES: Duration = Duration::from_secs(5);
 
 /// How long until a runner tries again to read what it could not read. Another
 /// build may understand it.
@@ -366,6 +368,13 @@ impl<S: Store, A> Shared<S, A> {
             && confirmed.is_some_and(|confirmed| confirmed.elapsed() < BEGINS_UNTIL)
     }
 
+    /// Whether it runs, and the store has said so lately.
+    #[cfg(feature = "http")]
+    fn is_alive(&self) -> bool {
+        let confirmed = locked(&self.clock).confirmed;
+        !self.stops() && confirmed.is_some_and(|confirmed| confirmed.elapsed() < BEGINS_UNTIL)
+    }
+
     fn stops(&self) -> bool {
         self.stop.borrow().is_some()
     }
@@ -646,6 +655,13 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         self
     }
 
+    /// The longest time from the moment it is told to stop until it has: its
+    /// [`grace`](Self::grace), and what the store may take for the last writes. Whoever
+    /// kills the process has to wait longer.
+    pub fn longest_stop(&self) -> Duration {
+        *locked(&self.shared.grace) + LAST_WRITES + LEAVES
+    }
+
     pub(crate) fn store(&self) -> &S {
         &self.shared.store
     }
@@ -766,7 +782,8 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         if tokio::time::timeout(limit, all).await.is_err() {
             tracing::warn!("the store did not take the last answers in time");
         }
-        shared.store.leave(shared.id).await
+        let leaves = tokio::time::timeout(LEAVES, shared.store.leave(shared.id));
+        leaves.await.unwrap_or(Err(StoreError::Unavailable))
     }
 
     /// Lists an execution, so that nobody here takes it for forgotten.

@@ -72,6 +72,11 @@ impl From<StoreError> for ReplaceError {
 }
 
 impl<S: Store, A: Send + Sync + 'static> Handle<S, A> {
+    #[cfg(feature = "http")]
+    pub(crate) fn is_alive(&self) -> bool {
+        self.shared.is_alive()
+    }
+
     /// How many executions run at the same time from now on. If there are more,
     /// they go on.
     pub fn concurrency(&self, limit: usize) {

@@ -8,3 +8,4 @@
 | OAS-004 | Every field of the type of a path or a query is a parameter. What is optional can be left out, and is not `null`. A field that is no value and no list of values is an error. |
 | OAS-005 | A file is current if it has the same content, however it is laid out. If not, the error says where the two differ. |
 | OAS-006 | An operation says how a client can prove who it is: every way in which each guard on its way is content. Two ways with the same name and a different meaning are an error. |
+| OAS-007 | An answer that is a stream of events is a text, and the type of what is in each event is there as `x-item-schema`. |

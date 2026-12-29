@@ -12,11 +12,12 @@ ranvier-http = { workspace = true, features = ["validator"] }
 ranvier-openapi = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 tower-http = { workspace = true, features = ["compression-gzip"] }
 validator = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
+http-body-util = { workspace = true }
 serde_json = { workspace = true }
 
 [lints]

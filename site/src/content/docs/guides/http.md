@@ -26,7 +26,10 @@ async fn place(
     let mut books = shelf.books();
     let id = books.last_key_value().map_or(1, |(id, _)| id + 1);
     books.insert(id, book.clone());
-    Created::new(Placed { id, book }).at(format!("/books/{id}"))
+    let placed = Placed { id, book };
+    // An error says that nobody listens.
+    _ = shelf.news.send(placed.clone());
+    Created::new(placed).at(format!("/books/{id}"))
 }
 
 async fn show(State(shelf): State<Shelf>, Path(id): Path<u32>) -> Result<Json<Book>, Problem> {
@@ -59,8 +62,8 @@ the function is not called.
 | `HeaderMap`, `Method`, `Uri` | What the request says there. |
 | `Cookies`, `ClientIp` | The cookies, and [where it comes from](/guides/signing-in/#where-a-request-comes-from). |
 
-What it returns is the answer: `Json`, `Created`, `NoContent`, `Page`, `Redirect`, `Html`, a text, or a `Result`
-of two of them. `Status<202, _>` gives one another status, and a tuple with a `HeaderMap` more headers. A `Problem`
+What it returns is the answer: `Json`, `Created`, `NoContent`, `Page`, `Sse`, `Redirect`, `Html`, a text, or a
+`Result` of two of them. `Status<202, _>` gives one another status, and a tuple with a `HeaderMap` more headers. A `Problem`
 is an error in the form of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457):
 
 ```json
@@ -130,6 +133,35 @@ async fn list(
 Whoever asks for more than 100 gets 100. `next` is a text that means something only to you. Here it is the last
 number, so that a book that is placed meanwhile moves nothing.
 
+## Events as they happen
+
+An `Sse` sends events for as long as the client listens. A browser reads them with `EventSource`:
+
+```rust title="examples/hello/src/main.rs" items="news"
+/// Every book that is placed from now on.
+async fn news(State(shelf): State<Shelf>, stopping: Stopping) -> Sse<Placed> {
+    let mut news = shelf.news.subscribe();
+    let news = Sse::new(async move |events| {
+        loop {
+            match news.recv().await {
+                Ok(placed) => events.send(Event::new(placed)).await,
+                // Whoever takes them too slowly misses some.
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
+            }
+        }
+    });
+    news.until(stopping)
+}
+```
+
+Each event has a value as JSON, and can have a name and an id. `send` waits until the client has taken those before it. If
+the client goes away, everything in the block is dropped. `until(stopping)` ends the events when the server stops, see
+[Running and stopping](/guides/running/#what-has-no-end).
+
+If the block returns, the answer is at its end, and a browser connects anew. So if there is nothing more to come, say that
+with an event of its own.
+
 ## Around the handlers
 
 A policy is done around the handlers of a group. It can let nobody through, and says so in the contract:
@@ -151,6 +183,10 @@ fn routes() -> Routes<Shelf> {
         .policy(WhileOpen);
     let books = Routes::new()
         .get(Route::new("/").summary("The books"), list)
+        .get(
+            Route::new("/news").summary("Books as they are placed"),
+            news,
+        )
         .get(show_one, show)
         .nest("/", changes);
     Routes::new()
@@ -161,7 +197,7 @@ fn routes() -> Routes<Shelf> {
 
 `require::<User>()` is a policy that is there already: it calls the handlers only if a `User` can be taken out of
 the request. [Who asks](/guides/signing-in/) shows such a `User`, and the policies that an application for browsers
-needs.
+needs. `TimeLimit` is [for handlers that take too long](/guides/running/#a-limit-for-the-time).
 
 A layer of [tower](https://docs.rs/tower-http), such as one that compresses, can be used as it is. It does not know
 the routes, and what it answers itself is not in the contract.
@@ -194,6 +230,7 @@ fn the_contract_says_what_can_come() {
         let method = contract.method.unwrap();
         let expected: &[u16] = match (method.as_str(), contract.path.as_str()) {
             ("GET", "/books") => &[400, 200],
+            ("GET", "/books/news") => &[200],
             ("GET", "/books/{id}") => &[404, 400, 200],
             ("POST", "/books") => &[400, 408, 413, 415, 422, 201, 503],
             ("DELETE", "/books/{id}") => &[404, 400, 204, 503],
@@ -253,6 +290,9 @@ Any generator that knows OpenAPI 3.1 can make a client of it. Every commit of Ra
   there twice, `Person` and `PersonInput`. For `openapi-typescript`, set `--default-non-nullable=false`: otherwise
   it wants the field in requests too.
 - A number over 2<sup>53</sup> is not exact in JavaScript. Send such an id as a text.
+
+- The type of the events of an `Sse` is in the document, but OpenAPI 3.1 cannot say that a body consists of them. Read
+  them with `EventSource`, and use the type for what is in each.
 
 ## Testing it
 

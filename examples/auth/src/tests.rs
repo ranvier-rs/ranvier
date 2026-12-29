@@ -2,6 +2,7 @@ use super::*;
 use ranvier::{End, Outcome};
 use ranvier_http::{Body, Endpoint};
 use serde::de::DeserializeOwned;
+use tokio::sync::oneshot;
 
 const LEE: &[(&str, &str)] = &[("authorization", "Bearer key-of-lee")];
 const KIM: &[(&str, &str)] = &[("authorization", "Bearer key-of-kim")];

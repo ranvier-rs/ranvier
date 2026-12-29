@@ -40,14 +40,19 @@ mod contract;
 mod cookies;
 mod endpoint;
 mod extract;
+mod health;
 mod params;
 mod policy;
 mod reply;
 mod route;
 mod safe;
 mod server;
+mod sse;
+mod stopping;
 #[cfg(test)]
 mod tests;
+#[cfg(feature = "tls")]
+mod tls;
 #[cfg(feature = "validator")]
 mod valid;
 
@@ -57,11 +62,16 @@ pub use contract::{Answer, Content, Contract, Header, SecurityScheme, TypeSchema
 pub use cookies::{Cookie, Cookies};
 pub use endpoint::Endpoint;
 pub use extract::{Extension, FromRequest, PageQuery, Path, Query, State};
+pub use health::{Check, CheckError, Health};
 pub use policy::{Answered, Inner, Next, Policy};
 pub use reply::{Created, Html, Json, NoContent, Page, Problem, Redirect, Reply, Status, Untyped};
 pub use route::{Handler, Route, Routes};
-pub use safe::{BodyLimit, OwnSite, SafeHeaders};
+pub use safe::{BodyLimit, OwnSite, SafeHeaders, TimeLimit};
 pub use server::Server;
+pub use sse::{Event, Events, Sse};
+pub use stopping::{Stopping, terminated};
+#[cfg(feature = "tls")]
+pub use tls::Tls;
 #[cfg(feature = "validator")]
 pub use valid::Valid;
 

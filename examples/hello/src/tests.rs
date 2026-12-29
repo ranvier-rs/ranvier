@@ -1,4 +1,5 @@
 use super::*;
+use http_body_util::BodyExt;
 use ranvier_http::{Body, Endpoint, http};
 use serde::de::DeserializeOwned;
 
@@ -50,6 +51,17 @@ async fn books_come_and_go() {
 }
 
 #[tokio::test]
+async fn news_come_as_they_happen() {
+    let endpoint = routes().with_state(Arc::default());
+    let mut news = ask(&endpoint, "GET", "/books/news", "").await;
+    assert_eq!(news.headers()["content-type"], "text/event-stream");
+    ask(&endpoint, "POST", "/books", r#"{"title": "Beowulf"}"#).await;
+    let next = news.body_mut().frame().await.unwrap().unwrap();
+    let expected = "data: {\"id\":1,\"title\":\"Beowulf\",\"author\":null}\n\n";
+    assert_eq!(next.into_data().unwrap(), expected);
+}
+
+#[tokio::test]
 async fn a_book_has_a_title() {
     let endpoint = routes().with_state(Arc::default());
     let refused = ask(&endpoint, "POST", "/books", r#"{"title": ""}"#).await;
@@ -96,6 +108,7 @@ fn the_contract_says_what_can_come() {
         let method = contract.method.unwrap();
         let expected: &[u16] = match (method.as_str(), contract.path.as_str()) {
             ("GET", "/books") => &[400, 200],
+            ("GET", "/books/news") => &[200],
             ("GET", "/books/{id}") => &[404, 400, 200],
             ("POST", "/books") => &[400, 408, 413, 415, 422, 201, 503],
             ("DELETE", "/books/{id}") => &[404, 400, 204, 503],

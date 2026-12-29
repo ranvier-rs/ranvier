@@ -156,3 +156,26 @@ it ended.
 | The process dies during the stream | Another runner cancels it and undoes the steps |
 
 A stream is not tried again, because the reader already has what was sent.
+
+## Over HTTP
+
+An [`Sse`](/guides/http/#events-as-they-happen) sends the items to a client, and at the end what became of the execution:
+
+```rust title="crates/ranvier/src/service/tests.rs" items="stream"
+async fn stream(State(api): State<Api>) -> Sse<u64> {
+    let mut running = api.local.open(&counts(), "counts", &6).await.unwrap();
+    Sse::new(async move |events| {
+        while let Some(item) = running.next().await {
+            events.send(Event::new(item)).await;
+        }
+        let outcome = running.outcome().await.unwrap();
+        let Outcome::Ended(End::Completed(count)) = outcome else {
+            return;
+        };
+        events.send(Event::new(count).name("end")).await;
+    })
+}
+```
+
+If the client goes away, the `Running` is dropped with the rest of the block, so the execution is cancelled. When the
+server stops, it goes on to its end, as long as [`finish_within`](/guides/running/) lasts.
