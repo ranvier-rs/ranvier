@@ -1,0 +1,21 @@
+[package]
+name = "example-testing"
+description = "A trip that is booked, and the tests that let the process die in every place"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ranvier = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[dev-dependencies]
+ranvier = { workspace = true, features = ["testing"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

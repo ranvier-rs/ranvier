@@ -3,7 +3,7 @@
 use super::backend::Backend;
 use super::{
     Appended, Beat, Beside, Birth, Call, Change, Changed, Changes, Ended, Head, Loaded, PAGE,
-    Result, Rules, StoreError, Stranger, Troubled, Work,
+    Result, Rules, StoreError, Stranger, Troubled,
 };
 use crate::caller::Actor;
 use crate::codec::Codec;
@@ -137,9 +137,12 @@ impl MemoryStore {
         self
     }
 
-    /// The same store with another time.
-    #[cfg(all(test, feature = "schedule"))]
-    pub(crate) fn at(self, time: i64) -> Self {
+    /// The same store with another time: from now on it goes on from this one, in
+    /// milliseconds since 1970. For schedules, and for whatever depends on a
+    /// date.
+    #[cfg(any(test, feature = "testing"))]
+    #[must_use]
+    pub fn at(self, time: i64) -> Self {
         self.lock().began = (Time(time), Instant::now());
         self
     }
@@ -148,6 +151,15 @@ impl MemoryStore {
     #[cfg(test)]
     pub(crate) fn count(&self) -> usize {
         self.lock().executions.len()
+    }
+
+    /// The clock goes on by this much at once. What waits for a time that is over
+    /// then goes on; what begins to wait later waits from then on. See
+    /// [`to_the_end`](crate::testing::to_the_end), which does this by itself.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn skip(&self, time: Duration) {
+        let now = self.lock().now();
+        self.skip_to(now.after(time).0);
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -320,38 +332,14 @@ impl Backend for MemoryStore {
 
     type Lent = Infallible;
 
-    fn lends(&self) -> bool {
-        false
-    }
-
-    async fn lend(&self, _: Duration) -> Result<(Work, Infallible)> {
-        unreachable!("a runner with such a step cannot be made")
-    }
-
-    fn back(&self, lent: Infallible) -> Result<Hold, Infallible> {
-        match lent {}
-    }
-
-    async fn roll_back(&self, _: Hold) -> Result<bool> {
-        Ok(true)
-    }
-
-    async fn cut_off(&self, lent: Infallible) -> Result<bool> {
-        match lent {}
-    }
-
     async fn append(&self, hold: Option<Hold>, change: &Change) -> Result<Appended<Hold>> {
-        let change = &*change.sealed();
         let mut inner = self.lock();
         let revision = inner
             .executions
             .get(&change.id)
             .map_or(0, |execution| execution.revision);
-        if revision != change.expect {
+        if revision != change.expect || (revision == 0 && change.birth.is_none()) {
             return Ok(Appended::Changed(hold));
-        }
-        if revision == 0 && change.birth.is_none() {
-            return Err(StoreError::NotFound);
         }
         let is_new = change.birth.as_ref().is_some_and(|birth| !birth.belongs);
         if is_new && inner.setting.mode != Mode::Open {
@@ -788,6 +776,17 @@ impl Backend for MemoryStore {
 
     fn rules(&self) -> &Rules {
         &self.rules
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    fn skip_to(&self, time: i64) {
+        let time = Time(time);
+        let mut inner = self.lock();
+        if time > inner.now() {
+            inner.began = (time, Instant::now());
+        }
+        drop(inner);
+        _ = self.changes.send(Changed::Anything);
     }
 }
 

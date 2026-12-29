@@ -1,6 +1,5 @@
 //! The rules of `docs/spec/stream.md`.
 
-use super::deaths::{Fate, Fated, Fault};
 use super::{Flows, Local, Runner};
 use crate::client::{Client, End, Held, Outcome, StartError};
 use crate::flow::{Flow, StreamWorkflow, node};
@@ -11,6 +10,7 @@ use crate::step::{Cx, Failure, Stop};
 use crate::store::backend::Backend;
 use crate::store::{Call, Change, Head, Loaded, MemoryStore, Store};
 use crate::stream::{Disconnected, Items, Running};
+use crate::testing::{Crashing, Fate, Fault};
 use futures_core::Stream;
 use std::future::{pending, poll_fn};
 use std::pin::Pin;
@@ -419,7 +419,7 @@ async fn str_004_a_fault_at_every_moment() {
             let store = MemoryStore::new();
             let log = Log::default();
             let fate = Fate::new(at, fault);
-            let fated = Fated {
+            let fated = Crashing {
                 store: store.clone(),
                 fate: fate.clone(),
             };
@@ -931,7 +931,7 @@ async fn str_011_a_fault_at_every_moment() {
             let store = MemoryStore::new();
             let log = Log::default();
             let fate = Fate::new(at, fault);
-            let fated = Fated {
+            let fated = Crashing {
                 store: store.clone(),
                 fate: fate.clone(),
             };

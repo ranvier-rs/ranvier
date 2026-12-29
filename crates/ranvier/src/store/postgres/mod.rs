@@ -1109,7 +1109,6 @@ impl Backend for PgStore {
     type Lent = Lent;
 
     async fn append(&self, hold: Option<Hold>, change: &Change) -> Result<Appended<Hold>> {
-        let change = &*change.sealed();
         let births = change.beside.iter().filter_map(|beside| match beside {
             Beside::Start(child) => child.birth.clone(),
             _ => None,

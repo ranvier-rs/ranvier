@@ -13,7 +13,7 @@ use crate::machine::plan::{Kind, is_id};
 use crate::machine::record::{self, Deed, End, Record, Time, first_given};
 use crate::machine::state::{Done, Folded};
 use crate::machine::view::Phase;
-use crate::store::{Appended, Call, Change, Head, Loaded, Store, StoreError, read};
+use crate::store::{self, Appended, Call, Change, Head, Loaded, Store, StoreError, read};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
@@ -413,7 +413,7 @@ impl<S: Store> Client<S> {
 
     /// Writes it; the new revision.
     async fn decide(&self, change: Change) -> Result<u64, ActError> {
-        match self.store.append(None, &change).await? {
+        match store::write(&self.store, None, &change).await? {
             Appended::Written => Ok(change.expect + 1),
             Appended::Changed(_) => {
                 let revision = self.find(&change.id).await?.revision;

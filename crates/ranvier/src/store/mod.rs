@@ -322,6 +322,16 @@ impl Default for Rules {
     }
 }
 
+/// Writes a change, encrypted if the execution is. A store never sees a value of
+/// such an execution.
+pub(crate) async fn write<S: Store>(
+    store: &S,
+    hold: Option<S::Hold>,
+    change: &Change,
+) -> Result<Appended<S::Hold>> {
+    store.append(hold, &change.sealed()).await
+}
+
 /// Reads the journal with the definitions it was written with, and makes its
 /// values readable.
 pub(crate) async fn read<S: Store>(
@@ -386,12 +396,15 @@ pub(crate) mod backend {
         /// is dropped.
         type Hold: Send + 'static;
 
-        /// What gets a transaction back that was lent to a step. If it is
+        /// What gets a transaction back that was lent to a step, or `Infallible`
+        /// for a store without: that one needs none of the functions about it,
+        /// down to [`cut_off`](Self::cut_off). If it is
         /// dropped before, the connection is cut: nobody knows what the step
         /// left there.
         type Lent: Send + 'static;
 
-        /// Writes a change, in `hold` if there is one, and commits. Only the
+        /// Writes a change, in `hold` if there is one, and commits. What is to be
+        /// encrypted is so already, see [`write`](super::write). Only the
         /// start of an execution that no step has started depends on the mode of
         /// the store.
         fn append(
@@ -401,23 +414,38 @@ pub(crate) mod backend {
         ) -> impl Future<Output = Result<Appended<Self::Hold>>> + Send;
 
         /// Whether steps can have a transaction.
-        fn lends(&self) -> bool;
+        fn lends(&self) -> bool {
+            false
+        }
 
         /// Opens a transaction for a step. The database ends it if nothing
         /// happens in it for `limit` and the time the store has to answer.
-        fn lend(&self, limit: Duration) -> impl Future<Output = Result<(Work, Self::Lent)>> + Send;
+        fn lend(
+            &self,
+            _limit: Duration,
+        ) -> impl Future<Output = Result<(Work, Self::Lent)>> + Send {
+            async { unreachable!("a runner with such a step cannot be made") }
+        }
 
         /// The transaction, if the step has let go of it.
-        fn back(&self, lent: Self::Lent) -> Result<Self::Hold, Self::Lent>;
+        fn back(&self, lent: Self::Lent) -> Result<Self::Hold, Self::Lent> {
+            Err(lent)
+        }
 
         /// Rolls back what a step did. False if the step had ended the
         /// transaction itself, so that what it did may be there. An error means
         /// that the connection was lost before.
-        fn roll_back(&self, hold: Self::Hold) -> impl Future<Output = Result<bool>> + Send;
+        fn roll_back(&self, hold: Self::Hold) -> impl Future<Output = Result<bool>> + Send {
+            drop(hold);
+            async { Ok(true) }
+        }
 
         /// Cuts the connection of a step that did not end as it should. False
         /// means the same as for [`roll_back`](Self::roll_back).
-        fn cut_off(&self, lent: Self::Lent) -> impl Future<Output = Result<bool>> + Send;
+        fn cut_off(&self, lent: Self::Lent) -> impl Future<Output = Result<bool>> + Send {
+            drop(lent);
+            async { Ok(true) }
+        }
 
         /// Whether this write is in the journal.
         fn is_written(&self, id: &str, write: Uuid) -> impl Future<Output = Result<bool>> + Send;
@@ -580,6 +608,11 @@ pub(crate) mod backend {
         ) -> impl Future<Output = Result<bool>> + Send;
 
         fn rules(&self) -> &Rules;
+
+        /// For tests: the clock goes on to this time, in milliseconds since 1970,
+        /// if it is one that can.
+        #[cfg(any(test, feature = "testing"))]
+        fn skip_to(&self, _time: i64) {}
 
         fn value_limit(&self) -> usize {
             self.rules().value_limit

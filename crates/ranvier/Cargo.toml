@@ -17,6 +17,7 @@ encrypt = ["dep:aes-gcm", "dep:hkdf"]
 http = ["dep:ranvier-http"]
 postgres = ["dep:sqlx"]
 schedule = ["dep:croner", "dep:jiff"]
+testing = ["tokio/test-util"]
 
 [dependencies]
 aes-gcm = { workspace = true, optional = true }

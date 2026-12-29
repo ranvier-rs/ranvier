@@ -352,7 +352,7 @@ impl Record {
     }
 
     /// The address of the step it is about.
-    fn step(&self) -> Option<String> {
+    pub(crate) fn step(&self) -> Option<String> {
         #[derive(Deserialize)]
         struct Body {
             step: Option<String>,

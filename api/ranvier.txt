@@ -80,6 +80,22 @@ pub fn ranvier::Runner<S, A>::review(&self) -> alloc::vec::Vec<ranvier::startup:
 impl<S: ranvier::Store> ranvier::startup::Reviewed for ranvier::Client<S>
 pub fn ranvier::Client<S>::review(&self) -> alloc::vec::Vec<ranvier::startup::Finding>
 pub fn ranvier::startup::check(ranvier::startup::Profile, &[&dyn ranvier::startup::Reviewed], &[ranvier::startup::Accepted]) -> core::result::Result<ranvier::startup::Report, ranvier::startup::Report>
+pub mod ranvier::testing
+pub struct ranvier::testing::Crash
+impl ranvier::testing::Crash
+pub async fn ranvier::testing::Crash::run<S, A, T>(&mut self, &ranvier::Client<S>, impl core::ops::function::Fn(&ranvier::Client<ranvier::testing::Crashing<S>>) -> ranvier::Runner<ranvier::testing::Crashing<S>, A>, impl core::future::future::Future<Output = T>) -> T where S: ranvier::Store, A: core::marker::Send + core::marker::Sync + 'static
+impl core::fmt::Display for ranvier::testing::Crash
+pub fn ranvier::testing::Crash::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for ranvier::testing::Crash
+pub fn ranvier::testing::Crash::drop(&mut self)
+pub struct ranvier::testing::Crashes
+impl ranvier::testing::Crashes
+pub fn ranvier::testing::Crashes::new() -> Self
+impl core::iter::traits::iterator::Iterator for ranvier::testing::Crashes
+pub type ranvier::testing::Crashes::Item = ranvier::testing::Crash
+pub fn ranvier::testing::Crashes::next(&mut self) -> core::option::Option<ranvier::testing::Crash>
+pub struct ranvier::testing::Crashing<S>
+pub async fn ranvier::testing::to_the_end<S: ranvier::Store, A, I: ranvier::Data, O: ranvier::Data>(&ranvier::Client<S>, &ranvier::Workflow<A, I, O>, &str, impl core::ops::function::FnMut(&ranvier::Offer) -> ranvier::Decision) -> core::result::Result<ranvier::End<O>, ranvier::ActError>
 pub mod ranvier::tooling
 pub async fn ranvier::tooling::run<S: ranvier::Store, A, E: core::error::Error>(impl core::iter::traits::collect::IntoIterator<Item = alloc::string::String>, &ranvier::Flows<A>, impl core::ops::async_function::AsyncFnOnce() -> core::result::Result<S, E>) -> core::option::Option<std::process::ExitCode>
 #[non_exhaustive] pub enum ranvier::ActError
@@ -471,8 +487,10 @@ impl<S: core::clone::Clone, A> core::clone::Clone for ranvier::Local<S, A>
 pub fn ranvier::Local<S, A>::clone(&self) -> Self
 pub struct ranvier::MemoryStore
 impl ranvier::MemoryStore
+pub fn ranvier::MemoryStore::at(self, i64) -> Self
 pub fn ranvier::MemoryStore::codec(self, impl ranvier::Codec) -> Self
 pub fn ranvier::MemoryStore::new() -> Self
+pub fn ranvier::MemoryStore::skip(&self, core::time::Duration)
 pub fn ranvier::MemoryStore::tenant_required(self) -> Self
 impl core::default::Default for ranvier::MemoryStore
 pub fn ranvier::MemoryStore::default() -> Self

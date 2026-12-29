@@ -25,6 +25,8 @@ pub mod startup;
 mod step;
 mod store;
 mod stream;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 pub mod tooling;
 mod trouble;
 mod upgrade;

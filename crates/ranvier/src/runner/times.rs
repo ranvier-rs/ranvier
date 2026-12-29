@@ -1,7 +1,7 @@
 //! The rules of `docs/spec/schedule.md`. Those with a store are for any one.
 #![cfg(feature = "schedule")]
 
-use super::deaths::{FAULTS, Fate, Fated};
+use super::deaths::FAULTS;
 use super::tests::{Begun, Log, Whole, add, load, run, said, say, seconds};
 use super::{Flows, Runner};
 use crate::caller::Caller;
@@ -15,6 +15,7 @@ use crate::schedule::{Advance, Missed, Overlap, Rule, Scheduled};
 use crate::step::{Cx, Failure};
 use crate::store::backend::Backend;
 use crate::store::{Beside, MemoryStore, Store, StoreError};
+use crate::testing::{Crashing, Fate};
 use std::time::Duration;
 use tokio::time::sleep;
 
@@ -113,7 +114,7 @@ async fn sch_001_whenever_a_runner_dies() {
             let (store, log) = (store(), Log::default());
             let client = Client::new(store.clone());
             let fate = Fate::new(at, fault);
-            let fated = Fated {
+            let fated = Crashing {
                 store: store.clone(),
                 fate: fate.clone(),
             };

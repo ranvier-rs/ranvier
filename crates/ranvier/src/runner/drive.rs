@@ -15,8 +15,8 @@ use crate::machine::state::{At, Done, Folded, Lane, State};
 use crate::machine::view::{Due, Phase};
 use crate::step::{Attempt, Cx, Stop};
 use crate::store::{
-    Appended, Beside, Birth, Call, Change, Ends, Head, Loaded, Position, Positions, Result, Store,
-    StoreError, read,
+    self, Appended, Beside, Birth, Call, Change, Ends, Head, Loaded, Position, Positions, Result,
+    Store, StoreError, read,
 };
 use crate::stream::{Mark, Outflow, Outlet};
 use crate::trouble::is_alert;
@@ -910,7 +910,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             birth,
             beside: decided.beside,
         };
-        let appended = self.shared.store.append(hold, &change).await;
+        let appended = store::write(&self.shared.store, hold, &change).await;
         let is_written = match &appended {
             Ok(appended) => matches!(appended, Appended::Written),
             Err(error) => {

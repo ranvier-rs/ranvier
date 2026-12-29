@@ -1,6 +1,5 @@
 //! The rules of `docs/spec/runner.md`, one after another.
 
-use super::deaths::{Fate, Fated};
 use super::{Flows, Runner};
 use crate::caller::Caller;
 use crate::client::{Client, End, Held, Outcome, StartError};
@@ -11,6 +10,7 @@ use crate::machine::view::Phase;
 use crate::step::{Cx, Failure, Stop};
 use crate::store::backend::Backend;
 use crate::store::{Call, Change, Head, Loaded, MemoryStore, Store, StoreError};
+use crate::testing::{Crashing, Fate};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -294,7 +294,7 @@ async fn run_003_a_dead_runner_loses_its_executions_after_30_seconds() {
 /// A runner that can lose its connection.
 pub(super) fn cut_off<S: Store>(store: &S, log: &Log, workflow: &Whole) -> (Arc<Fate>, Running) {
     let fate = Fate::calm();
-    let fated = Fated {
+    let fated = Crashing {
         store: store.clone(),
         fate: fate.clone(),
     };
@@ -781,7 +781,7 @@ async fn a_runner_does_not_read_what_it_wrote() {
     let client = Client::new(MemoryStore::new());
     client.start(&workflow, "e", &1).await.unwrap();
     let fate = Fate::calm();
-    let store = Fated {
+    let store = Crashing {
         store: client.store.clone(),
         fate: fate.clone(),
     };
@@ -880,7 +880,7 @@ async fn who_waits_does_not_read_with_every_write_of_others() {
     let workflow = Begun::new("w").step("a", slowly).build();
     let (client, log, running) = begin(&workflow).await;
     let fate = Fate::calm();
-    let counted = Client::new(Fated {
+    let counted = Client::new(Crashing {
         store: client.store.clone(),
         fate: fate.clone(),
     });

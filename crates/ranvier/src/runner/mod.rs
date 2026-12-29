@@ -37,7 +37,9 @@ use crate::machine::state::Folded;
 use crate::machine::view::Phase;
 use crate::mode::Mode;
 use crate::step::Data;
-use crate::store::{Call, Change, Changed, Ends, Head, Loaded, Result, Store, StoreError, read};
+use crate::store::{
+    self, Call, Change, Changed, Ends, Head, Loaded, Result, Store, StoreError, read,
+};
 use crate::stream::{self, Outlet, Running};
 use crate::trouble::{Trouble, is_alert, tell};
 use crate::upgrade::Known;
@@ -496,7 +498,7 @@ impl<S: Store, A> Shared<S, A> {
             ..Change::of(loaded, Vec::new(), calls)
         };
         // Without this write it is tried again, which is no harm.
-        _ = self.store.append(hold, &change).await;
+        _ = store::write(&self.store, hold, &change).await;
         wake_at
     }
 
@@ -506,7 +508,7 @@ impl<S: Store, A> Shared<S, A> {
         let mut change = Change::of(loaded, Vec::new(), Call::Nobody);
         change.head.wake_at = Some(self.now().after(BEAT));
         change.head.owner = None;
-        _ = self.store.append(hold, &change).await;
+        _ = store::write(&self.store, hold, &change).await;
         change.head.wake_at
     }
 

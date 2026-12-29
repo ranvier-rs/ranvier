@@ -471,6 +471,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-testing"
+version = "0.0.0"
+dependencies = [
+ "ranvier",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "example-upgrade"
 version = "0.0.0"
 dependencies = [

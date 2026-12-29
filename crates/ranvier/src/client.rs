@@ -17,8 +17,8 @@ use crate::step::Data;
 #[cfg(feature = "postgres")]
 use crate::store::PgStore;
 use crate::store::{
-    Appended, Beside, Birth, Call, Change, Changed, Head, Loaded, Positions, Store, StoreError,
-    read,
+    self, Appended, Beside, Birth, Call, Change, Changed, Head, Loaded, Positions, Store,
+    StoreError, read,
 };
 use serde_json::Value;
 use std::fmt;
@@ -370,7 +370,7 @@ impl<S: Store> Client<S> {
     }
 
     async fn write_first(&self, new: Prepared, change: Change) -> Result<(), StartError> {
-        match self.store.append(None, &change).await? {
+        match store::write(&self.store, None, &change).await? {
             Appended::Written => Ok(()),
             Appended::Changed(_) => self.is_same(&new).await,
             Appended::NotAccepting => self.turned_away(&new, StartError::NotAccepting).await,
@@ -665,7 +665,7 @@ impl<S: Store> Client<S> {
         let mut change = Change::of(loaded, vec![record], Call::Runners);
         change.head.wake_at = Some(Time::AT_ONCE);
         change.head.stands = false;
-        match self.store.append(None, &change).await? {
+        match store::write(&self.store, None, &change).await? {
             Appended::Written => Ok(true),
             Appended::Changed(_) => Ok(false),
             Appended::RolledBack { .. }

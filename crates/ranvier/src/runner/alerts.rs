@@ -1,6 +1,6 @@
 //! The rules of `docs/spec/trouble.md`. Those with a store are for any one.
 
-use super::deaths::{FAULTS, Fate, Fated};
+use super::deaths::FAULTS;
 use super::tests::{
     Begun, Log, Whole, add, cut_off, load, refuse, run, said, say, seconds, take_back,
 };
@@ -16,6 +16,7 @@ use crate::signal::Signal;
 use crate::step::{Cx, Failure};
 use crate::store::backend::Backend;
 use crate::store::{MemoryStore, Store, Troubled};
+use crate::testing::{Crashing, Fate};
 use crate::trouble::{Trouble, tell};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -192,7 +193,7 @@ async fn tro_002_whenever_a_runner_dies() {
             let (store, log) = (MemoryStore::new(), Log::default());
             let client = Client::new(store.clone());
             let fate = Fate::new(at, fault);
-            let fated = Fated {
+            let fated = Crashing {
                 store: store.clone(),
                 fate: fate.clone(),
             };

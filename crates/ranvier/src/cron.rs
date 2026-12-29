@@ -9,7 +9,7 @@ use crate::mode::Mode;
 use crate::runner::{BEAT, DEAD_AFTER, Flows, Shared};
 use crate::schedule::{Advance, Entry, Missed, Overlap, Rule};
 use crate::step::Data;
-use crate::store::{Appended, Beside, Changed, Result, Store, StoreError};
+use crate::store::{self, Appended, Beside, Changed, Result, Store, StoreError};
 use croner::Cron;
 use croner::parser::{CronParser, FixedTimeRule, Seconds, Year};
 use jiff::tz::TimeZone;
@@ -343,7 +343,7 @@ impl<S: Store, A> Shared<S, A> {
         change
             .beside
             .push(Beside::Advance(Box::new(advance.clone())));
-        match self.store.append(None, &change).await? {
+        match store::write(&self.store, None, &change).await? {
             Appended::Written => Ok(Some(next)),
             Appended::NotAccepting => Ok(None),
             Appended::NotSealed => Err(StartError::CodecRequired),

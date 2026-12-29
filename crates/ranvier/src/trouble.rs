@@ -5,7 +5,7 @@ use crate::client::{Client, StartError};
 use crate::machine::plan::Plan;
 use crate::machine::record::{Record, Started};
 use crate::machine::wait::belonging;
-use crate::store::{Appended, Beside, Loaded, Result, Store, StoreError, Troubled};
+use crate::store::{self, Appended, Beside, Loaded, Result, Store, StoreError, Troubled};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -74,7 +74,7 @@ pub(crate) async fn tell<S: Store>(
     new.birth.belongs = true;
     let mut change = new.change();
     change.beside.push(Beside::Told { id, number });
-    match store.append(None, &change).await? {
+    match store::write(store, None, &change).await? {
         Appended::Written | Appended::Changed(_) => Ok(()),
         Appended::NotSealed => Err(StoreError::CodecRequired),
         _ => Err(StoreError::Unavailable),

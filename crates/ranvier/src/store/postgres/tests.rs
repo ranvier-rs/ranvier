@@ -2379,6 +2379,46 @@ async fn sch_007_a_start_that_comes_too_late() {
 /// The start of the new one and the note in the old one are one write.
 #[tokio::test]
 #[ignore = "needs PostgreSQL"]
+async fn sto_001_what_every_store_does_in_postgres() {
+    use crate::testing::stores;
+    // Each with tables of its own.
+    macro_rules! all {
+        ($($test:ident)+) => {
+            tokio::join!($(async {
+                let place = place(6).await;
+                stores::$test(&place.store).await;
+                place.clean_up().await;
+            }),+)
+        };
+    }
+    all! {
+        all_or_nothing what_was_written what_belongs_together what_it_takes
+        who_goes_on_with_it a_sign_of_life another_definition what_it_tells
+        what_there_is what_is_deleted schedules
+    };
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn tst_001_a_crash_before_and_after_every_write_in_postgres() {
+    let last = tokio::sync::Mutex::new(None::<Place>);
+    // One after the other: a place takes connections from the other tests.
+    let open = async || {
+        let mut last = last.lock().await;
+        if let Some(place) = last.take() {
+            place.clean_up().await;
+        }
+        let place = place(6).await;
+        let store = place.store.clone();
+        *last = Some(place);
+        store
+    };
+    crate::testing::tests::every_place(open).await;
+    last.into_inner().unwrap().clean_up().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
 async fn ops_011_done_again_in_postgres() {
     async fn refuses(_: Cx<Arc<Place>>, _: u32) -> Result<u32, Failure> {
         Err(Failure::refused("no"))

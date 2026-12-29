@@ -2,41 +2,23 @@
 //! another one goes on. Written for any store.
 
 use super::{Flows, Runner};
-use crate::caller::Actor;
 use crate::client::{Client, End, Held, Outcome};
 use crate::flow::{Choice, Flow, Workflow, node};
-use crate::look::{Filter, Offer, Summary};
-use crate::machine::plan::{Plan, Retry};
-use crate::mode::{Mode, Setting};
+use crate::look::Offer;
+use crate::machine::plan::Retry;
 use crate::operate::Decision;
-use crate::schedule::{Advance, Entry};
 use crate::signal::{Answer, Signal, SignalError};
 use crate::step::{Cx, Failure};
-use crate::store::backend::Backend;
-use crate::store::{
-    Appended, Beat, Change, Changes, Ended, Loaded, MemoryStore, Result, Rules, Store, StoreError,
-    Stranger, Troubled, Work,
-};
+use crate::store::{MemoryStore, Store};
+use crate::testing::{Crashing, Fate, Fault};
 use crate::upgrade::Upgrade;
-use std::future::pending;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::{Notify, oneshot};
+use tokio::sync::oneshot;
 use tokio::time::timeout;
-use uuid::Uuid;
 
-/// What goes wrong at a moment: a write to the journal, or an effect.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Fault {
-    DieBefore,
-    DieAfter,
-    /// The runner lives, but the store did not write and did not answer.
-    NotWritten,
-    /// The runner lives, and the store wrote and did not answer.
-    NotConfirmed,
-}
 pub(super) const FAULTS: [Fault; 4] = [
     Fault::DieBefore,
     Fault::DieAfter,
@@ -44,220 +26,12 @@ pub(super) const FAULTS: [Fault; 4] = [
     Fault::NotConfirmed,
 ];
 
-/// What is to happen to one runner.
-pub(super) struct Fate {
-    at: usize,
-    fault: Fault,
-    moments: AtomicUsize,
-    dies: Notify,
-    pub(super) runner: Mutex<Option<Uuid>>,
-    /// Its signs of life do not reach the store.
-    pub(super) is_cut_off: AtomicBool,
-    /// How often a journal was read.
-    pub(super) loads: AtomicUsize,
-    /// How many of the next writes are not written, without an answer.
-    pub(super) unwritten: AtomicUsize,
-}
-
 impl Fate {
-    /// The one of a runner that nothing happens to.
-    pub(super) fn calm() -> Arc<Self> {
-        Self::new(usize::MAX, Fault::DieBefore)
-    }
-
-    pub(super) fn new(at: usize, fault: Fault) -> Arc<Self> {
-        Arc::new(Self {
-            at,
-            fault,
-            moments: AtomicUsize::new(0),
-            dies: Notify::new(),
-            runner: Mutex::default(),
-            is_cut_off: AtomicBool::new(false),
-            loads: AtomicUsize::new(0),
-            unwritten: AtomicUsize::new(0),
-        })
-    }
-
-    fn moment(&self) -> Option<Fault> {
-        let moment = self.moments.fetch_add(1, Ordering::SeqCst);
-        (moment == self.at).then_some(self.fault)
-    }
-
     /// Something that is no write.
     pub(super) async fn passes(&self) {
         if matches!(self.moment(), Some(Fault::DieBefore | Fault::DieAfter)) {
             self.die().await
         }
-    }
-
-    pub(super) async fn dies(&self) {
-        self.dies.notified().await;
-    }
-
-    /// Whether what was to happen has happened.
-    pub(super) fn is_past(&self) -> bool {
-        self.moments.load(Ordering::SeqCst) > self.at
-    }
-
-    async fn die<T>(&self) -> T {
-        self.dies.notify_one();
-        pending().await
-    }
-}
-
-/// The store as a runner with this fate sees it.
-#[derive(Clone)]
-pub(super) struct Fated<S> {
-    pub(super) store: S,
-    pub(super) fate: Arc<Fate>,
-}
-
-impl<S: Store> Backend for Fated<S> {
-    type Hold = S::Hold;
-    type Lent = S::Lent;
-
-    fn lends(&self) -> bool {
-        self.store.lends()
-    }
-    async fn lend(&self, limit: Duration) -> Result<(Work, S::Lent)> {
-        self.store.lend(limit).await
-    }
-    fn back(&self, lent: S::Lent) -> Result<S::Hold, S::Lent> {
-        self.store.back(lent)
-    }
-    async fn roll_back(&self, hold: S::Hold) -> Result<bool> {
-        self.store.roll_back(hold).await
-    }
-    async fn cut_off(&self, lent: S::Lent) -> Result<bool> {
-        self.store.cut_off(lent).await
-    }
-
-    async fn append(&self, hold: Option<S::Hold>, change: &Change) -> Result<Appended<S::Hold>> {
-        let unwritten = &self.fate.unwritten;
-        if unwritten.load(Ordering::SeqCst) > 0 {
-            unwritten.fetch_sub(1, Ordering::SeqCst);
-            return Err(StoreError::Unavailable);
-        }
-        match self.fate.moment() {
-            None => self.store.append(hold, change).await,
-            Some(Fault::DieBefore) => self.fate.die().await,
-            Some(Fault::DieAfter) => {
-                _ = self.store.append(hold, change).await;
-                self.fate.die().await
-            }
-            Some(Fault::NotWritten) => Err(StoreError::Unavailable),
-            Some(Fault::NotConfirmed) => {
-                _ = self.store.append(hold, change).await;
-                Err(StoreError::Unavailable)
-            }
-        }
-    }
-
-    async fn is_written(&self, id: &str, write: Uuid) -> Result<bool> {
-        self.store.is_written(id, write).await
-    }
-    async fn load(&self, hold: Option<&mut S::Hold>, id: &str) -> Result<Option<Loaded>> {
-        self.fate.loads.fetch_add(1, Ordering::SeqCst);
-        self.store.load(hold, id).await
-    }
-    async fn ends(&self, hold: Option<&mut S::Hold>, ids: &[String]) -> Result<Vec<Ended>> {
-        self.store.ends(hold, ids).await
-    }
-    async fn plan(
-        &self,
-        hold: Option<&mut S::Hold>,
-        fingerprint: &str,
-    ) -> Result<Option<Arc<Plan>>> {
-        self.store.plan(hold, fingerprint).await
-    }
-    async fn register(
-        &self,
-        runner: Uuid,
-        name: &str,
-        plans: &[Arc<Plan>],
-        schedules: &[String],
-    ) -> Result<()> {
-        *self.fate.runner.lock().unwrap() = Some(runner);
-        self.store.register(runner, name, plans, schedules).await
-    }
-    async fn beat(&self, runner: Uuid) -> Result<Option<Beat>> {
-        if self.fate.is_cut_off.load(Ordering::SeqCst) {
-            return Err(StoreError::Unavailable);
-        }
-        self.store.beat(runner).await
-    }
-    async fn leave(&self, runner: Uuid) -> Result<()> {
-        self.store.leave(runner).await
-    }
-    async fn claim(
-        &self,
-        runner: Uuid,
-        dead: Duration,
-        except: &[String],
-    ) -> Result<Option<(Loaded, S::Hold)>> {
-        self.store.claim(runner, dead, except).await
-    }
-    async fn claim_stranger(
-        &self,
-        runner: Uuid,
-        dead: Duration,
-        ignored: Duration,
-        except: &[String],
-    ) -> Result<Option<Stranger<S::Hold>>> {
-        self.store
-            .claim_stranger(runner, dead, ignored, except)
-            .await
-    }
-    async fn prefer(&self, plan: &Arc<Plan>) -> Result<()> {
-        self.store.prefer(plan).await
-    }
-    async fn is_later(&self, fingerprint: &str, than: &str) -> Result<bool> {
-        self.store.is_later(fingerprint, than).await
-    }
-    async fn list(&self, filter: &Filter, tenant: Option<&str>) -> Result<Vec<Summary>> {
-        self.store.list(filter, tenant).await
-    }
-    async fn times(&self, id: &str) -> Result<Vec<i64>> {
-        self.store.times(id).await
-    }
-    async fn mode(&self) -> Result<Setting> {
-        self.store.mode().await
-    }
-    async fn set_mode(&self, mode: Mode, by: &Actor, reason: &str) -> Result<bool> {
-        self.store.set_mode(mode, by, reason).await
-    }
-    fn changes(&self) -> Changes {
-        self.store.changes()
-    }
-    async fn require_encryption(&self) -> Result<bool> {
-        self.store.require_encryption().await
-    }
-    async fn troubled(&self, workflow: &str, after: &str) -> Result<Vec<Troubled>> {
-        self.store.troubled(workflow, after).await
-    }
-    async fn purge(
-        &self,
-        workflow: &str,
-        older_than: Duration,
-        tenant: Option<&str>,
-        after: &str,
-    ) -> Result<Option<(String, u64)>> {
-        self.store.purge(workflow, older_than, tenant, after).await
-    }
-    async fn schedules(&self, dead: Duration) -> Result<Vec<Entry>> {
-        self.store.schedules(dead).await
-    }
-    async fn set_schedule(&self, advance: &Advance) -> Result<bool> {
-        self.store.set_schedule(advance).await
-    }
-    async fn hold_schedule(&self, name: &str, by: &Actor, reason: Option<&str>) -> Result<bool> {
-        self.store.hold_schedule(name, by, reason).await
-    }
-    async fn delete_schedule(&self, name: &str, dead: Duration) -> Result<bool> {
-        self.store.delete_schedule(name, dead).await
-    }
-    fn rules(&self) -> &Rules {
-        self.store.rules()
     }
 }
 
@@ -688,7 +462,7 @@ async fn play<S: Store>(
     let mut offered = workflow;
     for &(at, fault) in fates.iter().chain([&last]) {
         let fate = Fate::new(at, fault);
-        let fated = Fated {
+        let fated = Crashing {
             store: store.clone(),
             fate: fate.clone(),
         };
@@ -706,7 +480,7 @@ async fn play<S: Store>(
         let mut running = tokio::spawn(runner.run(async { _ = stopped.await }));
         let ended = tokio::select! {
             end = to_its_end(&client, workflow, id, &world, &mut asked) => Some(end),
-            () = fate.dies.notified() => None,
+            () = fate.dies() => None,
         };
         moments.get_or_insert_with(|| fate.moments.load(Ordering::SeqCst));
         if let Some(end) = ended {
@@ -714,7 +488,7 @@ async fn play<S: Store>(
             tokio::select! {
                 stopped = &mut running => stopped.unwrap().unwrap(),
                 // It died right after it wrote the end.
-                () = fate.dies.notified() => running.abort(),
+                () = fate.dies() => running.abort(),
             }
             let loaded = store.load(None, id).await.unwrap().unwrap();
             assert_eq!(loaded.head.owner, None);
