@@ -644,6 +644,18 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         self
     }
 
+    pub(crate) fn store(&self) -> &S {
+        &self.shared.store
+    }
+
+    /// Whether its grace is shorter than what a step may take, and whether it
+    /// tells nobody of trouble.
+    pub(crate) fn weaknesses(&self) -> (bool, bool) {
+        let flows = locked(&self.shared.flows);
+        let grace = *locked(&self.shared.grace);
+        (grace < flows.longest_effect(), flows.alert.is_none())
+    }
+
     /// Starts executions that this runner runs itself, at once.
     pub fn local(&self) -> Local<S, A> {
         Local {

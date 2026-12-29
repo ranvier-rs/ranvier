@@ -69,6 +69,8 @@ pub(crate) enum Code<A> {
         pick: Pick,
         arms: Vec<Arc<[Code<A>]>>,
     },
+    /// After the last node: whether this is a value of the type it is to have.
+    End(fn(&Json) -> bool),
 }
 
 /// What happens in a step.
@@ -87,7 +89,7 @@ impl<A> Code<A> {
             Self::All(lanes) => &lanes[index],
             Self::Each { lane, .. } => lane,
             Self::Choose { arms, .. } => &arms[sub.arm.unwrap_or(0)],
-            Self::Step { .. } => unreachable!("a step has no lanes"),
+            Self::Step { .. } | Self::End(_) => unreachable!("it has no lanes"),
         }
     }
 }
@@ -602,7 +604,7 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K, T> Flow<A, I, O, P,
         self
     }
 
-    fn finish(self) -> Known<A> {
+    fn finish(mut self) -> Known<A> {
         let mut names = std::collections::BTreeSet::new();
         for node in &self.plan.nodes {
             let instead = match node {
@@ -618,6 +620,7 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K, T> Flow<A, I, O, P,
             }
         }
         upgrade::check(&self.plan, &self.upgrades);
+        self.code.push(Code::End(|value| value.read::<O>().is_ok()));
         Known {
             plan: Arc::new(self.plan),
             code: self.code.into(),
@@ -1224,7 +1227,7 @@ mod tests {
             (step.policy(false).timeout, step.policy(true).timeout),
             (5 * minute, minute)
         );
-        assert_eq!(flow.code.len(), 2);
+        assert_eq!(flow.code.len(), 2 + 1, "and the end");
         let kinds = (step.kind(false), step.kind(true));
         assert_eq!(kinds, (Kind::Once, Kind::Repeatable));
     }

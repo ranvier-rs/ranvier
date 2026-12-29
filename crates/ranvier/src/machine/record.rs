@@ -6,6 +6,7 @@ use super::plan::{Kind, UndoKind};
 use crate::caller::{Actor, Caller};
 use crate::json::Json;
 use serde::{Deserialize, Serialize};
+use std::borrow::Borrow;
 
 /// Milliseconds since 1970, by the clock of the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -120,19 +121,21 @@ pub(crate) enum Record {
         #[serde(default, skip_serializing_if = "Adoption::is_empty")]
         with: Adoption,
     },
-    /// What a person would do about a step that waits for one, if another
-    /// person agrees. It changes nothing.
+    /// What a person would do, if another person agrees. It changes nothing.
     Proposed {
-        step: String,
-        #[serde(default, skip_serializing_if = "is_false")]
-        undo: bool,
-        decision: Decision,
+        what: Deed,
+        by: Actor,
+        reason: String,
+    },
+    /// The proposal before it is off.
+    Rejected {
         by: Actor,
         reason: String,
     },
     /// What a person decided about a step that waited for one. If it was
     /// approved, the reason is that of the approval, and the proposal is the
-    /// record before.
+    /// record before. A second one for the same step replaces the value of the
+    /// first one, which nothing has used.
     Settled {
         step: String,
         #[serde(default, skip_serializing_if = "is_false")]
@@ -153,6 +156,34 @@ pub(crate) enum Record {
         answer: String,
     },
     Ended(End),
+    /// Another execution does it again from the beginning. It changes nothing.
+    Restarted {
+        id: String,
+        by: Actor,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        approved_by: Option<Actor>,
+    },
+    /// This version cannot read it, for this reason. It is never written.
+    #[serde(skip)]
+    #[cfg_attr(not(feature = "postgres"), allow(dead_code))]
+    Unread(String),
+}
+
+/// What needs another person.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Deed {
+    Settle {
+        step: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        undo: bool,
+        decision: Decision,
+    },
+    Close,
+    /// Under this id.
+    Restart {
+        id: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -257,6 +288,9 @@ pub(crate) enum End {
     /// A person ended it. Effects may be left.
     Closed {
         by: Actor,
+        reason: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        approved_by: Option<Actor>,
     },
 }
 
@@ -277,7 +311,55 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
 
+/// Whether what is at `other` gets something from the step at `step`: it is that
+/// step, or it comes after it. Lanes beside each other get nothing.
+fn uses(step: &str, other: &str) -> bool {
+    let pairs = step.split('/').zip(other.split('/'));
+    // Nodes and lanes take turns in an address.
+    let differs = pairs.enumerate().find(|(_, (step, other))| step != other);
+    differs.is_none_or(|(place, _)| place % 2 == 0)
+}
+
+/// Where a person has given a step its value, if nothing has used that yet: then
+/// they can give it another one.
+pub(crate) fn first_given(records: &[impl Borrow<Record>], step: &str) -> Option<usize> {
+    let mut first = None;
+    for (index, record) in records.iter().enumerate().rev() {
+        let record = record.borrow();
+        match record {
+            _ if record.given_to() == Some(step) => first = Some(index),
+            Record::Adopted { .. } | Record::Ended(_) => break,
+            Record::Late { .. } | Record::Signalled { .. } | Record::Proposed { .. } => {}
+            _ if record.step().is_some_and(|other| uses(step, &other)) => break,
+            _ => {}
+        }
+    }
+    first
+}
+
 impl Record {
+    /// The step that a person has given its value with this.
+    pub(crate) fn given_to(&self) -> Option<&str> {
+        match self {
+            Self::Settled {
+                step,
+                undo: false,
+                decision: Decision::Happened { .. },
+                ..
+            } => Some(step),
+            _ => None,
+        }
+    }
+
+    /// The address of the step it is about.
+    fn step(&self) -> Option<String> {
+        #[derive(Deserialize)]
+        struct Body {
+            step: Option<String>,
+        }
+        self.row().ok()?.body.read::<Body>().ok()?.step
+    }
+
     /// Every value in it, with a name for what it is and the address it belongs
     /// to. An encrypted value opens only with the same name and address: a value
     /// that is missing here is written as it is.
@@ -292,7 +374,10 @@ impl Record {
             Self::Started(started) => vec![("started", String::new(), &mut started.input)],
             Self::Succeeded { step, value } => vec![("succeeded", step.clone(), value)],
             Self::Signalled { step, value, .. } => vec![("signalled", step.clone(), value)],
-            Self::Proposed { step, decision, .. } => {
+            Self::Proposed {
+                what: Deed::Settle { step, decision, .. },
+                ..
+            } => {
                 let value = decided(decision).into_iter();
                 value.map(|it| ("proposed", step.clone(), it)).collect()
             }
@@ -314,19 +399,18 @@ impl Record {
 }
 
 /// A record as the store keeps it: its kind and the rest.
-#[cfg(any(test, feature = "postgres"))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Row {
     pub(crate) kind: String,
     pub(crate) body: Json,
 }
 
-#[cfg(any(test, feature = "postgres"))]
 impl Record {
     pub(crate) fn row(&self) -> serde_json::Result<Row> {
         serde_json::from_str(&serde_json::to_string(self)?)
     }
 
+    #[cfg(any(test, feature = "postgres"))]
     pub(crate) fn from_row(row: &Row) -> serde_json::Result<Self> {
         serde_json::from_str(&serde_json::to_string(row)?)
     }
@@ -335,6 +419,59 @@ impl Record {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ops_013_what_uses_a_value() {
+        let given = |step: &str| Record::Settled {
+            step: step.into(),
+            undo: false,
+            decision: Decision::Happened { value: None },
+            by: Actor::library("test"),
+            reason: String::new(),
+            approved_by: None,
+        };
+        let lost = |step: &str| Record::Interrupted { step: step.into() };
+        let late = Record::Late {
+            step: "b".into(),
+            undo: false,
+            attempt: 1,
+            answer: "succeeded".into(),
+        };
+        let cancel = Record::Requested {
+            what: Request::Cancel,
+            by: Actor::library("test"),
+        };
+        // The value of the step in the lane `l/x`.
+        for (step, is_used) in [
+            ("l/x/a", true),
+            ("l/x/b", true),
+            ("l/x/m/0/c", true),
+            ("l/y/b", false),
+            ("l/xy/b", false),
+            ("m", true),
+            ("m/0/c", true),
+        ] {
+            let records = [given("a"), given("l/x/a"), lost(step)];
+            assert_eq!(
+                first_given(&records, "l/x/a"),
+                (!is_used).then_some(1),
+                "{step}"
+            );
+        }
+        assert_eq!(first_given(&[given("l/x/a"), lost("m/0/b")], "l/x/a"), None);
+        assert_eq!(first_given(&[given("a"), lost("l/x/b")], "a"), None);
+        let between = [given("a"), late, cancel, given("a")];
+        assert_eq!(first_given(&between, "a"), Some(0));
+        assert_eq!(first_given(&between, "b"), None);
+        let again = [given("a"), lost("a"), given("a")];
+        assert_eq!(first_given(&again, "a"), Some(2));
+        // Another version has read it.
+        let adopted = Record::Adopted {
+            plan: String::new(),
+            with: Adoption::default(),
+        };
+        assert_eq!(first_given(&[given("a"), adopted], "a"), None);
+    }
 
     #[test]
     fn jrn_001_a_record_is_a_kind_and_a_body() {
@@ -425,13 +562,54 @@ mod tests {
             ),
             (
                 Record::Proposed {
-                    step: "a".into(),
-                    undo: true,
-                    decision: Decision::DidNotHappen { then: None },
+                    what: Deed::Settle {
+                        step: "a".into(),
+                        undo: true,
+                        decision: Decision::DidNotHappen { then: None },
+                    },
                     by: Actor::library("test"),
                     reason: "gone".into(),
                 },
-                r#"{"kind":"proposed","body":{"step":"a","undo":true,"decision":{"did_not_happen":{}},"by":{"subject":"ranvier:test"},"reason":"gone"}}"#,
+                r#"{"kind":"proposed","body":{"what":{"settle":{"step":"a","undo":true,"decision":{"did_not_happen":{}}}},"by":{"subject":"ranvier:test"},"reason":"gone"}}"#,
+            ),
+            (
+                Record::Proposed {
+                    what: Deed::Close,
+                    by: by.clone(),
+                    reason: "gone".into(),
+                },
+                r#"{"kind":"proposed","body":{"what":"close","by":{"subject":"ranvier:deadline"},"reason":"gone"}}"#,
+            ),
+            (
+                Record::Proposed {
+                    what: Deed::Restart { id: "e2".into() },
+                    by: by.clone(),
+                    reason: "gone".into(),
+                },
+                r#"{"kind":"proposed","body":{"what":{"restart":{"id":"e2"}},"by":{"subject":"ranvier:deadline"},"reason":"gone"}}"#,
+            ),
+            (
+                Record::Rejected {
+                    by: by.clone(),
+                    reason: "no".into(),
+                },
+                r#"{"kind":"rejected","body":{"by":{"subject":"ranvier:deadline"},"reason":"no"}}"#,
+            ),
+            (
+                Record::Restarted {
+                    id: "e2".into(),
+                    by: by.clone(),
+                    approved_by: None,
+                },
+                r#"{"kind":"restarted","body":{"id":"e2","by":{"subject":"ranvier:deadline"}}}"#,
+            ),
+            (
+                Record::Ended(End::Closed {
+                    by: by.clone(),
+                    reason: "gone".into(),
+                    approved_by: Some(Actor::library("test")),
+                }),
+                r#"{"kind":"ended","body":{"closed":{"by":{"subject":"ranvier:deadline"},"reason":"gone","approved_by":{"subject":"ranvier:test"}}}}"#,
             ),
             (
                 Record::Late {

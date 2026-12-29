@@ -7,6 +7,7 @@ use super::{
 };
 use crate::caller::Actor;
 use crate::codec::Codec;
+use crate::look::{Filter, Summary};
 use crate::machine::plan::Plan;
 use crate::machine::record::{Record, Request, Started, Time};
 use crate::mode::{Mode, Setting};
@@ -28,12 +29,11 @@ pub struct MemoryStore {
     inner: Arc<Mutex<Inner>>,
     changes: broadcast::Sender<Changed>,
     rules: Rules,
-    /// Its clock follows that of the runtime, which a test can move.
-    began: (Time, Instant),
 }
 
-#[derive(Default)]
 struct Inner {
+    /// Its clock follows that of the runtime, which a test can move.
+    began: (Time, Instant),
     executions: BTreeMap<String, Execution>,
     plans: HashMap<String, Offered>,
     /// How often a definition was offered.
@@ -49,9 +49,9 @@ struct Execution {
     revision: u64,
     workflow: String,
     head: Head,
-    records: Vec<(Uuid, Record)>,
-    updated: Instant,
-    ended: Option<Instant>,
+    records: Vec<(Uuid, Time, Record)>,
+    updated: Time,
+    ended: Option<Time>,
     late: bool,
     /// How often there was trouble, and up to which one somebody was told.
     trouble: u64,
@@ -61,7 +61,7 @@ struct Execution {
 struct Offered {
     plan: Arc<Plan>,
     /// When it was offered for the first time.
-    first: Instant,
+    first: Time,
     /// Which offer it was.
     at: u64,
 }
@@ -106,11 +106,20 @@ impl MemoryStore {
         let since = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default();
+        let inner = Inner {
+            began: (Time(since.as_millis() as i64), Instant::now()),
+            executions: BTreeMap::new(),
+            plans: HashMap::new(),
+            offers: 0,
+            runners: HashMap::new(),
+            schedules: BTreeMap::new(),
+            held: Vec::new(),
+            setting: Setting::default(),
+        };
         Self {
-            inner: Arc::default(),
+            inner: Arc::new(Mutex::new(inner)),
             changes: broadcast::channel(1024).0,
             rules: Rules::default(),
-            began: (Time(since.as_millis() as i64), Instant::now()),
         }
     }
 
@@ -130,8 +139,8 @@ impl MemoryStore {
 
     /// The same store with another time.
     #[cfg(all(test, feature = "schedule"))]
-    pub(crate) fn at(mut self, time: i64) -> Self {
-        self.began = (Time(time), Instant::now());
+    pub(crate) fn at(self, time: i64) -> Self {
+        self.lock().began = (Time(time), Instant::now());
         self
     }
 
@@ -144,21 +153,21 @@ impl MemoryStore {
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
-
-    fn now(&self) -> Time {
-        self.began.0.after(self.began.1.elapsed())
-    }
 }
 
 impl Inner {
+    fn now(&self) -> Time {
+        self.began.0.after(self.began.1.elapsed())
+    }
+
     /// Makes a definition known, unless it is.
     fn offer(&mut self, plan: &Arc<Plan>) {
         self.offers += 1;
-        let at = self.offers;
+        let (at, first) = (self.offers, self.now());
         let known = self.plans.entry(plan.fingerprint());
         known.or_insert_with(|| Offered {
             plan: plan.clone(),
-            first: Instant::now(),
+            first,
             at,
         });
     }
@@ -222,6 +231,7 @@ impl Inner {
         if let Some(Birth { plan, .. }) = &change.birth {
             self.offer(plan);
         }
+        let now = self.now();
         let execution = self.executions.entry(change.id.clone());
         let execution = execution.or_insert_with(|| Execution {
             revision: 0,
@@ -231,37 +241,39 @@ impl Inner {
                 .map_or_else(String::new, |birth| birth.plan.name.clone()),
             head: change.head.clone(),
             records: Vec::new(),
-            updated: Instant::now(),
+            updated: now,
             ended: None,
             late: false,
             trouble: 0,
             told: 0,
         });
         execution.revision += 1;
-        execution.updated = Instant::now();
+        execution.updated = now;
         execution.head = change.head.clone();
         if change.head.phase.has_ended() {
-            execution.ended.get_or_insert_with(Instant::now);
+            execution.ended.get_or_insert(now);
         }
         execution.trouble += u64::from(change.troubles);
         let is_late = |record: &Record| matches!(record, Record::Late { .. });
         execution.late |= change.records.iter().any(is_late);
         let records = change.records.iter().cloned();
-        let records = records.map(|record| (change.write, record));
+        let records = records.map(|record| (change.write, now, record));
         execution.records.extend(records);
         execution.revision
     }
 
     /// Something new for an execution that has not ended; its new revision.
     fn touch(&mut self, id: &str, record: Option<(Uuid, Record)>) -> Option<u64> {
+        let now = self.now();
         let execution = self.executions.get_mut(id)?;
         if execution.head.phase.has_ended() {
             return None;
         }
         execution.revision += 1;
-        execution.updated = Instant::now();
+        execution.updated = now;
         execution.head.wake_at = Some(Time::AT_ONCE);
         execution.head.stands = false;
+        let record = record.map(|(write, record)| (write, now, record));
         execution.records.extend(record);
         Some(execution.revision)
     }
@@ -277,7 +289,7 @@ impl Inner {
 impl Execution {
     fn started(&self) -> Option<&Started> {
         match self.records.first() {
-            Some((_, Record::Started(started))) => Some(started),
+            Some((_, _, Record::Started(started))) => Some(started),
             _ => None,
         }
     }
@@ -295,10 +307,10 @@ impl Execution {
             records: self
                 .records
                 .iter()
-                .map(|(_, record)| record.clone())
+                .map(|(_, _, record)| record.clone())
                 .collect(),
             seal: None,
-            unread: None,
+            times: (self.records[0].1, self.updated, self.ended),
         }
     }
 }
@@ -358,6 +370,10 @@ impl Backend for MemoryStore {
                 execution.is_none_or(|execution| execution.told >= *number)
             }
             Beside::Advance(advance) => !inner.fits(advance),
+            Beside::Note(note) => {
+                let execution = inner.executions.get(&note.id);
+                execution.is_none_or(|execution| execution.revision != note.expect)
+            }
             _ => false,
         };
         if change.beside.iter().any(is_told) {
@@ -373,7 +389,7 @@ impl Backend for MemoryStore {
         let mut written = Vec::new();
         for beside in &change.beside {
             let revision = match beside {
-                Beside::Start(child) => Some((&child.id, inner.write(child))),
+                Beside::Start(child) | Beside::Note(child) => Some((&child.id, inner.write(child))),
                 Beside::Cancel { id, by } => {
                     let record = Record::Requested {
                         what: Request::Cancel,
@@ -415,7 +431,8 @@ impl Backend for MemoryStore {
     async fn is_written(&self, id: &str, write: Uuid) -> Result<bool> {
         let inner = self.lock();
         let execution = inner.executions.get(id);
-        Ok(execution.is_some_and(|execution| execution.records.iter().any(|(by, _)| *by == write)))
+        Ok(execution
+            .is_some_and(|execution| execution.records.iter().any(|(by, _, _)| *by == write)))
     }
 
     async fn load(&self, _: Option<&mut Hold>, id: &str) -> Result<Option<Loaded>> {
@@ -430,13 +447,13 @@ impl Backend for MemoryStore {
         let inner = self.lock();
         let end = |id: &String| {
             let execution = inner.executions.get(id)?;
-            let is_end = |(_, record): &(Uuid, Record)| matches!(record, Record::Ended(_));
+            let is_end = |(_, _, record): &(Uuid, Time, Record)| matches!(record, Record::Ended(_));
             let number = execution.records.iter().position(is_end)?;
             Some(Ended {
                 id: id.clone(),
                 key: execution.started()?.key.clone(),
                 number: number as u64 + 1,
-                record: execution.records[number].1.clone(),
+                record: execution.records[number].2.clone(),
             })
         };
         Ok(ids.iter().filter_map(end).collect())
@@ -485,7 +502,7 @@ impl Backend for MemoryStore {
             .map(|(id, execution)| (id.clone(), execution.revision))
             .collect();
         Ok(Some(Beat {
-            now: self.now(),
+            now: inner.now(),
             owned,
             mode: inner.setting.mode,
         }))
@@ -502,8 +519,8 @@ impl Backend for MemoryStore {
         dead_after: Duration,
         except: &[String],
     ) -> Result<Option<(Loaded, Hold)>> {
-        let now = self.now();
         let mut inner = self.lock();
+        let now = inner.now();
         if inner.setting.mode == Mode::Stopped {
             return Ok(None);
         }
@@ -542,8 +559,8 @@ impl Backend for MemoryStore {
         ignored_for: Duration,
         except: &[String],
     ) -> Result<Option<Stranger<Hold>>> {
-        let now = self.now();
         let mut inner = self.lock();
+        let now = inner.now();
         if inner.setting.mode == Mode::Stopped {
             return Ok(None);
         }
@@ -565,7 +582,7 @@ impl Backend for MemoryStore {
             let own = own.filter(|own| own.plan.name == execution.workflow);
             let is_later = own.max_by_key(|own| own.at)?.at > inner.plans.get(&head.plan)?.at;
             let due = head.wake_at.map(|time| time.after(ignored_for) <= now);
-            let is_ignored = due != Some(false) && execution.updated.elapsed() >= ignored_for;
+            let is_ignored = due != Some(false) && execution.updated.after(ignored_for) <= now;
             (is_later || is_ignored).then(|| (execution.loaded(id), is_later))
         });
         let Some((loaded, is_later)) = found else {
@@ -594,15 +611,42 @@ impl Backend for MemoryStore {
         Ok(at(fingerprint).is_none_or(|own| at(than).is_none_or(|other| own > other)))
     }
 
-    async fn unfinished(&self, workflow: Option<&str>, after: &str) -> Result<Vec<String>> {
+    async fn list(&self, filter: &Filter, tenant: Option<&str>) -> Result<Vec<Summary>> {
         let inner = self.lock();
         let is_meant = |(id, execution): &(&String, &Execution)| {
-            id.as_str() > after
-                && !execution.head.phase.has_ended()
-                && workflow.is_none_or(|name| execution.workflow == name)
+            let its =
+                |own: &Option<String>, its: Option<&str>| own.is_none() || own.as_deref() == its;
+            let started = execution.started();
+            let quiet = filter.unchanged_for;
+            id.as_str() > filter.after.as_str()
+                && its(&filter.workflow, Some(&execution.workflow))
+                && its(&filter.parent, execution.parent())
+                && its(
+                    &filter.tenant,
+                    started.and_then(|it| it.caller.tenant.as_deref()),
+                )
+                && (tenant.is_none()
+                    || started.is_some_and(|it| it.caller.tenant.as_deref() == tenant))
+                && filter
+                    .state
+                    .is_none_or(|state| state == execution.head.phase)
+                && (!filter.unfinished || execution.ended.is_none())
+                && quiet.is_none_or(|quiet| execution.updated.after(quiet) <= inner.now())
         };
-        let found = inner.executions.iter().filter(is_meant).take(PAGE);
-        Ok(found.map(|(id, _)| id.clone()).collect())
+        let found = inner.executions.iter().filter(is_meant).take(filter.limit);
+        Ok(found
+            .map(|(id, execution)| Summary::of(&execution.loaded(id)))
+            .collect())
+    }
+
+    async fn times(&self, id: &str) -> Result<Vec<i64>> {
+        let inner = self.lock();
+        let records = inner.executions.get(id).map(|execution| &execution.records);
+        Ok(records
+            .into_iter()
+            .flatten()
+            .map(|(_, at, _)| at.0)
+            .collect())
     }
 
     async fn mode(&self) -> Result<Setting> {
@@ -615,7 +659,7 @@ impl Backend for MemoryStore {
             mode,
             by: Some(by.clone()),
             reason: Some(reason.to_owned()),
-            at: Some(self.now().0),
+            at: Some(inner.now().0),
             ..inner.setting.clone()
         };
         drop(inner);
@@ -653,13 +697,14 @@ impl Backend for MemoryStore {
         after: &str,
     ) -> Result<Option<(String, u64)>> {
         let mut inner = self.lock();
+        let now = inner.now();
         let is_meant = |(id, execution): &(&String, &Execution)| {
             let its = execution
                 .started()
                 .and_then(|it| it.caller.tenant.as_deref());
             id.as_str() > after
                 && execution.workflow == workflow
-                && execution.ended.is_some_and(|it| it.elapsed() > older_than)
+                && execution.ended.is_some_and(|it| it.after(older_than) < now)
                 && (tenant.is_none() || its == tenant)
                 && execution
                     .parent()

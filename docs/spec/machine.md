@@ -49,7 +49,7 @@ What an execution does next follows from its definition and its journal alone.
 | CAN-005 | A repeated transaction that is done in part is left as it is, if nothing before it is to be undone. Otherwise a person decides whether it is finished first. |
 | CAN-006 | A stream that loses its runner or its consumer before it has a result cancels its execution. The steps after it are like any other. |
 | PAU-001 | A paused execution begins no step, no undo and no choice. Answers are still written. Cancelling ends the pause. |
-| PAU-002 | An execution can be closed when nothing in it moves and a person is waited for. No function does it yet. |
+| PAU-002 | An execution can be closed when nothing in it moves and a person is waited for. |
 
 ## Lanes
 

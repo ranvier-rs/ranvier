@@ -21,6 +21,7 @@ pub enum Work {}
 use crate::caller::Actor;
 use crate::codec::{Codec, Seal};
 use crate::json::Json;
+use crate::look::{Filter, Summary};
 use crate::machine::plan::Plan;
 use crate::machine::record::{End, Record, Started, Time};
 use crate::machine::state::{Folded, State};
@@ -181,6 +182,9 @@ pub(crate) struct Birth {
 pub(crate) enum Beside {
     /// Starts one for a step of this execution.
     Start(Box<Change>),
+    /// Notes in one that has ended that this execution does it again. If it was
+    /// written meanwhile, the whole write does nothing.
+    Note(Box<Change>),
     /// Asks it to cancel, unless it has ended.
     Cancel { id: String, by: Actor },
     /// This execution tells of the trouble of another one, up to this number.
@@ -221,7 +225,7 @@ impl Change {
         seal.close_records(change.after, &mut change.records);
         seal.close_positions(&mut change.head.positions);
         for beside in &mut change.beside {
-            if let Beside::Start(child) = beside {
+            if let Beside::Start(child) | Beside::Note(child) = beside {
                 **child = child.sealed().into_owned();
             }
         }
@@ -240,8 +244,8 @@ pub struct Loaded {
     /// If the execution is encrypted, its values are readable once this is
     /// there, see [`open`](crate::codec::open).
     pub(crate) seal: Option<Seal>,
-    /// Why this version cannot read what comes after these records.
-    pub(crate) unread: Option<String>,
+    /// When it started, was last written, and ended.
+    pub(crate) times: (Time, Time, Option<Time>),
 }
 
 /// An execution with a definition that no runner has.
@@ -325,9 +329,6 @@ pub(crate) async fn read<S: Store>(
     mut hold: Option<&mut S::Hold>,
     loaded: &mut Loaded,
 ) -> Result<Folded> {
-    if let Some(why) = &loaded.unread {
-        return Err(StoreError::Corrupt(why.clone()));
-    }
     crate::codec::open(store, loaded, None).await?;
     let mut plans = HashMap::new();
     for record in &loaded.records {
@@ -373,7 +374,7 @@ pub struct Troubled {
 }
 
 /// How many ids are read at once.
-const PAGE: usize = 1_000;
+pub(crate) const PAGE: usize = 1_000;
 
 pub(crate) mod backend {
     use super::*;
@@ -493,13 +494,16 @@ pub(crate) mod backend {
             than: &str,
         ) -> impl Future<Output = Result<bool>> + Send;
 
-        /// The ids of some executions that have not ended, in their order after
-        /// this one, and nothing if there are no more.
-        fn unfinished(
+        /// The executions of a tenant, or of all, that a filter lets through, in
+        /// the order of their ids.
+        fn list(
             &self,
-            workflow: Option<&str>,
-            after: &str,
-        ) -> impl Future<Output = Result<Vec<String>>> + Send;
+            filter: &Filter,
+            tenant: Option<&str>,
+        ) -> impl Future<Output = Result<Vec<Summary>>> + Send;
+
+        /// When each record of an execution was written.
+        fn times(&self, id: &str) -> impl Future<Output = Result<Vec<i64>>> + Send;
 
         /// What the store takes.
         fn mode(&self) -> impl Future<Output = Result<Setting>> + Send;

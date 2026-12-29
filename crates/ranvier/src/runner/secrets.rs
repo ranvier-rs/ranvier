@@ -198,7 +198,7 @@ pub(crate) async fn a_whole_execution<S: Store>(store: &S) -> String {
     let step = "u".to_owned();
     let action = Action::Settle { step, decision };
     let seen = kim.explain("e").await.unwrap();
-    assert_eq!((seen.unread, seen.offers.len()), (None, 3));
+    assert_eq!((seen.unread, seen.offers.len()), (None, 4));
     let revision = seen.summary.revision;
     let proposed = kim.act("e", revision, action.clone(), "I looked").await;
     let revision = revision + 1;
@@ -375,18 +375,18 @@ async fn enc_003_an_execution_whose_key_is_gone() {
         assert_eq!(held[0].reason, why);
         let seen = client.explain("e").await.unwrap();
         assert_eq!(seen.unread.as_deref(), Some(why));
-        assert_eq!(seen.summary.state, "held");
+        assert_eq!(seen.summary.state, Phase::Held);
         assert_eq!(seen.summary.caller.subject, "ranvier:system");
-        assert!(seen.offers.is_empty() && seen.proposal.is_none());
+        assert!(seen.steps.is_empty() && seen.proposal.is_none());
+        let offers: Vec<_> = seen.offers.iter().map(|offer| offer.action).collect();
+        assert_eq!(offers, ["close"]);
         let action = Action::Settle {
             step: "a".into(),
             decision: Decision::RunAgain,
         };
         let revision = seen.summary.revision;
-        for action in [action, Action::Approve] {
-            let acted = client.act("e", revision, action, "I looked").await;
-            assert_eq!(acted, Err(ActError::Store(error.clone())));
-        }
+        let acted = client.act("e", revision, action, "I looked").await;
+        assert_eq!(acted, Err(ActError::Store(error.clone())));
         let same = client.start(&workflow, "e", &secret).await;
         if Backend::rules(&client.store).codec.is_some() {
             assert_eq!(same, Err(StartError::Store(error)));
@@ -406,6 +406,42 @@ async fn enc_003_an_execution_whose_key_is_gone() {
         Ok(Outcome::Ended(End::Cancelled { .. }))
     ));
     running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn enc_003_a_proposal_that_nobody_can_read() {
+    let keys = Keys::new(ring("one"));
+    let client = Client::new(MemoryStore::new().codec(keys.clone()));
+    let workflow = whole().step("u", who_knows).build();
+    client.start(&workflow, "e", &"a".into()).await.unwrap();
+    let running = run(Runner::new(&client, Log::default(), flows(&workflow)));
+    let revision = waits(&client, "e", Phase::Held).await.revision;
+    running.ends().await;
+    let action = Action::Settle {
+        step: "u".into(),
+        decision: Decision::Happened("b".into()),
+    };
+    let kim = client.by(Caller::new("kim"));
+    kim.act("e", revision, action, "I looked").await.unwrap();
+    assert!(client.explain("e").await.unwrap().proposal.is_some());
+    keys.have(ring("two"));
+    // Its value would look as if it were none.
+    let seen = client.explain("e").await.unwrap();
+    assert!(seen.unread.is_some() && seen.proposal.is_none());
+    let lee = client.by(Caller::new("lee"));
+    let approved = lee.act("e", revision + 1, Action::Approve, "").await;
+    let erased = StoreError::Erased("one".into());
+    assert_eq!(approved, Err(ActError::Store(erased)));
+    // Without a value there is something to see.
+    kim.act("e", revision + 1, Action::Close, "gone")
+        .await
+        .unwrap();
+    let proposal = client.explain("e").await.unwrap().proposal.unwrap();
+    assert_eq!(proposal.action, Action::Close);
+    lee.act("e", revision + 2, Action::Approve, "")
+        .await
+        .unwrap();
+    waits(&client, "e", Phase::Closed).await;
 }
 
 #[tokio::test(start_paused = true)]

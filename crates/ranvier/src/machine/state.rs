@@ -2,7 +2,7 @@
 
 use super::adopt::{Adoption, Misfit, Written, adopt, follow};
 use super::plan::{Kind, LanePlan, Node, Plan, Step, UndoKind};
-use super::record::{Decision, End, Failed, Record, Request, Started, Then, Time};
+use super::record::{Decision, End, Failed, Record, Request, Started, Then, Time, first_given};
 use crate::caller::Actor;
 use crate::json::Json;
 use std::collections::BTreeMap;
@@ -230,7 +230,7 @@ impl Lane {
 
     /// What a node is called now. A step has another name while it is at the
     /// one that is done instead.
-    fn name<'a>(&self, plan: &'a Plan, node: usize) -> &'a str {
+    pub(crate) fn name<'a>(&self, plan: &'a Plan, node: usize) -> &'a str {
         match &plan.nodes[node] {
             Node::Step(Step {
                 instead: Some(instead),
@@ -387,7 +387,18 @@ impl State {
         let find = |fingerprint: &str| {
             plan(fingerprint).ok_or_else(|| unfit("", "its definition is not known"))
         };
-        let records: Vec<_> = records.into_iter().collect();
+        let mut records: Vec<_> = records.into_iter().collect();
+        // A value that a person gave instead of another one takes its place.
+        let mut index = 0;
+        while let Some(record) = records.get(index) {
+            let before = &records[..index];
+            let step = record.given_to();
+            let step = step.filter(|_| before.iter().any(|record| record.given_to() == step));
+            match step.and_then(|step| first_given(before, step)) {
+                Some(first) => records[first] = records.remove(index),
+                None => index += 1,
+            }
+        }
         // Positions have the addresses of today.
         let mut later: Vec<&Adoption> = Vec::new();
         for record in &records {
@@ -532,7 +543,11 @@ impl State {
         };
         if self.ended.is_some() {
             return match record {
-                Record::Late { .. } => Ok(()),
+                Record::Late { .. }
+                | Record::Proposed { .. }
+                | Record::Rejected { .. }
+                | Record::Restarted { .. } => Ok(()),
+                Record::Unread(why) => Err(unfit("", why)),
                 _ => Err(unfit("", "the execution has ended")),
             };
         }
@@ -554,7 +569,9 @@ impl State {
                 self.signals.entry(step.clone()).or_insert(answer);
             }
             Record::Adopted { .. } => return Err(unfit("", "only a journal that is read adopts")),
-            Record::Late { .. } | Record::Proposed { .. } => {}
+            Record::Unread(why) => return Err(unfit("", why)),
+            Record::Restarted { .. } => return Err(unfit("", "done again before its end")),
+            Record::Late { .. } | Record::Proposed { .. } | Record::Rejected { .. } => {}
             Record::Chose { step, arm } => self.chose(plan, step, arm)?,
             Record::Settled {
                 step,

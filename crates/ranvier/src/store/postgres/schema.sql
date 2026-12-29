@@ -26,6 +26,8 @@ CREATE INDEX IF NOT EXISTS {execution_wake} ON {execution} (wake_at)
   WHERE runner IS NULL AND ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS {execution_runner} ON {execution} (runner)
   WHERE runner IS NOT NULL;
+CREATE INDEX IF NOT EXISTS {execution_open} ON {execution} (id)
+  WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS {execution_told} ON {execution} (id)
   WHERE trouble > told;
 CREATE INDEX IF NOT EXISTS {execution_parent} ON {execution} (parent)

@@ -8,6 +8,7 @@ use super::plan::{
 };
 use super::record::{Cause, Decision, End, Record, Request, Started, Then, Time};
 use super::state::{At, State};
+use super::view::{closed, may_close};
 use crate::caller::{Actor, Caller};
 use crate::json::Json;
 use std::collections::BTreeMap;
@@ -428,7 +429,7 @@ fn jrn_005_a_journal_that_does_not_fit_is_refused() {
         then,
     };
     assert_eq!(refused(&run, nowhere), "both/a/x: no such lane");
-    run.write([Record::Ended(End::Closed { by: kim() })]);
+    run.write([Record::Ended(closed(kim()))]);
     assert_eq!(
         refused(&run, succeeded("both/a/x")),
         ": the execution has ended"
@@ -767,7 +768,7 @@ fn stp_011_an_answer_that_comes_late() {
     assert_eq!(run.next(), "undo held charge", "of another attempt");
     run.late("charge", true, 1, ok());
     assert_eq!(run.next(), "failed ship: no");
-    run.write([Record::Ended(End::Closed { by: kim() })]);
+    run.write([Record::Ended(closed(kim()))]);
     run.late("charge", true, 1, ok());
     assert_eq!(run.next(), "ended");
 }
@@ -1147,17 +1148,17 @@ fn pau_002_what_can_be_closed() {
         ],
     );
     let mut run = Run::new([lanes]);
-    assert!(!run.state.may_close(&run.plan));
+    assert!(!may_close(&run.state.view(&run.plan)));
     run.step("both/x/a", unknown()).begin("both/y/b");
     assert!(
-        !run.state.may_close(&run.plan),
+        !may_close(&run.state.view(&run.plan)),
         "the other lane still moves"
     );
     run.answer("both/y/b", Answered::Stopped)
         .request(Request::Pause);
-    assert!(run.state.may_close(&run.plan));
+    assert!(may_close(&run.state.view(&run.plan)));
     run.settle("both/x/a", Said::RunAgain);
-    assert!(!run.state.may_close(&run.plan), "it is only paused");
+    assert!(!may_close(&run.state.view(&run.plan)), "it is only paused");
 }
 
 #[test]
@@ -1267,7 +1268,7 @@ fn lan_004_a_lane_for_every_item() {
     for input in ["7", &list(1001)] {
         let mut run = Run::with_input([each(false)], input);
         assert_eq!(run.next(), "no lanes p");
-        assert!(run.state.may_close(&run.plan));
+        assert!(may_close(&run.state.view(&run.plan)));
         run.request(Request::Cancel);
         assert_eq!(run.next(), "cancelled by kim");
     }

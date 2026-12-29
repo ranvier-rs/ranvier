@@ -5,9 +5,10 @@ use super::{Flows, Runner};
 use crate::caller::Actor;
 use crate::client::{Client, End, Held, Outcome};
 use crate::flow::{Choice, Flow, Workflow, node};
+use crate::look::{Filter, Offer, Summary};
 use crate::machine::plan::{Plan, Retry};
 use crate::mode::{Mode, Setting};
-use crate::operate::{Decision, Offer};
+use crate::operate::Decision;
 use crate::schedule::{Advance, Entry};
 use crate::signal::{Answer, Signal, SignalError};
 use crate::step::{Cx, Failure};
@@ -213,8 +214,11 @@ impl<S: Store> Backend for Fated<S> {
     async fn is_later(&self, fingerprint: &str, than: &str) -> Result<bool> {
         self.store.is_later(fingerprint, than).await
     }
-    async fn unfinished(&self, workflow: Option<&str>, after: &str) -> Result<Vec<String>> {
-        self.store.unfinished(workflow, after).await
+    async fn list(&self, filter: &Filter, tenant: Option<&str>) -> Result<Vec<Summary>> {
+        self.store.list(filter, tenant).await
+    }
+    async fn times(&self, id: &str) -> Result<Vec<i64>> {
+        self.store.times(id).await
     }
     async fn mode(&self) -> Result<Setting> {
         self.store.mode().await
@@ -770,7 +774,8 @@ async fn settle<S: Store>(
 ) {
     for Held { step, reason } in held {
         let offers = client.explain(id).await.unwrap().offers;
-        let again = |offer: &&Offer| offer.step == step && offer.decision == "run_again";
+        let again =
+            |offer: &&Offer| offer.step.as_ref() == Some(&step) && offer.action == "run_again";
         let Some(undo) = offers.iter().find(again).map(|offer| offer.undo) else {
             assert!(!reason.contains("definition"), "{id} at {step}: {reason}");
             continue;

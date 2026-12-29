@@ -5,23 +5,37 @@ use super::plan::Plan;
 use super::record::{End, Time};
 use super::state::{At, Done, Held, State};
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
-/// The `state` of the row.
+/// How an execution stands. This is the `state` of its row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Phase {
+#[non_exhaustive]
+pub enum Phase {
     /// There is something to do, and nobody does it yet.
     Ready,
+    /// A runner works on it.
     Running,
-    /// For a time, a signal or a child.
+    /// It waits for the next attempt, a time, a signal or another execution.
     Waiting,
+    /// Somebody has paused it.
     Paused,
-    /// For a person, in one lane at least.
+    /// A person has to decide.
     Held,
+    /// Every step succeeded.
     Completed,
+    /// A step was refused, and everything before it is undone.
     Failed,
+    /// It was cancelled, and everything is undone.
     Cancelled,
+    /// A person ended it as it was.
     Closed,
+}
+
+impl fmt::Display for Phase {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.pad(self.word())
+    }
 }
 
 impl Phase {
@@ -73,6 +87,22 @@ pub(crate) enum Due {
     At(Time),
 }
 
+/// Whether a person may end the execution as it is; the store asks its row.
+#[cfg(test)]
+pub(super) fn may_close(view: &View) -> bool {
+    view.phase == Phase::Held && view.stands
+}
+
+/// What is written then.
+#[cfg(test)]
+pub(super) fn closed(by: crate::caller::Actor) -> End {
+    End::Closed {
+        by,
+        reason: "gone".to_owned(),
+        approved_by: None,
+    }
+}
+
 impl State {
     pub(crate) fn view(&self, plan: &Plan) -> View {
         self.view_of(plan, next(plan, self))
@@ -97,7 +127,7 @@ impl State {
                     Some(failed.reason.clone()),
                 ),
                 End::Cancelled { .. } => (Phase::Cancelled, None, None),
-                End::Closed { .. } => (Phase::Closed, None, None),
+                End::Closed { reason, .. } => (Phase::Closed, None, Some(reason.clone())),
             };
             return view;
         }

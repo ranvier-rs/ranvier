@@ -527,7 +527,12 @@ impl Reader<'_> {
                 First::Gives(next) => value = next,
             }
         }
-        Ok(())
+        match code.last() {
+            Some(Code::End(reads)) if path.is_empty() && !reads(&value) => {
+                Err(self.unread(path, plan.nodes.len() - 1))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// The place, or the name of a node after the one the lane is at.

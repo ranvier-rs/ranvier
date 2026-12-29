@@ -17,7 +17,8 @@ use crate::step::Data;
 #[cfg(feature = "postgres")]
 use crate::store::PgStore;
 use crate::store::{
-    Appended, Birth, Call, Change, Changed, Head, Loaded, Positions, Store, StoreError, read,
+    Appended, Beside, Birth, Call, Change, Changed, Head, Loaded, Positions, Store, StoreError,
+    read,
 };
 use serde_json::Value;
 use std::fmt;
@@ -150,6 +151,8 @@ pub enum End<O> {
     Closed {
         /// Who closed it.
         by: Actor,
+        /// Why.
+        reason: String,
     },
 }
 
@@ -301,16 +304,32 @@ impl<S: Store> Client<S> {
             return Err(StartError::NotApplicable);
         }
         let folded = read(&self.store, None, &mut loaded).await?;
-        let input: I = folded
-            .started
-            .input
-            .read()
-            .map_err(|_| StartError::BadInput)?;
+        let input = folded.state.root.input.read();
+        let input: I = input.map_err(|_| StartError::BadInput)?;
         let mut again = self.clone();
         again.caller.tenant = folded.started.caller.tenant;
-        let mut new = again.prepare_start(workflow, new_id, &input).await?;
-        new.started.restarts = Some(id.to_owned());
-        again.write_start(new).await
+        let new = again.prepare_start(workflow, new_id, &input).await?;
+        again.start_again(loaded, new, None).await
+    }
+
+    /// Starts an execution that does one again that has ended, and notes it
+    /// there.
+    pub(crate) async fn start_again(
+        &self,
+        loaded: Loaded,
+        mut new: Prepared,
+        approved_by: Option<Actor>,
+    ) -> Result<(), StartError> {
+        new.started.restarts = Some(loaded.id.clone());
+        let record = Record::Restarted {
+            id: new.id.clone(),
+            by: self.caller.actor(),
+            approved_by,
+        };
+        let note = Change::of(loaded, vec![record], Call::Nobody);
+        let mut change = new.change();
+        change.beside.push(Beside::Note(Box::new(note)));
+        self.write_first(new, change).await
     }
 
     /// Deletes the executions of a workflow that ended longer ago than this, with
@@ -346,7 +365,12 @@ impl<S: Store> Client<S> {
 
     /// Writes a start for any runner, unless it is there already.
     pub(crate) async fn write_start(&self, new: Prepared) -> Result<(), StartError> {
-        match self.store.append(None, &new.change()).await? {
+        let change = new.change();
+        self.write_first(new, change).await
+    }
+
+    async fn write_first(&self, new: Prepared, change: Change) -> Result<(), StartError> {
+        match self.store.append(None, &change).await? {
             Appended::Written => Ok(()),
             Appended::Changed(_) => self.is_same(&new).await,
             Appended::NotAccepting => self.turned_away(&new, StartError::NotAccepting).await,
@@ -734,6 +758,6 @@ fn typed<O: Data>(end: &record::End) -> Result<End<O>, StoreError> {
             reason: failed.reason,
         },
         record::End::Cancelled { by } => End::Cancelled { by },
-        record::End::Closed { by } => End::Closed { by },
+        record::End::Closed { by, reason, .. } => End::Closed { by, reason },
     })
 }

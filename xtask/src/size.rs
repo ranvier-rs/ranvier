@@ -11,8 +11,10 @@ use std::path::{Path, PathBuf};
 /// counted the same way, had 20,638 lines in `ranvier-core` and
 /// `ranvier-runtime`, 5,702 in `ranvier-http` and 3,458 in `ranvier-inspector`.
 const LIMITS: [(&str, usize); 3] = [
-    // One state machine holds the rules that were in every kind of step: 60 %.
-    ("crates/ranvier/src", 12_380),
+    // One state machine holds the rules that were in every kind of step: 63 %.
+    // Schedules, encryption and what operators do are in it too. 0.59 had them
+    // elsewhere or not at all.
+    ("crates/ranvier/src", 13_000),
     // With forms, uploads and WebSocket, and without the executor.
     ("crates/ranvier-http/src", 5_702),
     // No HTTP server of its own: 60 %.

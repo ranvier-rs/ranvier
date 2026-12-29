@@ -14,12 +14,14 @@ mod flow;
 mod json;
 #[cfg(feature = "encrypt")]
 mod keyring;
+mod look;
 mod machine;
 mod mode;
 mod operate;
 mod runner;
 mod schedule;
 mod signal;
+pub mod startup;
 mod step;
 mod store;
 mod stream;
@@ -38,12 +40,14 @@ pub use flow::{
 };
 #[cfg(feature = "encrypt")]
 pub use keyring::Keyring;
+pub use look::{
+    Awaited, Event, Explanation, Filter, List, Offer, Proposal, Prospect, StepState, Summary,
+};
 pub use machine::plan::Retry;
 pub use machine::record::Cause;
+pub use machine::view::Phase;
 pub use mode::{Mode, Setting};
-pub use operate::{
-    ActError, Acted, Action, Awaited, Decision, Explanation, Offer, Proposal, Summary,
-};
+pub use operate::{ActError, Acted, Action, Decision};
 pub use runner::{Flows, Handle, Local, ReplaceError, Runner};
 pub use schedule::{Missed, Overlap, Scheduled};
 pub use signal::{Answer, Signal, SignalError};

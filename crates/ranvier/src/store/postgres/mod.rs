@@ -14,8 +14,10 @@ use super::{
 };
 use crate::caller::Actor;
 use crate::codec::Codec;
+use crate::look::{Filter, Summary};
 use crate::machine::plan::Plan;
 use crate::machine::record::{Record, Request, Row as Written, Time};
+use crate::machine::view::Phase;
 use crate::mode::{Mode, Setting};
 use crate::schedule::{Advance, Entry};
 use lent::{Hold, Lent};
@@ -161,7 +163,8 @@ struct Sql {
     advance: SqlStr,
     hold: SqlStr,
     delete: SqlStr,
-    unfinished: SqlStr,
+    list: SqlStr,
+    times: SqlStr,
     plan: SqlStr,
     register: SqlStr,
     clear: SqlStr,
@@ -321,7 +324,10 @@ impl Sql {
                 "SELECT revision, workflow, state, step, reason, stands,
                   (extract(epoch FROM wake_at) * 1000)::int8, runner, plan, position::text,
                   ARRAY(SELECT kind FROM {record} WHERE execution = $1 ORDER BY seq),
-                  ARRAY(SELECT body::text FROM {record} WHERE execution = $1 ORDER BY seq)
+                  ARRAY(SELECT body::text FROM {record} WHERE execution = $1 ORDER BY seq),
+                  (extract(epoch FROM started_at) * 1000)::int8,
+                  (extract(epoch FROM updated_at) * 1000)::int8,
+                  (extract(epoch FROM ended_at) * 1000)::int8
                 FROM {execution} WHERE id = $1",
             ),
             ends: sql("SELECT r.execution, r.body::text, r.seq, s.body ->> 'key' FROM {execution} AS e
@@ -348,14 +354,23 @@ impl Sql {
                 "SELECT coalesce((SELECT offered_at FROM {plan} WHERE fingerprint = $1)
                   > (SELECT offered_at FROM {plan} WHERE fingerprint = $2), true)",
             ),
-            // It says it in this way because of the two indexes: what has ended is
-            // not read.
-            unfinished: sql(
-                "SELECT id FROM {execution}
-                WHERE (runner IS NULL AND ended_at IS NULL OR runner IS NOT NULL)
-                  AND ended_at IS NULL AND id > $1
-                  AND ($2::text IS NULL OR workflow = $2) ORDER BY id LIMIT $3",
+            list: sql(
+                "SELECT json_build_object('id', id, 'workflow', workflow, 'state', state,
+                  'step', step, 'reason', reason, 'caller', caller, 'tenant', tenant,
+                  'parent', parent, 'revision', revision,
+                  'started_at', (extract(epoch FROM started_at) * 1000)::int8,
+                  'updated_at', (extract(epoch FROM updated_at) * 1000)::int8,
+                  'ended_at', (extract(epoch FROM ended_at) * 1000)::int8)::text
+                FROM {execution} WHERE id > $1 AND (NOT $2 OR ended_at IS NULL)
+                  AND ($3::text IS NULL OR workflow = $3) AND ($4::text IS NULL OR state = $4)
+                  AND ($5::text IS NULL OR tenant = $5) AND ($6::text IS NULL OR tenant = $6)
+                  AND ($7::text IS NULL OR parent = $7)
+                  AND ($8::int8 IS NULL
+                    OR updated_at <= clock_timestamp() - $8 * interval '1 millisecond')
+                ORDER BY id LIMIT $9",
             ),
+            times: sql("SELECT (extract(epoch FROM at) * 1000)::int8 FROM {record}
+                WHERE execution = $1 ORDER BY seq"),
             plan: sql("SELECT plan::text FROM {plan} WHERE fingerprint = $1"),
             register: sql(
                 "INSERT INTO {runner} (id, name, seen_at, plans, schedules)
@@ -743,6 +758,10 @@ impl PgStore {
                 }
                 Ok(Some(Some((child.id.clone(), child.expect + 1))))
             }
+            Beside::Note(note) => {
+                let written = self.query(note, None)?.fetch_optional(tx).await?;
+                Ok(written.map(|_| Some((note.id.clone(), note.expect + 1))))
+            }
             Beside::Told { id, number } => {
                 let told = sqlx::query(sql.told.clone())
                     .bind(id)
@@ -1020,20 +1039,16 @@ fn woken(change: &Change, row: &PgRow) -> Result<Option<(String, u64)>, Error> {
 fn loaded(id: &str, row: &PgRow) -> Result<Loaded, Error> {
     let kinds: Vec<String> = row.try_get(10)?;
     let bodies: Vec<String> = row.try_get(11)?;
-    let (mut records, mut unread) = (Vec::with_capacity(kinds.len()), None);
-    for (kind, body) in kinds.into_iter().zip(bodies) {
+    let record = |(kind, body): (String, String)| {
         let record = json(&body).and_then(|body| Ok(Record::from_row(&Written { kind, body })?));
         match record {
-            Ok(record) => records.push(record),
             // Whoever claims it sets it aside; an error here would come before
             // every other execution, again and again.
-            Err(Error::Corrupt(why)) => {
-                unread = Some(why);
-                break;
-            }
-            Err(error) => return Err(error),
+            Err(Error::Corrupt(why)) => Ok(Record::Unread(why)),
+            record => record,
         }
-    }
+    };
+    let records = kinds.into_iter().zip(bodies).map(record);
     Ok(Loaded {
         id: id.to_owned(),
         revision: u64::try_from(row.try_get::<i64, _>(0)?).unwrap_or(0),
@@ -1048,9 +1063,13 @@ fn loaded(id: &str, row: &PgRow) -> Result<Loaded, Error> {
             plan: row.try_get(8)?,
             positions: json(row.try_get(9)?)?,
         },
-        records,
+        records: records.collect::<Result<_, Error>>()?,
         seal: None,
-        unread,
+        times: (
+            Time(row.try_get(12)?),
+            Time(row.try_get(13)?),
+            row.try_get::<Option<i64>, _>(14)?.map(Time),
+        ),
     })
 }
 
@@ -1093,7 +1112,7 @@ impl Backend for PgStore {
         let change = &*change.sealed();
         let births = change.beside.iter().filter_map(|beside| match beside {
             Beside::Start(child) => child.birth.clone(),
-            Beside::Cancel { .. } | Beside::Told { .. } | Beside::Advance(_) => None,
+            _ => None,
         });
         let births = births.chain(change.birth.clone());
         let plans: Vec<_> = births.map(|birth| birth.plan).collect();
@@ -1283,9 +1302,31 @@ impl Backend for PgStore {
         Ok(in_time(self.limit, query.fetch_one(&self.pool)).await?)
     }
 
-    async fn unfinished(&self, workflow: Option<&str>, after: &str) -> Result<Vec<String>> {
-        let query = sqlx::query_scalar(self.shared.sql.unfinished.clone());
-        let query = query.bind(after).bind(workflow).bind(PAGE as i64);
+    async fn list(&self, filter: &Filter, tenant: Option<&str>) -> Result<Vec<Summary>> {
+        let quiet = filter
+            .unchanged_for
+            .map(|quiet| quiet.as_millis().min(1 << 47) as i64);
+        let query = sqlx::query_scalar(self.shared.sql.list.clone())
+            .bind(&filter.after)
+            .bind(filter.unfinished)
+            .bind(&filter.workflow)
+            .bind(filter.state.map(Phase::word))
+            .bind(&filter.tenant)
+            .bind(tenant)
+            .bind(&filter.parent)
+            .bind(quiet)
+            .bind(filter.limit as i64)
+            // Planned for what is asked for, so that it can use the indexes.
+            .persistent(false);
+        let rows: Vec<String> = in_time(self.limit, query.fetch_all(&self.pool)).await?;
+        Ok(rows
+            .iter()
+            .map(|row| json(row))
+            .collect::<Result<_, Error>>()?)
+    }
+
+    async fn times(&self, id: &str) -> Result<Vec<i64>> {
+        let query = sqlx::query_scalar(self.shared.sql.times.clone()).bind(id);
         Ok(in_time(self.limit, query.fetch_all(&self.pool)).await?)
     }
 

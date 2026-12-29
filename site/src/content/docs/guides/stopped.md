@@ -60,13 +60,47 @@ the message itself cannot be sent, nobody is told of that: have another way to s
 
 `client.explain(id)` gives an `Explanation`:
 
-- `summary`: the state of the execution, the step, the reason, who started it, and the `revision`;
-- `offers`: which decisions are possible for which step, whether another person has to approve them, and the
-  idempotency key of the step;
+- `summary`: the state of the execution, the step, the reason, who started it and when, and the `revision`;
+- `steps`: how far each step has come;
+- `offers`: what a person can do, whether another person has to approve it, the idempotency key of the step, and in
+  `leads_to` what follows: how the execution stands then, and which steps are undone;
 - `awaited`: which steps wait for a signal, a time or another execution, and until when;
 - `proposal`: what somebody has proposed already.
 
-It can be serialized, so a page for your colleagues can show it as it is.
+`client.history(id)` gives everything that has happened, with the time, the person and the reason of each event, but
+without the values. `client.list(&filter)` finds the executions, by state, workflow, tenant and more, 50 at once if
+you do not say otherwise.
+
+All of it can be serialized, and none of it needs the code of the workflow: a page for your colleagues, or a tool,
+needs only the database. The [operate example](https://github.com/ranvier-rs/ranvier/tree/next/examples/operate) is
+such a tool. This is its list of what waits for a person:
+
+```rust title="examples/operate/src/desk.rs" items="list"
+/// Everything that waits for a person, one line for each.
+pub(crate) async fn list<S: Store>(client: &Client<S>, workflow: Option<&str>) -> Result<String> {
+    let mut filter = Filter {
+        workflow: workflow.map(ToOwned::to_owned),
+        state: Some(Phase::Held),
+        ..Filter::default()
+    };
+    let mut text = String::new();
+    loop {
+        let page = client.list(&filter).await?;
+        for it in page.executions {
+            let step = it.step.unwrap_or_default();
+            let reason = it.reason.unwrap_or_default();
+            writeln!(text, "{} {}: {step}: {reason}", it.workflow, it.id)?;
+        }
+        match page.next {
+            Some(next) => filter.after = next,
+            None => return Ok(text),
+        }
+    }
+}
+```
+
+It reads the executions in the order of their ids. The ones that have not ended are found quickly, however many
+have. A list with a filter that also lets ended ones through reads all of them until it has enough.
 
 | State | |
 |---|---|
@@ -138,9 +172,78 @@ async fn two_people_decide_when_the_bank_does_not_answer() {
   back, needs nobody else.
 - An automated tool (`Caller::agent`) can propose, but not approve.
 - Every decision is in the journal, with its reason and who made it.
+- `Action::Reject` turns a proposal down. Whoever made it takes it back the same way.
 
 `Caller` is whom your application has authenticated: Ranvier believes the name. The same person must have the
 same name wherever they come from, or they could approve what they have proposed.
+
+### If the value was wrong
+
+A value that a person gives is not checked when they give it: only the code of the workflow knows its type. If the next
+step cannot read it, the execution waits again. Then decide `Happened` for the same step once more. This is possible
+until something has used the value, also if it has the right type and is only wrong:
+
+```rust title="examples/operate/src/tests.rs" items="a_value_of_the_wrong_type_is_given_again"
+#[tokio::test(start_paused = true)]
+async fn a_value_of_the_wrong_type_is_given_again() {
+    let Desk { client, kim, lee } = desk().await;
+    let pay = |value: &str| {
+        format!(r#"{{"settle": {{"step": "pay", "decision": {{"happened": {value}}}}}}}"#)
+    };
+    // The next step wants a text.
+    act(&kim, "r-1", &pay("7"), "the bank has it")
+        .await
+        .unwrap();
+    act(&lee, "r-1", APPROVE, "").await.unwrap();
+    client.wait(&refund(), "r-1").await.unwrap();
+    let text = list(&kim, Some("refund")).await.unwrap();
+    let why = "this build cannot read a value the step needs";
+    assert_eq!(text, format!("refund r-1: tell: {why}\n"));
+
+    act(&kim, "r-1", &pay(r#""p-7""#), "with quotes")
+        .await
+        .unwrap();
+    act(&lee, "r-1", APPROVE, "").await.unwrap();
+    let end = client.wait(&refund(), "r-1").await.unwrap();
+    let told = "we have sent it back: p-7".to_owned();
+    assert_eq!(end, Outcome::Ended(End::Completed(told)));
+}
+```
+
+## Ending one as it is
+
+Some executions cannot be brought to an end. Nobody has the code of an old workflow any more, or the key of its values
+is deleted, or an undo can never work, and somebody has put things right by hand. `Action::Close` ends such an
+execution. It undoes nothing, needs another person's approval, and works without the code and the key:
+
+```rust title="examples/operate/src/tests.rs" items="an_execution_that_no_code_goes_on_with"
+/// The workflow is gone from the service, and one execution was forgotten.
+#[tokio::test(start_paused = true)]
+async fn an_execution_that_no_code_goes_on_with() {
+    let client = Client::new(MemoryStore::new());
+    let old = Flow::<(), u32, _, _, _>::new("refund").step("mail", async |_, it| Ok(it));
+    let old = old.build();
+    client.start(&old, "r-0", &30).await.unwrap();
+    let flows = Flows::new().with(refund());
+    tokio::spawn(Runner::new(&client, (), flows).run(pending()));
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    let kim = client.by(Caller::new("kim"));
+    assert!(list(&kim, None).await.unwrap().starts_with("refund r-0"));
+
+    let close = r#""close""#;
+    let said = act(&kim, "r-0", close, "paid by hand").await.unwrap();
+    assert_eq!(said, "somebody else has to approve it");
+    let lee = client.by(Caller::new("lee"));
+    act(&lee, "r-0", APPROVE, "").await.unwrap();
+    assert_eq!(list(&kim, None).await.unwrap(), "");
+    let end = client.wait(&old, "r-0").await.unwrap();
+    assert!(matches!(end, Outcome::Ended(End::Closed { .. })));
+}
+```
+
+Write into the reason what was done instead: it is all that is left to know. It can be closed only if it is `held` and
+nothing else in it goes on. For an execution that has waited for it as a step, nobody knows whether that step has
+happened, and it waits for a person in turn.
 
 ## Stopping one yourself
 
@@ -179,8 +282,12 @@ async fn what_the_month_refuses_is_done_again() {
 }
 ```
 
-It begins with the first step, belongs to the same tenant, and says in the journal which one it does again. With the
-same two ids it can be called again without harm.
+It begins with the first step, belongs to the same tenant, and says in the journal which one it does again, and the
+first one says by which it was done again. With the same two ids it can be called again without harm.
+
+`restart` is for the application: it has the workflow and asks its `allow`. Whoever looks after the executions does the
+same without the code with `Action::Restart { new_id }`, and whoever may use your page for them may do that for every
+workflow. A tool can propose it.
 
 ## Fewer questions
 

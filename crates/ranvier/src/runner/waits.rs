@@ -411,6 +411,8 @@ async fn wai_006_a_child_that_was_closed() {
                 via: None,
                 agent: false,
             },
+            reason: "gone".into(),
+            approved_by: None,
         })],
         head: Head {
             phase: Phase::Closed,
@@ -430,10 +432,10 @@ async fn wai_006_a_child_that_was_closed() {
     client.store.append(None, &closed).await.unwrap();
     // Nobody can say what is left of it.
     let end = client.wait(&parent, "e").await;
-    let why = "it was closed as it was by kim";
+    let why = "it was closed as it was by kim: gone";
     assert_eq!(end, Ok(held("c", why)));
     let offers = client.explain("e").await.unwrap().offers;
-    let again = offers.iter().find(|offer| offer.decision == "run_again");
+    let again = offers.iter().find(|offer| offer.action == "run_again");
     assert!(again.unwrap().needs_approval);
     // That is another execution.
     client.settle("e", "c", Decision::RunAgain).await.unwrap();

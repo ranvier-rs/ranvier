@@ -422,6 +422,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-operate"
+version = "0.0.0"
+dependencies = [
+ "ranvier",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
 name = "example-order"
 version = "0.0.0"
 dependencies = [

@@ -18,6 +18,7 @@ use super::next::{Answer, next};
 use super::plan::{Kind, Node, Plan, UndoKind};
 use super::record::{Cause, Decision, End, Failed, Record, Request, Started, Time};
 use super::state::{At, Done, Held, Lane, State, Undo, UndoState};
+use super::view::{closed, may_close};
 use crate::caller::{Actor, Caller};
 use crate::json::Json;
 use plans::With;
@@ -126,7 +127,7 @@ impl State {
             },
             End::Failed(_) => End::Failed(nothing()),
             End::Cancelled { .. } => End::Cancelled { by: somebody() },
-            End::Closed { by } => End::Closed { by },
+            End::Closed { by, .. } => closed(by),
         });
         self
     }
@@ -211,12 +212,12 @@ fn moves(plan: &Plan, stand: &Stand) -> Vec<Move> {
     } else {
         add("pause", None, false, request(Request::Pause));
     }
-    if state.may_close(plan) {
+    if may_close(&state.view(plan)) {
         add(
             "close",
             None,
             false,
-            vec![Record::Ended(End::Closed { by: somebody() })],
+            vec![Record::Ended(closed(somebody()))],
         );
     }
     for answer in &answers {

@@ -210,8 +210,9 @@ impl End {
             Self::Cancelled { by } => {
                 Answered::Refused(format!("it was cancelled by {}", by.subject))
             }
-            Self::Closed { by } => {
-                Answered::Unknown(format!("it was closed as it was by {}", by.subject))
+            Self::Closed { by, reason, .. } => {
+                let by = by.subject;
+                Answered::Unknown(format!("it was closed as it was by {by}: {reason}"))
             }
         }
     }

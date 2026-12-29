@@ -413,23 +413,6 @@ impl State {
         };
         Ok((false, decision))
     }
-
-    /// Whether a person may end the execution as it is: nothing in it moves,
-    /// and not only because it was paused.
-    #[cfg_attr(not(test), expect(dead_code, reason = "nobody can do it yet"))]
-    pub(crate) fn may_close(&self, plan: &Plan) -> bool {
-        let answers = next(plan, self);
-        let waits = |answer: &Answer| {
-            matches!(
-                answer,
-                Answer::Held { .. } | Answer::UndoHeld { .. } | Answer::NoLanes { .. }
-            )
-        };
-        answers.iter().any(waits)
-            && answers
-                .iter()
-                .all(|answer| waits(answer) || *answer == Answer::Paused)
-    }
 }
 
 #[cfg(test)]

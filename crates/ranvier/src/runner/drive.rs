@@ -420,6 +420,14 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 }
                 match answer {
                     Answer::End(end) if !is_replaced => {
+                        if let (End::Completed { value }, Some(Code::End(reads))) =
+                            (&end, self.code.last())
+                            && !reads(value)
+                        {
+                            let (path, node) = (Vec::new(), plan.nodes.len() - 1);
+                            unread.get_or_insert_with(|| state.address(plan, &At { path, node }));
+                            continue;
+                        }
                         write(&mut state, &mut records, Record::Ended(end))
                     }
                     Answer::Choose { at } if begins(None) => {

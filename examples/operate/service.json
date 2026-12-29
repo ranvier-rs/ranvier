@@ -1,0 +1,12 @@
+{
+  "profile": "production",
+  "bank": "https://bank.example",
+  "accepted": [
+    {
+      "id": "silent-trouble",
+      "owner": "kim",
+      "reason": "somebody looks at the list every morning until the messages work",
+      "until": "2099-12-31"
+    }
+  ]
+}

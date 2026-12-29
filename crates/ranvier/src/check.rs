@@ -3,12 +3,12 @@
 
 use crate::client::Client;
 use crate::flow::Workflow;
+use crate::look::Filter;
 use crate::machine::adopt::Misfit;
 use crate::machine::plan::Plan;
-use crate::machine::record::Record;
 use crate::operate::ActError;
 use crate::runner::Flows;
-use crate::store::{Loaded, Store, StoreError, read};
+use crate::store::{Loaded, PAGE, Store, StoreError, read};
 use crate::upgrade::take_over;
 use serde::Serialize;
 use std::fmt;
@@ -73,26 +73,23 @@ pub(crate) async fn look<S: Store, A>(
     tenant: Option<&str>,
 ) -> Result<Misfits, StoreError> {
     let mut misfits = Misfits::default();
-    let mut after = String::new();
+    let mut filter = Filter {
+        workflow: only.map(ToOwned::to_owned),
+        unfinished: true,
+        limit: PAGE,
+        ..Filter::default()
+    };
     loop {
-        let ids = store.unfinished(only, &after).await?;
-        let Some(last) = ids.last() else {
+        let found = store.list(&filter, tenant).await?;
+        let Some(last) = found.last() else {
             return Ok(misfits);
         };
-        after.clone_from(last);
-        for id in &ids {
-            let Some(mut loaded) = store.load(None, id).await? else {
+        filter.after.clone_from(&last.id);
+        for summary in &found {
+            let loaded = store.load(None, &summary.id).await?;
+            let Some(mut loaded) = loaded.filter(|it| !it.head.phase.has_ended()) else {
                 continue;
             };
-            let is_meant = match loaded.records.first() {
-                Some(Record::Started(started)) => {
-                    tenant.is_none() || started.caller.tenant.as_deref() == tenant
-                }
-                _ => tenant.is_none(),
-            };
-            if !is_meant || loaded.head.phase.has_ended() {
-                continue;
-            }
             let misfit = match ask(store, flows, &mut loaded).await {
                 Err(StoreError::Unavailable) => return Err(StoreError::Unavailable),
                 Err(error) => Some(Misfit::new("", error.to_string())),

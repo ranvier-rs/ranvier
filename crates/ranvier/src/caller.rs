@@ -96,6 +96,15 @@ impl Caller {
         })
     }
 
+    /// Whoever did something, as far as that is written.
+    pub(crate) fn of(actor: Actor) -> Self {
+        Self {
+            agent: actor.agent,
+            via: actor.via,
+            ..Self::new(actor.subject)
+        }
+    }
+
     /// The credential that acts for this caller.
     pub fn via(&self) -> Option<&str> {
         self.via.as_deref()

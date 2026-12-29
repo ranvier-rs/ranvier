@@ -2,11 +2,13 @@
 //! `RANVIER_TEST_PG=postgres://… cargo test -- --include-ignored`.
 
 use super::*;
-use crate::ActError;
 use crate::caller::Caller;
 use crate::client::{Client, End, Held, Outcome, StartError};
 use crate::flow::{Flow, node};
+use crate::look::Filter;
 use crate::machine::plan::Retry;
+use crate::operate::tests::written_only_once;
+use crate::operate::{ActError, Acted, Action};
 use crate::runner::deaths::{self, App, Begun, Case, Doing, Effect, World, does, undoes};
 use crate::runner::{Flows, Runner};
 use crate::step::{Cx, Failure, Round};
@@ -546,10 +548,10 @@ async fn pgs_004_a_step_that_ends_its_transaction_itself() {
     let offers = client.explain("e").await.unwrap().offers;
     let offers: Vec<_> = offers
         .iter()
-        .map(|offer| (offer.decision, offer.needs_approval))
+        .map(|offer| (offer.action, offer.needs_approval))
         .collect();
-    let all = ["happened", "did_not_happen", "run_again"];
-    assert_eq!(offers, all.map(|decision| (decision, true)));
+    let all = ["happened", "did_not_happen", "run_again", "close"];
+    assert_eq!(offers, all.map(|action| (action, true)));
     drop(client);
     ends(place).await;
 }
@@ -728,6 +730,27 @@ async fn run_009_a_record_that_only_another_version_knows() {
     let row = "SELECT state || ' ' || (reason LIKE '%cannot be read%') FROM {t}_execution
         WHERE id = 'e'";
     assert_eq!(place.ask::<String>(row).await, "held true");
+    // It is there for people, and they can end it.
+    let history = client.history("e").await.unwrap();
+    let kinds: Vec<_> = history.iter().map(|event| event.what.as_str()).collect();
+    assert_eq!(kinds, ["started", "unread"]);
+    let seen = client.explain("e").await.unwrap();
+    assert!(seen.unread.is_some());
+    let close = Action::Close;
+    let (kim, lee) = (Caller::new("kim"), Caller::new("lee"));
+    let (kim, lee) = (client.by(kim), client.by(lee));
+    let revision = seen.summary.revision;
+    let proposed = kim.act("e", revision, close.clone(), "gone").await;
+    let revision = revision + 1;
+    assert_eq!(proposed, Ok(Acted::Proposed { revision }));
+    let proposal = client.explain("e").await.unwrap().proposal.unwrap();
+    assert_eq!(proposal.action, close);
+    let closed = lee.act("e", revision, Action::Approve, "").await;
+    let revision = revision + 1;
+    assert_eq!(closed, Ok(Acted::Applied { revision }));
+    let row = "SELECT concat_ws(' ', state, reason, ended_at IS NOT NULL, wake_at, runner)
+        FROM {t}_execution WHERE id = 'e'";
+    assert_eq!(place.ask::<String>(row).await, "closed gone t");
     running.stop.send(()).unwrap();
     running.task.await.unwrap().unwrap();
     drop(client);
@@ -979,6 +1002,8 @@ async fn pgs_013_a_request_is_heard_between_two_rounds() {
     // The row knows how far it came.
     let position = "SELECT (position->'a'->>'count')::int8 FROM {t}_execution";
     assert_eq!(place.ask::<i64>(position).await, paused);
+    let steps = client.explain("e").await.unwrap().steps;
+    assert_eq!(steps[0].state, "partial");
 
     client.resume("e").await.unwrap();
     timeout(Duration::from_secs(10), some(paused + 5))
@@ -1786,8 +1811,12 @@ async fn pgs_019_what_waits_and_what_has_ended_is_not_read() {
         stranger.bind(30_000_i64).bind(60_000_i64)
     };
     register(&one).await;
-    let unfinished = ask(&sql.unfinished).bind("").bind(None::<String>);
-    for query in [claim(), stranger(), unfinished.bind(1_000_i64)] {
+    let mut unfinished = ask(&sql.list).bind("").bind(true);
+    for _ in ["workflow", "state", "tenant", "tenant", "parent"] {
+        unfinished = unfinished.bind(None::<String>);
+    }
+    let unfinished = unfinished.bind(None::<i64>).bind(1_000_i64);
+    for query in [claim(), stranger(), unfinished] {
         let (removed, plan) = explain(query).await;
         assert!(removed < 100, "{plan}");
     }
@@ -1920,24 +1949,12 @@ async fn upg_001_who_takes_over_in_postgres() {
     assert_eq!(ask(new).await, None);
     client.set_mode(Mode::Open, "why").await.unwrap();
 
-    assert_eq!(store.unfinished(None, "").await.unwrap(), ["e"]);
-    assert_eq!(store.unfinished(Some("w"), "").await.unwrap(), ["e"]);
-    assert!(
-        store
-            .unfinished(Some("other"), "")
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    assert!(store.unfinished(None, "e").await.unwrap().is_empty());
-
     // And all of it together.
     store.prefer(&two.plan).await.unwrap();
     store.leave(new).await.unwrap();
     let running = run(store, &place, &two);
     let ended = timeout(Duration::from_secs(5), client.wait(&two, "e")).await;
     assert_eq!(ended, Ok(Ok(DONE)));
-    assert!(store.unfinished(None, "").await.unwrap().is_empty());
     running.stop.send(()).unwrap();
     running.task.await.unwrap().unwrap();
     drop(client);
@@ -2357,4 +2374,189 @@ async fn sch_007_a_start_that_comes_too_late() {
     let place = Arc::new(place(4).await);
     crate::runner::times::a_start_that_comes_too_late(&place.store).await;
     ends(place).await;
+}
+
+/// The start of the new one and the note in the old one are one write.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn ops_011_done_again_in_postgres() {
+    async fn refuses(_: Cx<Arc<Place>>, _: u32) -> Result<u32, Failure> {
+        Err(Failure::refused("no"))
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").step("a", refuses).build();
+    let client = Client::new(place.store.clone()).by(Caller::new("kim"));
+    client.start(&workflow, "e", &1).await.unwrap();
+    client.start(&workflow, "taken", &1).await.unwrap();
+    let running = run(&place.store, &place, &workflow);
+    client.wait(&workflow, "e").await.unwrap();
+    client.wait(&workflow, "taken").await.unwrap();
+    let revision = client.explain("e").await.unwrap().summary.revision;
+    let again = |id: &str| Action::Restart { new_id: id.into() };
+    let all = "SELECT string_agg(id, ' ' ORDER BY id) FROM {t}_execution";
+
+    let taken = client.act("e", revision, again("taken"), "why").await;
+    assert!(
+        matches!(taken, Err(ActError::NotApplicable(_))),
+        "{taken:?}"
+    );
+    client.set_mode(Mode::Draining, "why").await.unwrap();
+    let closed = client.act("e", revision, again("f"), "why").await;
+    assert!(
+        matches!(closed, Err(ActError::NotApplicable(_))),
+        "{closed:?}"
+    );
+    client.set_mode(Mode::Open, "why").await.unwrap();
+    assert_eq!(
+        client.explain("e").await.unwrap().summary.revision,
+        revision
+    );
+    assert_eq!(place.ask::<String>(all).await, "e taken");
+
+    // Two at the same moment, each with an id of its own.
+    let (one, two) = tokio::join!(
+        client.act("e", revision, again("f"), "why"),
+        client.act("e", revision, again("g"), "why"),
+    );
+    let revision = revision + 1;
+    let (applied, stale) = (
+        Ok(Acted::Applied { revision }),
+        Err(ActError::Stale { revision }),
+    );
+    let started: String = place.ask(all).await;
+    if one.is_ok() {
+        assert_eq!((one, two, started.as_str()), (applied, stale, "e f taken"));
+    } else {
+        assert_eq!((one, two, started.as_str()), (stale, applied, "e g taken"));
+    }
+    let last = client.history("e").await.unwrap().pop().unwrap();
+    assert_eq!(last.what, "restarted");
+    written_only_once(&client, &workflow).await;
+    let state = "SELECT state || ' ' || (ended_at IS NOT NULL) FROM {t}_execution WHERE id = 'e'";
+    assert_eq!(place.ask::<String>(state).await, "failed true");
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    drop(client);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn ops_015_the_executions_there_are_in_postgres() {
+    let place = place(4).await;
+    let (one, two) = (Start::new("one").build(), Start::new("two").build());
+    let client = Client::new(place.store.clone());
+    let of = |tenant: &str| {
+        let mut caller = Caller::new("park");
+        caller.tenant = Some(tenant.into());
+        client.by(caller)
+    };
+    of("x").start(&one, "a", &1).await.unwrap();
+    of("y").start(&two, "b", &1).await.unwrap();
+    client.start(&two, "c", &1).await.unwrap();
+    let change = "UPDATE {t}_execution SET state = 'held', step = 's', reason = 'why',
+          updated_at = now() - interval '1 hour' WHERE id = 'a';
+        UPDATE {t}_execution SET state = 'completed', ended_at = now(), parent = 'a' WHERE id = 'b'";
+    place.run(change).await;
+    let ids = async |client: &Client<PgStore>, filter: Filter| {
+        let list = client.list(&filter).await.unwrap();
+        let ids = list.executions.into_iter().map(|it| it.id);
+        (ids.collect::<Vec<_>>().join(" "), list.next)
+    };
+    let all = Filter::default;
+    let text = |text: &str| Some(text.to_owned());
+    let long = Some(Duration::from_secs(1800));
+    for (filter, expected) in [
+        (all(), "a b c"),
+        (
+            Filter {
+                workflow: text("two"),
+                ..all()
+            },
+            "b c",
+        ),
+        (
+            Filter {
+                state: Some(Phase::Held),
+                ..all()
+            },
+            "a",
+        ),
+        (
+            Filter {
+                state: Some(Phase::Completed),
+                ..all()
+            },
+            "b",
+        ),
+        (
+            Filter {
+                tenant: text("y"),
+                ..all()
+            },
+            "b",
+        ),
+        (
+            Filter {
+                parent: text("a"),
+                ..all()
+            },
+            "b",
+        ),
+        (
+            Filter {
+                unfinished: true,
+                ..all()
+            },
+            "a c",
+        ),
+        (
+            Filter {
+                unchanged_for: long,
+                ..all()
+            },
+            "a",
+        ),
+        (
+            Filter {
+                unchanged_for: Some(Duration::MAX),
+                ..all()
+            },
+            "",
+        ),
+        (
+            Filter {
+                after: "a".into(),
+                ..all()
+            },
+            "b c",
+        ),
+    ] {
+        assert_eq!(ids(&client, filter.clone()).await.0, expected, "{filter:?}");
+    }
+    let first = ids(&client, Filter { limit: 2, ..all() }).await;
+    assert_eq!(first, ("a b".to_owned(), text("b")));
+    assert_eq!(ids(&of("x"), all()).await.0, "a");
+    let other = Filter {
+        tenant: text("y"),
+        ..all()
+    };
+    assert_eq!(ids(&of("x"), other).await.0, "");
+    for summary in client.list(&all()).await.unwrap().executions {
+        let same = client.explain(&summary.id).await.unwrap().summary;
+        // Here the row was changed by hand.
+        let summary = Summary {
+            parent: None,
+            ..summary
+        };
+        assert_eq!(summary, same);
+    }
+    let times: Vec<i64> = client.store.times("a").await.unwrap();
+    let started = client.explain("a").await.unwrap().summary.started_at;
+    assert!(
+        times.len() == 1 && (times[0] - started).abs() < 1_000,
+        "{times:?}"
+    );
+    drop(client);
+    place.clean_up().await;
 }
