@@ -70,6 +70,9 @@ is an error in the form of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457):
 {"title": "Not Found", "status": 404, "detail": "there is no such book"}
 ```
 
+Do the clients of your application know another form already? A layer around all routes finds the `Problem` of every error
+among the `extensions()` of the response, also of those that you have not made, and can write another body.
+
 Your own types can be arguments and answers too: implement `FromRequest` and `Reply`.
 
 ## Values that follow rules

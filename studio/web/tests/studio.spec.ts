@@ -93,6 +93,8 @@ test("STU-010 where Studio cannot approve it says how to", async ({ browser }) =
   const kim = await person(browser, "kim");
   await kim.goto("/#/shop/executions/order-1");
   await propose(kim, "the bank has it: t-9");
+  // For whomever Kim asks.
+  await expect(kim.getByText("ranvier ops approve order-1 ")).toBeVisible();
   const lee = await person(browser, "lee");
   await lee.goto("/#/shop/executions/order-1");
   const revision = await lee.locator("dd").last().innerText();

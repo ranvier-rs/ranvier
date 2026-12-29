@@ -342,6 +342,14 @@ impl<S: Store, A> Shared<S, A> {
         clock.store.after(clock.at.elapsed())
     }
 
+    /// The store says that this time has come. What is known here is as old as its last answer.
+    fn is_past(&self, time: Time) {
+        let mut clock = locked(&self.clock);
+        if clock.store.after(clock.at.elapsed()) < time {
+            (clock.store, clock.at) = (time, Instant::now());
+        }
+    }
+
     /// What the store takes, as far as it is known here.
     #[cfg(feature = "schedule")]
     pub(crate) fn mode(&self) -> Mode {
@@ -598,13 +606,13 @@ impl<S: Store, A> Drop for Listed<S, A> {
 
 impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
     /// A runner for these definitions. `app` is what the steps see as
-    /// [`Cx`](crate::Cx).
+    /// [`Cx`](crate::Cx). It can be in an `Arc`, for an API that uses it too.
     ///
     /// # Panics
     ///
     /// If a workflow has a step that is a transaction, and the store is not a
     /// database.
-    pub fn new(client: &Client<S>, app: A, flows: Flows<A>) -> Self {
+    pub fn new(client: &Client<S>, app: impl Into<Arc<A>>, flows: Flows<A>) -> Self {
         for known in flows.all.values() {
             check_store(&client.store, &known.plan);
         }
@@ -612,7 +620,7 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         let shared = Shared {
             id: Uuid::new_v4(),
             store: client.store.clone(),
-            app: Arc::new(app),
+            app: app.into(),
             grace: Mutex::new(flows.longest_effect()),
             flows: Mutex::new(flows),
             exchanges: AtomicUsize::new(0),
@@ -834,6 +842,10 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         match self.shared.claim(strangers, except).await {
             Ok(Some(claimed)) => {
                 let id = claimed.loaded.id.clone();
+                let head = &claimed.loaded.head;
+                if let Some(due) = head.wake_at.filter(|_| head.owner.is_none()) {
+                    self.shared.is_past(due);
+                }
                 if !self.go_on(drives, claimed) {
                     except.push(id);
                 }

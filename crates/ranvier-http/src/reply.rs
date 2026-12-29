@@ -347,6 +347,14 @@ impl Problem {
     pub fn status(&self) -> u16 {
         self.status
     }
+
+    /// What went wrong, for people.
+    ///
+    /// The problem is also among the extensions of the response. So a layer can write all errors
+    /// in another form, also those of the library, if the clients of an application expect one.
+    pub fn detail(&self) -> &str {
+        &self.detail
+    }
 }
 
 impl Reply for Problem {
@@ -357,6 +365,7 @@ impl Reply for Problem {
     fn into_response(self) -> Response {
         let mut response = json("application/problem+json", &self);
         *response.status_mut() = StatusCode::from_u16(self.status).unwrap_or_default();
+        response.extensions_mut().insert(self);
         response
     }
 }

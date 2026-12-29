@@ -512,11 +512,11 @@ impl PgStore {
         let sql = Self::schema_sql(prefix)?;
         let create = async {
             let mut tx = pool.begin().await?;
-            // Two that create a table at the same time come into each other's way.
-            sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-                .bind("ranvier")
-                .execute(&mut *tx)
-                .await?;
+            // Two that create a table at the same time come into each other's way. And that
+            // one is there already is no news for the log.
+            let alone = "SELECT pg_advisory_xact_lock(hashtext('ranvier')),
+                                set_config('client_min_messages', 'warning', true)";
+            sqlx::query(alone).execute(&mut *tx).await?;
             sqlx::raw_sql(AssertSqlSafe(sql)).execute(&mut *tx).await?;
             tx.commit().await
         };

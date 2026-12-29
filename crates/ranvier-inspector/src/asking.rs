@@ -1,6 +1,7 @@
 //! Who asks, from the headers of a request.
 
 use crate::Inspector;
+use crate::credentials::Credential;
 use percent_encoding::percent_decode;
 use ranvier::{Caller, Client, Store};
 use ranvier_http::http::{HeaderMap, HeaderValue, header};
@@ -120,18 +121,25 @@ impl From<Unknown> for Response {
     }
 }
 
-/// The caller, and whether their credential lets them approve.
-fn who<S>(headers: &HeaderMap, inspector: &Inspector<S>) -> Result<(Caller, bool), Response> {
+/// Whose token it is.
+pub(crate) fn known<'a, S>(
+    headers: &HeaderMap,
+    inspector: &'a Inspector<S>,
+) -> Result<&'a Credential, Response> {
     let said = headers.get(header::AUTHORIZATION);
     let said = said.ok_or(Unknown("send a token: `authorization: Bearer …`"))?;
     let token = said.to_str().ok().and_then(|said| said.split_once(' '));
     let token = token.filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"));
     let known = token.and_then(|(_, token)| inspector.credentials.of(token.trim()));
-    let credential = known.ok_or_else(|| {
+    known.ok_or_else(|| {
         tracing::warn!("somebody came with a token that nobody has");
-        Unknown("nobody has this token")
-    })?;
+        Unknown("nobody has this token").into()
+    })
+}
 
+/// The caller, and whether their credential lets them approve.
+fn who<S>(headers: &HeaderMap, inspector: &Inspector<S>) -> Result<(Caller, bool), Response> {
+    let credential = known(headers, inspector)?;
     let refused = |status, why: &str| Problem::new(status, why).into_response();
     let person = text(headers, FOR)?;
     let tenant = text(headers, FOR_TENANT)?;

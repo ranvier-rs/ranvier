@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
-use tokio::time::{Instant, sleep};
+use tokio::time::{Instant, sleep, timeout};
 use uuid::Uuid;
 
 pub(super) type Log = Arc<Mutex<Vec<String>>>;
@@ -216,7 +216,7 @@ async fn sta_003_a_start_that_runs_here() {
     assert_eq!(said(&log), "begin, end");
 
     // Whoever started it does not have to stay.
-    let gone = tokio::time::timeout(seconds(1), local.run(&workflow, "f", &1)).await;
+    let gone = timeout(seconds(1), local.run(&workflow, "f", &1)).await;
     assert!(gone.is_err());
     let client = Client::new(store);
     assert_eq!(client.wait(&workflow, "f").await, Ok(ended));
@@ -700,6 +700,38 @@ async fn pol_002_a_step_that_knows_when_it_may_try_again() {
         assert_eq!(since.elapsed().as_secs(), takes);
         running.ends().await;
     }
+}
+
+/// The store says when it is time. A runner whose clock is behind does not take the
+/// execution and give it back until its own clock agrees, which would never end here.
+#[tokio::test(start_paused = true)]
+async fn run_011_a_runner_whose_clock_is_behind() {
+    let workflow = Begun::new("w")
+        .step("a", async |cx: Cx<Log>, value| match cx.attempt() {
+            1 if value == 1 => Err(Failure::temporary("later")),
+            1 => {
+                sleep(Duration::from_millis(6500)).await;
+                Ok(value)
+            }
+            _ => Ok(value),
+        })
+        .retry(Retry::attempts(2).every(seconds(7)))
+        .build();
+    let mut revisions = Vec::new();
+    for lag in [0, 900] {
+        let client = Client::new(MemoryStore::new());
+        let (fate, running) = cut_off(&client.store, &Log::default(), &workflow);
+        fate.lag.store(lag, Ordering::SeqCst);
+        client.start(&workflow, "e", &1).await.unwrap();
+        // The runner looks for more when this one ends: 6.1 seconds have to go by for the
+        // store, and 7 for the runner.
+        client.start(&workflow, "f", &2).await.unwrap();
+        let ended = timeout(seconds(60), client.wait(&workflow, "e")).await;
+        ended.expect("it goes on").unwrap();
+        revisions.push(load(&client.store, "e").await.revision);
+        running.ends().await;
+    }
+    assert_eq!(revisions[0], revisions[1]);
 }
 
 #[tokio::test(start_paused = true)]

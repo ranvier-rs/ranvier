@@ -65,7 +65,7 @@ pub(crate) fn quote(text: &str) -> String {
 }
 
 /// A command that can be pasted.
-fn command(what: &str, about: &[&str], more: &str) -> String {
+pub(crate) fn command(what: &str, about: &[&str], more: &str) -> String {
     let quoted: Vec<_> = about.iter().map(|text| quote(text)).collect();
     let quoted = quoted.join(" ");
     // One that begins with `-` would be an option.
@@ -301,8 +301,11 @@ pub(crate) fn acted(id: &str, answer: &[u8]) -> Told {
 }
 
 fn by(by: Option<Actor>, reason: Option<Text>) -> String {
-    let reason = reason.map(|reason| format!(": {reason}"));
-    by.map_or(String::new(), |by| format!("by {by}{}", or_nothing(reason)))
+    let (by, reason) = (
+        by.map(|it| format!(" by {it}")),
+        reason.map(|it| format!(": {it}")),
+    );
+    or_nothing(by) + &or_nothing(reason)
 }
 
 pub(crate) fn store(answer: &[u8]) -> Told {
@@ -313,9 +316,9 @@ pub(crate) fn store(answer: &[u8]) -> Told {
         "stopped" => "stopped: it takes no new executions, and no step begins",
         other => other,
     };
-    let at = it.at.map(|at| format!("  since {at} "));
     let set = by(it.by, it.reason);
-    let set = at.map_or(String::new(), |at| format!("{at}{set}\n"));
+    let set = it.at.map(|at| format!("  since {at}{set}\n"));
+    let set = or_nothing(set);
     let encryption = if it.requires_encryption {
         "It takes only executions that are encrypted\n"
     } else {
@@ -333,7 +336,7 @@ pub(crate) fn schedules(answer: &[u8]) -> Told {
     let head = ["NAME", "WORKFLOW", "TIMES", "NEXT", "LAST", "STATE"];
     page(answer, head, |it: Schedule| {
         let state = if it.is_held {
-            format!("held {}", by(it.by, it.reason))
+            format!("held{}", by(it.by, it.reason))
         } else if !it.has_runner {
             "no runner has it".to_owned()
         } else if it.is_running {
@@ -391,6 +394,11 @@ pub(crate) fn audit_check(answer: &[u8]) -> Answer {
         it.open,
         or_nothing(since)
     );
+    if let Some(seal) = it.archived_to {
+        told += &format!(
+            "Those up to the seal {seal} are in files, which have to be checked where they are\n"
+        );
+    }
     told.extend(
         it.broken
             .iter()
@@ -422,4 +430,41 @@ pub(crate) fn check(answer: &[u8]) -> Answer {
         text: told,
         is_no: !it.unfit.is_empty(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// SQL that sets a restored store aside names nobody.
+    #[test]
+    fn cli_003_a_reason_is_told_without_the_one_who_gave_it() {
+        let answer = json!({
+            "mode": "stopped", "at": "2026-12-30T03:00:00Z", "reason": "restored",
+            "requires_encryption": false, "is_done": false,
+        });
+        let told = store(answer.to_string().as_bytes()).ok().unwrap();
+        let since = "\n  since 2026-12-30T03:00:00Z: restored\n";
+        assert!(told.contains(since), "{told}");
+
+        let schedule = json!({
+            "name": "tidy", "workflow": "tidy", "cron": "10 3 * * *", "zone": "Asia/Seoul",
+            "is_running": false, "has_runner": true, "is_held": true, "reason": "restored",
+        });
+        let answer = json!({ "items": [schedule] });
+        let told = schedules(answer.to_string().as_bytes()).ok().unwrap();
+        assert!(told.contains("held: restored\n"), "{told}");
+    }
+
+    #[test]
+    fn cli_005_nothing_turns_a_line_around() {
+        for hidden in ['\u{202e}', '\u{61c}', '\u{200b}', '\u{1b}', '\r'] {
+            let told = Text::from(format!("pay{hidden}lave"));
+            assert!(!told.as_str().contains(hidden), "{told}");
+        }
+        let archived = json!({"entries": 3, "archived_to": 2, "open": 0, "broken": []});
+        let told = audit_check(archived.to_string().as_bytes()).ok().unwrap();
+        assert!(told.text.contains("up to the seal 2 are in files"));
+    }
 }

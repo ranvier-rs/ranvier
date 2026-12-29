@@ -332,6 +332,14 @@
       "AuditCheck": {
         "description": "Whether the entries of the audit log are as they were when they were sealed.",
         "properties": {
+          "archived_to": {
+            "description": "Up to this seal the entries are in files, and were not looked at.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "broken": {
             "description": "What is not as it was. Nothing if all is well.",
             "items": {
@@ -360,6 +368,7 @@
         },
         "required": [
           "entries",
+          "archived_to",
           "open",
           "open_since",
           "broken"

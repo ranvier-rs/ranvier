@@ -60,7 +60,7 @@ pub enum Started {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StartError {
-    /// An id has 1 to 255 bytes without `/`, spaces and control characters, and
+    /// An id has 1 to 255 bytes without `/`, spaces and characters that nobody sees, and
     /// does not start with `~`.
     BadId,
     /// The input cannot be written as JSON.
@@ -101,7 +101,7 @@ pub enum StartError {
 impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::BadId => "an id has 1 to 255 bytes without `/`, spaces and control characters, and does not start with `~`",
+            Self::BadId => "an id has 1 to 255 bytes without `/`, spaces and characters that nobody sees, and does not start with `~`",
             Self::BadInput => "the input cannot be written as JSON",
             Self::TooLarge => "the input is too large",
             Self::Forbidden => "this caller may not start the workflow",

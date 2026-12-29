@@ -57,6 +57,9 @@ docker run -v ./studio:/etc/ranvier-studio:ro -p 8080:8080 ranvier-studio
 - **Whoever has no role `operator` only looks.** Who has a `tenant` sees its executions and no others.
 - **It is one process.** The sessions are in its memory: after a restart people log in again. They end by themselves 30
   minutes after somebody did something last, and 12 hours after they have logged in.
+- **Not everybody should reach it.** After 10 wrong passwords from one address, or 200 for one name, nobody gets in from
+  there or with that name for up to 10 minutes. So somebody with many addresses can keep a person out. Let only your own
+  network reach Studio, if you can. The [terminal](/guides/terminal/) works without it.
 - Change the file, and start it anew.
 
 ## What a service gives it
@@ -76,7 +79,7 @@ roles. In the journal and in the audit log there is the person, and that they ca
 ## Two people
 
 Some decisions need a second person. **By default nobody can approve in Studio.** They propose there, and the other one
-approves with a credential of their own. Studio shows them the command for it:
+approves with a credential of their own. Studio shows the command for it, also to whoever has proposed it:
 
 ```sh
 ranvier ops approve refund-1 --url https://refunds.internal:9090/ --revision 4

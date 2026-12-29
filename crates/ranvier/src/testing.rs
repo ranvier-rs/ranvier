@@ -36,7 +36,7 @@ use crate::store::{
 };
 use std::fmt;
 use std::future::pending;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
@@ -338,6 +338,8 @@ pub(crate) struct Fate {
     has_run: AtomicBool,
     /// Its signs of life do not reach the store.
     pub(crate) is_cut_off: AtomicBool,
+    /// How old the time is that its signs of life are answered with, in milliseconds.
+    pub(crate) lag: AtomicI64,
     /// The store does nothing and answers nothing.
     pub(crate) is_down: AtomicBool,
     /// How often a journal was read.
@@ -362,6 +364,7 @@ impl Fate {
             what: Mutex::default(),
             has_run: AtomicBool::new(false),
             is_cut_off: AtomicBool::new(false),
+            lag: AtomicI64::new(0),
             is_down: AtomicBool::new(false),
             loads: AtomicUsize::new(0),
             unwritten: AtomicUsize::new(0),
@@ -501,7 +504,11 @@ impl<S: Store> Backend for Crashing<S> {
         if self.fate.is_cut_off.load(Ordering::SeqCst) {
             return Err(StoreError::Unavailable);
         }
-        self.store.beat(runner).await
+        let beat = self.store.beat(runner).await?;
+        Ok(beat.map(|mut beat| {
+            beat.now.0 -= self.fate.lag.load(Ordering::SeqCst);
+            beat
+        }))
     }
     async fn leave(&self, runner: Uuid) -> Result<()> {
         self.store.leave(runner).await

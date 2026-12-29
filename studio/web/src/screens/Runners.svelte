@@ -73,11 +73,10 @@
       {it.is_done ? "Every execution has ended." : "There are executions that have not ended."}
       {#if it.requires_encryption}It takes only executions that are encrypted.{/if}
     </p>
-    {#if it.by && it.at}
+    {#if it.at}
       <p class="quiet">
-        Since <Time at={it.at} /> by <By actor={it.by} />: <span class="said"
-          >{shown(it.reason ?? "", true)}</span
-        >
+        Since <Time at={it.at} />{#if it.by}{" "}by <By actor={it.by} />{/if}{#if it.reason}:
+          <span class="said">{shown(it.reason, true)}</span>{/if}
       </p>
     {/if}
     {#if decides}

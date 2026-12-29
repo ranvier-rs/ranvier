@@ -254,10 +254,11 @@
           <p class="row">
             <button class="first" type="button" onclick={() => answer(approving)}>Approve…</button>
           </p>
-        {:else}
+        {/if}
+        {#if !you.may_approve}
           <p>
-            You cannot approve here: {service.name} takes that only from people themselves. Do it with
-            your own credential:
+            Nobody can approve here: {service.name} takes that only from people themselves, with a
+            credential of their own:
           </p>
           <Copy text={command("approve", service.url, id, execution.revision)} />
         {/if}

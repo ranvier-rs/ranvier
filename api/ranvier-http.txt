@@ -250,6 +250,7 @@ pub fn ranvier_http::Path<T>::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Path<T>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 pub struct ranvier_http::Problem
 impl ranvier_http::Problem
+pub fn ranvier_http::Problem::detail(&self) -> &str
 pub fn ranvier_http::Problem::kind(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn ranvier_http::Problem::new(u16, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn ranvier_http::Problem::status(&self) -> u16

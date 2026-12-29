@@ -1,12 +1,15 @@
 use super::*;
+use crate::login::{Tried, network};
 use ranvier::{Caller, Client, Cx, Failure, Flow, Flows, MemoryStore, Runner, Workflow};
-use ranvier_http::http::Method;
+use ranvier_http::http::header::RETRY_AFTER;
+use ranvier_http::http::{HeaderMap, Method, Uri};
 use ranvier_inspector::{Credentials, Inspector};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::future::pending;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::OnceLock;
+use tokio::time::Instant;
 use tower_sessions::cookie::time::OffsetDateTime;
 use tower_sessions::session::{Id, Record};
 use tower_sessions::{Session, SessionStore};
@@ -249,6 +252,35 @@ async fn stu_002_wrong_passwords() {
 }
 
 #[test]
+fn stu_002_wrong_passwords_from_everywhere() {
+    let login = Login::new(Vec::new());
+    let (now, name) = (Instant::now(), "lee");
+    let from = |after: u64, number: u8, name: &str| {
+        let address = Ipv4Addr::new(10, 0, 0, number).into();
+        let tried = [Tried::From(address), Tried::For(name.to_owned())];
+        login.count(now + Duration::from_secs(after), &tried)
+    };
+    // Ten from each of twenty addresses for the same name.
+    for tried in 0..200 {
+        from(0, tried / 10, name).unwrap();
+    }
+    from(0, 20, name).unwrap_err();
+    from(0, 20, "ann").unwrap();
+    from(0, 0, "ann").unwrap_err();
+    let left = from(599, 0, name).unwrap_err();
+    assert_eq!(left, Duration::from_secs(1));
+    from(600, 0, name).unwrap();
+
+    // The addresses of one household are one.
+    for (ip, one) in [
+        ("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::"),
+        ("::ffff:10.0.0.7", "10.0.0.7"),
+    ] {
+        assert_eq!(network(ip.parse().unwrap()).to_string(), one);
+    }
+}
+
+#[test]
 fn stu_002_a_hash() {
     assert!(hashed().starts_with("$argon2id$"));
     assert!(login::hash("too short").is_err());
@@ -398,6 +430,10 @@ async fn stu_005_only_the_operations_of_a_service() {
             ranvier_http::Problem::new(401, "who are you?")
         })
         .get("/v1/a%2Fb", async || "whole")
+        .get("/v1/asked", async |uri: Uri| {
+            let headers = HeaderMap::from_iter([(RETRY_AFTER, 7.into())]);
+            (headers, uri.query().unwrap_or_default().to_owned())
+        })
         .get("/metrics", async || "secret");
     let elsewhere = serve(elsewhere.with_state(Arc::new(())));
     let kim = Browser::of(&[("shop", elsewhere)], "lee").await;
@@ -429,6 +465,9 @@ async fn stu_005_only_the_operations_of_a_service() {
         assert!(!answer.contains("secret"), "{path}: {answer}");
     }
     assert_eq!(of("/api/services/other/v1/executions").await.0, 404);
+    let (_, answer) = of("/api/services/shop/v1/asked?state=held&after=a%26b").await;
+    assert!(answer.ends_with("state=held&after=a%26b"), "{answer}");
+    assert!(answer.contains("retry-after: 7"), "{answer}");
 }
 
 #[tokio::test]
@@ -579,6 +618,13 @@ fn stu_008_what_is_wrong_with_the_file() {
         ),
         (with("/operators/0/password", json!("a secret")), "hash"),
         (with("/operators/0/password", json!(weak)), "hash"),
+        (
+            with(
+                "/operators/0/password",
+                json!("$argon2id$v=19$m=19456,t=2,p=1"),
+            ),
+            "hash",
+        ),
         (
             with("/operators/0/roles", json!({"secret": 1})),
             "invalid type",

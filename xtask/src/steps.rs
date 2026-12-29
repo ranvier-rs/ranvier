@@ -13,6 +13,12 @@ const INSTALL: &str = "ci --ignore-scripts --no-audit --no-fund";
 /// The pages of Studio.
 const STUDIO: &str = "studio/web";
 
+/// The pages of the shop that has everything.
+const SHOP: &str = "examples/reference/web";
+
+/// Something that has not ended after so many seconds never will, and says where it stands.
+const LONGEST: &str = "1500";
+
 /// One thing to run, and its output if it fails.
 struct Step {
     name: String,
@@ -30,7 +36,7 @@ fn step(name: impl Into<String>, run: impl FnOnce() -> Result + Send + 'static) 
 /// has a target directory: other flags would build everything again in a
 /// shared one.
 fn cargo(target: &str, arguments: &str, environment: &[(&str, &str)]) -> Step {
-    let mut command = Command::new("cargo");
+    let mut command = limited("cargo");
     // `cargo xtask` runs under a toolchain already; `+toolchain` has to win.
     command
         .env_remove("RUSTUP_TOOLCHAIN")
@@ -43,7 +49,7 @@ fn cargo(target: &str, arguments: &str, environment: &[(&str, &str)]) -> Step {
 
 /// A call of npm for one of the directories with a `package.json`.
 fn npm(directory: &str, arguments: &str) -> Step {
-    let mut command = Command::new(if cfg!(windows) { "npm.cmd" } else { "npm" });
+    let mut command = limited(if cfg!(windows) { "npm.cmd" } else { "npm" });
     command
         .args(arguments.split_whitespace())
         .current_dir(directory)
@@ -56,6 +62,18 @@ fn npm(directory: &str, arguments: &str) -> Step {
     })
 }
 
+/// This program, which is stopped with everything it has started if it takes too long. Only
+/// where the gate runs is there something that does that.
+fn limited(program: &str) -> Command {
+    if cfg!(target_os = "linux") {
+        let mut command = Command::new("timeout");
+        command.args(["--kill-after=10", LONGEST, program]);
+        command
+    } else {
+        Command::new(program)
+    }
+}
+
 fn capture(mut command: Command) -> Result {
     let output = command
         .output()
@@ -63,8 +81,12 @@ fn capture(mut command: Command) -> Result {
     if output.status.success() {
         return Ok(());
     }
+    let late = match output.status.code() {
+        Some(124 | 137) => format!("\nit was stopped after {LONGEST} seconds"),
+        _ => String::new(),
+    };
     Err(format!(
-        "{}{}",
+        "{}{}{late}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     )
@@ -124,7 +146,11 @@ fn quick() -> Vec<Step> {
             "clippy --locked --workspace --all-targets --all-features -- -D warnings",
             &[],
         ),
-        cargo("gate", "test --locked --workspace --all-features", &[]),
+        cargo(
+            "gate",
+            "test --locked --no-fail-fast --workspace --all-features",
+            &[],
+        ),
     ]
 }
 
@@ -155,6 +181,8 @@ pub(crate) fn gate() -> Result {
             npm("site", INSTALL),
             npm("clients", INSTALL),
             npm(STUDIO, INSTALL),
+            npm(SHOP, INSTALL),
+            // The same one for both.
             npm(STUDIO, "run browser"),
         ],
     ])?;
@@ -177,6 +205,9 @@ pub(crate) fn gate() -> Result {
     // Two people look after two services in a browser.
     latest.push(npm(STUDIO, "run build"));
     latest.push(npm(STUDIO, "test"));
+    // A customer, the warehouse, and operators with Studio and a terminal.
+    latest.push(npm(SHOP, "run build"));
+    latest.push(npm(SHOP, "test"));
     latest.push(step("public API", api::compare));
     latest.push(cargo(
         "gate",
@@ -187,13 +218,15 @@ pub(crate) fn gate() -> Result {
     let oldest = oldest_toolchain()?;
     let mut other = vec![cargo(
         "oldest",
-        &format!("+{oldest} test --locked --workspace --exclude xtask --all-features"),
+        &format!(
+            "+{oldest} test --locked --no-fail-fast --workspace --exclude xtask --all-features"
+        ),
         &[],
     )];
     other.extend(alone()?);
     let database = vec![cargo(
         "database",
-        "test --locked -p ranvier -p ranvier-audit -p example-alert-delivery -p example-once -p example-retention --all-features --lib --bins -- --ignored",
+        "test --locked --no-fail-fast -p ranvier -p ranvier-audit -p example-alert-delivery -p example-once -p example-reference -p example-retention --all-features --lib --bins -- --ignored",
         &[],
     )];
     // It fails if a link leads nowhere.
@@ -246,6 +279,7 @@ pub(crate) fn audit() -> Result {
             npm("site", "audit --audit-level=critical"),
             npm("clients", "audit --audit-level=critical"),
             npm(STUDIO, "audit --audit-level=critical"),
+            npm(SHOP, "audit --audit-level=critical"),
         ],
     ])
 }

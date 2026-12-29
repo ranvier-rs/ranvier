@@ -29,8 +29,8 @@ const LONGEST: Duration = Duration::from_secs(12 * 3600);
 const TOUCH: Duration = Duration::from_secs(60);
 
 /// So long are wrong passwords remembered, and so many can there be from one address, and
-/// for one name from everywhere. The second is large: nobody should be able to keep an
-/// operator out.
+/// for one name from everywhere. The second is large, so that it takes somebody with many
+/// addresses to keep an operator out.
 const REMEMBERED: Duration = Duration::from_secs(10 * 60);
 const FROM_ONE: usize = 10;
 const FOR_ONE: usize = 200;
@@ -58,7 +58,7 @@ pub(crate) struct Login {
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
-enum Tried {
+pub(crate) enum Tried {
     From(IpAddr),
     For(String),
 }
@@ -92,9 +92,8 @@ impl Login {
 
     /// Counts it before it is known whether it is right, so that many at once are not free.
     /// If there were too many, it is how long to wait.
-    fn count(&self, tried: &[Tried; 2]) -> Result<(), Duration> {
+    pub(crate) fn count(&self, now: Instant, tried: &[Tried; 2]) -> Result<(), Duration> {
         let mut all = self.tries.lock().unwrap_or_else(PoisonError::into_inner);
-        let now = Instant::now();
         all.retain(|_, times| {
             times.retain(|time| now - *time < REMEMBERED);
             !times.is_empty()
@@ -156,7 +155,7 @@ pub(crate) fn hash(password: &str) -> Result<String, String> {
 }
 
 /// One household or office has all addresses of an IPv6 network.
-fn network(ip: IpAddr) -> IpAddr {
+pub(crate) fn network(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {
         IpAddr::V6(ip) => IpAddr::V6((ip.to_bits() >> 64 << 64).into()),
         ip => ip,
@@ -257,7 +256,7 @@ pub(crate) async fn log_in(
     }
     let login = &studio.login;
     let tried = [Tried::From(network(ip)), Tried::For(name.clone())];
-    if let Err(wait) = login.count(&tried) {
+    if let Err(wait) = login.count(Instant::now(), &tried) {
         tracing::warn!(%ip, "too many wrong passwords");
         return Err(Later(wait).into());
     }

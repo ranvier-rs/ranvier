@@ -1,7 +1,8 @@
 //! Writes down who wanted to change something, before it is done.
 
 use crate::Inspector;
-use crate::asking::Sees;
+use crate::asking::{Sees, known};
+use crate::seen::Became;
 use bytes::Bytes;
 use percent_encoding::percent_decode_str;
 use ranvier::{Caller, Store};
@@ -30,6 +31,8 @@ pub struct Asked {
     pub what: String,
     /// What it is about, such as `executions/refund-1`, `schedules/nightly` or `store`.
     pub target: String,
+    /// The tenant of that execution, or of whoever asks. Nothing if it is about none.
+    pub tenant: Option<String>,
     /// Why, in their words.
     pub reason: Option<String>,
     /// The revision, the mode, and the action without its value: that may be anything of the
@@ -38,6 +41,8 @@ pub struct Asked {
     /// The status of the answer. Nothing before it is done. If there is no second one, nobody
     /// knows whether it was: the journal does.
     pub status: Option<u16>,
+    /// Whether nothing has happened yet, because another person has to approve it.
+    pub is_proposed: bool,
 }
 
 /// Which entries somebody looks for. All that is said has to be true of them.
@@ -98,6 +103,8 @@ pub struct Written {
 pub struct Proof {
     /// How many entries were looked at and are as they were.
     pub entries: i64,
+    /// Up to this seal the entries are in files, and were not looked at.
+    pub archived_to: Option<i64>,
     /// How many are not sealed yet.
     pub open: i64,
     /// When the oldest of those was written, in microseconds since 1970.
@@ -165,23 +172,35 @@ impl<S: Store> Policy<Inspector<S>> for Audited {
             return next.run(request).await;
         }
         let asks: Result<Sees<S>, _> = Sees::take(&mut request, inspector).await;
-        let body = Bytes::take(&mut request, inspector).await;
-        let (by, body) = match (asks, body) {
-            (Ok(asks), Ok(body)) => (asks.caller, body),
-            (Err(answer), _) | (_, Err(answer)) => return answer,
+        // Nobody is named who has not come with a credential. One that says that it acts for
+        // somebody and may not is named itself.
+        let (by, sees) = match &asks {
+            Ok(asks) => (asks.caller.clone(), Some(&asks.client)),
+            Err(_) => match known(request.headers(), inspector) {
+                Ok(credential) => (credential.caller.clone(), None),
+                Err(answer) => return answer,
+            },
         };
+        let body = Bytes::take(&mut request, inspector).await;
+        let said = body.as_deref().unwrap_or_default();
+        let said: Value = serde_json::from_slice(said).unwrap_or_default();
         let template = next.contract().map_or("", |route| &route.path);
-        let said: Value = serde_json::from_slice(&body).unwrap_or_default();
+        let target = target(template, request.uri().path());
+        let mut tenant = by.tenant.clone();
+        if let (None, Some(sees), Some(id)) = (&tenant, sees, target.strip_prefix("executions/")) {
+            tenant = sees.explain(id).await.ok().and_then(|it| it.summary.tenant);
+        }
         let mut asked = Asked {
             request: Uuid::new_v4().simple().to_string(),
             by,
             what,
-            target: target(template, request.uri().path()),
+            target,
+            tenant,
             reason: said["reason"].as_str().map(ToOwned::to_owned),
             detail: detail(&said),
             status: None,
+            is_proposed: false,
         };
-        *request.body_mut() = body.into();
         if let Err(error) = auditor.record(&asked).await {
             tracing::error!(
                 error,
@@ -190,8 +209,15 @@ impl<S: Store> Policy<Inspector<S>> for Audited {
             let why = "nothing is changed, because it cannot be written down who asked for it";
             return Problem::new(503, why).into_response();
         }
-        let answer = next.run(request).await;
+        let answer = match (asks, body) {
+            (Ok(_), Ok(body)) => {
+                *request.body_mut() = body.into();
+                next.run(request).await
+            }
+            (Err(answer), _) | (_, Err(answer)) => answer,
+        };
         asked.status = Some(answer.status().as_u16());
+        asked.is_proposed = answer.extensions().get() == Some(&Became::Proposed);
         if let Err(error) = auditor.record(&asked).await {
             let (request, status) = (&asked.request, asked.status);
             tracing::error!(

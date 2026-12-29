@@ -98,7 +98,7 @@ pub fn ranvier::testing::Crashes::next(&mut self) -> core::option::Option<ranvie
 pub struct ranvier::testing::Crashing<S>
 pub async fn ranvier::testing::to_the_end<S: ranvier::Store, A, I: ranvier::Data, O: ranvier::Data>(&ranvier::Client<S>, &ranvier::Workflow<A, I, O>, &str, impl core::ops::function::FnMut(&ranvier::Offer) -> ranvier::Decision) -> core::result::Result<ranvier::End<O>, ranvier::ActError>
 pub mod ranvier::tooling
-pub async fn ranvier::tooling::run<S: ranvier::Store, A, E: core::error::Error>(impl core::iter::traits::collect::IntoIterator<Item = alloc::string::String>, &ranvier::Flows<A>, impl core::ops::async_function::AsyncFnOnce() -> core::result::Result<S, E>) -> core::option::Option<std::process::ExitCode>
+pub async fn ranvier::tooling::run<S: ranvier::Store, A, E: core::fmt::Display>(impl core::iter::traits::collect::IntoIterator<Item = alloc::string::String>, &ranvier::Flows<A>, impl core::ops::async_function::AsyncFnOnce() -> core::result::Result<S, E>) -> core::option::Option<std::process::ExitCode>
 #[non_exhaustive] pub enum ranvier::ActError
 pub ranvier::ActError::Busy
 pub ranvier::ActError::Forbidden
@@ -581,7 +581,7 @@ pub fn ranvier::Runner<S, A>::grace(self, core::time::Duration) -> Self
 pub fn ranvier::Runner<S, A>::handle(&self) -> ranvier::Handle<S, A>
 pub fn ranvier::Runner<S, A>::local(&self) -> ranvier::Local<S, A>
 pub fn ranvier::Runner<S, A>::longest_stop(&self) -> core::time::Duration
-pub fn ranvier::Runner<S, A>::new(&ranvier::Client<S>, A, ranvier::Flows<A>) -> Self
+pub fn ranvier::Runner<S, A>::new(&ranvier::Client<S>, impl core::convert::Into<alloc::rcs::arc::Arc<A>>, ranvier::Flows<A>) -> Self
 pub async fn ranvier::Runner<S, A>::run(self, impl core::future::future::Future<Output = ()> + core::marker::Send) -> core::result::Result<(), ranvier::StoreError>
 impl<S: ranvier::Store, A: core::marker::Send + core::marker::Sync + 'static> ranvier::startup::Reviewed for ranvier::Runner<S, A>
 pub fn ranvier::Runner<S, A>::review(&self) -> alloc::vec::Vec<ranvier::startup::Finding>

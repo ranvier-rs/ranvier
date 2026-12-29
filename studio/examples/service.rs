@@ -94,7 +94,7 @@ impl Auditor for Entries {
         entry.target = Some(asked.target.clone());
         entry.subject.clone_from(&asked.by.subject);
         entry.via = asked.by.via().map(ToOwned::to_owned);
-        entry.tenant.clone_from(&asked.by.tenant);
+        entry.tenant.clone_from(&asked.tenant);
         entry.request = Some(asked.request.clone());
         entry.outcome = asked.status.map(|status| status.to_string());
         entry.reason.clone_from(&asked.reason);

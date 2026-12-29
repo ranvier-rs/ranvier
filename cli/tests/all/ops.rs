@@ -143,6 +143,16 @@ fn cli_002_a_server_it_does_not_know() {
         );
     }
 
+    // All that is wrong, and where.
+    let wrong =
+        r#"{"title": "wrong", "errors": [{"pointer": "/a", "detail": "one"}, {"detail": "two"}]}"#;
+    let (url, _) = other(&[&answer("200 OK", HELLO), &answer("422 No", wrong)]);
+    let ran = at(&url, "list");
+    assert_eq!(
+        (ran.code, ran.err.as_str()),
+        (1, "wrong\n  /a: one\n  two\n")
+    );
+
     // More than one, and more than this program knows.
     let both = HELLO.replace(r#"["v1"]"#, r#"["v1", "v2"], "mood": "good""#);
     let list = r#"{"items": [], "next": null, "total": 0}"#;
@@ -198,6 +208,14 @@ async fn cli_003_two_people_decide() {
     let paid = service.ops(KIM, &paid);
     assert_eq!(paid.code, 0, "{paid:?}");
     assert!(paid.out.starts_with("Nothing has happened yet"), "{paid:?}");
+    // One that may not decide is not told what it is.
+    let seen = service.ops(LEE, "show r-1").out;
+    let value = "kim has proposed: happened pay, with the value \"p-7\"\n  seen\n";
+    assert!(seen.contains(value), "{seen}");
+    let seen = service.ops(EYE, "show r-1").out;
+    let value = "kim has proposed: happened pay, with a value that only an operator sees\n";
+    assert!(seen.contains(value) && !seen.contains("p-7"), "{seen}");
+
     let approve = paid.out.lines().last().unwrap().trim();
     let approve = approve.strip_prefix("ranvier ops ").unwrap();
     assert_eq!(service.ops(KIM, approve).code, 1, "not oneself");
@@ -380,6 +398,8 @@ async fn cli_006_what_can_be_done_can_be_pasted() {
     ] {
         assert!(shown.contains(part), "{part}\n\n{shown}");
     }
+    // At the top and at the step, and not once more for everything that can be done.
+    assert_eq!(shown.matches("no answer").count(), 2, "{shown}");
 
     let mut command = service.program(KIM);
     let quoted = run({
@@ -443,6 +463,7 @@ async fn cli_007_lists() {
         "--unchanged-for 2w",
         "--unchanged-for h",
         "--unchanged-for 99999999999999999999d",
+        "--unchanged-for 9999999999999999999d",
     ] {
         assert_eq!(
             service.ops(KIM, &format!("list {wrong}")).code,

@@ -2,9 +2,9 @@
 //! types can say about the executions that are there.
 //!
 //! ```no_run
-//! # use ranvier::{Flows, MemoryStore, StoreError};
+//! # use ranvier::{Flows, MemoryStore};
 //! # fn flows() -> Flows<()> { Flows::new() }
-//! # async fn open_store() -> Result<MemoryStore, StoreError> { Ok(MemoryStore::new()) }
+//! # async fn open_store() -> Result<MemoryStore, Box<dyn std::error::Error>> { Ok(MemoryStore::new()) }
 //! # async fn serve() -> std::process::ExitCode { std::process::ExitCode::SUCCESS }
 //! # async fn application() -> std::process::ExitCode {
 //! let args = std::env::args().skip(1);
@@ -28,14 +28,14 @@ use crate::alive::Definition;
 use crate::client::Client;
 use crate::runner::Flows;
 use crate::store::Store;
-use std::error::Error;
+use std::fmt::Display;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
 /// Does what the first argument says, or gives nothing if it is no command of
 /// this module. `args` are those after the name of the program. `open` is
 /// called only by a command that needs the store.
-pub async fn run<S: Store, A, E: Error>(
+pub async fn run<S: Store, A, E: Display>(
     args: impl IntoIterator<Item = String>,
     flows: &Flows<A>,
     open: impl AsyncFnOnce() -> Result<S, E>,
@@ -55,7 +55,7 @@ pub async fn run<S: Store, A, E: Error>(
 }
 
 /// Whether everything is well, or why nobody can say.
-async fn answer<S: Store, A, E: Error>(
+async fn answer<S: Store, A, E: Display>(
     args: &[String],
     flows: &Flows<A>,
     open: impl AsyncFnOnce() -> Result<S, E>,
@@ -71,7 +71,7 @@ async fn answer<S: Store, A, E: Error>(
     })
 }
 
-fn text(error: impl std::fmt::Display) -> String {
+fn text(error: impl Display) -> String {
     error.to_string()
 }
 
@@ -86,7 +86,7 @@ fn plans<A>(args: &[&str], flows: &Flows<A>, out: &mut Vec<u8>) -> Result<bool, 
     Ok(true)
 }
 
-async fn check<S: Store, A, E: Error>(
+async fn check<S: Store, A, E: Display>(
     args: &[&str],
     flows: &Flows<A>,
     open: impl AsyncFnOnce() -> Result<S, E>,
@@ -112,7 +112,7 @@ async fn check<S: Store, A, E: Error>(
     Ok(unfit == 0)
 }
 
-async fn prefer<S: Store, A, E: Error>(
+async fn prefer<S: Store, A, E: Display>(
     args: &[&str],
     flows: &Flows<A>,
     open: impl AsyncFnOnce() -> Result<S, E>,

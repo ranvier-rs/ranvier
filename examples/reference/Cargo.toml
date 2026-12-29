@@ -1,0 +1,30 @@
+[package]
+name = "example-reference"
+description = "A small shop with everything that a service needs around its workflows"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ranvier = { workspace = true, features = ["encrypt", "http", "postgres", "schedule"] }
+ranvier-audit = { workspace = true, features = ["inspector"] }
+ranvier-http = { workspace = true }
+ranvier-inspector = { workspace = true }
+ranvier-observe = { workspace = true, features = ["http"] }
+ranvier-openapi = { workspace = true }
+reqwest = { workspace = true, features = ["json", "rustls"] }
+schemars = { workspace = true, features = ["uuid1"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+tower-http = { workspace = true, features = ["fs"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["fmt"] }
+uuid = { workspace = true, features = ["serde"] }
+
+[lints]
+workspace = true

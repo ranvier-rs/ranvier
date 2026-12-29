@@ -4,6 +4,7 @@
 use crate::audit::{Proof, Written};
 use jiff::Timestamp;
 use ranvier::{Action, Decision};
+use ranvier_http::{Contract, Json, Reply, Response};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -449,7 +450,21 @@ pub(crate) struct Acted {
     pub(crate) revision: u64,
 }
 
-#[derive(Serialize, JsonSchema)]
+/// For the audit log it is said again beside the body.
+impl Reply for Acted {
+    fn describe(contract: &mut Contract) {
+        Json::<Self>::describe(contract);
+    }
+
+    fn into_response(self) -> Response {
+        let outcome = self.outcome;
+        let mut response = Json(self).into_response();
+        response.extensions_mut().insert(outcome);
+        response
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "Outcome")]
 pub(crate) enum Became {
@@ -718,6 +733,8 @@ impl From<Written> for AuditEntry {
 pub(crate) struct AuditCheck {
     /// How many entries were looked at and are as they were.
     entries: i64,
+    /// Up to this seal the entries are in files, and were not looked at.
+    archived_to: Option<i64>,
     /// How many are not sealed yet.
     open: i64,
     /// When the oldest of those was written. If that is long ago, nothing seals.
@@ -730,6 +747,7 @@ impl From<Proof> for AuditCheck {
     fn from(it: Proof) -> Self {
         Self {
             entries: it.entries,
+            archived_to: it.archived_to,
             open: it.open,
             open_since: it.open_since.map(|since| Time::from(since / 1000)),
             broken: it.broken,

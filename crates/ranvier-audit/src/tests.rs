@@ -220,15 +220,6 @@ async fn aud_003_whatever_is_changed_is_found() {
             "DELETE FROM {t}_seal WHERE number = 2",
             one("3 entries are under a seal that is not there"),
         ),
-        // As if they were in a file, which only the first ones can be.
-        (
-            "DELETE FROM {t} WHERE seal = 2; UPDATE {t}_seal SET archived_at = now() WHERE number = 2",
-            one("seal 2: its entries are gone, and those before are not in files"),
-        ),
-        (
-            "DELETE FROM {t} WHERE id = 1; UPDATE {t}_seal SET archived_at = now() WHERE number = 1",
-            one("seal 1: its entries are said to be in a file, and some are here"),
-        ),
     ] {
         let place = Place::full().await;
         assert_eq!(place.broken().await, [""; 0]);
@@ -375,23 +366,61 @@ async fn keep_none(_: File) -> Result<(), BoxError> {
     panic!("it is not given away");
 }
 
+/// Whoever may change the tables does not have the key.
+#[tokio::test]
+#[ignore = "needs a database"]
+async fn aud_003_entries_that_are_only_said_to_be_in_a_file() {
+    let place = Place::full().await;
+    place
+        .log
+        .archive(Duration::ZERO, async |_| Ok(()))
+        .await
+        .unwrap();
+    let code = "SELECT archived_mac FROM {t}_seal WHERE number = 1";
+    let code = code.replace("{t}", &format!("{}_audit", place.prefix));
+    let code: String = sqlx::query_scalar(AssertSqlSafe(code))
+        .fetch_one(&place.pool)
+        .await
+        .unwrap();
+    let back =
+        "INSERT INTO {t} (what, subject, agent, seal, place) VALUES ('a', 'kim', false, 1, 1)";
+    place.sql(back).await;
+    let why = "seal 1: its entries are said to be in a file, and some are here";
+    assert_eq!(place.broken().await, [why]);
+    place.done().await;
+
+    let place = Place::full().await;
+    for said in ["", "00", &code] {
+        let sql = format!(
+            "UPDATE {{t}}_seal SET archived_at = now(), archived_mac = '{said}' WHERE number = 1;
+             DELETE FROM {{t}} WHERE seal = 1"
+        );
+        place.sql(&sql).await;
+        let why = "seal 1: somebody without the key says that its entries are in a file";
+        assert_eq!(place.broken().await, [why]);
+        let error = place.log.archive(Duration::ZERO, async |_| Ok(())).await;
+        assert!(matches!(error, Err(AuditError::Broken(_))), "{error:?}");
+    }
+    place.done().await;
+}
+
 #[tokio::test]
 #[ignore = "needs a database"]
 async fn aud_006_several_processes_seal_and_the_end_seals_what_is_left() {
     let place = Place::new().await;
-    let ends = Arc::new(tokio::sync::Notify::new());
+    let (ends, is_over) = tokio::sync::watch::channel(false);
     let sealers: Vec<_> = (0..3)
         .map(|_| {
-            let (log, ends) = (place.log.clone(), ends.clone());
+            let (log, mut is_over) = (place.log.clone(), is_over.clone());
             let log = log.every(Duration::from_millis(1));
-            tokio::spawn(log.run(async move { ends.notified().await }))
+            tokio::spawn(log.run(async move { _ = is_over.wait_for(|it| *it).await }))
         })
         .collect();
     for number in 0..60 {
         place.log.write(entry(&number.to_string())).await.unwrap();
     }
     place.log.write(entry("last")).await.unwrap();
-    ends.notify_waiters();
+    ends.send(true).unwrap();
     for sealer in sealers {
         sealer.await.unwrap();
     }

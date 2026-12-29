@@ -928,6 +928,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-reference"
+version = "0.0.0"
+dependencies = [
+ "ranvier",
+ "ranvier-audit",
+ "ranvier-http",
+ "ranvier-inspector",
+ "ranvier-observe",
+ "ranvier-openapi",
+ "reqwest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "tokio",
+ "tower-http 0.7.1",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
 name = "example-retention"
 version = "0.0.0"
 dependencies = [
@@ -2788,6 +2811,7 @@ dependencies = [
  "schemars_derive",
  "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -3776,6 +3800,7 @@ checksum = "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
+ "serde_core",
  "wasm-bindgen",
 ]
 

@@ -13,4 +13,4 @@
 | STU-007 | A request that changes something and comes from the page of another site is a 403. The browser is told to take scripts, styles and everything else from this host only, without exception. |
 | STU-008 | What is wrong with the file, or with a token, is found before Studio starts, and is said without the token, the hash or the address. A token goes over `http://` to another computer only if the file says that this is meant. |
 | STU-009 | The OpenAPI document of what Studio itself answers is a file, and the types of the pages are made of it and of that of the operations API. |
-| STU-010 | A decision is about the revision that was on the page when the question was opened, whatever has come since. Whoever cannot approve through Studio sees the command to approve with instead, and whoever only looks has nothing to click on. |
+| STU-010 | A decision is about the revision that was on the page when the question was opened, whatever has come since. Where nobody can approve through Studio, operators see the command to approve with instead, also whoever has proposed it, and whoever only looks has nothing to click on. |

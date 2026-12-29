@@ -318,7 +318,12 @@ pub(crate) fn is_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 255
         && !id.starts_with('~')
-        && !id.contains(|c: char| c == '/' || c.is_whitespace() || c.is_control())
+        && !id.contains(|c: char| c == '/' || c.is_whitespace() || c.is_control() || is_unseen(c))
+}
+
+/// Nobody sees these: two ids would look the same, or like others.
+fn is_unseen(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
 }
 
 #[cfg(test)]
@@ -380,6 +385,8 @@ mod tests {
             "a b",
             "a\u{3000}b",
             "a\t",
+            "a\u{202e}b",
+            "a\u{200b}",
             &"x".repeat(256),
         ] {
             assert!(!is_id(bad), "{bad:?}");

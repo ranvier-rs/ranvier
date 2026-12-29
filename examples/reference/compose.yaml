@@ -1,0 +1,60 @@
+# The shop, its bank, its database and Studio, to try them out on this computer. From the root
+# of the repository: docker compose -f examples/reference/compose.yaml up --build
+name: ranvier-reference
+
+services:
+  database:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: only-for-trying-it-out
+    volumes: ["database:/var/lib/postgresql"]
+    healthcheck:
+      # Over the network: while it is set up it answers on the socket already.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shop"]
+      interval: 1s
+      retries: 60
+
+  # Makes them the first time.
+  secrets: &shop
+    build: { context: ../.., dockerfile: examples/reference/Dockerfile }
+    image: ranvier-reference
+    command: ["secrets"]
+    volumes: ["secrets:/secrets"]
+
+  bank:
+    <<: *shop
+    command: ["test-bank"]
+    ports: ["127.0.0.1:3001:3000"]
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+
+  shop:
+    <<: *shop
+    command: []
+    environment:
+      DATABASE_URL: postgres://shop:only-for-trying-it-out@database/shop
+      BANK_URL: http://bank:3000
+      # Nobody waits for two minutes to try out what happens then.
+      BANK_ATTEMPTS: 4
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:9090:9090"]
+    # `longest_stop()` is in the log when it starts. This has to be more.
+    stop_grace_period: 90s
+    restart: unless-stopped
+    depends_on:
+      database: { condition: service_healthy }
+      secrets: { condition: service_completed_successfully }
+
+  studio:
+    build: { context: ../.., dockerfile: studio/Dockerfile }
+    image: ranvier-studio
+    volumes:
+      - "secrets:/secrets:ro"
+      - "./studio.json:/etc/ranvier-studio/studio.json:ro"
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+
+volumes:
+  database:
+  secrets:

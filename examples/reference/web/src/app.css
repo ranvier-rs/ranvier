@@ -1,0 +1,74 @@
+:root {
+  color-scheme: light dark;
+  --quiet: light-dark(#5a6470, #9aa5b5);
+  --line: light-dark(#d5dae1, #353c47);
+  --accent: light-dark(#23633d, #7fd1a0);
+  --bad: light-dark(#b3261e, #ff9a92);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-width: 40rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+form,
+fieldset {
+  display: grid;
+  gap: 0.75rem;
+}
+
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.item {
+  grid-template-columns: auto 1fr auto 6rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+input,
+button {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+}
+
+button {
+  justify-self: start;
+  cursor: pointer;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+li {
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0;
+}
+
+li small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: var(--accent);
+}
+
+.quiet {
+  color: var(--quiet);
+}
+
+[role="alert"] {
+  color: var(--bad);
+}

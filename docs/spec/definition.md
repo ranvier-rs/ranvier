@@ -3,7 +3,7 @@
 | Rule | |
 |---|---|
 | DEF-001 | The name of a workflow, step, lane, signal or schedule has 1 to 100 bytes, no `/`, `*`, `~`, `@`, space or control character, and is not a number. |
-| DEF-002 | The id an application gives an execution has 1 to 255 bytes, no `/`, space or control character, and does not start with `~`. |
+| DEF-002 | The id an application gives an execution has 1 to 255 bytes, no `/`, space, control character or character that nobody sees (such as one that turns the direction of the line around), and does not start with `~`. |
 | DEF-003 | The fingerprint of a definition does not contain what has its default value, nor retries, time limits, and how many lanes go on at once. The fingerprint of a given definition never changes. |
 | DEF-004 | A different name, kind, undo, step that is done instead, lane, choice, workflow of a child, `hold_on_refusal`, `optional` or version, or that a signal is not for everybody, gives a different fingerprint. |
 | DEF-005 | A definition is stored as JSON in the order it was written, with what is not the default. |

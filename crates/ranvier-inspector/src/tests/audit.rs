@@ -80,6 +80,9 @@ async fn ins_017_who_wanted_what_and_what_came_of_it() {
     };
     assert_eq!(before.request, after.request);
     assert_eq!((before.status, after.status), (None, Some(200)));
+    // Another person has to approve it, and the entry is about something of `red`.
+    assert_eq!((before.is_proposed, after.is_proposed), (false, true));
+    assert_eq!(before.tenant.as_deref(), Some("red"));
     assert_eq!(before.by.subject, "kim");
     assert_eq!((&*before.what, &*before.target), ("act", "executions/r-1"));
     let action = json!({"kind": "happened", "step": "pay"});
@@ -128,6 +131,31 @@ async fn ins_017_who_wanted_what_and_what_came_of_it() {
         401
     );
     assert!(book.taken().is_empty());
+}
+
+/// What a credential may not do for others is worth to be known.
+#[tokio::test(start_paused = true)]
+async fn ins_017_who_may_not_act_for_somebody_is_named() {
+    let (desk, book) = desk(100).await;
+    let cancel = async |token: &str, tenant: &str| {
+        let headers = [
+            ("authorization", format!("Bearer {token}")),
+            ("ranvier-for", "pat".to_owned()),
+            ("ranvier-for-tenant", tenant.to_owned()),
+            ("ranvier-for-roles", "operator".to_owned()),
+        ];
+        let path = "/v1/executions/r-2/cancel";
+        let answer = ask(&desk.endpoint, Method::POST, path, &headers, Value::Null).await;
+        let taken = book.taken();
+        let said = taken.iter().map(|it| (it.by.subject.clone(), it.status));
+        (answer.status().as_u16(), said.collect::<Vec<_>>())
+    };
+    let twice = |who: &str, status| vec![(who.to_owned(), None), (who.to_owned(), Some(status))];
+    assert_eq!(cancel(WEB, "blue").await, (403, twice("web", 403)));
+    assert_eq!(cancel(KIM, "blue").await, (403, twice("kim", 403)));
+    assert_eq!(cancel(WEB, "%FF").await, (400, twice("web", 400)));
+    // One of `red` finds nothing of `blue`.
+    assert_eq!(cancel(WEB, "red").await, (404, twice("pat", 404)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -200,7 +228,7 @@ async fn ins_019_operators_look_at_the_log() {
     assert_eq!(blue["items"][0]["tenant"], "blue");
 
     let proof = desk.get(KIM, "/v1/audit/check").await;
-    let expected = json!({"entries": 3, "open": 0, "open_since": "1970-01-01T00:00:01Z",
+    let expected = json!({"entries": 3, "archived_to": null, "open": 0, "open_since": "1970-01-01T00:00:01Z",
         "broken": ["seal 1"]});
     assert_eq!(proof, expected);
     let status = async |token: &str, path: &str| {

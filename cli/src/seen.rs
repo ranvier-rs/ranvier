@@ -19,7 +19,7 @@ impl From<String> for Text {
     fn from(text: String) -> Self {
         let deceives = |c: char| {
             c.is_control()
-                || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+                || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
         };
         if !text.contains(deceives) {
             return Self(text);
@@ -242,6 +242,8 @@ pub(crate) struct AuditEntry {
 #[derive(Deserialize)]
 pub(crate) struct AuditCheck {
     pub(crate) entries: i64,
+    #[serde(default)]
+    pub(crate) archived_to: Option<i64>,
     pub(crate) open: i64,
     pub(crate) open_since: Option<Text>,
     pub(crate) broken: Vec<Text>,

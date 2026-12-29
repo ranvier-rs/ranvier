@@ -31,5 +31,6 @@ CREATE TABLE IF NOT EXISTS {seal} (
   key text NOT NULL,
   mac text NOT NULL,
   anchored_at timestamptz,
-  archived_at timestamptz
+  archived_at timestamptz,
+  archived_mac text
 );

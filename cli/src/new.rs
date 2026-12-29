@@ -1,7 +1,7 @@
 //! A new project, from an example of this version.
 
 use crate::inspector::Trouble;
-use crate::{Answer, Said};
+use crate::{Answer, Said, tell};
 use clap::Args;
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -80,7 +80,7 @@ impl New {
         })?;
         Ok(Said::yes(format!(
             "{name} is there. This runs it, and `src/main.rs` says what to try:\n\n  cd {}\n  cargo run\n",
-            self.path.display()
+            tell::quote(&self.path.display().to_string())
         )))
     }
 }

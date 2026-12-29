@@ -132,9 +132,10 @@ pub(crate) fn routes<S: Store>() -> Routes<Inspector<S>> {
         .get(about, tell_about)
         .get(Route::new("/metrics").internal(), metrics)
         .nest("/v1", version_1)
-        .require::<Sees<S>>()
         .policy(TimeLimit(Duration::from_secs(30)))
-        .policy(Audited);
+        // Around who may ask, because who may not is written down as well.
+        .policy(Audited)
+        .require::<Sees<S>>();
     let check_log = one(
         "checkAudit",
         "/audit/check",
@@ -272,14 +273,14 @@ async fn act<S: Store>(
     Proposes(client): Proposes<S>,
     Path(id): Path<String>,
     Json(decided): Json<Decided>,
-) -> Answer<Json<Acted>> {
+) -> Answer<Acted> {
     let Decided {
         revision,
         action,
         reason,
     } = decided;
     let acted = client.act(&id, revision, action.into(), &reason).await;
-    Ok(Json(match acted.map_err(refused)? {
+    Ok(match acted.map_err(refused)? {
         ranvier::Acted::Applied { revision, .. } => Acted {
             outcome: Became::Applied,
             revision,
@@ -289,7 +290,7 @@ async fn act<S: Store>(
             revision,
         },
         _ => return Err(Problem::new(500, "something else came of it")),
-    }))
+    })
 }
 
 async fn cancel<S: Store>(

@@ -1,0 +1,25 @@
+{
+  "name": "example-reference",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "openapi-typescript ../openapi.json --default-non-nullable=false -o src/made/api.ts",
+    "dev": "npm run types && vite",
+    "build": "npm run types && svelte-check --fail-on-warnings && vite build",
+    "browser": "playwright install chromium-headless-shell",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@types/node": "24.13.6",
+    "openapi-typescript": "7.13.0",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "listen": "0.0.0.0:8080",
+  "without_https": true,
+  "services": [
+    { "name": "shop", "url": "http://shop:9090", "token_file": "/secrets/studio.token", "unencrypted": true }
+  ],
+  "operators": [
+    {
+      "name": "kim",
+      "password": "$argon2id$v=19$m=19456,t=2,p=1$kx7c5yPUaCpdZah+6V1BtQ$N4Qd9CWvmJDRbOH0KuU3Spw4GuToW2KQ2efx3RhbO3I",
+      "roles": ["operator"],
+      "all_tenants": true
+    },
+    {
+      "name": "lee",
+      "password": "$argon2id$v=19$m=19456,t=2,p=1$kx7c5yPUaCpdZah+6V1BtQ$N4Qd9CWvmJDRbOH0KuU3Spw4GuToW2KQ2efx3RhbO3I",
+      "roles": ["operator"],
+      "all_tenants": true
+    }
+  ]
+}

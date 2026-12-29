@@ -218,14 +218,15 @@ The journal of a restored database ends with the backup. What happened later is 
 again at once: charge a card twice, for example. So before you start any process, stop the store:
 
 ```sql
-UPDATE app_format SET mode = 'stopped', mode_reason = 'restored', mode_at = now();
+UPDATE app_format
+SET mode = 'stopped', mode_reason = 'restored', mode_at = now(), mode_by = NULL;
 ```
 
 The [schedules](/guides/schedules/) went back as well. Whatever should have come since the backup would start as soon
 as the store is open, also if it was done already. Hold them all:
 
 ```sql
-UPDATE app_schedule SET held = true, held_reason = 'restored';
+UPDATE app_schedule SET held = true, held_reason = 'restored', held_by = NULL;
 ```
 
 Then start your program. It runs nothing. These are the executions that may have gone on after the backup:
@@ -237,6 +238,12 @@ WHERE ended_at IS NULL ORDER BY updated_at DESC;
 
 Compare them with what the other systems say: the payment provider, the carrier. The idempotency keys are the same as
 before, so a system that takes them does nothing twice. These executions can go on.
+
+What was started after the backup is not there at all. Nobody goes on with it, and nobody undoes it: look for payments that
+belong to no execution, and pay them back by hand. This is easy if your steps tell the other system the id of the
+execution. If somebody asks for the same once more, it begins anew, with other keys.
+
+Signals that came after the backup are gone as well. While the store is stopped you can give them once more.
 
 If a step has happened that the journal does not know, and to do it again would be wrong, cancel the execution with
 `client.cancel(id)`. It undoes what is in the journal; undo that one step by hand.

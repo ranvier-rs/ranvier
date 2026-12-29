@@ -108,6 +108,8 @@ cargo run -p example-operate -- audit
 Operators can ask for the same at `/v1/audit/check`, and find entries at `/v1/audit`, by `target`, `subject`, `tenant`,
 `what` and `request`.
 
+The entries up to the seal `archived_to` are in [files](#keeping-it): check those with `Keys::check_file`.
+
 Do this regularly, and tell somebody if `broken` is not empty or `open_since` is long ago.
 
 | Somebody | Is it found? |

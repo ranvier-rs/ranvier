@@ -2,10 +2,12 @@ pub mod ranvier_inspector
 #[non_exhaustive] pub struct ranvier_inspector::Asked
 pub ranvier_inspector::Asked::by: ranvier::caller::Caller
 pub ranvier_inspector::Asked::detail: serde_json::value::Value
+pub ranvier_inspector::Asked::is_proposed: bool
 pub ranvier_inspector::Asked::reason: core::option::Option<alloc::string::String>
 pub ranvier_inspector::Asked::request: alloc::string::String
 pub ranvier_inspector::Asked::status: core::option::Option<u16>
 pub ranvier_inspector::Asked::target: alloc::string::String
+pub ranvier_inspector::Asked::tenant: core::option::Option<alloc::string::String>
 pub ranvier_inspector::Asked::what: alloc::string::String
 pub struct ranvier_inspector::Credential
 impl ranvier_inspector::Credential
@@ -43,6 +45,7 @@ pub ranvier_inspector::Look::target: core::option::Option<alloc::string::String>
 pub ranvier_inspector::Look::tenant: core::option::Option<alloc::string::String>
 pub ranvier_inspector::Look::what: core::option::Option<alloc::string::String>
 #[non_exhaustive] pub struct ranvier_inspector::Proof
+pub ranvier_inspector::Proof::archived_to: core::option::Option<i64>
 pub ranvier_inspector::Proof::broken: alloc::vec::Vec<alloc::string::String>
 pub ranvier_inspector::Proof::entries: i64
 pub ranvier_inspector::Proof::open: i64

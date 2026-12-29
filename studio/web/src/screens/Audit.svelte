@@ -65,6 +65,12 @@
           {checked.entries} entries are as they were written, {checked.open} are not sealed yet{#if checked.open_since},
             the oldest of <Time at={checked.open_since} />{/if}.
         </p>
+        {#if checked.archived_to != null}
+          <p>
+            Those up to the seal {checked.archived_to} are in files, which have to be checked where they
+            are.
+          </p>
+        {/if}
         {#each checked.broken as broken, at (at)}
           <p class="problem" role="alert">Not as it was: {shown(broken, true)}</p>
         {/each}

@@ -256,8 +256,8 @@ impl What {
         let request = |id: String, what: &str| {
             let ask = Ask::new(Method::POST, &["executions", &id, what]);
             let told = format!(
-                "It is written down. `ranvier ops show {}` says what comes of it\n",
-                tell::quote(&id)
+                "It is written down. This says what comes of it:\n  {}\n",
+                tell::command("show", &[&id], "")
             );
             (ask, done(told))
         };

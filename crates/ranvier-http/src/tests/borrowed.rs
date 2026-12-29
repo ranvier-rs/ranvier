@@ -168,6 +168,32 @@ async fn htt_013_a_service_of_somebody_else() {
     assert!(why.contains("cannot be used"), "{why}");
 }
 
+/// The clients of an application may know another form of errors. A layer writes all of them in
+/// it, also those of the library.
+#[tokio::test]
+async fn htt_005_errors_in_the_form_of_the_application() {
+    use tower::util::MapResponseLayer;
+
+    let own = |mut response: Response| {
+        if let Some(problem) = response.extensions_mut().remove::<Problem>() {
+            *response.body_mut() = Body::from(format!("({})", problem.detail()));
+        }
+        response
+    };
+    let routes = Routes::new().post("/count", count).get("/a", hello);
+    let endpoint = Endpoint::from(routes.layer(MapResponseLayer::new(own)));
+    for (method, path, status, expected) in [
+        ("GET", "/a", 200, "\"hello\""),
+        ("GET", "/b", 404, "(there is nothing here)"),
+        ("DELETE", "/a", 405, "(this cannot be done here)"),
+    ] {
+        let mut answer = answer(&endpoint, method, path).await;
+        assert_eq!(answer.status(), status);
+        let body = answer.body_mut().read(1000).await.unwrap();
+        assert_eq!(body, expected);
+    }
+}
+
 /// The endpoint is a service itself, so that one application can be in another.
 #[tokio::test]
 async fn htt_013_an_endpoint_in_an_endpoint() {

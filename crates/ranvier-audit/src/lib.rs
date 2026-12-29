@@ -48,7 +48,7 @@ use entry::COLUMNS;
 use names::Names;
 use serde::Serialize;
 use sqlx::postgres::PgRow;
-use sqlx::{AssertSqlSafe, Executor, PgConnection, PgPool, Row, SqlSafeStr, SqlStr};
+use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection, PgPool, Row, SqlSafeStr, SqlStr};
 use std::error::Error;
 use std::fmt;
 use std::pin::{Pin, pin};
@@ -189,7 +189,7 @@ impl Sql {
                 FROM unnest($2::int8[]) WITH ORDINALITY AS new (id, place)
                 WHERE entry.id = new.id"),
             seal: sql("INSERT INTO {seal} ({of_seal}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)"),
-            seals: sql("SELECT {of_seal}, archived_at IS NOT NULL FROM {seal}
+            seals: sql("SELECT {of_seal}, archived_mac FROM {seal}
                 WHERE number > $1 ORDER BY number LIMIT $2"),
             of_seal: sql("SELECT {columns} FROM {audit} WHERE seal = $1 ORDER BY place"),
             is_open: sql(
@@ -202,7 +202,10 @@ impl Sql {
                 ORDER BY number LIMIT $1"),
             anchored: sql("UPDATE {seal} SET anchored_at = clock_timestamp() WHERE number = $1"),
             delete: sql("DELETE FROM {audit} WHERE seal = $1"),
-            archived: sql("UPDATE {seal} SET archived_at = clock_timestamp() WHERE number = $1"),
+            archived: sql(
+                "UPDATE {seal} SET archived_at = clock_timestamp(), archived_mac = $2
+                WHERE number = $1",
+            ),
             search: sql("SELECT {columns} FROM {audit}
                 WHERE ($1::int8 IS NULL OR id < $1) AND ($2::text IS NULL OR target = $2)
                   AND ($3::text IS NULL OR subject = $3) AND ($4::text IS NULL OR tenant = $4)
@@ -288,10 +291,13 @@ impl Log {
     pub async fn open(pool: PgPool, prefix: &str, keys: Keys) -> Result<Self> {
         let names = Names::read(prefix)?;
         let sql = Sql::new(&names);
+        let mut on = pool.acquire().await?;
+        // What the connection knows of tables may be from before they were changed.
+        on.clear_cached_statements().await?;
         // Every column of both tables.
         for look in [&sql.seals, &sql.not_anchored, &sql.of_seal, &sql.search] {
             // It is only prepared.
-            pool.prepare(look.clone()).await.map_err(|error| {
+            (&mut *on).prepare(look.clone()).await.map_err(|error| {
                 let code = error.as_database_error().and_then(|error| error.code());
                 match code.as_deref() {
                     // No table, no schema, no column.
@@ -300,6 +306,7 @@ impl Log {
                 }
             })?;
         }
+        drop(on);
         Ok(Self {
             pool,
             names,
@@ -317,10 +324,11 @@ impl Log {
     /// As [`open`](Self::open).
     pub async fn create(pool: PgPool, prefix: &str, keys: Keys) -> Result<Self> {
         let mut tx = pool.begin().await?;
-        // Two that create a table at the same time come into each other's way.
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtext('ranvier'))")
-            .execute(&mut *tx)
-            .await?;
+        // Two that create a table at the same time come into each other's way. And that one is
+        // there already is no news for the log.
+        let alone = "SELECT pg_advisory_xact_lock(hashtext('ranvier')),
+                            set_config('client_min_messages', 'warning', true)";
+        sqlx::query(alone).execute(&mut *tx).await?;
         let sql = Self::schema_sql(prefix)?;
         sqlx::raw_sql(AssertSqlSafe(sql)).execute(&mut *tx).await?;
         tx.commit().await?;
@@ -470,7 +478,11 @@ impl Log {
         Ok(rows.iter().map(Recorded::read).collect::<Result<_, _>>()?)
     }
 
-    async fn seals_after(&self, on: &mut PgConnection, number: i64) -> Result<Vec<(Seal, bool)>> {
+    async fn seals_after(
+        &self,
+        on: &mut PgConnection,
+        number: i64,
+    ) -> Result<Vec<(Seal, Option<String>)>> {
         let rows = sqlx::query(self.sql.seals.clone()).bind(number).bind(PAGE);
         let rows = rows.fetch_all(on).await?;
         let seals = rows
@@ -498,7 +510,7 @@ impl Log {
             if seals.is_empty() {
                 break;
             }
-            for (seal, is_archived) in seals {
+            for (seal, archived) in seals {
                 let mut wrong = Vec::new();
                 let (number, code) = match &last {
                     Some(last) => (last.number + 1, last.mac.as_str()),
@@ -516,17 +528,18 @@ impl Log {
                 }
                 drop(known);
                 let entries = self.of_seal(&mut tx, seal.number).await?;
-                if !is_archived {
-                    match seal.fits(&entries) {
+                match archived {
+                    None => match seal.fits(&entries) {
                         Ok(()) => found.entries += i64::from(seal.count),
                         Err(why) => wrong.push(why),
+                    },
+                    Some(said) if !self.keys.is_archived(&seal, &said) => {
+                        wrong.push("somebody without the key says that its entries are in a file");
                     }
-                } else if !entries.is_empty() {
-                    wrong.push("its entries are said to be in a file, and some are here");
-                } else if found.archived_to.unwrap_or(0) + 1 != seal.number {
-                    wrong.push("its entries are gone, and those before are not in files");
-                } else {
-                    found.archived_to = Some(seal.number);
+                    Some(_) if !entries.is_empty() => {
+                        wrong.push("its entries are said to be in a file, and some are here");
+                    }
+                    Some(_) => found.archived_to = Some(seal.number),
                 }
                 found.broken.extend(wrong.into_iter().map(|why| Broken {
                     seal: Some(seal.number),
@@ -602,8 +615,8 @@ impl Log {
                 return Ok(files);
             };
             after = last.number;
-            for (seal, is_archived) in seals {
-                if is_archived {
+            for (seal, archived) in seals {
+                if archived.is_some_and(|said| self.keys.is_archived(&seal, &said)) {
                     continue;
                 }
                 if seal.last_at >= until {
@@ -631,6 +644,7 @@ impl Log {
                 why: why.to_owned(),
             })
         })?;
+        let said = self.keys.archive(&seal);
         let file = File {
             name: format!("{}-audit-{number:012}.jsonl", self.names.prefix()),
             content: seal.file(&entries),
@@ -638,12 +652,10 @@ impl Log {
         };
         keep(file).await.map_err(AuditError::Kept)?;
         let mut tx = self.pool.begin().await?;
-        for sql in [&self.sql.delete, &self.sql.archived] {
-            sqlx::query(sql.clone())
-                .bind(number)
-                .execute(&mut *tx)
-                .await?;
-        }
+        let delete = sqlx::query(self.sql.delete.clone()).bind(number);
+        delete.execute(&mut *tx).await?;
+        let archived = sqlx::query(self.sql.archived.clone()).bind(number);
+        archived.bind(said).execute(&mut *tx).await?;
         tx.commit().await?;
         Ok(())
     }

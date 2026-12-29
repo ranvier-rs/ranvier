@@ -86,6 +86,25 @@ impl Keys {
             .map_err(|_| "it was changed, or made with another key")
     }
 
+    /// The code that says that the entries of this seal are in a file.
+    fn in_file(&self, seal: &Seal) -> Option<Hmac<Sha256>> {
+        let mut code = self.code(seal)?;
+        code.update(b"in a file");
+        Some(code)
+    }
+
+    /// Nothing if the key is not there.
+    pub(crate) fn archive(&self, seal: &Seal) -> Option<String> {
+        let code = self.in_file(seal)?;
+        Some(hex(&code.finalize().into_bytes()))
+    }
+
+    /// Whether that was said by somebody with the key.
+    pub(crate) fn is_archived(&self, seal: &Seal, said: &str) -> bool {
+        let said = unhex(said).zip(self.in_file(seal));
+        said.is_some_and(|(said, code)| code.verify_slice(&said).is_ok())
+    }
+
     /// Checks a file of [`Log::archive`](crate::Log::archive), without the database.
     ///
     /// It says that the file is as it was. That none is missing is what the

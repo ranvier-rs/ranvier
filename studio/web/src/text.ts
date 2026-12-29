@@ -1,6 +1,6 @@
 // How things that others have written are shown.
 
-const DECEIVES = /[\p{Cc}\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu;
+const DECEIVES = /[\p{Cc}\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/gu;
 
 /** A text of somebody else. What cannot be seen, or turns the direction of the line around,
  * is written out. A reason can have several lines. */
