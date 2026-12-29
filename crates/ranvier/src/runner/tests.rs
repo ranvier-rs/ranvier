@@ -19,38 +19,38 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep};
 use uuid::Uuid;
 
-type Log = Arc<Mutex<Vec<String>>>;
-type Begun = Flow<Log, u32, u32, u32, node::Start>;
-type Whole = Workflow<Log, u32, u32>;
+pub(super) type Log = Arc<Mutex<Vec<String>>>;
+pub(super) type Begun = Flow<Log, u32, u32, u32, node::Start>;
+pub(super) type Whole = Workflow<Log, u32, u32>;
 
-fn seconds(count: u64) -> Duration {
+pub(super) fn seconds(count: u64) -> Duration {
     Duration::from_secs(count)
 }
 
-fn say(cx: &Cx<Log>, what: impl Into<String>) {
+pub(super) fn say(cx: &Cx<Log>, what: impl Into<String>) {
     cx.lock().unwrap().push(what.into());
 }
 
-fn said(log: &Log) -> String {
+pub(super) fn said(log: &Log) -> String {
     log.lock().unwrap().join(", ")
 }
 
-async fn add(cx: Cx<Log>, value: u32) -> Result<u32, Failure> {
+pub(super) async fn add(cx: Cx<Log>, value: u32) -> Result<u32, Failure> {
     say(&cx, format!("add {value}"));
     Ok(value + 1)
 }
 
-async fn refuse(_: Cx<Log>, _: u32) -> Result<u32, Failure> {
+pub(super) async fn refuse(_: Cx<Log>, _: u32) -> Result<u32, Failure> {
     Err(Failure::refused("no"))
 }
 
-async fn take_back(cx: Cx<Log>, value: u32, _: u32) -> Result<(), Failure> {
+pub(super) async fn take_back(cx: Cx<Log>, value: u32, _: u32) -> Result<(), Failure> {
     say(&cx, format!("take back {value}"));
     Ok(())
 }
 
 /// Takes ten seconds and does not listen.
-async fn slowly(cx: Cx<Log>, value: u32) -> Result<u32, Failure> {
+pub(super) async fn slowly(cx: Cx<Log>, value: u32) -> Result<u32, Failure> {
     say(&cx, "begin");
     sleep(seconds(10)).await;
     say(&cx, "end");
@@ -58,44 +58,44 @@ async fn slowly(cx: Cx<Log>, value: u32) -> Result<u32, Failure> {
 }
 
 /// Stops a second after it is asked to.
-async fn listen(cx: Cx<Log>, _: u32) -> Result<u32, Failure> {
+pub(super) async fn listen(cx: Cx<Log>, _: u32) -> Result<u32, Failure> {
     let stop = cx.stop_requested().await;
     say(&cx, format!("{stop:?}"));
     sleep(seconds(1)).await;
     Err(Failure::Interrupted)
 }
 
-struct Running {
+pub(super) struct Running {
     stop: oneshot::Sender<()>,
     task: JoinHandle<Result<(), StoreError>>,
 }
 
 impl Running {
-    async fn ends(self) {
+    pub(super) async fn ends(self) {
         self.stop.send(()).unwrap();
         self.task.await.unwrap().unwrap();
     }
 
     /// The process is killed.
-    async fn dies(self) {
+    pub(super) async fn dies(self) {
         self.task.abort();
         _ = self.task.await;
     }
 }
 
-fn run<S: Store>(runner: Runner<S, Log>) -> Running {
+pub(super) fn run<S: Store>(runner: Runner<S, Log>) -> Running {
     let (stop, stopped) = oneshot::channel();
     let task = tokio::spawn(runner.run(async { _ = stopped.await }));
     Running { stop, task }
 }
 
 /// A runner for one workflow.
-fn runner<S: Store>(store: &S, log: &Log, workflow: &Whole) -> Runner<S, Log> {
+pub(super) fn runner<S: Store>(store: &S, log: &Log, workflow: &Whole) -> Runner<S, Log> {
     let flows = Flows::new().with(workflow.clone());
     Runner::new(&Client::new(store.clone()), log.clone(), flows)
 }
 
-async fn load<S: Store>(store: &S, id: &str) -> Loaded {
+pub(super) async fn load<S: Store>(store: &S, id: &str) -> Loaded {
     store.load(None, id).await.unwrap().unwrap()
 }
 
@@ -108,7 +108,7 @@ async fn begin(workflow: &Whole) -> (Client<MemoryStore>, Log, Running) {
     (client, log, running)
 }
 
-fn held(step: &str, reason: &str) -> Outcome<u32> {
+pub(super) fn held(step: &str, reason: &str) -> Outcome<u32> {
     Outcome::Held(vec![Held {
         step: step.into(),
         reason: reason.into(),
@@ -588,6 +588,8 @@ async fn run_009_what_cannot_be_read_waits_and_stops_nothing_else() {
         },
         calls: Call::Nobody,
         birth: None,
+        beside: Vec::new(),
+        wakes: None,
     };
     client.store.append(None, &nonsense).await.unwrap();
     client.start(&workflow, "h", &1).await.unwrap();
@@ -807,6 +809,8 @@ async fn run_012_an_execution_that_its_runner_has_forgotten() {
         },
         calls: Call::Nobody,
         birth: None,
+        beside: Vec::new(),
+        wakes: None,
     };
     client.store.append(None, &owned).await.unwrap();
     let since = Instant::now();
@@ -1119,6 +1123,8 @@ async fn run_009_a_journal_that_becomes_unreadable() {
         head: loaded.head,
         calls: Call::Nobody,
         birth: None,
+        beside: Vec::new(),
+        wakes: None,
     };
     client.store.append(None, &nonsense).await.unwrap();
     sleep(seconds(30)).await;
@@ -1152,6 +1158,8 @@ async fn run_010_an_old_attempt_is_in_nobodys_way() {
         },
         calls: Call::Runners,
         birth: None,
+        beside: Vec::new(),
+        wakes: None,
     };
     client.store.append(None, &free).await.unwrap();
     client.start(&workflow, "f", &1).await.unwrap();

@@ -19,6 +19,8 @@ pub(crate) struct State {
     pub(crate) ended: Option<End>,
     /// Answers that came for steps that wait for a signal, by address.
     pub(crate) signals: BTreeMap<String, Json>,
+    /// How many other executions it has started for its steps.
+    pub(crate) children: u32,
 }
 
 /// The execution itself, or one of the lanes that run together in it.
@@ -355,7 +357,14 @@ impl State {
             paused: false,
             ended: None,
             signals: BTreeMap::new(),
+            children: 0,
         }
+    }
+
+    /// Whether the items of its stream are still to come. Until then it lives
+    /// only as long as its consumer.
+    pub(crate) fn needs_consumer(&self, plan: &Plan) -> bool {
+        plan.stream().is_some_and(|node| self.root.at <= node)
     }
 
     /// Reads a journal from its beginning. `plan` finds a definition by its
@@ -592,6 +601,7 @@ impl State {
                 now.not_before = None;
                 now.until = *until;
                 now.child.clone_from(child);
+                self.children += u32::from(child.is_some());
             }
             Record::ToldChild { step } => self.now_mut(plan, step)?.told = true,
             Record::Succeeded { step, value } => {

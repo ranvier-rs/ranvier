@@ -271,12 +271,14 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
 }
 
 /// A record as the store keeps it: its kind and the rest.
+#[cfg(any(test, feature = "postgres"))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Row {
     pub(crate) kind: String,
     pub(crate) body: Json,
 }
 
+#[cfg(any(test, feature = "postgres"))]
 impl Record {
     pub(crate) fn row(&self) -> serde_json::Result<Row> {
         serde_json::from_str(&serde_json::to_string(self)?)

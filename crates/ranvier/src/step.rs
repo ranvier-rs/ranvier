@@ -103,7 +103,7 @@ pub(crate) struct Attempt {
     pub(crate) stop: watch::Receiver<Option<Stop>>,
     /// For a step that hands out items.
     pub(crate) outflow: Option<Arc<Outflow>>,
-    /// The last position of the stream at the end of the workflow.
+    /// The last position of the stream of the workflow.
     pub(crate) mark: Option<Json>,
 }
 
@@ -162,8 +162,9 @@ impl<A> Cx<A> {
         &self.attempt.caller
     }
 
-    /// How far the stream at the end of the workflow said that it has come, for
-    /// the undo of a step before it. There is nothing if it said nothing.
+    /// How far the stream of the workflow said that it has come, for the steps
+    /// after it and the undos of those before it. There is nothing if it said
+    /// nothing.
     ///
     /// # Errors
     ///

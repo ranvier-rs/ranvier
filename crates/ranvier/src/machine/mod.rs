@@ -17,6 +17,7 @@ pub(crate) mod plan;
 pub(crate) mod record;
 pub(crate) mod state;
 pub(crate) mod view;
+pub(crate) mod wait;
 
 #[cfg(test)]
 mod explore;

@@ -2,20 +2,20 @@
 title: Handing out a stream
 description: Hand out items one after the other, and settle what was not read
 sidebar:
-  order: 3
+  order: 4
 ---
 
-The last step of a workflow can hand out items one after the other, for example the lines of a report or the
-words of a language model. The example is a report that costs one credit a line. All of it is paid first; what
-was not read is paid back.
+A step of a workflow can hand out items one after the other, for example the lines of a report or the words of a
+language model. The example is a report that costs one credit a line. Nobody knows before how long it will be, so
+the reader pays for twenty lines first, and gets back what was not read.
 
 ```sh
 cargo run -p example-streaming          # reads all twelve lines
 cargo run -p example-streaming -- 7     # leaves after seven
 ```
 
-The first one leaves 88 of 100 credits. The second one leaves 95, because the position is written down after
-every fifth line.
+The first one leaves 88 of 100 credits: the report has twelve lines. The second one leaves 95, because the
+position is written down after every fifth line.
 
 ## The step
 
@@ -26,8 +26,11 @@ const PART: u32 = 5;
 
 /// A stream does nothing but hand out its items: what costs something belongs
 /// to a step before it, which can be undone.
-async fn write(_: Cx<App>, report: Report, items: Items<String, u32>) -> Result<(), Failure> {
-    for line in 1..=report.lines {
+///
+/// It gives the number of the lines.
+async fn write(_: Cx<App>, report: Report, items: Items<String, u32>) -> Result<u32, Failure> {
+    let lines = report.at_most.min(12);
+    for line in 1..=lines {
         tokio::time::sleep(Duration::from_millis(50)).await;
         // An error says that nobody reads any more.
         items.send(format!("{}, line {line}", report.name)).await?;
@@ -35,7 +38,7 @@ async fn write(_: Cx<App>, report: Report, items: Items<String, u32>) -> Result<
             items.mark(line).await?;
         }
     }
-    Ok(())
+    Ok(lines)
 }
 ```
 
@@ -51,7 +54,7 @@ What costs something belongs to a step before the stream, because that can be un
 ```rust title="examples/streaming/src/main.rs" items="pay pay_back"
 async fn pay(cx: Cx<App>, report: Report) -> Result<Report, Failure> {
     let mut credit = locked(&cx.credit);
-    match credit.checked_sub(report.lines) {
+    match credit.checked_sub(report.at_most) {
         Some(rest) => {
             *credit = rest;
             Ok(report)
@@ -63,7 +66,7 @@ async fn pay(cx: Cx<App>, report: Report) -> Result<Report, Failure> {
 async fn pay_back(cx: Cx<App>, report: Report, _: Report) -> Result<(), Failure> {
     let mark = cx.mark::<u32>();
     let read = mark.map_err(|error| Failure::refused(error.to_string()))?;
-    let unread = report.lines - read.unwrap_or(0);
+    let unread = report.at_most - read.unwrap_or(0);
     *locked(&cx.credit) += unread;
     Ok(())
 }
@@ -71,13 +74,33 @@ async fn pay_back(cx: Cx<App>, report: Report, _: Report) -> Result<(), Failure>
 
 `cx.mark()` gives the undo the last position, in whatever process it runs.
 
+That is for a stream that breaks off. If the report comes to its end, nothing is undone, and a step after the
+stream settles the rest:
+
+```rust title="examples/streaming/src/main.rs" items="settle"
+/// The report has its end. Nobody has to wait for this, and if the process dies
+/// now, another one goes on with it.
+async fn settle(cx: Cx<App>, lines: u32) -> Result<u32, Failure> {
+    let report = cx.input::<Report>();
+    let report = report.map_err(|error| Failure::refused(error.to_string()))?;
+    *locked(&cx.credit) += report.at_most - lines;
+    Ok(lines)
+}
+```
+
+The reader sees the end as soon as the stream step has its result, and does not wait for this step. It is a step
+like any other: if the process dies, another one goes on with it.
+
 ```rust title="examples/streaming/src/main.rs" items="report"
-fn report() -> StreamWorkflow<App, Report, String, ()> {
+/// Gives how many credits it cost.
+fn report() -> StreamWorkflow<App, Report, String, u32> {
     Flow::new("report")
         .step("pay", pay)
         .undo(pay_back)
         .stream("write", write)
         .idle(Duration::from_secs(20))
+        .step("settle", settle)
+        .build()
 }
 ```
 
@@ -94,7 +117,7 @@ async fn read(
     app: App,
     lines: usize,
     mut out: impl Write,
-) -> Result<Outcome<()>, Box<dyn Error>> {
+) -> Result<Outcome<u32>, Box<dyn Error>> {
     let runner = Runner::new(client, app, Flows::new().with_stream(report()));
     let local = runner.local();
     let (stop, stopped) = oneshot::channel::<()>();
@@ -102,7 +125,7 @@ async fn read(
 
     let year = Report {
         name: "the year".into(),
-        lines: 12,
+        at_most: 20,
     };
     let mut running = local.open(&report(), "r-1", &year).await?;
     for _ in 0..lines {
@@ -122,13 +145,14 @@ async fn read(
 }
 ```
 
-`next` gives `None` when nothing more will come, and `outcome` says how it ended.
+`next` gives `None` when nothing more will come. `outcome` waits for the end of the whole execution, and says how
+it ended.
 
 | What happens | What becomes of it |
 |---|---|
-| The step ends | The execution is completed. Nothing is undone |
-| The reader leaves, or somebody cancels | It is cancelled, and the steps before the stream are undone |
+| The stream ends | The execution goes on with the steps after it |
+| The reader leaves before that, or somebody cancels | It is cancelled, and the steps before the stream are undone |
 | The step is refused, panics or runs out of time | It fails, and the steps before the stream are undone |
-| The process dies | Another runner cancels it and undoes the steps |
+| The process dies during the stream | Another runner cancels it and undoes the steps |
 
 A stream is not tried again, because the reader already has what was sent.

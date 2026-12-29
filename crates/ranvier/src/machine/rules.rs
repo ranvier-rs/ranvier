@@ -21,6 +21,8 @@ fn step(name: &str, kind: Kind) -> Step {
         undo: None,
         instead: None,
         hold_on_refusal: false,
+        guarded: false,
+        child: None,
         policy: Policy::default(),
     }
 }
@@ -198,7 +200,9 @@ impl Run {
     }
 
     fn begin(&mut self, step: &str) -> &mut Self {
-        let record = self.state.begin(&self.plan, &self.at(step), "k");
+        let record = self
+            .state
+            .begin(&self.plan, &self.at(step), ("e", "k"), NOW);
         self.write([record]);
         self
     }
@@ -1095,6 +1099,19 @@ fn can_006_a_stream_without_its_runner() {
         panic!("{}", run.next())
     };
     assert_eq!(failed.cause, Cause::Idle);
+    // Once it has a result, nobody has to take anything any more.
+    let after = [once("t").into()];
+    let mut run = Run::new(steps().into_iter().chain(after));
+    assert!(run.state.needs_consumer(&run.plan));
+    run.step("a", ok()).begin("s");
+    assert!(run.state.needs_consumer(&run.plan));
+    run.answer("s", ok());
+    assert!(!run.state.needs_consumer(&run.plan));
+    run.begin("t").lose("t");
+    assert_eq!(run.next(), "held t Lost");
+    let mut run = Run::new([step("a", Kind::Repeatable).into(), once("b").into()]);
+    run.begin("a").lose("a");
+    assert_eq!(run.next(), "run a at 100", "it is no stream");
 }
 
 #[test]

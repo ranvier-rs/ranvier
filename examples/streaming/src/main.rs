@@ -1,6 +1,7 @@
-//! A report that comes line by line, and costs one credit a line. All of it is
-//! paid first. What was not read is paid back, whether the reader leaves, the
-//! report breaks off or the process dies.
+//! A report that comes line by line, and costs one credit a line. Nobody knows
+//! before how long it will be, so the reader pays for the longest one first.
+//! What was not read is paid back, whether the report was shorter, the reader
+//! leaves, or the process dies.
 //!
 //! ```text
 //! cargo run -p example-streaming          # reads all twelve lines
@@ -31,7 +32,8 @@ fn locked(credit: &Mutex<u32>) -> MutexGuard<'_, u32> {
 #[derive(Clone, Serialize, Deserialize)]
 struct Report {
     name: String,
-    lines: u32,
+    /// It is cut after so many lines.
+    at_most: u32,
 }
 
 /// How often it is written down how far the reader is. Every time is one write
@@ -40,7 +42,7 @@ const PART: u32 = 5;
 
 async fn pay(cx: Cx<App>, report: Report) -> Result<Report, Failure> {
     let mut credit = locked(&cx.credit);
-    match credit.checked_sub(report.lines) {
+    match credit.checked_sub(report.at_most) {
         Some(rest) => {
             *credit = rest;
             Ok(report)
@@ -52,15 +54,18 @@ async fn pay(cx: Cx<App>, report: Report) -> Result<Report, Failure> {
 async fn pay_back(cx: Cx<App>, report: Report, _: Report) -> Result<(), Failure> {
     let mark = cx.mark::<u32>();
     let read = mark.map_err(|error| Failure::refused(error.to_string()))?;
-    let unread = report.lines - read.unwrap_or(0);
+    let unread = report.at_most - read.unwrap_or(0);
     *locked(&cx.credit) += unread;
     Ok(())
 }
 
 /// A stream does nothing but hand out its items: what costs something belongs
 /// to a step before it, which can be undone.
-async fn write(_: Cx<App>, report: Report, items: Items<String, u32>) -> Result<(), Failure> {
-    for line in 1..=report.lines {
+///
+/// It gives the number of the lines.
+async fn write(_: Cx<App>, report: Report, items: Items<String, u32>) -> Result<u32, Failure> {
+    let lines = report.at_most.min(12);
+    for line in 1..=lines {
         tokio::time::sleep(Duration::from_millis(50)).await;
         // An error says that nobody reads any more.
         items.send(format!("{}, line {line}", report.name)).await?;
@@ -68,15 +73,27 @@ async fn write(_: Cx<App>, report: Report, items: Items<String, u32>) -> Result<
             items.mark(line).await?;
         }
     }
-    Ok(())
+    Ok(lines)
 }
 
-fn report() -> StreamWorkflow<App, Report, String, ()> {
+/// The report has its end. Nobody has to wait for this, and if the process dies
+/// now, another one goes on with it.
+async fn settle(cx: Cx<App>, lines: u32) -> Result<u32, Failure> {
+    let report = cx.input::<Report>();
+    let report = report.map_err(|error| Failure::refused(error.to_string()))?;
+    *locked(&cx.credit) += report.at_most - lines;
+    Ok(lines)
+}
+
+/// Gives how many credits it cost.
+fn report() -> StreamWorkflow<App, Report, String, u32> {
     Flow::new("report")
         .step("pay", pay)
         .undo(pay_back)
         .stream("write", write)
         .idle(Duration::from_secs(20))
+        .step("settle", settle)
+        .build()
 }
 
 /// Reads so many lines, and gives them and how the report ended.
@@ -85,7 +102,7 @@ async fn read(
     app: App,
     lines: usize,
     mut out: impl Write,
-) -> Result<Outcome<()>, Box<dyn Error>> {
+) -> Result<Outcome<u32>, Box<dyn Error>> {
     let runner = Runner::new(client, app, Flows::new().with_stream(report()));
     let local = runner.local();
     let (stop, stopped) = oneshot::channel::<()>();
@@ -93,7 +110,7 @@ async fn read(
 
     let year = Report {
         name: "the year".into(),
-        lines: 12,
+        at_most: 20,
     };
     let mut running = local.open(&report(), "r-1", &year).await?;
     for _ in 0..lines {

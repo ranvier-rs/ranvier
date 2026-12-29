@@ -6,12 +6,14 @@ use crate::client::{Client, End, Outcome};
 use crate::flow::{Flow, StreamWorkflow, Workflow, node};
 use crate::machine::record::Record;
 use crate::runner::{Flows, Runner};
+use crate::signal::{Answer, Signal};
 use crate::step::{Cx, Failure};
 use crate::store::backend::Backend;
 use crate::store::{MemoryStore, StoreError};
 use crate::stream::Items;
 use std::future::pending;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 type Begun = Flow<AtomicU32, u32, u32, u32, node::Start>;
 type Whole = Workflow<AtomicU32, u32, u32>;
@@ -322,6 +324,49 @@ async fn ops_005_the_key_that_was_given_away() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn ops_005_what_is_waited_for() {
+    const GO: Signal<u32> = Signal::new("go");
+    let minute = Duration::from_secs(60);
+    async fn first(_: Cx<AtomicU32>, lanes: (Waits, u32, u32)) -> Result<u32, Failure> {
+        Ok(lanes.1)
+    }
+    type Waits = (u32, Option<Answer<u32>>);
+    let child = Begun::new("child").step("a", who_knows).build();
+    let lanes = (
+        Begun::new("x").wait_for(&GO, minute).build(),
+        Begun::new("y").sleep("night", 2 * minute).build(),
+        Begun::new("z").child("other", &child).build(),
+    );
+    let workflow = Begun::new("w").all("l", lanes).step("a", first).build();
+    let client = Client::new(MemoryStore::new());
+    let flows = Flows::new().with(workflow.clone()).with(child.clone());
+    let runner = Runner::new(&client, AtomicU32::new(0), flows);
+    tokio::spawn(runner.run(pending()));
+    client.start(&workflow, "e", &1).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let explained = client.explain("e").await.unwrap();
+    assert_eq!(explained.summary.state, "waiting");
+    let [signal, time, execution] = &explained.awaited[..] else {
+        panic!("{:?}", explained.awaited)
+    };
+    assert_eq!((signal.step.as_str(), signal.what), ("l/x/go", "signal"));
+    assert_eq!((time.step.as_str(), time.what), ("l/y/night", "time"));
+    assert_eq!(time.until.unwrap() - signal.until.unwrap(), 60_000);
+    assert_eq!(
+        (execution.step.as_str(), execution.what, execution.until),
+        ("l/z/other", "execution", None)
+    );
+    // Why it does not go on is in the other one.
+    let id = execution.execution.as_ref().unwrap();
+    let other = client.explain(id).await.unwrap();
+    assert_eq!(other.summary.reason.as_deref(), Some("no answer"));
+    client.settle(id, "a", Decision::RunAgain).await.unwrap();
+    client.wait(&workflow, "e").await.unwrap();
+    let ended = client.explain("e").await.unwrap();
+    assert!(ended.awaited.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
 async fn ops_006_a_decision_that_cannot_be() {
     let desk = Desk::new(once()).await;
     let revision = desk.revision().await;
@@ -350,7 +395,7 @@ async fn ops_007_a_stream_cannot_be_paused() {
         cx.stop_requested().await;
         Err(Failure::Interrupted)
     }
-    let workflow: StreamWorkflow<_, _, _, _> = Begun::new("w").stream("s", wait);
+    let workflow: StreamWorkflow<_, _, _, _> = Begun::new("w").stream("s", wait).build();
     let client = Client::new(MemoryStore::new());
     let flows = Flows::new().with_stream(workflow.clone());
     let runner = Runner::new(&client, AtomicU32::new(0), flows);

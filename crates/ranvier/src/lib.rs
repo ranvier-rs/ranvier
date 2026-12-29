@@ -8,21 +8,26 @@ mod caller;
 mod client;
 mod flow;
 mod json;
-#[allow(dead_code)] // signals and children are not built yet
 mod machine;
 mod operate;
 mod runner;
+mod signal;
 mod step;
 mod store;
 mod stream;
 
 pub use caller::{Actor, Caller};
 pub use client::{Client, End, Held, Outcome, StartError};
-pub use flow::{Flow, Lane, Lanes, Optional, Refusal, StreamWorkflow, Workflow, node};
+pub use flow::{
+    Choice, Choosing, Flow, Lane, Lanes, Optional, Refusal, StreamWorkflow, Workflow, node,
+};
 pub use machine::plan::Retry;
 pub use machine::record::Cause;
-pub use operate::{ActError, Acted, Action, Decision, Explanation, Offer, Proposal, Summary};
+pub use operate::{
+    ActError, Acted, Action, Awaited, Decision, Explanation, Offer, Proposal, Summary,
+};
 pub use runner::{Flows, Local, Runner};
+pub use signal::{Answer, Signal, SignalError};
 pub use step::{Cx, Data, Failure, Round, Stop};
 pub use store::{MemoryStore, Store, StoreError};
 #[cfg(feature = "postgres")]

@@ -1,28 +1,33 @@
 //! One execution, as long as this runner has something to do with it.
 
 use super::attempt::{Key, Said, Word, attempt};
-use super::{BEAT, READ_AGAIN, Read, Shared};
+use super::{BEAT, Ends, READ_AGAIN, Read, Shared};
 use crate::caller::Actor;
 use crate::client::Prepared;
-use crate::flow::{Code, Ready};
+use crate::flow::{Code, Does, Ready};
 use crate::json::Json;
 use crate::machine::decide::Answered;
 use crate::machine::next::{Answer, next};
 use crate::machine::plan::{Kind, Node, Plan, Step, UndoKind};
-use crate::machine::record::{Cause, Record, Request, Started, Then, Time};
+use crate::machine::record::{Cause, End, Record, Request, Started, Then, Time};
 use crate::machine::state::{At, Done, Folded, Lane, State};
 use crate::machine::view::{Due, Phase};
 use crate::step::{Attempt, Cx, Stop};
 use crate::store::{
-    Appended, Call, Change, Head, Loaded, Position, Positions, Result, Store, StoreError, read,
+    Appended, Beside, Call, Change, Head, Loaded, Position, Positions, Result, Store, StoreError,
+    read,
 };
 use crate::stream::{Mark, Outflow, Outlet};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{Id, JoinError, JoinSet};
 use uuid::Uuid;
+
+/// How many executions one write starts at most. More would keep the lock of
+/// this one for too long.
+const STARTS_AT_ONCE: usize = 100;
 
 pub(super) struct Drive<S: Store, A> {
     shared: Arc<Shared<S, A>>,
@@ -32,6 +37,9 @@ pub(super) struct Drive<S: Store, A> {
     code: Arc<[Code<A>]>,
     started: Started,
     state: State,
+    /// Of the executions it waits for. Whenever one of them ends, this one gets
+    /// a new revision and is read again.
+    ends: Ends,
     positions: Positions,
     /// The runner it belongs to, as far as this one has read.
     owner: Option<Uuid>,
@@ -98,9 +106,17 @@ struct Decided<A> {
     marks: usize,
     /// When it was decided.
     now: Time,
+    /// The executions that its steps start or ask to cancel.
+    beside: Vec<Beside>,
+    /// There is more to begin at once.
+    has_more: bool,
     /// The drive is over with this write.
     leaves: bool,
 }
+
+/// How many attempts are under way in the lanes of every `each`, by its place.
+#[derive(Default)]
+struct Crowds(HashMap<At, usize>);
 
 impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     pub(super) fn new(
@@ -119,6 +135,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             plan,
             code,
             started: new.started,
+            ends: Ends::default(),
             positions: Positions::new(),
             owner: Some(shared.id),
             takes_over: Some(TakesOver::New(new.plan, tell)),
@@ -139,7 +156,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     pub(super) fn claimed(
         shared: &Arc<Shared<S, A>>,
         loaded: Loaded,
-        (folded, code): Read<A>,
+        (folded, ends, code): Read<A>,
         hold: Option<S::Hold>,
         heard: watch::Receiver<u64>,
     ) -> Self {
@@ -152,6 +169,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             code,
             started: folded.started,
             state: folded.state,
+            ends,
             positions: loaded.head.positions,
             owner: Some(shared.id),
             takes_over: Some(TakesOver::Claimed(hold, loaded.head.owner)),
@@ -188,13 +206,14 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 && !decided.leaves;
             if !is_written {
                 let (leaves, wake_at) = (decided.leaves, decided.head.wake_at);
+                let has_more = decided.has_more;
                 match self.write(decided).await {
                     Written::Yes if leaves => return wake_at,
                     Written::Yes => {}
                     Written::Changed => continue,
                     Written::Never => return None,
                 }
-                if !self.answers.is_empty() {
+                if !self.answers.is_empty() || has_more {
                     continue;
                 }
             }
@@ -285,27 +304,112 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         if self.is_mine() && self.lacks_a_consumer(&state) {
             write(&mut state, &mut records, consumer_left());
         }
+        let mut beside = Vec::new();
+        let mut has_more = false;
+        // What could begin, if there were not enough others under way.
+        let mut crowded_out = HashSet::new();
         while self.is_mine() {
             let mut goes_on = false;
-            for answer in next(plan, &state) {
+            let todo = next(plan, &state);
+            let mut crowds = self.crowds(&state, &todo);
+            crowded_out.clear();
+            for answer in todo {
                 let begins = |time: Option<Time>| {
                     time.is_none_or(|time| time <= now) && self.shared.may_begin()
                 };
-                match answer {
-                    Answer::End(end) => write(&mut state, &mut records, Record::Ended(end)),
-                    Answer::Run { at, not_before } if begins(not_before) => {
-                        let attempt = state.lane(plan, &at.path).1.now.attempt + 1;
-                        match self.launch(&state, &at, &positions, attempt) {
-                            Ok(launch) => {
-                                launches.push(launch);
-                                let record = state.begin(plan, &at, &self.started.key);
-                                write(&mut state, &mut records, record);
-                            }
-                            Err(_) => _ = unread.get_or_insert_with(|| state.address(plan, &at)),
-                        }
+                if let Answer::Wait { at, .. } | Answer::StopChild { at } = &answer
+                    && let Some(answered) = self.arrived(&state, at, now)
+                {
+                    let is_ok = matches!(answered, Answered::Ok(_));
+                    for record in state.answer(plan, at, answered, now) {
+                        write(&mut state, &mut records, record);
+                    }
+                    goes_on = true;
+                    if is_ok {
                         continue;
                     }
+                    // What else there was to do may be wrong now.
+                    break;
+                }
+                match answer {
+                    Answer::End(end) => write(&mut state, &mut records, Record::Ended(end)),
+                    Answer::Choose { at } => {
+                        let (_, code, lane) = self.node(&state, &at);
+                        let Code::Choose { pick, .. } = code else {
+                            unreachable!("only a choice is made")
+                        };
+                        let Some(arm) = pick(lane.input_of(at.node)) else {
+                            unread.get_or_insert_with(|| state.address(plan, &at));
+                            continue;
+                        };
+                        let record = state.choose(plan, &at, arm);
+                        write(&mut state, &mut records, record);
+                    }
+                    Answer::Drop { at } => {
+                        let step = state.address(plan, &at);
+                        write(&mut state, &mut records, Record::Interrupted { step });
+                    }
+                    Answer::StopChild { .. } if beside.len() >= STARTS_AT_ONCE => {
+                        has_more = true;
+                        continue;
+                    }
+                    Answer::StopChild { at } => {
+                        let id = state.lane(plan, &at.path).1.now.child.clone();
+                        let by = state.cancel.clone();
+                        beside.push(Beside::Cancel {
+                            id: id.unwrap_or_default(),
+                            by: by.unwrap_or_else(|| Actor::library("parent")),
+                        });
+                        let step = state.address(plan, &at);
+                        write(&mut state, &mut records, Record::ToldChild { step });
+                    }
+                    Answer::Run { at, not_before } if begins(not_before) => {
+                        if !crowds.admit(&self.limits(&state, &at)) {
+                            crowded_out.insert(at);
+                            continue;
+                        }
+                        let (step, code, lane) = self.find(&state, &at);
+                        let does = match code {
+                            Code::Step { does, .. } if !lane.now.instead => does,
+                            _ => &Does::Wait,
+                        };
+                        let waits = step.kind(lane.now.instead).waits();
+                        if waits && beside.len() >= STARTS_AT_ONCE {
+                            has_more = true;
+                            continue;
+                        }
+                        let input = lane.input_of(at.node).clone();
+                        if !waits {
+                            let attempt = lane.now.attempt + 1;
+                            match self.launch(&state, &at, &positions, attempt) {
+                                Ok(launch) => launches.push(launch),
+                                Err(_) => {
+                                    unread.get_or_insert_with(|| state.address(plan, &at));
+                                    continue;
+                                }
+                            }
+                        }
+                        let of = (&*self.id, &*self.started.key);
+                        let record = state.begin(plan, &at, of, now);
+                        if let (
+                            Does::Child(plan),
+                            Record::Began {
+                                child: Some(id), ..
+                            },
+                        ) = (does, &record)
+                        {
+                            beside.push(Beside::Start(self.child(plan, id, input)));
+                        }
+                        write(&mut state, &mut records, record);
+                        if !waits {
+                            continue;
+                        }
+                    }
                     Answer::Undo { at, not_before } if begins(not_before) => {
+                        if !crowds.admit(&self.limits(&state, &at)) {
+                            crowded_out.insert(at);
+                            continue;
+                        }
                         match self.launch_undo(&state, &at) {
                             Ok(launch) => {
                                 launches.push(launch);
@@ -339,10 +443,20 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             let mut answers = answers.iter().map(|&index| &self.answers[index].key);
             answers.any(|other| other == key)
         };
-        let view = state.view(plan);
+        let is_free = |answer: &Answer| match answer {
+            Answer::Run { at, .. } | Answer::Undo { at, .. } => !crowded_out.contains(at),
+            _ => true,
+        };
+        let todo = next(plan, &state).into_iter().filter(is_free).collect();
+        let view = state.view_of(plan, todo);
         // Whoever waits for items is in this process and nowhere else.
-        let stays = self.has_consumer() && !view.stands && unread.is_none() && !self.shared.stops();
-        let leaves = launches.is_empty() && self.open.keys().all(answered) && !stays;
+        let stays = self.has_consumer()
+            && state.needs_consumer(plan)
+            && !view.stands
+            && unread.is_none()
+            && !self.shared.stops();
+        let is_quiet = launches.is_empty() && self.open.keys().all(answered);
+        let leaves = is_quiet && !stays && !has_more;
         let mut head = Head {
             phase: view.phase,
             step: view.step,
@@ -377,6 +491,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             answers,
             marks: self.marks.len(),
             now,
+            beside,
+            has_more,
             leaves,
         }
     }
@@ -385,10 +501,68 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         self.open.get(key).is_some_and(|open| open.streams)
     }
 
-    /// The step that hands out items is always the last one of the root.
+    /// What a step gives that waited, if it is over.
+    fn arrived(&self, state: &State, at: &At, now: Time) -> Option<Answered> {
+        match &state.lane(&self.plan, &at.path).1.now.child {
+            Some(child) => self.ends.0.get(child).cloned().map(End::answer),
+            None => state.arrived(&self.plan, at, now).map(Answered::Ok),
+        }
+    }
+
+    /// The first write of an execution that a step waits for.
+    fn child(&self, plan: &Arc<Plan>, id: &str, input: Json) -> Change {
+        let started = Started {
+            plan: plan.fingerprint(),
+            input,
+            key: Uuid::new_v4().simple().to_string(),
+            caller: self.started.caller.clone(),
+            trace: None,
+            parent: Some(self.id.clone()),
+            restarts: None,
+        };
+        let (id, plan) = (id.to_owned(), plan.clone());
+        Prepared { id, started, plan }.change()
+    }
+
+    /// Every `each` around a place, and how many attempts it lets go on.
+    fn limits(&self, state: &State, at: &At) -> Vec<(At, usize)> {
+        let (mut code, mut limits) = (&self.code, Vec::new());
+        for (depth, &(node, index)) in at.path.iter().enumerate() {
+            if let Code::Each { at_once, .. } = &code[node] {
+                let path = at.path[..depth].to_vec();
+                limits.push((At { path, node }, *at_once));
+            }
+            let lane = state.lane(&self.plan, &at.path[..depth]).1;
+            let sub = lane.sub_at(node).expect("a path leads through lanes");
+            code = code[node].lane(sub, index);
+        }
+        limits
+    }
+
+    fn crowds(&self, state: &State, todo: &[Answer]) -> Crowds {
+        let mut crowds = Crowds::default();
+        for answer in todo {
+            let at = match answer {
+                Answer::Busy { at } | Answer::UndoBusy { at } | Answer::StopChild { at } => at,
+                // An execution is at work; a signal or a time is not.
+                Answer::Wait { at, .. }
+                    if state.lane(&self.plan, &at.path).1.now.child.is_some() =>
+                {
+                    at
+                }
+                _ => continue,
+            };
+            for (each, _) in self.limits(state, at) {
+                *crowds.0.entry(each).or_default() += 1;
+            }
+        }
+        crowds
+    }
+
     fn stream_key(&self, attempt: u32) -> Key {
+        let stream = self.plan.stream().map(|node| self.plan.nodes[node].name());
         Key {
-            step: self.plan.nodes.last().map_or("", Node::name).to_owned(),
+            step: stream.unwrap_or_default().to_owned(),
             undo: false,
             attempt,
         }
@@ -404,11 +578,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     /// items. While it hands them out, the step itself learns that.
     fn lacks_a_consumer(&self, state: &State) -> bool {
         let root = &state.root;
-        let goes_on = self.plan.streams()
+        let goes_on = state.needs_consumer(&self.plan)
             && state.ended.is_none()
             && state.cancel.is_none()
-            && root.failed.is_none()
-            && !root.is_through(&self.plan);
+            && root.failed.is_none();
         let hands_out = root.now.open && root.now.kind == Some(Kind::Stream);
         goes_on
             && !hands_out
@@ -511,13 +684,15 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         attempt: u32,
     ) -> serde_json::Result<Launch<A>> {
         let (step, code, lane) = self.find(state, at);
-        let Code::Step { run, instead, .. } = code else {
-            unreachable!("only steps begin")
-        };
-        let run = if lane.now.instead {
-            instead.as_ref().unwrap_or(run)
-        } else {
-            run
+        let run = match code {
+            Code::Step {
+                instead: Some(run), ..
+            } if lane.now.instead => run,
+            Code::Step {
+                does: Does::Run(run),
+                ..
+            } => run,
+            _ => unreachable!("only steps that do something are launched"),
         };
         let address = state.address(&self.plan, at);
         let position = positions.get(&address).map(|position| &position.value);
@@ -562,20 +737,23 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         })
     }
 
-    /// A step, its code, and the lane it is in.
-    fn find<'a>(&'a self, state: &'a State, at: &At) -> (&'a Step, &'a Code<A>, &'a Lane) {
-        let mut code = &self.code;
+    /// A node, its code, and the lane it is in.
+    fn node<'a>(&'a self, state: &'a State, at: &At) -> (&'a Node, &'a Code<A>, &'a Lane) {
+        let (mut plan, mut lane, mut code) = (&*self.plan, &state.root, &self.code);
         for &(node, index) in &at.path {
-            let Code::Lanes(lanes) = &code[node] else {
-                unreachable!("a path leads through lanes")
-            };
-            code = &lanes[index];
+            let sub = lane.sub_at(node).expect("a path leads through lanes");
+            code = code[node].lane(sub, index);
+            (plan, lane) = (sub.plan(&plan.nodes[node], index).0, &sub.lanes[index]);
         }
-        let (plan, lane) = state.lane(&self.plan, &at.path);
-        let Node::Step(step) = &plan.nodes[at.node] else {
-            unreachable!("only steps have code of their own")
-        };
-        (step, &code[at.node], lane)
+        (&plan.nodes[at.node], &code[at.node], lane)
+    }
+
+    /// The same for a step.
+    fn find<'a>(&'a self, state: &'a State, at: &At) -> (&'a Step, &'a Code<A>, &'a Lane) {
+        match self.node(state, at) {
+            (Node::Step(step), code, lane) => (step, code, lane),
+            _ => unreachable!("only steps are begun and undone"),
+        }
     }
 
     async fn write(&mut self, decided: Decided<A>) -> Written {
@@ -591,7 +769,6 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             id: self.id.clone(),
             expect: self.revision,
             write: Uuid::new_v4(),
-            records: decided.records,
             calls: match &decided.head {
                 head if head.stands => Call::Waiters,
                 // It is let go of while there is something to do.
@@ -602,8 +779,14 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 } if *time <= self.shared.now() => Call::Runners,
                 _ => Call::Nobody,
             },
+            wakes: match decided.records.last() {
+                Some(Record::Ended(_)) => self.started.parent.clone(),
+                _ => None,
+            },
+            records: decided.records,
             head: decided.head,
             birth,
+            beside: decided.beside,
         };
         let appended = self.shared.store.append(hold, &change).await;
         let is_written = match &appended {
@@ -648,6 +831,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         }
         for mark in self.marks.drain(..decided.marks) {
             _ = mark.written.send(());
+        }
+        if !self.state.needs_consumer(&self.plan) {
+            // The consumer sees the end of the items.
+            self.outlet = None;
         }
         for index in decided.answers.into_iter().rev() {
             let said = self.answers.remove(index);
@@ -707,7 +894,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             ))
         });
         let mark = self.positions.get(&self.stream_key(0).step);
-        let mark = mark.filter(|_| self.plan.streams());
+        let mark = mark.filter(|_| self.plan.stream().is_some());
         let cx = Cx::new(
             self.shared.app.clone(),
             Attempt {
@@ -769,30 +956,31 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     /// Reads again what others wrote. False if the execution is gone or cannot
     /// be read, or another runner has it and nothing is left to do here.
     async fn refresh(&mut self) -> bool {
-        let store = &self.shared.store;
+        let shared = &self.shared;
         // With the connection that is here already: when every connection of a
         // pool waits for this, there is no other one.
         let mut work = self.answers.iter_mut().find_map(|said| said.work.as_mut());
         let found = match &mut work {
-            Some(work) => load(store, Some(work), &self.id).await.ok(),
+            Some(work) => load(shared, Some(work), &self.id).await.ok(),
             None => None,
         };
-        let again = || load(store, None, &self.id);
+        let again = || load(shared, None, &self.id);
         let found = match found {
             Some(found) => found,
-            None => self.shared.until_it_answers(again).await,
+            None => shared.until_it_answers(again).await,
         };
         let Some((loaded, folded)) = found else {
             return false;
         };
         // With its next sign of life the runner finds that nobody drives it, and
         // sets it aside.
-        let Ok(folded) = folded else {
+        let Ok((folded, ends)) = folded else {
             return false;
         };
         self.revision = loaded.revision;
         self.plan = folded.plan;
         self.state = folded.state;
+        self.ends = ends;
         self.positions = loaded.head.positions;
         if let Some(TakesOver::Claimed(..)) = self.takes_over.take() {
             return false; // Somebody was faster.
@@ -890,15 +1078,20 @@ enum Written {
 
 /// An error is only that the store does not answer: to ask again is of no use for
 /// a journal that cannot be read.
-async fn load<S: Store>(
-    store: &S,
+async fn load<S: Store, A>(
+    shared: &Shared<S, A>,
     mut hold: Option<&mut S::Hold>,
     id: &str,
-) -> Result<Option<(Loaded, Result<Folded>)>> {
-    let Some(loaded) = store.load(hold.as_deref_mut(), id).await? else {
+) -> Result<Option<(Loaded, Result<(Folded, Ends)>)>> {
+    let Some(loaded) = shared.store.load(hold.as_deref_mut(), id).await? else {
         return Ok(None);
     };
-    match read(store, hold, &loaded).await {
+    let read = async {
+        let folded = read(&shared.store, hold.as_deref_mut(), &loaded).await?;
+        let ends = shared.ends(hold, &folded).await?;
+        Ok((folded, ends))
+    };
+    match read.await {
         Err(StoreError::Unavailable) => Err(StoreError::Unavailable),
         folded => Ok(Some((loaded, folded))),
     }
@@ -913,6 +1106,20 @@ fn escaped(key: &Key) -> Record {
         Record::UndoUnknown { step, reason, then }
     } else {
         Record::Escaped { step, reason }
+    }
+}
+
+impl Crowds {
+    /// Whether one more attempt may begin within these limits. It counts then.
+    fn admit(&mut self, limits: &[(At, usize)]) -> bool {
+        let has_room = |(each, limit): &(At, usize)| self.0.get(each).is_none_or(|n| n < limit);
+        let is_admitted = limits.iter().all(has_room);
+        if is_admitted {
+            for (each, _) in limits {
+                *self.0.entry(each.clone()).or_default() += 1;
+            }
+        }
+        is_admitted
     }
 }
 

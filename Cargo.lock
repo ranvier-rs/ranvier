@@ -328,6 +328,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-fulfilment"
+version = "0.0.0"
+dependencies = [
+ "ranvier",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "example-order"
 version = "0.0.0"
 dependencies = [

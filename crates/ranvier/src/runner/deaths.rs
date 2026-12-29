@@ -3,9 +3,10 @@
 
 use super::{Flows, Runner};
 use crate::client::{Client, End, Held, Outcome};
-use crate::flow::{Flow, Workflow, node};
+use crate::flow::{Choice, Flow, Workflow, node};
 use crate::machine::plan::{Plan, Retry};
 use crate::operate::{Decision, Offer};
+use crate::signal::{Answer, Signal, SignalError};
 use crate::step::{Cx, Failure};
 use crate::store::backend::Backend;
 use crate::store::{
@@ -17,6 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{Notify, oneshot};
+use tokio::time::timeout;
 use uuid::Uuid;
 
 /// What goes wrong at a moment: a write to the journal, or an effect.
@@ -152,6 +154,9 @@ impl<S: Store> Backend for Fated<S> {
         self.fate.loads.fetch_add(1, Ordering::SeqCst);
         self.store.load(hold, id).await
     }
+    async fn ends(&self, hold: Option<&mut S::Hold>, ids: &[String]) -> Result<crate::store::Ends> {
+        self.store.ends(hold, ids).await
+    }
     async fn plan(
         &self,
         hold: Option<&mut S::Hold>,
@@ -203,6 +208,8 @@ pub(crate) struct Effect {
 pub(crate) struct World {
     effects: Mutex<Vec<Effect>>,
     count: AtomicI64,
+    /// The first step gives a list of three.
+    lists: bool,
     /// The effects of SQL are in a table.
     #[cfg(feature = "postgres")]
     pub(crate) table: Option<crate::store::EffectTable>,
@@ -298,9 +305,89 @@ where
     }
 }
 
-/// A definition; how many effects are there if it succeeds; whether every step
-/// may be repeated, so that no person is ever needed.
-pub(crate) type Case = (Whole, usize, bool);
+pub(crate) struct Case {
+    pub(crate) workflow: Whole,
+    /// How many effects are there if it succeeds.
+    succeeds: usize,
+    /// Every step may be repeated, so that no person is ever needed.
+    repeats: bool,
+    /// What one of its steps starts.
+    child: Option<Whole>,
+}
+
+pub(crate) fn case(workflow: Whole, succeeds: usize, repeats: bool) -> Case {
+    Case {
+        workflow,
+        succeeds,
+        repeats,
+        child: None,
+    }
+}
+
+impl Case {
+    pub(crate) fn with(self, child: Whole) -> Self {
+        Self {
+            child: Some(child),
+            ..self
+        }
+    }
+}
+
+/// It is sent before the first runner runs.
+const GO: Signal<u32> = Signal::new("go");
+
+/// One lane for every item.
+fn list(count: u32) -> impl Fn(Cx<App>, u32) -> Doing<Vec<u32>> {
+    move |cx, value| {
+        Box::pin(async move {
+            let key = cx.idempotency_key();
+            cx.outside("a", false, key, value).await?;
+            Ok((0..count).collect())
+        })
+    }
+}
+
+/// A lane whose steps have their addresses for names. The value says which one
+/// it is.
+fn of_a_list(refuses_at: Option<u32>) -> Whole {
+    let x = |cx: Cx<App>, value| -> Doing<u32> {
+        Box::pin(async move {
+            let step = format!("e/{value}/x");
+            cx.outside(&step, false, cx.idempotency_key(), value)
+                .await?;
+            Ok(value)
+        })
+    };
+    let undo_x = |cx: Cx<App>, _, value| -> Doing<()> {
+        Box::pin(async move {
+            let step = format!("e/{value}/x");
+            cx.outside(&step, true, cx.idempotency_key(), value).await
+        })
+    };
+    let y = move |cx: Cx<App>, value| -> Doing<u32> {
+        Box::pin(async move {
+            if Some(value) == refuses_at {
+                return Err(Failure::refused("no"));
+            }
+            let step = format!("e/{value}/y");
+            cx.outside(&step, false, cx.idempotency_key(), value)
+                .await?;
+            Ok(value)
+        })
+    };
+    let undo_y = |cx: Cx<App>, _, value| -> Doing<()> {
+        Box::pin(async move {
+            let step = format!("e/{value}/y");
+            cx.outside(&step, true, cx.idempotency_key(), value).await
+        })
+    };
+    Begun::new("one")
+        .step("x", x)
+        .undo(undo_x)
+        .step("y", y)
+        .undo(undo_y)
+        .build()
+}
 
 pub(crate) fn cases() -> Vec<Case> {
     let line = Begun::new("line")
@@ -381,14 +468,73 @@ pub(crate) fn cases() -> Vec<Case> {
             add_up(|(x, y): (Result<u32, crate::flow::Refusal>, u32)| x.unwrap_or(100) + y),
         )
         .build();
+    let of_list = |name, refuses_at| {
+        Begun::new(name)
+            .step("a", list(3))
+            .undo(|cx, input, _: Vec<u32>| undoes("a")(cx, input, input))
+            .each("e", 2, of_a_list(refuses_at))
+            .step("sum", add_up(|values: Vec<u32>| values.iter().sum()))
+            .build()
+    };
+    let waits = Begun::new("waits")
+        .step("a", does("a"))
+        .undo(undoes("a"))
+        .sleep("s", Duration::from_millis(20))
+        .wait_for(&GO, Duration::from_secs(3600))
+        .step(
+            "sum",
+            add_up(|(value, answer): (u32, Option<Answer<u32>>)| value + answer.unwrap().value),
+        )
+        .build();
+    let choice = Choice::when(
+        |value: &u32| *value > 1,
+        lane("more", "k", "which/more/k").build(),
+    )
+    .otherwise(Begun::new("less").build());
+    let chooses = Begun::new("chooses")
+        .step("a", does("a"))
+        .undo(undoes("a"))
+        .choose("which", choice)
+        .step("z", refuses)
+        .build();
+    // The step that waits for it has the name of the step in it: the effect is
+    // done there and undone here.
+    let child = Begun::new("child").step("c", does("c")).build();
+    let parent = |name| {
+        Begun::new(name)
+            .step("a", does("a"))
+            .undo(undoes("a"))
+            .child("c", &child)
+            .undo(undoes("c"))
+    };
+    let starts = parent("starts").step("d", does("d")).build();
+    let takes_back = parent("takes-back").step("d", refuses).build();
+    let fails = Begun::new("child")
+        .step("c", does("c"))
+        .undo(undoes("c"))
+        .step("e", refuses)
+        .build();
+    let child_refused = Begun::new("child-refused")
+        .step("a", does("a"))
+        .undo(undoes("a"))
+        .child("c", &fails)
+        .step("d", does("d"))
+        .build();
     vec![
-        (line, 3, false),
-        (repeats, 0, true),
-        (refused, 0, false),
-        (instead, 2, false),
-        (lanes, 5, false),
-        (lane_refused, 0, false),
-        (optional, 3, false),
+        case(line, 3, false),
+        case(repeats, 0, true),
+        case(refused, 0, false),
+        case(instead, 2, false),
+        case(lanes, 5, false),
+        case(lane_refused, 0, false),
+        case(optional, 3, false),
+        case(of_list("list", None), 8, false),
+        case(of_list("lane-of-list-refused", Some(1)), 0, false),
+        case(waits, 2, false),
+        case(chooses, 0, false),
+        case(starts, 3, false).with(child.clone()),
+        case(takes_back, 0, false).with(child),
+        case(child_refused, 0, false).with(fails),
     ]
 }
 
@@ -405,12 +551,17 @@ struct Played {
 async fn play<S: Store>(
     store: &S,
     world: Arc<World>,
-    workflow: &Whole,
+    case: &Case,
     id: &str,
     fates: &[(usize, Fault)],
 ) -> Played {
     let client = Client::new(store.clone());
+    let workflow = &case.workflow;
     client.start(workflow, id, &1).await.unwrap();
+    match client.signal(id, &GO, &5).await {
+        Ok(()) | Err(SignalError::NoSuchSignal) => {}
+        Err(error) => panic!("{error}"),
+    }
     let mut asked = 0;
     let mut moments = None;
     let last = (usize::MAX, Fault::DieBefore);
@@ -424,7 +575,10 @@ async fn play<S: Store>(
             world: world.clone(),
             fate: fate.clone(),
         };
-        let flows = Flows::new().with(workflow.clone());
+        let mut flows = Flows::new().with(workflow.clone());
+        if let Some(child) = &case.child {
+            flows = flows.with(child.clone());
+        }
         let runner = Runner::new(&Client::new(fated), app, flows);
         let (stop, stopped) = oneshot::channel::<()>();
         let mut running = tokio::spawn(runner.run(async { _ = stopped.await }));
@@ -468,31 +622,59 @@ async fn to_its_end<S: Store>(
     world: &Arc<World>,
     asked: &mut usize,
 ) -> End<u32> {
+    let a_while = Duration::from_millis(50);
     loop {
-        let held = match client.wait(workflow, id).await.unwrap() {
-            Outcome::Ended(end) => return end,
-            Outcome::Held(held) => held,
-            Outcome::Paused => panic!("nobody paused it"),
-        };
-        for Held { step, reason } in held {
-            let offers = client.explain(id).await.unwrap().offers;
-            let again = |offer: &&Offer| offer.step == step && offer.decision == "run_again";
-            let Some(undo) = offers.iter().find(again).map(|offer| offer.undo) else {
-                continue;
-            };
-            // The step that is done instead does what the first one was to do.
-            let effect = world
-                .all(id)
-                .await
-                .iter()
-                .rev()
-                .find(|effect| effect.step == step && effect.undo == undo)
-                .map(|effect| effect.value);
-            let said = effect.map_or(Decision::RunAgain, |value| Decision::Happened(value.into()));
-            *asked += 1;
-            assert!(*asked < 20, "{step} waits again and again: {reason}");
-            client.settle(id, &step, said).await.unwrap();
+        match timeout(a_while, client.wait(workflow, id)).await {
+            Ok(Ok(Outcome::Ended(end))) => return end,
+            Ok(Ok(Outcome::Held(held))) => settle(client, (id, id), held, world, asked).await,
+            Ok(other) => panic!("{other:?}"),
+            // Nobody has to look at the parent if it is the child that waits.
+            Err(_) => {
+                let awaited = client.explain(id).await.unwrap().awaited;
+                for child in awaited.into_iter().filter_map(|step| step.execution) {
+                    let waits = client.wait_for::<u32>("child", &child);
+                    if let Ok(Ok(Outcome::Held(held))) = timeout(a_while, waits).await {
+                        settle(client, (id, &child), held, world, asked).await;
+                    }
+                }
+            }
         }
+    }
+}
+
+/// Answers for the execution `id`, which `root` or a step of it started.
+async fn settle<S: Store>(
+    client: &Client<S>,
+    (root, id): (&str, &str),
+    held: Vec<Held>,
+    world: &Arc<World>,
+    asked: &mut usize,
+) {
+    for Held { step, reason } in held {
+        let offers = client.explain(id).await.unwrap().offers;
+        let again = |offer: &&Offer| offer.step == step && offer.decision == "run_again";
+        let Some(undo) = offers.iter().find(again).map(|offer| offer.undo) else {
+            continue;
+        };
+        // The step that is done instead does what the first one was to do.
+        let effect = world
+            .all(root)
+            .await
+            .iter()
+            .rev()
+            .find(|effect| effect.step == step && effect.undo == undo)
+            .map(|effect| effect.value);
+        // The list is not in the effect.
+        let value = |value: u32| match (step.as_str(), world.lists) {
+            ("a", true) => (0..3).collect::<Vec<u32>>().into(),
+            _ => value.into(),
+        };
+        let said = effect.map_or(Decision::RunAgain, |effect| {
+            Decision::Happened(value(effect))
+        });
+        *asked += 1;
+        assert!(*asked < 20, "{step} waits again and again: {reason}");
+        client.settle(id, &step, said).await.unwrap();
     }
 }
 
@@ -528,7 +710,8 @@ fn check(name: &str, calm: &Played, played: &Played, succeeds: usize) {
         assert_eq!(done, succeeds, "{name}: {all:?}");
     } else {
         assert_eq!(undone.len() * 2, effects.len(), "{name}: {all:?}");
-        if name != "lane-refused" {
+        // One that waits for a person does not stop those before it.
+        if !name.starts_with("lane") && played.asked == 0 {
             let mut order: Vec<_> = undone.iter().map(|undo| &undo.step).collect();
             order.reverse();
             assert!(order.is_sorted(), "{name}: {all:?}");
@@ -549,24 +732,25 @@ fn may_repeat(name: &str, effect: &Effect) -> bool {
 pub(crate) async fn one_fault<S: Store>(
     store: &S,
     world: impl Fn() -> World,
-    (workflow, succeeds, repeats): &Case,
+    case: &Case,
 ) -> usize {
     let mut plays = 0;
-    let name = &workflow.plan.name;
+    let (name, succeeds) = (&case.workflow.plan.name, case.succeeds);
     let play = async |id: &str, fates: &[_]| {
-        let world = Arc::new(world());
-        play(store, world, workflow, id, fates).await
+        let mut world = world();
+        world.lists = name.contains("list");
+        play(store, Arc::new(world), case, id, fates).await
     };
     let calm = play(&format!("{name}-calm"), &[]).await;
     assert_eq!(calm.asked, 0);
-    check(name, &calm, &calm, *succeeds);
+    check(name, &calm, &calm, succeeds);
     for at in 0..calm.moments {
         for fault in FAULTS {
             let id = format!("{name}-{at}-{fault:?}");
             let played = play(&id, &[(at, fault)]).await;
-            check(name, &calm, &played, *succeeds);
+            check(name, &calm, &played, succeeds);
             let lives = matches!(fault, Fault::NotWritten | Fault::NotConfirmed);
-            if lives || *repeats {
+            if lives || case.repeats {
                 assert_eq!(played.asked, 0, "{id}: nobody has to be asked");
             }
             plays += 1;
@@ -579,14 +763,15 @@ pub(crate) async fn one_fault<S: Store>(
 pub(crate) async fn two_faults<S: Store>(
     store: &S,
     world: impl Fn() -> World,
-    (workflow, succeeds, repeats): &Case,
+    case: &Case,
     step: usize,
 ) -> usize {
     let mut plays = 0;
-    let name = &workflow.plan.name;
+    let (name, succeeds) = (&case.workflow.plan.name, case.succeeds);
     let play = async |id: &str, fates: &[_]| {
-        let world = Arc::new(world());
-        play(store, world, workflow, id, fates).await
+        let mut world = world();
+        world.lists = name.contains("list");
+        play(store, Arc::new(world), case, id, fates).await
     };
     let calm = play(&format!("{name}-calm2"), &[]).await;
     for first in (0..calm.moments).step_by(step) {
@@ -601,9 +786,9 @@ pub(crate) async fn two_faults<S: Store>(
                 let id = format!("{name}-{first}-{second}-{faults:?}").replace(' ', "");
                 let fates = [(first, faults[0]), (second, faults[1])];
                 let played = play(&id, &fates).await;
-                check(name, &calm, &played, *succeeds);
+                check(name, &calm, &played, succeeds);
                 assert!(
-                    !repeats || played.asked == 0,
+                    !case.repeats || played.asked == 0,
                     "{id}: nobody has to be asked"
                 );
                 plays += 1;

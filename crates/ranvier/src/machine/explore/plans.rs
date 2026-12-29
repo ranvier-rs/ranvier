@@ -22,6 +22,8 @@ fn step(kind: Kind) -> Step {
         undo: None,
         instead: None,
         hold_on_refusal: false,
+        guarded: false,
+        child: None,
         policy: Policy::default(),
     }
 }
@@ -232,6 +234,18 @@ pub(super) fn all() -> Vec<(Plan, With)> {
     add(&[
         fork(&[(&one(&made), true), (&one(&made), false)]),
         step(Stream).node(),
+    ]);
+    // A stream, and what comes after it without the consumer.
+    let stream = step(Stream).node();
+    for after in [&once, &tx, &rounds, &wait, &chosen, &small] {
+        add(&[made.clone(), stream.clone(), after.clone()]);
+        add(&[stream.clone(), made.clone(), after.clone()]);
+    }
+    add(&[
+        made.clone(),
+        stream.clone(),
+        step(Child).undo(UndoKind::Once).node(),
+        tx.clone(),
     ]);
     let undone = step(Tx).undo(UndoKind::Repeatable).node();
     add(&[fork(&[

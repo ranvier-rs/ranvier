@@ -6,7 +6,7 @@ use crate::client::{Client, End, Held, Outcome, StartError};
 use crate::flow::{Flow, StreamWorkflow, node};
 use crate::machine::plan::Retry;
 use crate::machine::record::{Cause, Record, Request, Then};
-use crate::operate::Decision;
+use crate::operate::{ActError, Decision};
 use crate::step::{Cx, Failure, Stop};
 use crate::store::backend::Backend;
 use crate::store::{Call, Change, Head, Loaded, MemoryStore, Store};
@@ -170,7 +170,7 @@ async fn str_001_items_in_order_and_an_end_that_is_written() {
         Ok(value)
     }
     let store = MemoryStore::new();
-    let workflow = paid().stream("give", give);
+    let workflow = paid().stream("give", give).build();
     let flows = Flows::new().with_stream(workflow.clone());
     let runner = Runner::new(&Client::new(store.clone()), App::default(), flows);
     let local = runner.local();
@@ -203,7 +203,7 @@ async fn str_001_items_in_order_and_an_end_that_is_written() {
 #[tokio::test(start_paused = true)]
 async fn str_002_a_stream_is_opened_once() {
     let store = MemoryStore::new();
-    let workflow = paid().stream("count", count);
+    let workflow = paid().stream("count", count).build();
     let process = Process::new(&store, &workflow).await;
     let open = async |input| process.local.open(&workflow, "e", &input).await.map(drop);
     let mut first = process.local.open(&workflow, "e", &3).await.unwrap();
@@ -228,7 +228,7 @@ async fn str_003_a_consumer_that_goes() {
     };
 
     // While the step hands out items, and while it does something else.
-    let endless = paid().stream("count", count);
+    let endless = paid().stream("count", count).build();
     let process = Process::new(&store, &endless).await;
     let mut stream = process.local.open(&endless, "e", &1_000_000).await.unwrap();
     assert_eq!(stream.next().await, Some(0));
@@ -246,7 +246,7 @@ async fn str_003_a_consumer_that_goes() {
         ]
     ));
     process.ends().await;
-    let stalls = paid().stream("stall", stall);
+    let stalls = paid().stream("stall", stall).build();
     let process = Process::new(&store, &stalls).await;
     let mut stream = process.local.open(&stalls, "f", &1).await.unwrap();
     assert_eq!(stream.next().await, Some(0));
@@ -265,7 +265,7 @@ async fn str_003_a_consumer_that_goes() {
         }
         Err(Failure::refused("nobody listens"))
     }
-    let stubborn = paid().stream("s", stubborn);
+    let stubborn = paid().stream("s", stubborn).build();
     let process = Process::new(&store, &stubborn).await;
     drop(process.local.open(&stubborn, "g", &1).await.unwrap());
     assert_eq!(outcome("g").await.1, Outcome::Ended(End::Completed(7)));
@@ -296,8 +296,12 @@ async fn str_003_a_consumer_that_goes_before_the_stream() {
     }
     let store = MemoryStore::new();
     let long = Retry::attempts(9).every(60 * MINUTE);
-    let listens = paid().step("b", listen).stream("count", count);
-    let waits = paid().step("b", busy).retry(long).stream("count", count);
+    let listens = paid().step("b", listen).stream("count", count).build();
+    let waits = paid()
+        .step("b", busy)
+        .retry(long)
+        .stream("count", count)
+        .build();
     for (id, workflow, expected) in [
         ("e", listens, "pay, Cancel, pay back"),
         ("f", waits, "pay, pay back"),
@@ -327,7 +331,7 @@ async fn str_004_the_end_of_the_process() {
     let store = MemoryStore::new();
     let client = Client::new(store.clone());
     // The grace is 20 seconds.
-    let workflow = paid().stream("slow", slow);
+    let workflow = paid().stream("slow", slow).build();
     for (id, items, took) in [("e", 10, 10), ("f", 100, 20)] {
         let process = Process::new(&store, &workflow).await;
         let mut stream = process.local.open(&workflow, id, &items).await.unwrap();
@@ -351,7 +355,8 @@ async fn str_004_the_end_of_the_process() {
     let workflow = Begun::new("w")
         .step("late", late)
         .undo(pay_back)
-        .stream("slow", slow);
+        .stream("slow", slow)
+        .build();
     let process = Process::new(&store, &workflow).await;
     let mut stream = process.local.open(&workflow, "g", &5).await.unwrap();
     let log = process.log.clone();
@@ -386,7 +391,8 @@ async fn str_005_a_refusal_before_the_stream() {
     let workflow = paid()
         .all("both", lanes)
         .step("sum", sum)
-        .stream("count", count);
+        .stream("count", count)
+        .build();
     let process = Process::new(&MemoryStore::new(), &workflow).await;
     let mut stream = process.local.open(&workflow, "e", &1).await.unwrap();
     assert_eq!(stream.next().await, None);
@@ -400,7 +406,7 @@ async fn str_005_a_refusal_before_the_stream() {
 /// followed by the end of the stream or paid back, once.
 #[tokio::test(start_paused = true)]
 async fn str_004_a_fault_at_every_moment() {
-    let workflow = paid().stream("mark", mark);
+    let workflow = paid().stream("mark", mark).build();
     let mut plays = 0;
     let faults = [
         Fault::DieBefore,
@@ -494,7 +500,8 @@ async fn str_005_waiting_before_the_stream() {
     let workflow = Begun::new("w")
         .step("b", once_more)
         .retry(retry)
-        .stream("count", count);
+        .stream("count", count)
+        .build();
     let process = Process::new(&store, &workflow).await;
     let other = Process::new(&store, &workflow).await;
     let mut stream = process.local.open(&workflow, "e", &2).await.unwrap();
@@ -514,7 +521,8 @@ async fn str_005_waiting_before_the_stream() {
     let workflow = paid()
         .step("b", who_knows)
         .undo(pay_back)
-        .stream("count", count);
+        .stream("count", count)
+        .build();
     let process = Process::new(&store, &workflow).await;
     let mut stream = process.local.open(&workflow, "f", &2).await.unwrap();
     assert_eq!(stream.next().await, None);
@@ -575,26 +583,29 @@ async fn str_006_the_time_limits() {
     let timeout = || (Cause::Timeout, "it ran out of time".to_owned());
     let idle = || (Cause::Idle, "its next item took too long".to_owned());
 
-    let (outcome, count, took) = play(&workflow().timeout(seconds(11)), 9, quick).await;
+    let (outcome, count, took) = play(&workflow().timeout(seconds(11)).build(), 9, quick).await;
     assert_eq!((failed(outcome), count, took), (timeout(), 3, 11));
     // The item is ready at the moment the limit is over.
-    let (outcome, count, _) = play(&workflow().timeout(seconds(9)), 9, quick).await;
+    let (outcome, count, _) = play(&workflow().timeout(seconds(9)).build(), 9, quick).await;
     assert_eq!((failed(outcome), count), (timeout(), 2));
     // The limit that comes first is the cause, and the whole if both do.
     for longer in [2, 20] {
-        let both = workflow().timeout(seconds(2)).idle(seconds(longer));
+        let both = workflow().timeout(seconds(2)).idle(seconds(longer)).build();
         let (outcome, count, took) = play(&both, 9, quick).await;
         assert_eq!((failed(outcome), count, took), (timeout(), 0, 2));
     }
-    let (outcome, count, took) = play(&workflow().idle(seconds(3)), 9, quick).await;
+    let (outcome, count, took) = play(&workflow().idle(seconds(3)).build(), 9, quick).await;
     assert_eq!((failed(outcome), count, took), (idle(), 0, 3));
-    assert_eq!(play(&workflow().idle(seconds(4)), 9, quick).await.0, done);
+    assert_eq!(
+        play(&workflow().idle(seconds(4)).build(), 9, quick).await.0,
+        done
+    );
     // Whoever does not take the items does not make the step idle, but uses up
     // the time of the whole.
     let slowly = seconds(20);
-    let (outcome, count, _) = play(&workflow().idle(seconds(4)), 5, slowly).await;
+    let (outcome, count, _) = play(&workflow().idle(seconds(4)).build(), 5, slowly).await;
     assert_eq!((outcome, count), (done, 5));
-    let both = workflow().idle(seconds(4)).timeout(MINUTE);
+    let both = workflow().idle(seconds(4)).timeout(MINUTE).build();
     let (outcome, count, _) = play(&both, 9, slowly).await;
     assert_eq!((failed(outcome), count), (timeout(), 4));
 
@@ -607,7 +618,7 @@ async fn str_006_the_time_limits() {
         items.send(2).await?;
         Ok(0)
     }
-    let marks = paid().stream("marks", marks).idle(seconds(5));
+    let marks = paid().stream("marks", marks).idle(seconds(5)).build();
     let process = Process::new(&MemoryStore::new(), &marks).await;
     let since = Instant::now();
     let mut stream = process.local.open(&marks, "e", &1).await.unwrap();
@@ -634,7 +645,7 @@ async fn str_007_a_stream_is_not_tried_again() {
         }
     }
     let store = MemoryStore::new();
-    let workflow = paid().stream("fail", fail);
+    let workflow = paid().stream("fail", fail).build();
     let flows = Flows::new().with_stream(workflow.clone());
     let log = Log::default();
     let app = App {
@@ -673,7 +684,7 @@ async fn str_007_a_stream_is_not_tried_again() {
 #[tokio::test(start_paused = true)]
 async fn str_008_how_far_it_has_come() {
     let store = MemoryStore::new();
-    let workflow = paid().stream("mark", mark);
+    let workflow = paid().stream("mark", mark).build();
     let process = Process::new(&store, &workflow).await;
     let mut stream = process.local.open(&workflow, "e", &9).await.unwrap();
     let before = load(&store, "e").await.revision;
@@ -700,7 +711,7 @@ async fn str_008_how_far_it_has_come() {
         items.send(4).await?;
         Ok(0)
     }
-    let workflow = paid().stream("s", at_the_end);
+    let workflow = paid().stream("s", at_the_end).build();
     let process = Process::new(&store, &workflow).await;
     for (id, takes, expected) in [
         ("f", 3, "pay, written, pay back but 3"),
@@ -745,6 +756,8 @@ async fn str_008_how_far_it_has_come() {
         },
         calls: Call::Runners,
         birth: None,
+        beside: Vec::new(),
+        wakes: None,
     };
     store.append(None, &taken_over).await.unwrap();
     assert!(is_cancelled(&stream.outcome().await.unwrap()));
@@ -758,7 +771,7 @@ async fn str_008_how_far_it_has_come() {
         assert_eq!(items.send(1).await, Err(Disconnected));
         Ok(0)
     }
-    let workflow = paid().stream("s", bad);
+    let workflow = paid().stream("s", bad).build();
     let process = Process::new(&store, &workflow).await;
     let stream = process.local.open(&workflow, "h", &100_000_000).await;
     let expected = (
@@ -780,7 +793,10 @@ async fn str_009_the_buffer() {
     }
     let store = MemoryStore::new();
     let workflow = || paid().stream("tell", tell);
-    for (id, workflow, room) in [("e", workflow(), 64), ("f", workflow().buffer(2), 2)] {
+    for (id, workflow, room) in [
+        ("e", workflow().build(), 64),
+        ("f", workflow().buffer(2).build(), 2),
+    ] {
         let process = Process::new(&store, &workflow).await;
         let mut stream = process.local.open(&workflow, id, &100).await.unwrap();
         sleep(seconds(1)).await;
@@ -806,10 +822,162 @@ async fn str_010_a_step_that_keeps_the_way_for_its_items() {
         Ok(0)
     }
     let store = MemoryStore::new();
-    let workflow = paid().stream("leak", leak);
+    let workflow = paid().stream("leak", leak).build();
     let process = Process::new(&store, &workflow).await;
     let mut stream = process.local.open(&workflow, "e", &1).await.unwrap();
     let taken = timeout(seconds(1), all(&mut stream)).await;
     assert_eq!(taken, Ok(vec![1]));
     process.ends().await;
+}
+
+/// Says how much was taken, a second later.
+async fn settle(cx: Cx<App>, value: u32) -> Result<u32, Failure> {
+    moment(&cx).await;
+    sleep(seconds(1)).await;
+    let kept = cx.mark::<u32>().map_err(|_| Failure::refused("mark"))?;
+    say(&cx, format!("settle {}", kept.unwrap_or(0)));
+    moment(&cx).await;
+    Ok(value + 1)
+}
+
+#[tokio::test(start_paused = true)]
+async fn str_011_what_comes_after_the_stream() {
+    let store = MemoryStore::new();
+    let client = Client::new(store.clone());
+    let workflow = paid()
+        .stream("mark", mark)
+        .step("settle", settle)
+        .step("more", pay)
+        .build();
+    let process = Process::new(&store, &workflow).await;
+    let open = async |id| process.local.open(&workflow, id, &2).await.unwrap();
+
+    // The consumer does not wait for it, and it does not need the consumer.
+    let mut stream = open("e").await;
+    let since = Instant::now();
+    assert_eq!(all(&mut stream).await, [0, 1]);
+    assert!(since.elapsed() < seconds(1));
+    drop(stream);
+    let done = Ok(Outcome::Ended(End::Completed(21)));
+    assert_eq!(client.wait_for("w", "e").await, done);
+    assert_eq!(said(&process.log), "pay, settle 2, pay");
+    // Whoever stays learns the end of the whole.
+    let mut stream = open("f").await;
+    all(&mut stream).await;
+    assert_eq!(stream.outcome().await, done);
+    assert!(since.elapsed() >= seconds(2));
+
+    // A pause has a meaning now.
+    let mut stream = open("g").await;
+    let paused = client.pause("g").await;
+    assert!(matches!(paused, Err(ActError::NotApplicable(_))));
+    all(&mut stream).await;
+    client.pause("g").await.unwrap();
+    let paused = client.wait_for::<u32>("w", "g").await;
+    assert_eq!(paused, Ok(Outcome::Paused));
+    client.resume("g").await.unwrap();
+    assert_eq!(client.wait_for("w", "g").await, done);
+
+    // The process ends, and another one goes on.
+    let mut stream = open("h").await;
+    all(&mut stream).await;
+    let log = process.log.clone();
+    process.task.abort();
+    _ = process.task.await;
+    log.lock().unwrap().clear();
+    let next = Process::with(&store, &workflow, log.clone(), None).await;
+    let held = client.wait_for::<u32>("w", "h").await.unwrap();
+    assert!(matches!(held, Outcome::Held(_)), "{held:?}");
+    let again = Decision::RunAgain;
+    client.settle("h", "settle", again).await.unwrap();
+    assert_eq!(client.wait_for("w", "h").await, done);
+    assert_eq!(said(&log), "settle 2, pay");
+    next.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn str_011_a_refusal_after_the_stream() {
+    async fn no(_: Cx<App>, _: u32) -> Result<u32, Failure> {
+        Err(Failure::refused("no"))
+    }
+    let store = MemoryStore::new();
+    let workflow = paid().stream("mark", mark).step("no", no).build();
+    let process = Process::new(&store, &workflow).await;
+    let mut stream = process.local.open(&workflow, "e", &2).await.unwrap();
+    assert_eq!(all(&mut stream).await, [0, 1]);
+    let outcome = stream.outcome().await.unwrap();
+    assert_eq!(failed(outcome), (Cause::Refused, "no".to_owned()));
+    assert_eq!(said(&process.log), "pay, pay back but 2");
+    process.ends().await;
+}
+
+/// Whatever happens to the process at any moment: what was handed out is either
+/// settled or paid back, and never both.
+#[tokio::test(start_paused = true)]
+async fn str_011_a_fault_at_every_moment() {
+    let after = || paid().stream("mark", mark).step("settle", settle);
+    let workflow = after().repeatable().build();
+    let (mut settled, mut undone) = (0, 0);
+    for fault in [
+        Fault::DieBefore,
+        Fault::DieAfter,
+        Fault::NotWritten,
+        Fault::NotConfirmed,
+    ] {
+        for at in 0.. {
+            let store = MemoryStore::new();
+            let log = Log::default();
+            let fate = Fate::new(at, fault);
+            let fated = Fated {
+                store: store.clone(),
+                fate: fate.clone(),
+            };
+            let process = Process::with(&fated, &workflow, log.clone(), Some(fate.clone())).await;
+            let consumer = async {
+                if let Ok(mut stream) = process.local.open(&workflow, "e", &3).await {
+                    all(&mut stream).await;
+                    _ = stream.outcome().await;
+                }
+            };
+            tokio::select! {
+                () = consumer => {}
+                () = fate.dies() => {}
+            }
+            process.task.abort();
+            _ = process.task.await;
+            let next = Process::with(&store, &workflow, log.clone(), None).await;
+            sleep(MINUTE).await;
+            let said = said(&log);
+            let name = format!("{fault:?} at {at}: {said}");
+            if store.load(None, "e").await.unwrap().is_some() {
+                let client = Client::new(store.clone());
+                let mut outcome = client.wait_for::<u32>("w", "e").await.unwrap();
+                if matches!(outcome, Outcome::Held(_)) {
+                    let what = match said.is_empty() {
+                        true => Decision::DidNotHappen,
+                        false => Decision::Happened(3.into()),
+                    };
+                    client.settle("e", "pay", what).await.unwrap();
+                    outcome = client.wait_for("w", "e").await.unwrap();
+                }
+                let said = self::said(&log);
+                if is_cancelled(&outcome) {
+                    assert!(!said.contains("settle"), "{name}");
+                    assert_eq!(said.contains("pay"), said.contains("pay back"), "{name}");
+                    undone += 1;
+                } else {
+                    let done = Outcome::Ended(End::Completed(31));
+                    assert_eq!(outcome, done, "{name}");
+                    assert!(said.starts_with("pay, settle 3"), "{name}");
+                    assert!(!said.contains("back"), "{name}");
+                    settled += 1;
+                }
+            }
+            next.ends().await;
+            if !fate.is_past() {
+                break;
+            }
+        }
+    }
+    assert!(settled > 5 && undone > 5, "{settled} and {undone}");
 }

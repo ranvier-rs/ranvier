@@ -1,7 +1,7 @@
 use super::*;
 use ranvier::End;
 
-async fn play(credit: u32, lines: usize) -> (usize, Outcome<()>, u32) {
+async fn play(credit: u32, lines: usize) -> (usize, Outcome<u32>, u32) {
     let left = Arc::new(Mutex::new(credit));
     let app = App {
         credit: left.clone(),
@@ -15,9 +15,9 @@ async fn play(credit: u32, lines: usize) -> (usize, Outcome<()>, u32) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn whoever_reads_all_pays_all() {
+async fn whoever_reads_all_pays_what_there_was() {
     let played = play(100, usize::MAX).await;
-    assert_eq!(played, (12, Outcome::Ended(End::Completed(())), 88));
+    assert_eq!(played, (12, Outcome::Ended(End::Completed(12)), 88));
 }
 
 #[tokio::test(start_paused = true)]
@@ -31,7 +31,7 @@ async fn whoever_leaves_pays_what_was_marked() {
 
 #[tokio::test(start_paused = true)]
 async fn nobody_reads_on_credit() {
-    let (read, outcome, credit) = play(10, usize::MAX).await;
-    assert_eq!((read, credit), (0, 10));
+    let (read, outcome, credit) = play(19, usize::MAX).await;
+    assert_eq!((read, credit), (0, 19));
     assert!(matches!(outcome, Outcome::Ended(End::Failed { .. })));
 }

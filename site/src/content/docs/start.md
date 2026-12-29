@@ -164,5 +164,7 @@ With a new `id` each time, try these:
 
 The last one waits for a person: [When an execution stops](/guides/stopped/) goes on from here.
 
+[Larger workflows](/guides/larger/) shows what else a workflow can do: choose, go through a list, wait for an answer.
+
 This example forgets everything when it ends, because it uses `MemoryStore`. To keep the journal, see
 [Executions in your database](/guides/database/).

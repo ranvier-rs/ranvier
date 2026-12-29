@@ -61,6 +61,11 @@ pub(crate) enum Due {
 
 impl State {
     pub(crate) fn view(&self, plan: &Plan) -> View {
+        self.view_of(plan, next(plan, self))
+    }
+
+    /// The same if this is all there is to do.
+    pub(crate) fn view_of(&self, plan: &Plan, answers: Vec<Answer>) -> View {
         let mut view = View {
             phase: Phase::Paused,
             step: None,
@@ -83,7 +88,7 @@ impl State {
             return view;
         }
         let (mut first, mut runs, mut waits) = (None, false, false);
-        for answer in next(plan, self) {
+        for answer in answers {
             let due = match &answer {
                 Answer::Run { not_before, .. } | Answer::Undo { not_before, .. } => {
                     Some(not_before.map_or(Due::Now, Due::At))

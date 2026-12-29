@@ -18,9 +18,10 @@ pub(crate) type Work = Tx;
 #[derive(Debug)]
 pub enum Work {}
 
+use crate::caller::Actor;
 use crate::json::Json;
 use crate::machine::plan::Plan;
-use crate::machine::record::{Record, Started, Time};
+use crate::machine::record::{End, Record, Started, Time};
 use crate::machine::state::{Folded, State};
 use crate::machine::view::Phase;
 use serde::{Deserialize, Serialize};
@@ -132,6 +133,22 @@ pub struct Change {
     /// The definition, for the first write, which expects revision 0. Its first
     /// record is the start.
     pub(crate) birth: Option<Arc<Plan>>,
+    /// What happens with the executions its steps wait for.
+    pub(crate) beside: Vec<Beside>,
+    /// The parent, if this is the end: it may go on. It gets a new revision, so
+    /// that a write that was decided without the end does nothing.
+    pub(crate) wakes: Option<String>,
+}
+
+/// What a write does to an execution that a step waits for. A store that locks
+/// one after the other locks the parent last, here and at the end of a child:
+/// otherwise two writes could wait for each other.
+#[derive(Clone, Debug)]
+pub(crate) enum Beside {
+    /// Starts one for a step of this execution.
+    Start(Change),
+    /// Asks it to cancel, unless it has ended.
+    Cancel { id: String, by: Actor },
 }
 
 /// An execution as it was read.
@@ -215,6 +232,10 @@ pub(crate) async fn read<S: Store>(
     })
 }
 
+/// How the executions that somebody waits for ended, by their ids.
+#[derive(Debug, Default)]
+pub struct Ends(pub(crate) HashMap<String, End>);
+
 pub(crate) const VALUE_LIMIT: usize = 1 << 20;
 
 pub(crate) mod backend {
@@ -266,6 +287,13 @@ pub(crate) mod backend {
             hold: Option<&mut Self::Hold>,
             id: &str,
         ) -> impl Future<Output = Result<Option<Loaded>>> + Send;
+
+        /// How these executions ended. Those that have not are left out.
+        fn ends(
+            &self,
+            hold: Option<&mut Self::Hold>,
+            ids: &[String],
+        ) -> impl Future<Output = Result<Ends>> + Send;
 
         /// A definition that was ever offered.
         fn plan(

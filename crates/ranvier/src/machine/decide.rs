@@ -85,17 +85,37 @@ impl State {
         (step, undo)
     }
 
-    pub(crate) fn begin(&self, plan: &Plan, at: &At, execution_key: &str) -> Record {
+    /// `id` and `execution_key` are those of the execution.
+    pub(crate) fn begin(
+        &self,
+        plan: &Plan,
+        at: &At,
+        (id, execution_key): (&str, &str),
+        time: Time,
+    ) -> Record {
         let (step, lane) = self.step(plan, at);
         let address = self.address(plan, at);
         let key = lane.now.key.clone();
+        let how = step.kind(lane.now.instead);
+        let has_limit = matches!(how, Kind::Signal | Kind::Sleep);
         Record::Began {
             attempt: lane.now.attempt + 1,
-            how: step.kind(lane.now.instead),
+            how,
             key: key.unwrap_or_else(|| idempotency_key(execution_key, &address, false)),
             step: address,
-            until: None,
-            child: None,
+            until: has_limit.then(|| time.after(step.policy.timeout)),
+            child: (how == Kind::Child).then(|| self.child_id(id, execution_key)),
+        }
+    }
+
+    /// The record of a choice; `arm` is its number in this definition.
+    pub(crate) fn choose(&self, plan: &Plan, at: &At, arm: usize) -> Record {
+        let super::plan::Node::Choose(choose) = &self.lane(plan, &at.path).0.nodes[at.node] else {
+            unreachable!("only a choice is made")
+        };
+        Record::Chose {
+            step: self.address(plan, at),
+            arm: choose.arms[arm].name.clone(),
         }
     }
 
@@ -276,7 +296,7 @@ impl State {
             runner: runner.to_owned(),
             then,
         }];
-        if plan.streams() {
+        if self.needs_consumer(plan) {
             records.push(Record::Requested {
                 what: Request::Cancel,
                 by: Actor::library("stream"),
@@ -388,6 +408,7 @@ impl State {
 
     /// Whether a person may end the execution as it is: nothing in it moves,
     /// and not only because it was paused.
+    #[cfg_attr(not(test), expect(dead_code, reason = "nobody can do it yet"))]
     pub(crate) fn may_close(&self, plan: &Plan) -> bool {
         let answers = next(plan, self);
         let waits = |answer: &Answer| {

@@ -316,8 +316,8 @@ impl<T: Send + 'static, P: Data> Items<T, P> {
 
     /// Writes to the journal that the stream has come this far. That happens
     /// after the consumer has taken every item sent before, and this waits for
-    /// it. The undo of an earlier step sees the last position at
-    /// [`Cx::mark`](crate::Cx::mark).
+    /// it. The later steps and the undos of the earlier ones see the last position
+    /// at [`Cx::mark`](crate::Cx::mark).
     ///
     /// "Taken" says that it left the buffer, not that it reached a browser.
     /// Every call is a write: mark now and then, not after every item.
@@ -365,7 +365,8 @@ impl<T: Send + 'static, P: Data> Items<T, P> {
 }
 
 /// A stream that runs, seen by its consumer: a [`Stream`] of the items. Whoever
-/// drops it cancels the execution, and the steps before the stream are undone.
+/// drops it before the last item cancels the execution, and the steps before the
+/// stream are undone.
 pub struct Running<T, O> {
     inlet: Inlet<T>,
     wait: BoxWait<O>,
@@ -394,7 +395,8 @@ impl<T, O: Data> Running<T, O> {
 }
 
 impl<T, O> Running<T, O> {
-    /// The next item. There is none any more when the end is in the journal, when
+    /// The next item. There is none any more when the result of the stream is in
+    /// the journal or the execution has ended without one, when
     /// a step before the stream waits for a person, or when this process was
     /// silent for so long that another one has taken the execution over.
     /// [`outcome`](Self::outcome) says why.

@@ -15,10 +15,11 @@ as well: the test of RUN-001 also runs against a database, with steps of every k
 | PGS-008 | If somebody writes to the journal while a step runs, the step is still committed, with its transaction, and not done again. |
 | PGS-009 | No lock outlives a process that is silent: the server ends a transaction in which nothing happens for the time limit of the step and that of the store together, and one of a runner for that of the store. |
 | PGS-010 | Two connections of the pool are enough for any number of executions, and a runner that is alive is seen to be so even if the application uses all of them. |
-| PGS-011 | A start, a request, an end and an execution that is given back are heard of at once in every process. Whoever does not hear of it finds it within five seconds. |
+| PGS-011 | A start, a request, a signal, an end and an execution that is given back are heard of at once in every process. Whoever does not hear of it finds it within five seconds. |
 | PGS-012 | The row of an execution tells the application its state, without the journal. |
 | PGS-013 | A repeated transaction hears a request, and the end of the process, between two rounds. It goes on after the last committed round, and none is repeated. A round adds no record to the journal. |
 | PGS-014 | Lanes whose transactions end at the same time are committed one after the other, each with its record. |
 | PGS-015 | An operation of the store has a time limit, 10 seconds if none is set, and a value a largest size, 1 MiB if none is set. |
 | PGS-016 | A transaction of a runner that was taken for dead is rolled back if the execution has gone on without it. |
 | PGS-017 | An execution can be started in a transaction of the application or of a step: it is there if the transaction is committed, and only then. It needs no second connection of the pool. A runner finds it within five seconds, or at once if it is told. |
+| PGS-018 | A write that changes an execution and those it started locks the parent last. However their ends and cancellations overlap, none waits for the other in a circle. |

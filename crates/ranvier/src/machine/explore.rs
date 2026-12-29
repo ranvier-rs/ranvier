@@ -117,6 +117,8 @@ fn somebody() -> Actor {
 impl State {
     fn bare(mut self) -> Self {
         self.root.bare();
+        // It names children and never decides.
+        self.children = 0;
         self.cancel = self.cancel.map(|_| somebody());
         self.ended = self.ended.map(|end| match end {
             End::Completed { .. } => End::Completed {
@@ -176,7 +178,7 @@ fn lanes<'a>(
 
 fn moves(plan: &Plan, stand: &Stand) -> Vec<Move> {
     let state = &stand.state;
-    let streams = plan.streams();
+    let needs_consumer = state.needs_consumer(plan);
     let answers = next(plan, state);
     let mut found = Vec::new();
     if answers == [Answer::Ended] {
@@ -200,7 +202,7 @@ fn moves(plan: &Plan, stand: &Stand) -> Vec<Move> {
     if state.cancel.is_none() || state.insists(plan) {
         add("cancel", None, false, request(Request::Cancel));
     }
-    if streams {
+    if needs_consumer {
         if !stand.gone {
             add("consumer lost", None, false, request(Request::Cancel));
         }
@@ -237,9 +239,12 @@ fn moves(plan: &Plan, stand: &Stand) -> Vec<Move> {
                     add("chose", Some(at), false, vec![record]);
                 }
             }
-            Answer::Run { at, .. } => {
-                add("began", Some(at), false, vec![state.begin(plan, at, "")])
-            }
+            Answer::Run { at, .. } => add(
+                "began",
+                Some(at),
+                false,
+                vec![state.begin(plan, at, ("", ""), NOW)],
+            ),
             Answer::Undo { at, .. } => add(
                 "undo began",
                 Some(at),
@@ -899,7 +904,7 @@ fn follow(plan: &Plan, from: &Stand, step: &Move) -> Stand {
     let loses_consumer = matches!(step.label, "consumer lost" | "lost");
     Stand {
         state: from.state.after(plan, step),
-        gone: from.gone || plan.streams() && loses_consumer,
+        gone: from.gone || from.state.needs_consumer(plan) && loses_consumer,
     }
 }
 

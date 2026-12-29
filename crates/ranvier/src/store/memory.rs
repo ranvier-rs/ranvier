@@ -2,10 +2,11 @@
 
 use super::backend::Backend;
 use super::{
-    Appended, Beat, Change, Changed, Changes, Head, Loaded, Result, StoreError, VALUE_LIMIT, Work,
+    Appended, Beat, Beside, Call, Change, Changed, Changes, Ends, Head, Loaded, Result, StoreError,
+    VALUE_LIMIT, Work,
 };
 use crate::machine::plan::Plan;
-use crate::machine::record::{Record, Time};
+use crate::machine::record::{Record, Request, Time};
 use std::collections::{BTreeMap, HashMap};
 use std::convert::Infallible;
 use std::fmt;
@@ -97,6 +98,45 @@ impl MemoryStore {
     }
 }
 
+impl Inner {
+    /// Writes a change that fits; the new revision.
+    fn write(&mut self, change: &Change) -> u64 {
+        if let Some(plan) = &change.birth {
+            let known = self.plans.entry(plan.fingerprint());
+            known.or_insert_with(|| plan.clone());
+        }
+        let execution = self.executions.entry(change.id.clone());
+        let execution = execution.or_insert_with(|| Execution {
+            revision: 0,
+            workflow: change
+                .birth
+                .as_ref()
+                .map_or_else(String::new, |plan| plan.name.clone()),
+            head: change.head.clone(),
+            records: Vec::new(),
+        });
+        execution.revision += 1;
+        execution.head = change.head.clone();
+        let records = change.records.iter().cloned();
+        let records = records.map(|record| (change.write, record));
+        execution.records.extend(records);
+        execution.revision
+    }
+
+    /// Something new for an execution that has not ended; its new revision.
+    fn touch(&mut self, id: &str, record: Option<(Uuid, Record)>) -> Option<u64> {
+        let execution = self.executions.get_mut(id)?;
+        if execution.head.phase.has_ended() {
+            return None;
+        }
+        execution.revision += 1;
+        execution.head.wake_at = Some(Time::AT_ONCE);
+        execution.head.stands = false;
+        execution.records.extend(record);
+        Some(execution.revision)
+    }
+}
+
 impl Execution {
     fn loaded(&self, id: &str) -> Loaded {
         Loaded {
@@ -148,39 +188,45 @@ impl Backend for MemoryStore {
         if revision != change.expect {
             return Ok(Appended::Changed(hold));
         }
-        if let Some(plan) = &change.birth {
-            inner
-                .plans
-                .entry(plan.fingerprint())
-                .or_insert_with(|| plan.clone());
-            let execution = Execution {
-                revision: 0,
-                workflow: plan.name.clone(),
-                head: change.head.clone(),
-                records: Vec::new(),
-            };
-            inner.executions.insert(change.id.clone(), execution);
+        if revision == 0 && change.birth.is_none() {
+            return Err(StoreError::NotFound);
         }
-        let execution = inner
-            .executions
-            .get_mut(&change.id)
-            .ok_or(StoreError::NotFound)?;
-        execution.revision += 1;
-        execution.head = change.head.clone();
-        execution.records.extend(
-            change
-                .records
-                .iter()
-                .map(|record| (change.write, record.clone())),
-        );
+        let is_taken = |beside: &Beside| match beside {
+            Beside::Start(child) => inner.executions.contains_key(&child.id),
+            Beside::Cancel { .. } => false,
+        };
+        if change.beside.iter().any(is_taken) {
+            return Err(StoreError::Corrupt("a child is there already".into()));
+        }
+        let mut written = Vec::new();
+        for beside in &change.beside {
+            let revision = match beside {
+                Beside::Start(child) => Some((&child.id, inner.write(child))),
+                Beside::Cancel { id, by } => {
+                    let record = Record::Requested {
+                        what: Request::Cancel,
+                        by: by.clone(),
+                    };
+                    let record = Some((change.write, record));
+                    inner.touch(id, record).map(|revision| (id, revision))
+                }
+            };
+            written.extend(revision.map(|(id, revision)| (id, revision, Call::Runners)));
+        }
+        written.push((&change.id, inner.write(change), change.calls));
+        if let Some(parent) = &change.wakes {
+            let woken = inner.touch(parent, None);
+            written.extend(woken.map(|revision| (parent, revision, Call::Runners)));
+        }
         drop(inner);
         drop(hold);
-        let revision = change.expect + 1;
-        _ = self.changes.send(Changed::One {
-            id: change.id.as_str().into(),
-            revision,
-            calls: change.calls,
-        });
+        for (id, revision, calls) in written {
+            _ = self.changes.send(Changed::One {
+                id: id.as_str().into(),
+                revision,
+                calls,
+            });
+        }
         Ok(Appended::Written)
     }
 
@@ -196,6 +242,18 @@ impl Backend for MemoryStore {
             .executions
             .get(id)
             .map(|execution| execution.loaded(id)))
+    }
+
+    async fn ends(&self, _: Option<&mut Hold>, ids: &[String]) -> Result<Ends> {
+        let inner = self.lock();
+        let end = |id: &String| {
+            let records = &inner.executions.get(id)?.records;
+            records.iter().rev().find_map(|(_, record)| match record {
+                Record::Ended(end) => Some((id.clone(), end.clone())),
+                _ => None,
+            })
+        };
+        Ok(Ends(ids.iter().filter_map(end).collect()))
     }
 
     async fn plan(&self, _: Option<&mut Hold>, fingerprint: &str) -> Result<Option<Arc<Plan>>> {

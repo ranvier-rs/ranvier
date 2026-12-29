@@ -73,6 +73,12 @@ pub(crate) struct Step {
     /// A final refusal waits for a person instead of undoing.
     #[serde(default, skip_serializing_if = "is_default")]
     pub(crate) hold_on_refusal: bool,
+    /// The signal it waits for says who may answer.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub(crate) guarded: bool,
+    /// The name of the workflow it waits for an execution of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) child: Option<String>,
     #[serde(skip)]
     pub(crate) policy: Policy,
 }
@@ -100,7 +106,7 @@ pub(crate) enum Kind {
     Tx,
     /// The same, round after round.
     Rounds,
-    /// Hands out items. The last step.
+    /// Hands out items. There is at most one, and it is in no lane.
     Stream,
     /// Waits for a signal.
     Signal,
@@ -135,9 +141,12 @@ impl UndoKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Policy {
     pub(crate) retry: Retry,
+    /// Of one attempt; for a step that waits, how long it does.
     pub(crate) timeout: Duration,
     /// For a stream, the time to the next item.
     pub(crate) idle: Option<Duration>,
+    /// For a stream, how many items may wait for the consumer.
+    pub(crate) buffer: usize,
 }
 
 impl Default for Policy {
@@ -146,6 +155,7 @@ impl Default for Policy {
             retry: Retry::attempts(1),
             timeout: Duration::from_secs(300),
             idle: None,
+            buffer: 64,
         }
     }
 }
@@ -232,9 +242,10 @@ impl Plan {
         self.nodes.iter().flat_map(of).collect()
     }
 
-    /// Its last step hands out items: it lives only as long as its consumer.
-    pub(crate) fn streams(&self) -> bool {
-        matches!(self.nodes.last(), Some(Node::Step(step)) if step.kind == Kind::Stream)
+    /// The step that hands out items.
+    pub(crate) fn stream(&self) -> Option<usize> {
+        let streams = |node: &Node| matches!(node, Node::Step(step) if step.kind == Kind::Stream);
+        self.nodes.iter().position(streams)
     }
 }
 
@@ -312,6 +323,8 @@ mod tests {
             undo: None,
             instead: None,
             hold_on_refusal: false,
+            guarded: false,
+            child: None,
             policy: Policy::default(),
         }
     }
@@ -436,6 +449,18 @@ mod tests {
                 .fingerprint()
             )
         );
+        let guarded = Step {
+            guarded: true,
+            ..step("charge")
+        };
+        assert!(seen.insert(plan(guarded).fingerprint()));
+        for child in ["ship", "bill"] {
+            let step = Step {
+                child: Some(child.into()),
+                ..step("charge")
+            };
+            assert!(seen.insert(plan(step).fingerprint()));
+        }
         let version = Some("2".into());
         assert!(
             seen.insert(

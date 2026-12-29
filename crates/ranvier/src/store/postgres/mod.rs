@@ -9,10 +9,11 @@ pub use lent::Tx;
 
 use super::backend::Backend;
 use super::{
-    Appended, Beat, Call, Change, Changed, Changes, Head, Loaded, Result, StoreError, VALUE_LIMIT,
+    Appended, Beat, Beside, Call, Change, Changed, Changes, Ends, Head, Loaded, Result, StoreError,
+    VALUE_LIMIT,
 };
 use crate::machine::plan::Plan;
-use crate::machine::record::{Record, Row as Written, Time};
+use crate::machine::record::{Record, Request, Row as Written, Time};
 use crate::machine::view::Phase;
 use lent::{Hold, Lent};
 use names::Names;
@@ -134,8 +135,11 @@ fn is_conflict(code: &str) -> bool {
 struct Sql {
     create: SqlStr,
     append: SqlStr,
+    lock: SqlStr,
+    request: SqlStr,
     is_written: SqlStr,
     load: SqlStr,
+    ends: SqlStr,
     offer: SqlStr,
     plan: SqlStr,
     register: SqlStr,
@@ -185,12 +189,30 @@ impl Sql {
               WHERE id = $1 AND revision = $2
                 AND ($16::int8 IS NULL OR (extract(epoch FROM now()) * 1000000)::int8 = $16)
               RETURNING id
+            ), woken AS (
+              UPDATE {{execution}} AS parent SET revision = revision + 1,
+                stands = false, wake_at = to_timestamp(0), updated_at = clock_timestamp()
+              FROM changed WHERE parent.id = $18 AND parent.ended_at IS NULL
+              RETURNING parent.revision
             ){records}
-            SELECT set_config('idle_in_transaction_session_timeout', $17, true) FROM changed"
+            SELECT (SELECT revision FROM woken),
+              set_config('idle_in_transaction_session_timeout', $17, true) FROM changed"
+        );
+        let request = format!(
+            "WITH changed AS (
+              UPDATE {{execution}} SET revision = revision + 1, stands = false,
+                wake_at = to_timestamp(0), updated_at = clock_timestamp()
+              WHERE id = $1 AND revision = $2 RETURNING id
+            ){records}
+            SELECT FROM changed"
         );
         Self {
             create: sql(&create),
             append: sql(&append),
+            lock: sql(
+                "SELECT revision FROM {execution} WHERE id = $1 AND ended_at IS NULL FOR UPDATE",
+            ),
+            request: sql(&request),
             is_written: sql(
                 "SELECT EXISTS (SELECT FROM {record} WHERE execution = $1 AND append = $2)",
             ),
@@ -201,6 +223,9 @@ impl Sql {
                   ARRAY(SELECT body::text FROM {record} WHERE execution = $1 ORDER BY seq)
                 FROM {execution} WHERE id = $1",
             ),
+            ends: sql("SELECT r.execution, r.body::text FROM {execution} AS e
+                JOIN {record} AS r ON r.execution = e.id AND r.kind = 'ended'
+                WHERE e.id = ANY ($1) AND e.ended_at IS NOT NULL"),
             offer: sql(
                 "INSERT INTO {plan} (fingerprint, workflow, version, plan, first_at, offered_at)
                 SELECT fingerprint, workflow, version, plan::json, clock_timestamp(), clock_timestamp()
@@ -407,33 +432,120 @@ impl PgStore {
         Ok(row.map(|row| loaded(id, &row)).transpose()?)
     }
 
-    async fn write(&self, hold: Option<Hold>, change: &Change) -> Result<Appended<Hold>, Error> {
+    /// Writes a change, and gives the other executions that changed with it and
+    /// their revisions.
+    async fn write(
+        &self,
+        hold: Option<Hold>,
+        change: &Change,
+    ) -> Result<(Appended<Hold>, Vec<(String, u64)>), Error> {
         let loan = hold.as_ref().and_then(|hold| hold.loan.clone());
         let query = self.query(change, loan.as_ref().map(|loan| loan.began))?;
-        let Some(mut hold) = hold else {
-            let written = query.fetch_optional(&self.pool).await?;
-            return Ok(if written.is_some() {
-                Appended::Written
-            } else {
-                Appended::Changed(None)
-            });
+        let begin = async || {
+            let begin = AssertSqlSafe(lent::begin(self.limit));
+            let tx = self.pool.begin_with(begin).await?;
+            Ok::<_, Error>(Hold { tx, loan: None })
         };
-        let written = query
-            .fetch_optional(&mut *hold.tx)
-            .await
-            .map_err(Error::from);
-        if let Ok(Some(_)) = written {
+        let cancels = |beside: &Beside| matches!(beside, Beside::Cancel { .. });
+        let mut hold = match hold {
+            // It has the lock of this execution, which comes last.
+            Some(hold) if loan.is_none() && change.beside.iter().any(cancels) => {
+                hold.tx.rollback().await?;
+                begin().await?
+            }
+            Some(hold) => hold,
+            None if !change.beside.is_empty() => begin().await?,
+            None => {
+                let written = query.fetch_optional(&self.pool).await?;
+                return Ok(match written {
+                    Some(row) => {
+                        let woken = woken(change, &row)?;
+                        (Appended::Written, woken.into_iter().collect())
+                    }
+                    None => (Appended::Changed(None), Vec::new()),
+                });
+            }
+        };
+        let is_apart = loan.is_some() && !change.beside.is_empty();
+        let written = async {
+            if is_apart {
+                sqlx::raw_sql("SAVEPOINT beside")
+                    .execute(&mut *hold.tx)
+                    .await?;
+            }
+            let mut told = Vec::new();
+            for beside in &change.beside {
+                told.extend(
+                    self.write_beside(&mut hold.tx, change.write, beside)
+                        .await?,
+                );
+            }
+            let row = query.fetch_optional(&mut *hold.tx).await?;
+            Ok::<_, Error>(match row {
+                Some(row) => {
+                    told.extend(woken(change, &row)?);
+                    Some(told)
+                }
+                None => None,
+            })
+        };
+        let written = written.await;
+        if let Ok(Some(told)) = written {
             hold.tx.commit().await?;
-            return Ok(Appended::Written);
+            return Ok((Appended::Written, told));
         }
         // It did nothing, or it failed: that can be because of what the step did
         // to its transaction.
         if let Some(loan) = loan
             && !loan.is_open(&self.shared.own).await?
         {
-            return Ok(Appended::Escaped);
+            return Ok((Appended::Escaped, Vec::new()));
         }
-        written.map(|_| Appended::Changed(Some(hold)))
+        written?;
+        if is_apart {
+            let back = sqlx::raw_sql("ROLLBACK TO SAVEPOINT beside");
+            back.execute(&mut *hold.tx).await?;
+        }
+        Ok((Appended::Changed(Some(hold)), Vec::new()))
+    }
+
+    async fn write_beside(
+        &self,
+        tx: &mut PgConnection,
+        write: Uuid,
+        beside: &Beside,
+    ) -> Result<Option<(String, u64)>, Error> {
+        let sql = &self.shared.sql;
+        match beside {
+            Beside::Start(child) => {
+                let started = self.query(child, None)?.fetch_optional(tx).await?;
+                let taken = || Error::Corrupt("a child is there already".to_owned());
+                started.ok_or_else(taken)?;
+                Ok(Some((child.id.clone(), child.expect + 1)))
+            }
+            Beside::Cancel { id, by } => {
+                // First the lock: what is written while this waits for it is not
+                // seen by the same statement.
+                let lock = sqlx::query_scalar::<_, i64>(sql.lock.clone()).bind(id);
+                let Some(revision) = lock.fetch_optional(&mut *tx).await? else {
+                    return Ok(None);
+                };
+                let row = Record::Requested {
+                    what: Request::Cancel,
+                    by: by.clone(),
+                };
+                let row = row.row()?;
+                sqlx::query(sql.request.clone())
+                    .bind(id)
+                    .bind(revision)
+                    .bind(write)
+                    .bind(vec![row.kind])
+                    .bind(vec![row.body.text().to_owned()])
+                    .execute(tx)
+                    .await?;
+                Ok(Some((id.clone(), u64::try_from(revision).unwrap_or(0) + 1)))
+            }
+        }
     }
 
     /// The statement of a write. `began` is when the transaction it is to be a
@@ -486,36 +598,39 @@ impl PgStore {
                     .bind(head.phase.has_ended())
                     .bind(began)
                     .bind(self.limit.as_millis().max(1).to_string())
+                    .bind(&change.wakes)
             }
         })
     }
 
-    /// Tells other processes of a write. Not in the transaction of the write:
-    /// PostgreSQL commits the transactions with a `NOTIFY` one after the other,
-    /// each with its wait for the disk.
-    async fn call(&self, id: &str, revision: u64, calls: Call) {
-        let word = match calls {
-            Call::Nobody => return,
-            Call::Waiters => "waiters",
-            Call::Runners => "runners",
+    /// Tells everybody of writes, here and elsewhere. Not in the transaction of
+    /// the write: PostgreSQL commits the transactions with a `NOTIFY` one after
+    /// the other, each with its wait for the disk.
+    pub(crate) async fn tell(&self, written: &[(&str, u64, Call)]) {
+        let words = |&(id, revision, calls): &(&str, u64, Call)| match calls {
+            Call::Nobody => None,
+            Call::Waiters => Some(format!("{revision} waiters {id}")),
+            Call::Runners => Some(format!("{revision} runners {id}")),
         };
-        let call = sqlx::query("SELECT pg_catalog.pg_notify($1, $2)")
-            .bind(&self.shared.channel)
-            .bind(format!("{revision} {word} {id}"))
-            .execute(&self.pool);
-        if let Err(error) = in_time(self.limit.min(LONGEST_CALL), call).await {
-            tracing::debug!(?error, "other processes were not told of a write");
+        let words: Vec<_> = written.iter().filter_map(words).collect();
+        if !words.is_empty() {
+            let call =
+                "SELECT pg_catalog.pg_notify($1, word) FROM pg_catalog.unnest($2::text[]) AS word";
+            let call = sqlx::query(call)
+                .bind(&self.shared.channel)
+                .bind(words)
+                .execute(&self.pool);
+            if let Err(error) = in_time(self.limit.min(LONGEST_CALL), call).await {
+                tracing::debug!(?error, "other processes were not told of a write");
+            }
         }
-    }
-
-    /// Tells everybody of a write, here and elsewhere.
-    pub(crate) async fn tell(&self, id: &str, revision: u64, calls: Call) {
-        self.call(id, revision, calls).await;
-        _ = self.shared.changes.send(Changed::One {
-            id: id.into(),
-            revision,
-            calls,
-        });
+        for &(id, revision, calls) in written {
+            _ = self.shared.changes.send(Changed::One {
+                id: id.into(),
+                revision,
+                calls,
+            });
+        }
     }
 
     async fn look(&self, hold: Option<&mut Hold>, id: &str) -> Result<Option<Loaded>, Error> {
@@ -556,6 +671,16 @@ impl PgStore {
         let loaded = self.look(Some(&mut hold), &id).await?;
         Ok(loaded.map(|loaded| (loaded, hold)))
     }
+}
+
+/// The parent that changed with this write, and its revision.
+fn woken(change: &Change, row: &PgRow) -> Result<Option<(String, u64)>, Error> {
+    let Some(parent) = &change.wakes else {
+        return Ok(None);
+    };
+    let revision: Option<i64> = row.try_get(0)?;
+    let revision = revision.map(|revision| u64::try_from(revision).unwrap_or(0));
+    Ok(revision.map(|revision| (parent.clone(), revision)))
 }
 
 fn loaded(id: &str, row: &PgRow) -> Result<Loaded, Error> {
@@ -630,15 +755,22 @@ impl Backend for PgStore {
     type Lent = Lent;
 
     async fn append(&self, hold: Option<Hold>, change: &Change) -> Result<Appended<Hold>> {
-        if let Some(plan) = &change.birth {
-            self.offer(&self.pool, std::slice::from_ref(plan)).await?;
-        }
+        let births = change.beside.iter().filter_map(|beside| match beside {
+            Beside::Start(child) => child.birth.clone(),
+            Beside::Cancel { .. } => None,
+        });
+        let births: Vec<_> = births.chain(change.birth.clone()).collect();
+        self.offer(&self.pool, &births).await?;
         match in_time(self.limit, self.write(hold, change)).await {
-            Ok(Appended::Written) => {
-                self.tell(&change.id, change.expect + 1, change.calls).await;
+            Ok((Appended::Written, others)) => {
+                let others = others
+                    .iter()
+                    .map(|(id, revision)| (&**id, *revision, Call::Runners));
+                let own = (&*change.id, change.expect + 1, change.calls);
+                self.tell(&others.chain([own]).collect::<Vec<_>>()).await;
                 Ok(Appended::Written)
             }
-            Ok(appended) => Ok(appended),
+            Ok((appended, _)) => Ok(appended),
             Err(error) => match error.code() {
                 // An answer, so that surely nothing was written.
                 Some(code) if !is_farewell(&code) => {
@@ -690,6 +822,19 @@ impl Backend for PgStore {
 
     async fn load(&self, hold: Option<&mut Hold>, id: &str) -> Result<Option<Loaded>> {
         Ok(in_time(self.limit, self.look(hold, id)).await?)
+    }
+
+    async fn ends(&self, hold: Option<&mut Hold>, ids: &[String]) -> Result<Ends> {
+        let query = sqlx::query_as(self.shared.sql.ends.clone()).bind(ids);
+        let find = async {
+            match hold {
+                Some(hold) => query.fetch_all(&mut *hold.tx).await,
+                None => query.fetch_all(&self.pool).await,
+            }
+        };
+        let rows: Vec<(String, String)> = in_time(self.limit, find).await?;
+        let end = |(id, body): (String, String)| Ok((id, json(&body)?));
+        rows.into_iter().map(end).collect::<Result<_>>().map(Ends)
     }
 
     async fn plan(&self, hold: Option<&mut Hold>, fingerprint: &str) -> Result<Option<Arc<Plan>>> {

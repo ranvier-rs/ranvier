@@ -93,7 +93,8 @@ pub(crate) struct EffectTable {
 impl EffectTable {
     pub(crate) async fn effects(&self, execution: &str) -> Vec<Effect> {
         let sql = format!(
-            "SELECT at, step, undo, key, value FROM {}_did WHERE execution = $1",
+            "SELECT at, step, undo, key, value FROM {}_did
+             WHERE execution = $1 OR starts_with(execution, '~' || $1 || '~')",
             self.prefix
         );
         let rows: Vec<(i64, String, bool, String, i64)> = sqlx::query_as(AssertSqlSafe(sql))
@@ -209,11 +210,24 @@ fn cases() -> Vec<Case> {
             does_tx("sum")(cx, tx, x + y)
         })
         .build();
+    // The start of the other execution is in the transaction of a step.
+    let child = Begun::new("child").step_tx("c", does_tx("c")).build();
+    let parent = |name| {
+        Begun::new(name)
+            .step_tx("a", does_tx("a"))
+            .undo_tx(undoes_tx("a"))
+            .child("c", &child)
+            .undo_tx(undoes_tx("c"))
+    };
+    let starts = parent("sql-starts").step_tx("d", does_tx("d")).build();
+    let takes_back = parent("sql-takes-back").step_tx("d", refuses_tx).build();
     vec![
-        (line, 6, false),
-        (refused, 0, false),
-        (only, 0, true),
-        (lanes, 6, true),
+        deaths::case(line, 6, false),
+        deaths::case(refused, 0, false),
+        deaths::case(only, 0, true),
+        deaths::case(lanes, 6, true),
+        deaths::case(starts, 3, true).with(child.clone()),
+        deaths::case(takes_back, 0, true).with(child),
     ]
 }
 
@@ -222,7 +236,7 @@ async fn play_all(play: impl AsyncFn(&Place, &Case) -> usize + Copy + Send + 'st
     let all = deaths::cases().into_iter().chain(cases());
     let local = tokio::task::LocalSet::new();
     let mut plays = JoinSet::new();
-    for case in all.filter(|case| !sql || case.0.plan.name.starts_with("sql")) {
+    for case in all.filter(|case| !sql || case.workflow.plan.name.starts_with("sql")) {
         let play = async move {
             let place = place(10).await;
             let plays = play(&place, &case).await;
@@ -1316,5 +1330,141 @@ async fn pgs_017_a_step_starts_another_execution() {
         .ask("SELECT array_agg(id ORDER BY id)::text[] FROM {t}_execution")
         .await;
     assert_eq!(started, ["e", "other-1"]);
+    ends(place).await;
+}
+
+/// A runner for a parent and what it starts.
+fn run_both(store: &PgStore, place: &Arc<Place>, flows: [&Workflow; 2]) -> Running {
+    let (stop, stopped) = oneshot::channel();
+    let flows = flows.into_iter().cloned().fold(Flows::new(), Flows::with);
+    let runner = Runner::new(&Client::new(store.clone()), place.clone(), flows);
+    let task = tokio::spawn(runner.run(async { _ = stopped.await }));
+    Running { stop, task }
+}
+
+impl Running {
+    async fn ends(self) {
+        self.stop.send(()).unwrap();
+        self.task.await.unwrap().unwrap();
+    }
+}
+
+async fn list(_: Cx<Arc<Place>>, count: u32) -> Result<Vec<u32>, Failure> {
+    Ok((0..count).collect())
+}
+
+async fn sum(_: Cx<Arc<Place>>, values: Vec<u32>) -> Result<u32, Failure> {
+    Ok(values.iter().sum())
+}
+
+/// The parent is cancelled, and with it its children, while they end.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_018_a_parent_and_its_children_do_not_wait_for_each_other() {
+    async fn quick(_: Cx<Arc<Place>>, value: u32) -> Result<u32, Failure> {
+        sleep(Duration::from_millis(u64::from(value % 7) * 3)).await;
+        Ok(value)
+    }
+    let place = Arc::new(place(20).await);
+    let deadlocks = async || -> i64 {
+        // The server counts them a moment later.
+        sleep(Duration::from_millis(1200)).await;
+        place
+            .ask("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()")
+            .await
+    };
+    let child = Start::new("child").step("a", quick).build();
+    let parent = Start::new("w")
+        .step("list", list)
+        .each("all", 1000, Start::new("one").child("c", &child).build())
+        .step("sum", sum)
+        .build();
+    let before = deadlocks().await;
+    let [one, two] = [(); 2].map(|()| run_both(&place.store, &place, [&parent, &child]));
+    let client = Client::new(place.store.clone());
+    let mut plays = JoinSet::new();
+    for index in 0..40_u64 {
+        let (client, parent) = (client.clone(), parent.clone());
+        plays.spawn(async move {
+            let id = format!("e{index}");
+            client.start(&parent, &id, &10).await.unwrap();
+            sleep(Duration::from_millis(index * 5)).await;
+            client.cancel(&id).await.unwrap();
+            let ended = timeout(Duration::from_secs(20), client.wait(&parent, &id));
+            ended.await.expect("it hangs").unwrap()
+        });
+    }
+    let ends = plays.join_all().await;
+    let is_cancelled = |end: &&_| matches!(end, Outcome::Ended(End::Cancelled { .. }));
+    let cancelled = ends.iter().filter(is_cancelled).count();
+    assert!(cancelled > 0, "{ends:?}");
+    assert_eq!(deadlocks().await, before);
+    let open: i64 = place
+        .ask("SELECT count(*) FROM {t}_execution WHERE ended_at IS NULL")
+        .await;
+    assert_eq!(open, 0, "no child is left alone");
+    one.ends().await;
+    two.ends().await;
+
+    // More of them than one write starts, and nobody who runs them.
+    let only = run(&place.store, &place, &parent);
+    client.start(&parent, "many", &250).await.unwrap();
+    let all = async {
+        let begun = "SELECT count(*) FROM {t}_execution WHERE parent = 'many'";
+        while place.ask::<i64>(begun).await < 250 {
+            sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let since = timeout(Duration::from_secs(3), all).await;
+    since.expect("the rest does not follow at once");
+    only.ends().await;
+    self::ends(place).await;
+}
+
+/// A signal and the end of a child are heard of in the other process.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_011_whoever_waits_goes_on_at_once() {
+    const GO: crate::Signal<u32> = crate::Signal::new("go");
+    async fn add(_: Cx<Arc<Place>>, value: u32) -> Result<u32, Failure> {
+        Ok(value + 1)
+    }
+    async fn take(
+        _: Cx<Arc<Place>>,
+        (value, answer): (u32, Option<crate::Answer<u32>>),
+    ) -> Result<u32, Failure> {
+        Ok(value + answer.map_or(0, |answer| answer.value))
+    }
+    let place = Arc::new(place(4).await);
+    let elsewhere = PgStore::open(pool(4).await, &place.prefix).await.unwrap();
+    let child = Start::new("child")
+        .step("a", add)
+        .wait_for(&GO, Duration::from_secs(60))
+        .step("b", take)
+        .build();
+    let parent = Start::new("w").child("c", &child).build();
+    let here = run(&place.store, &place, &parent);
+    let there = run(&elsewhere, &place, &child);
+    let client = Client::new(place.store.clone());
+    client.start(&parent, "e", &1).await.unwrap();
+    // Until the child waits as well.
+    let waits = "SELECT count(*) FROM {t}_execution WHERE state = 'waiting'";
+    while place.ask::<i64>(waits).await < 2 {
+        sleep(Duration::from_millis(10)).await;
+    }
+    let awaited = client.explain("e").await.unwrap().awaited;
+    let id = awaited[0].execution.clone().unwrap();
+    let since = Instant::now();
+    client.signal(&id, &GO, &5).await.unwrap();
+    let end = timeout(Duration::from_secs(20), client.wait(&parent, "e"));
+    assert_eq!(end.await.unwrap(), Ok(Outcome::Ended(End::Completed(7))));
+    assert!(since.elapsed() < Duration::from_secs(1));
+    let row: String = place
+        .ask("SELECT parent FROM {t}_execution WHERE workflow = 'child'")
+        .await;
+    assert_eq!(row, "e");
+    here.ends().await;
+    there.ends().await;
+    drop(elsewhere);
     ends(place).await;
 }

@@ -148,7 +148,7 @@ pub(crate) struct Prepared {
 
 impl Prepared {
     /// The first write, which leaves the execution to any runner.
-    fn change(&self) -> Change {
+    pub(crate) fn change(&self) -> Change {
         Change {
             id: self.id.clone(),
             expect: 0,
@@ -166,6 +166,8 @@ impl Prepared {
             records: vec![Record::Started(self.started.clone())],
             calls: Call::Runners,
             birth: Some(self.plan.clone()),
+            beside: Vec::new(),
+            wakes: None,
         }
     }
 }
@@ -384,8 +386,8 @@ impl<S: Store> Client<S> {
     ///
     /// # Errors
     ///
-    /// If the store cannot be reached, there is no such execution, or it is a
-    /// stream, whose consumer waits.
+    /// If the store cannot be reached, there is no such execution, or its stream
+    /// has not ended: the consumer waits.
     pub async fn pause(&self, id: &str) -> Result<(), ActError> {
         self.request(id, Request::Pause).await
     }
@@ -407,9 +409,12 @@ impl<S: Store> Client<S> {
             }
             if what == Request::Pause {
                 let plan = self.store.plan(None, &loaded.head.plan).await?;
-                if plan.is_some_and(|plan| plan.streams()) {
-                    let why = "a stream cannot be paused: its consumer waits";
-                    return Err(ActError::NotApplicable(why.to_owned()));
+                if plan.is_some_and(|plan| plan.stream().is_some()) {
+                    let folded = read(&self.store, None, &loaded).await?;
+                    if folded.state.needs_consumer(&folded.plan) {
+                        let why = "a stream cannot be paused: its consumer waits";
+                        return Err(ActError::NotApplicable(why.to_owned()));
+                    }
                 }
             }
             let record = Record::Requested {
@@ -424,7 +429,7 @@ impl<S: Store> Client<S> {
 
     /// Writes a record that somebody outside of the runner decided on. A
     /// runner looks at it next. False if another write came first.
-    async fn write(&self, loaded: Loaded, record: Record) -> Result<bool, StoreError> {
+    pub(crate) async fn write(&self, loaded: Loaded, record: Record) -> Result<bool, StoreError> {
         let change = Change {
             id: loaded.id,
             expect: loaded.revision,
@@ -437,6 +442,8 @@ impl<S: Store> Client<S> {
             },
             calls: Call::Runners,
             birth: None,
+            beside: Vec::new(),
+            wakes: None,
         };
         match self.store.append(None, &change).await? {
             Appended::Written => Ok(true),
@@ -505,7 +512,7 @@ impl Client<PgStore> {
     /// PostgreSQL would commit transactions that call others one after the
     /// other: that is why this is not a part of `start_in`.
     pub async fn wake(&self, id: &str) {
-        self.store.tell(id, 1, Call::Runners).await;
+        self.store.tell(&[(id, 1, Call::Runners)]).await;
     }
 }
 

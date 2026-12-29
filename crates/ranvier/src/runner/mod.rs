@@ -8,16 +8,18 @@ mod drive;
 mod streams;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod waits;
 
 use crate::caller::Caller;
 use crate::client::{Client, Outcome, Prepared, StartError};
 use crate::flow::{Code, StreamWorkflow, Workflow};
-use crate::machine::plan::{Kind, Plan, Step, UndoKind};
+use crate::machine::plan::{Kind, Node, Plan, Step, UndoKind};
 use crate::machine::record::Time;
 use crate::machine::state::Folded;
 use crate::machine::view::Phase;
 use crate::step::Data;
-use crate::store::{Call, Change, Changed, Head, Loaded, Result, Store, StoreError, read};
+use crate::store::{Call, Change, Changed, Ends, Head, Loaded, Result, Store, StoreError, read};
 use crate::stream::{self, Outlet, Running};
 use drive::Drive;
 use std::cmp::Reverse;
@@ -45,8 +47,9 @@ const LAST_WRITES: Duration = Duration::from_secs(10);
 /// build may understand it.
 const READ_AGAIN: Duration = Duration::from_secs(60);
 
-/// A journal that was read, and the code to go on with.
-type Read<A> = (Folded, Arc<[Code<A>]>);
+/// A journal that was read, the ends of the executions it waits for, and the
+/// code to go on with.
+type Read<A> = (Folded, Ends, Arc<[Code<A>]>);
 /// A definition and its code.
 type Known<A> = (Arc<Plan>, Arc<[Code<A>]>);
 
@@ -96,9 +99,10 @@ impl<A> Flows<A> {
         self.with_plan(workflow.plan, workflow.code)
     }
 
-    /// Adds a workflow whose last step hands out items. Every runner of an
-    /// application needs it: one that never has a consumer undoes the steps of
-    /// a stream whose process is gone.
+    /// Adds a workflow with a step that hands out items. Every runner of an
+    /// application needs it: one that never has a consumer does the steps after
+    /// the stream, or undoes those before it, if the process of the consumer is
+    /// gone.
     ///
     /// # Panics
     ///
@@ -257,11 +261,21 @@ impl<S: Store, A> Shared<S, A> {
         true
     }
 
-    async fn read(&self, hold: Option<&mut S::Hold>, loaded: &Loaded) -> Result<Read<A>> {
-        let folded = read(&self.store, hold, loaded).await?;
+    async fn read(&self, mut hold: Option<&mut S::Hold>, loaded: &Loaded) -> Result<Read<A>> {
+        let folded = read(&self.store, hold.as_deref_mut(), loaded).await?;
         let flow = self.flow(&folded.plan.fingerprint());
         let flow = flow.ok_or_else(|| StoreError::Corrupt("the row has another plan".into()))?;
-        Ok((folded, flow.1))
+        let ends = self.ends(hold, &folded).await?;
+        Ok((folded, ends, flow.1))
+    }
+
+    /// The ends of the executions that this one waits for.
+    async fn ends(&self, hold: Option<&mut S::Hold>, folded: &Folded) -> Result<Ends> {
+        let awaited = folded.state.awaited(&folded.plan);
+        if awaited.is_empty() {
+            return Ok(Ends::default());
+        }
+        self.store.ends(hold, &awaited).await
     }
 
     /// Marks an execution whose journal cannot be read, so that it is not
@@ -289,6 +303,8 @@ impl<S: Store, A> Shared<S, A> {
             },
             calls: Call::Waiters,
             birth: None,
+            beside: Vec::new(),
+            wakes: None,
         };
         // Without this write it is tried again, which is no harm.
         _ = self.store.append(hold, &change).await;
@@ -667,9 +683,9 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         Ok(self.client.wait(workflow, id).await?)
     }
 
-    /// Starts an execution whose last step hands out items, for a consumer in
-    /// this process. Whoever drops the [`Running`] cancels the execution. The
-    /// same happens when the process ends, after the
+    /// Starts an execution that hands out items, for a consumer in this process.
+    /// Whoever drops the [`Running`] before the last item cancels the execution.
+    /// The same happens when the process ends before it, after the
     /// [`grace`](Runner::grace), or dies.
     ///
     /// # Errors
@@ -686,7 +702,12 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         input: &I,
     ) -> Result<Running<T, O>, StartError> {
         let new = self.client.prepare(&workflow.plan, id, input)?;
-        let (outlet, inlet) = stream::channel(workflow.buffer);
+        let nodes = &workflow.plan.nodes;
+        let stream = workflow.plan.stream().map(|node| &nodes[node]);
+        let Some(Node::Step(Step { policy, .. })) = stream else {
+            unreachable!("its definition has a stream")
+        };
+        let (outlet, inlet) = stream::channel(policy.buffer);
         if !self.begin(&new, Some(outlet)).await? {
             self.client.is_same(&new).await?;
             return Err(StartError::AlreadyStarted);

@@ -8,6 +8,7 @@ use crate::client::Client;
 use crate::flow::cut;
 use crate::json::Json;
 use crate::machine::decide::Said;
+use crate::machine::next::{Answer, next};
 use crate::machine::plan::Kind;
 use crate::machine::record::{self, Record, Time};
 use crate::machine::state::{Done, Folded};
@@ -110,6 +111,8 @@ pub struct Explanation {
     pub summary: Summary,
     /// What a person can decide now.
     pub offers: Vec<Offer>,
+    /// The steps that wait for something else than a person.
+    pub awaited: Vec<Awaited>,
     /// What waits for approval.
     pub proposal: Option<Proposal>,
 }
@@ -154,6 +157,42 @@ pub struct Offer {
     pub idempotency_key: Option<String>,
     /// Whether another person has to approve it.
     pub needs_approval: bool,
+}
+
+/// A step that waits for a signal, a time or another execution.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct Awaited {
+    /// The address of the step.
+    pub step: String,
+    /// `signal`, `time` or `execution`.
+    pub what: &'static str,
+    /// When it is over, in milliseconds since 1970.
+    pub until: Option<i64>,
+    /// The id of the other execution. If that one waits for a person, its own
+    /// explanation says why.
+    pub execution: Option<String>,
+}
+
+fn awaited(folded: &Folded) -> Vec<Awaited> {
+    let Folded { plan, state, .. } = folded;
+    let of = |answer| match answer {
+        Answer::Wait { at, until } => {
+            let now = &state.lane(plan, &at.path).1.now;
+            Some(Awaited {
+                step: state.address(plan, &at),
+                what: match now.kind {
+                    Some(Kind::Signal) => "signal",
+                    Some(Kind::Sleep) => "time",
+                    _ => "execution",
+                },
+                until: until.map(|time| time.0),
+                execution: now.child.clone(),
+            })
+        }
+        _ => None,
+    };
+    next(plan, state).into_iter().filter_map(of).collect()
 }
 
 /// An action that waits for the approval of another person.
@@ -258,6 +297,7 @@ impl<S: Store> Client<S> {
             }),
             _ => None,
         };
+        let awaited = awaited(&folded);
         let state = serde_json::to_value(loaded.head.phase).ok();
         Ok(Explanation {
             summary: Summary {
@@ -275,6 +315,7 @@ impl<S: Store> Client<S> {
                 revision: loaded.revision,
             },
             offers,
+            awaited,
             proposal,
         })
     }
@@ -398,6 +439,8 @@ impl<S: Store> Client<S> {
             head,
             calls,
             birth: None,
+            beside: Vec::new(),
+            wakes: None,
         };
         match self.store.append(None, &change).await? {
             Appended::Written => Ok(loaded.revision + 1),

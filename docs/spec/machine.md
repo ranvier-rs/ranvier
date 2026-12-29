@@ -9,6 +9,7 @@ What an execution does next follows from its definition and its journal alone.
 | a transaction | SQL, committed together with the journal | It was rolled back: it is done again |
 | a repeated transaction | The same, round after round | It goes on from the last round |
 | a stream | Hands out items | The execution is cancelled |
+| a signal, a time, another execution | None of its own | [It goes on waiting](waiting.md) |
 
 ## Steps
 
@@ -46,7 +47,7 @@ What an execution does next follows from its definition and its journal alone.
 | CAN-003 | What was written first is the cause of the end: a refusal after the cancellation does not make it failed, nor the other way round. |
 | CAN-004 | A step that waits for a signal or a time stops at once. A child is told once to cancel, and its end is waited for. |
 | CAN-005 | A repeated transaction that is done in part is left as it is, if nothing before it is to be undone. Otherwise a person decides whether it is finished first. |
-| CAN-006 | A stream that lost its runner or its consumer cancels its execution. |
+| CAN-006 | A stream that loses its runner or its consumer before it has a result cancels its execution. The steps after it are like any other. |
 | PAU-001 | A paused execution begins no step, no undo and no choice. Answers are still written. Cancelling ends the pause. |
 | PAU-002 | An execution can be closed when nothing in it moves and a person is waited for. |
 
@@ -59,6 +60,7 @@ What an execution does next follows from its definition and its journal alone.
 | LAN-003 | The refusal of any other lane lets the others finish the step they are at, and undoes what all of them did. |
 | LAN-004 | `each` has one lane for every item of the list in the journal, at most 1,000. If the value is no list or too long, a person is waited for. |
 | LAN-005 | A choice is written down and not made again. |
+| LAN-006 | At most so many attempts as `each` says are under way in its lanes, those of undos and executions of their own included. Lanes that wait for a person, a signal or a time are not counted. |
 
 ## A new definition
 

@@ -23,6 +23,7 @@ A step that is refused does not stop anything: what was done before it is undone
 - `summary`: the state of the execution, the step, the reason, who started it, and the `revision`;
 - `offers`: which decisions are possible for which step, whether another person has to approve them, and the
   idempotency key of the step;
+- `awaited`: which steps wait for a signal, a time or another execution, and until when;
 - `proposal`: what somebody has proposed already.
 
 It can be serialized, so a page for your colleagues can show it as it is.
@@ -30,7 +31,7 @@ It can be serialized, so a page for your colleagues can show it as it is.
 | State | |
 |---|---|
 | `ready`, `running` | It goes on by itself |
-| `waiting` | It goes on by itself, for example with the next attempt |
+| `waiting` | For the next attempt, a time, [a signal or another execution](/guides/larger/) |
 | `held` | It waits for a decision |
 | `paused` | Somebody has paused it. `client.resume(id)` lets it go on |
 | `completed`, `failed`, `cancelled`, `closed` | It is over |
@@ -104,7 +105,7 @@ same name wherever they come from, or they could approve what they have proposed
 ## Stopping one yourself
 
 - `client.pause(id)`: no step begins any more. What is under way is finished and written down. A
-  [stream](/guides/streams/) cannot be paused.
+  [stream](/guides/streams/) cannot be paused while somebody reads it.
 - `client.cancel(id)`: what was done is undone. If a step is unknown, the execution waits for a decision about it
   first.
 
