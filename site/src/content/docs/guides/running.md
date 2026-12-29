@@ -62,6 +62,15 @@ when the service starts. Say more than that:
 | Compose | `stop_grace_period`, 10 seconds if not set |
 | systemd | `TimeoutStopSec`, 90 seconds if not set |
 
+## Clients that keep a connection
+
+A connection is closed if for 30 seconds the client asks for nothing on it, or takes nothing of an answer. If a proxy is in
+front, let it close those it does not use earlier than that, or it may send a request at the moment in which this side
+closes: `keepalive_timeout 20s` in the `upstream` of nginx, for example.
+
+There are at most 10,000 connections at the same time, or as many as `Server::connections` says. The next ones wait. The
+limit of the system for open files has to be higher: `LimitNOFILE` in systemd, `ulimits` in Compose.
+
 ## Whether it is ready
 
 `Health` has two routes:

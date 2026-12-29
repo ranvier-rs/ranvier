@@ -2,7 +2,7 @@
 //! others.
 
 use super::{Flows, READ_AGAIN, Read, Shared, locked};
-use crate::check::{Unfit, look};
+use crate::check::{Misfits, Unfit, look};
 use crate::flow::{StreamWorkflow, Workflow};
 use crate::machine::adopt::Misfit;
 use crate::machine::plan::Plan;
@@ -75,6 +75,18 @@ impl<S: Store, A: Send + Sync + 'static> Handle<S, A> {
     #[cfg(feature = "http")]
     pub(crate) fn is_alive(&self) -> bool {
         self.shared.is_alive()
+    }
+
+    /// Which executions that have not ended could not go on with the definitions
+    /// that this runner has now, see [`Client::check`](crate::Client::check). It
+    /// asks for all tenants.
+    ///
+    /// # Errors
+    ///
+    /// If the store cannot be reached.
+    pub async fn check(&self) -> Result<Misfits> {
+        let flows = locked(&self.shared.flows).clone();
+        look(&self.shared.store, &flows, None, None).await
     }
 
     /// How many executions run at the same time from now on. If there are more,

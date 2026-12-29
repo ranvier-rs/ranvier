@@ -300,3 +300,87 @@ async fn htt_007_a_policy_that_panics() {
     let body = answer.body_mut().read(1000).await.unwrap();
     assert!(!String::from_utf8_lossy(&body).contains("secret"));
 }
+
+/// The first time.
+struct Breaks(AtomicU32);
+impl<S: Send + Sync + 'static> Policy<S> for Breaks {
+    fn describe(&self, _: &mut Contract) {}
+    async fn around(&self, request: Request, _: &Arc<S>, next: Next) -> Response {
+        assert!(self.0.fetch_add(1, Ordering::SeqCst) > 0, "a bug");
+        next.run(request).await
+    }
+}
+
+#[tokio::test]
+async fn htt_007_what_is_around_a_policy_that_panics() {
+    let once = Idempotency::of_anybody(IdempotencyMemory::new());
+    let group = Routes::<()>::new()
+        .post("/", hello)
+        .policy(Breaks(AtomicU32::new(0)));
+    let breaks = tower::util::MapRequestLayer::new(|_: Request| -> Request { panic!("no") });
+    let routes = Routes::new()
+        .nest("/in", group)
+        .nest("/layer", Routes::new().post("/", hello).layer(breaks))
+        .policy(once)
+        .policy(SafeHeaders::new());
+    let endpoint = Endpoint::from(routes);
+    for (path, status) in [("/in", 500), ("/in", 200), ("/layer", 500)] {
+        let request = http::Request::post(path).header("idempotency-key", path);
+        let answer = endpoint.ask(request.body(Body::empty()).unwrap()).await;
+        assert_eq!(answer.status(), status);
+        assert!(answer.headers().contains_key("x-frame-options"));
+    }
+}
+
+#[tokio::test]
+async fn htt_018_what_there_is_behind_a_guard() {
+    let own = Routes::new()
+        .get("/thing", hello)
+        .on(http::Method::HEAD, "/thing", hello)
+        .get("/both", hello)
+        .require::<Member>();
+    let routes = Routes::new().nest("/", own).post("/both", hello);
+    let endpoint = routes.with_state(Arc::default());
+    let ask = async |path, user: Option<&str>| {
+        let mut request = http::Request::delete(path);
+        if let Some(user) = user {
+            request = request.header("x-user", user);
+        }
+        let answer = endpoint.ask(request.body(Body::empty()).unwrap()).await;
+        let allow = answer.headers().get("allow");
+        let allow = allow.map(|allow| allow.to_str().unwrap().to_owned());
+        (answer.status().as_u16(), allow.unwrap_or_default())
+    };
+    assert_eq!(ask("/thing", None).await, (401, String::new()));
+    let methods = "GET, HEAD".to_owned();
+    assert_eq!(ask("/thing", Some("ann")).await, (405, methods));
+    // Everybody may know this one.
+    assert_eq!(ask("/both", None).await.0, 405);
+}
+
+#[tokio::test]
+async fn htt_004_a_letter_that_is_escaped() {
+    async fn show(Path(name): Path<String>) -> String {
+        name
+    }
+    let private = Routes::new().get("/new", hello).get("/{id}", show);
+    let endpoint = Endpoint::from(Routes::<()>::new().nest("/private", private));
+    for (path, expected) in [
+        ("/%70rivate/new", "\"hello\""),
+        ("/private/%6E%65w", "\"hello\""),
+        ("/private/a%2Fb", "a/b"),
+        ("/private/%2570", "%70"),
+        ("/private/100%25", "100%"),
+        ("/private/%ED%95%9C%20a", "\u{d55c} a"),
+    ] {
+        let answer = text(&endpoint, "GET", path).await;
+        assert_eq!(answer, expected, "{path}");
+    }
+    for path in ["/private/%", "/private/%4", "/private/%zz"] {
+        assert_eq!(text(&endpoint, "GET", path).await, path[9..], "{path}");
+    }
+    assert_eq!(
+        answer(&endpoint, "GET", "/private%2Fnew").await.status(),
+        404
+    );
+}

@@ -218,8 +218,10 @@
             "name": "limit",
             "required": false,
             "schema": {
+              "default": 50,
               "format": "uint32",
-              "minimum": 0,
+              "maximum": 100,
+              "minimum": 1,
               "type": "integer"
             }
           }

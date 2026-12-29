@@ -121,9 +121,9 @@ impl Health {
     }
 
     async fn answer(&self, last: &Mutex<Option<(Instant, BTreeMap<String, bool>)>>) -> Response {
-        let stopping = self.leaves.load(Ordering::SeqCst);
+        let stops = || self.leaves.load(Ordering::SeqCst);
         let mut checks = BTreeMap::new();
-        if !stopping {
+        if !stops() {
             // Whoever comes meanwhile waits for the same answer.
             let mut last = last.lock().await;
             checks = match &*last {
@@ -136,6 +136,8 @@ impl Health {
                 }
             };
         }
+        // It may have been told meanwhile.
+        let stopping = stops();
         let ready = !stopping && checks.values().all(|is_fine| *is_fine);
         let mut response = uncached(Untyped(Ready {
             ready,

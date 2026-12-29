@@ -513,3 +513,45 @@ async fn ops_015_the_executions_there_are() {
     let forgotten = strict.list(&all()).await;
     assert_eq!(forgotten, Err(crate::store::StoreError::TenantRequired));
 }
+
+#[tokio::test(start_paused = true)]
+async fn ops_017_the_runners_and_their_definitions() {
+    let of = |version| Begun::new("w").version(version).step("a", add).build();
+    let client = Client::new(MemoryStore::new());
+    let mut red = Caller::new("ann");
+    red.tenant = Some("red".into());
+    let red = client.by(red);
+    client.start(&of("1"), "e", &1).await.unwrap();
+    red.start(&of("1"), "f", &1).await.unwrap();
+    assert!(client.runners().await.unwrap().is_empty());
+
+    let other = Begun::new("b").step("a", add).build();
+    let flows = Flows::new().with(of("2")).with(other);
+    let runner = Runner::new(&client, AtomicU32::new(0), flows);
+    let handle = runner.handle();
+    let unfit = handle.check().await.unwrap().unfit;
+    assert_eq!(unfit.len(), 2, "of all tenants: {unfit:?}");
+    let running = tokio::spawn(runner.run(pending()));
+    sleep(Duration::from_secs(1)).await;
+    let alive = client.runners().await.unwrap();
+    assert_eq!(alive.len(), 1);
+    assert!(alive[0].name.ends_with(&std::process::id().to_string()));
+    let has = alive[0].definitions.iter();
+    let has: Vec<_> = has.map(|it| (&*it.workflow, &*it.version)).collect();
+    assert_eq!(has, [("b", "1"), ("w", "2")]);
+    let seen = red.runners().await.unwrap();
+    assert_eq!((&*seen[0].name, seen[0].definitions.len()), ("", 2));
+
+    let goes_on = client.definition("e").await.unwrap();
+    assert_eq!((&*goes_on.workflow, &*goes_on.version), ("w", "1"));
+    assert_eq!(goes_on.fingerprint, of("1").plan.fingerprint());
+    assert_eq!(goes_on.plan["name"], "w");
+    let hidden = red.definition("e").await;
+    assert_eq!(hidden, Err(crate::StoreError::NotFound));
+    red.definition("f").await.unwrap();
+
+    running.abort();
+    _ = running.await;
+    sleep(Duration::from_secs(31)).await;
+    assert!(client.runners().await.unwrap().is_empty());
+}

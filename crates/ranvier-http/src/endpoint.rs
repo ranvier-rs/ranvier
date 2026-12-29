@@ -4,6 +4,7 @@ use crate::{Body, Problem, Reply, Request, Response};
 use bytes::Bytes;
 use http::header::ALLOW;
 use http::{HeaderValue, Method};
+use std::borrow::Cow;
 use std::convert::Infallible;
 use std::fmt;
 use std::future::poll_fn;
@@ -73,7 +74,8 @@ impl Endpoint {
         Self { outside, table }
     }
 
-    /// Answers a request. This never fails: whatever goes wrong is an answer.
+    /// Answers a request. This never fails: whatever goes wrong is an answer. That to `HEAD`
+    /// has the body still, which the [`Server`](crate::Server) leaves out.
     pub async fn ask(&self, request: Request) -> Response {
         let answer = match &self.outside {
             Some(way) => Next::new(way.clone()).go(request),
@@ -85,8 +87,11 @@ impl Endpoint {
 
 impl Table {
     fn find(&self, mut request: Request) -> crate::policy::BoxFuture<Response> {
-        let Ok(found) = self.find.at(request.uri().path()) else {
-            return self.nothing(
+        let uri = request.uri().clone();
+        let path = plain(uri.path());
+        let Ok(found) = self.find.at(&path) else {
+            return nothing(
+                &self.policies,
                 Problem::new(404, "there is nothing here").into_response(),
                 request,
             );
@@ -106,7 +111,10 @@ impl Table {
             .or_else(|| of(None));
         let Some(way) = way.cloned() else {
             let refusal = self.not_allowed(found.value);
-            return self.nothing(refusal, request);
+            // Whoever may use none of them does not hear what there is.
+            let ways = found.value.iter().map(|index| &self.ways[*index].links);
+            let links = ways.min_by_key(|links| links.len());
+            return nothing(links.unwrap_or(&self.policies), refusal, request);
         };
         if !found.params.is_empty() {
             let params = found.params.iter();
@@ -115,27 +123,6 @@ impl Table {
             request.extensions_mut().insert(params);
         }
         Next::new(way).go(request)
-    }
-
-    /// The policies see that too: one that asks who it is does not tell others what
-    /// there is.
-    fn nothing(&self, refusal: Response, request: Request) -> crate::policy::BoxFuture<Response> {
-        if self.policies.is_empty() {
-            return Box::pin(std::future::ready(refusal));
-        }
-        let refusal = std::sync::Mutex::new(Some(refusal));
-        let way = Way {
-            links: self.policies.clone(),
-            end: Box::new(move |_| {
-                let mut refusal = refusal.lock().unwrap_or_else(|error| error.into_inner());
-                let refusal = refusal.take();
-                let refusal = refusal
-                    .unwrap_or_else(|| Problem::new(404, "there is nothing here").into_response());
-                Box::pin(std::future::ready(refusal))
-            }),
-            contract: None,
-        };
-        Next::new(Arc::new(way)).go(request)
     }
 
     fn not_allowed(&self, ways: &[usize]) -> Response {
@@ -149,6 +136,8 @@ impl Table {
                 names.push("HEAD");
             }
         }
+        names.sort_unstable();
+        names.dedup();
         let mut response = Problem::new(405, "this cannot be done here").into_response();
         if let Ok(names) = HeaderValue::from_str(&names.join(", ")) {
             response.headers_mut().insert(ALLOW, names);
@@ -157,13 +146,65 @@ impl Table {
     }
 }
 
+/// The path as routes are written: a letter is the same one if a client has escaped it. A `/`
+/// and a `%` stay escaped, and so does what is not ASCII: the parameters are read later.
+fn plain(path: &str) -> Cow<'_, str> {
+    if !path.contains('%') {
+        return Cow::Borrowed(path);
+    }
+    let mut plain = String::with_capacity(path.len());
+    let mut rest = path;
+    while let Some(at) = rest.find('%') {
+        plain.push_str(&rest[..at]);
+        let code = rest.get(at + 1..at + 3);
+        let code = code.and_then(|code| u8::from_str_radix(code, 16).ok());
+        match code.filter(|code| code.is_ascii() && !matches!(code, b'/' | b'%')) {
+            Some(code) => {
+                plain.push(char::from(code));
+                rest = &rest[at + 3..];
+            }
+            None => {
+                plain.push('%');
+                rest = &rest[at + 1..];
+            }
+        }
+    }
+    plain.push_str(rest);
+    Cow::Owned(plain)
+}
+
+/// The policies see that too: one that asks who it is does not tell others what
+/// there is.
+fn nothing(
+    links: &[Arc<dyn Link>],
+    refusal: Response,
+    request: Request,
+) -> crate::policy::BoxFuture<Response> {
+    if links.is_empty() {
+        return Box::pin(std::future::ready(refusal));
+    }
+    let refusal = std::sync::Mutex::new(Some(refusal));
+    let way = Way {
+        links: links.to_vec(),
+        end: Box::new(move |_| {
+            let mut refusal = refusal.lock().unwrap_or_else(|error| error.into_inner());
+            let refusal = refusal.take();
+            let refusal = refusal
+                .unwrap_or_else(|| Problem::new(404, "there is nothing here").into_response());
+            Box::pin(std::future::ready(refusal))
+        }),
+        contract: None,
+    };
+    Next::new(Arc::new(way)).go(request)
+}
+
 /// A handler that panics is one bad answer, and the connection goes on.
 pub(crate) async fn caught(call: impl Future<Output = Response>) -> Response {
     let mut call = pin!(call);
     poll_fn(|cx| {
         let poll = catch_unwind(AssertUnwindSafe(|| call.as_mut().poll(cx)));
         poll.unwrap_or_else(|_| {
-            tracing::error!("a handler panicked");
+            tracing::error!("a handler or a policy panicked");
             Poll::Ready(Problem::new(500, "something went wrong").into_response())
         })
     })

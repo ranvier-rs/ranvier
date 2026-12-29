@@ -1,5 +1,6 @@
 use crate::body::BoxError;
 use crate::contract::Contract;
+use crate::endpoint::caught;
 use crate::{Body, FromRequest, Problem, Reply, Request, Response};
 use bytes::Bytes;
 use std::convert::Infallible;
@@ -139,7 +140,10 @@ impl<S: Send + Sync + 'static, P: Policy<S>> AnyPolicy<S> for P {
 
 impl<S: Send + Sync + 'static, P: Policy<S>> Link for Bound<P, S> {
     fn run(self: Arc<Self>, request: Request, next: Next) -> BoxFuture<Response> {
-        Box::pin(async move { self.policy.around(request, &self.state, next).await })
+        // Whatever is around it sees an answer also if it panics.
+        Box::pin(caught(async move {
+            self.policy.around(request, &self.state, next).await
+        }))
     }
 }
 
@@ -201,7 +205,7 @@ where
 {
     fn run(self: Arc<Self>, mut request: Request, next: Next) -> BoxFuture<Response> {
         request.extensions_mut().insert(Rest(next));
-        Box::pin(call(self.0.clone(), request))
+        Box::pin(caught(call(self.0.clone(), request)))
     }
 }
 

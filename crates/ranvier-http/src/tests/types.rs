@@ -455,3 +455,27 @@ fn htt_001_what_can_go_to_another_thread() {
     send::<Next>();
     send::<Routes<()>>();
 }
+
+#[test]
+fn htt_016_an_answer_without_a_body() {
+    async fn wrong() -> Status<204, Json<u32>> {
+        Status(Json(1))
+    }
+    async fn right() -> Status<205, NoContent> {
+        Status(NoContent)
+    }
+    _ = Routes::<()>::new().get("/", right);
+    let why = panics(|| Routes::<()>::new().get("/", wrong));
+    assert!(why.contains("the status 204 has no body"), "{why}");
+}
+
+#[test]
+fn htt_017_the_contract_says_how_many() {
+    async fn all(_: PageQuery<20>) -> Json<u32> {
+        Json(1)
+    }
+    let contracts = Routes::<()>::new().get("/", all).contracts();
+    let limit = &contracts[0].query_params[0].schema["properties"]["limit"];
+    let says = [&limit["minimum"], &limit["maximum"], &limit["default"]];
+    assert_eq!(says, [1, 20, 20]);
+}

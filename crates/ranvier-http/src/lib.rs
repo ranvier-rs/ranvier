@@ -43,6 +43,7 @@ mod extract;
 mod health;
 mod idempotency;
 mod params;
+mod patient;
 mod policy;
 mod reply;
 mod route;

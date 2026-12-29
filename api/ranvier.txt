@@ -285,6 +285,10 @@ pub fn ranvier::StoreError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::f
 pub ranvier::Actor::agent: bool
 pub ranvier::Actor::subject: alloc::string::String
 pub ranvier::Actor::via: core::option::Option<alloc::string::String>
+#[non_exhaustive] pub struct ranvier::Alive
+pub ranvier::Alive::definitions: alloc::vec::Vec<ranvier::Definition>
+pub ranvier::Alive::name: alloc::string::String
+pub ranvier::Alive::seen_at: i64
 #[non_exhaustive] pub struct ranvier::Answer<T>
 pub ranvier::Answer::by: ranvier::Caller
 pub ranvier::Answer::value: T
@@ -336,6 +340,9 @@ impl<S: ranvier::Store> ranvier::Client<S>
 pub async fn ranvier::Client<S>::check<A>(&self, &ranvier::Flows<A>) -> core::result::Result<ranvier::Misfits, ranvier::StoreError>
 pub async fn ranvier::Client<S>::prefer<A, I, O>(&self, &ranvier::Workflow<A, I, O>) -> core::result::Result<(), ranvier::ActError>
 impl<S: ranvier::Store> ranvier::Client<S>
+pub async fn ranvier::Client<S>::definition(&self, &str) -> core::result::Result<ranvier::Definition, ranvier::StoreError>
+pub async fn ranvier::Client<S>::runners(&self) -> core::result::Result<alloc::vec::Vec<ranvier::Alive>, ranvier::StoreError>
+impl<S: ranvier::Store> ranvier::Client<S>
 pub async fn ranvier::Client<S>::delete_schedule(&self, &str) -> core::result::Result<(), ranvier::ActError>
 pub async fn ranvier::Client<S>::hold_schedule(&self, &str, &str) -> core::result::Result<(), ranvier::ActError>
 pub async fn ranvier::Client<S>::release_schedule(&self, &str) -> core::result::Result<(), ranvier::ActError>
@@ -369,6 +376,11 @@ pub fn ranvier::Cx<A>::clone(&self) -> Self
 impl<A> core::ops::deref::Deref for ranvier::Cx<A>
 pub type ranvier::Cx<A>::Target = A
 pub fn ranvier::Cx<A>::deref(&self) -> &A
+#[non_exhaustive] pub struct ranvier::Definition
+pub ranvier::Definition::fingerprint: alloc::string::String
+pub ranvier::Definition::plan: serde_json::value::Value
+pub ranvier::Definition::version: alloc::string::String
+pub ranvier::Definition::workflow: alloc::string::String
 pub struct ranvier::Delegation
 impl ranvier::Delegation
 pub fn ranvier::Delegation::approvals(self) -> Self
@@ -459,6 +471,7 @@ impl<A> core::fmt::Debug for ranvier::Flows<A>
 pub fn ranvier::Flows<A>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ranvier::Handle<S, A>
 impl<S: ranvier::Store, A: core::marker::Send + core::marker::Sync + 'static> ranvier::Handle<S, A>
+pub async fn ranvier::Handle<S, A>::check(&self) -> core::result::Result<ranvier::Misfits, ranvier::StoreError>
 pub fn ranvier::Handle<S, A>::concurrency(&self, usize)
 pub async fn ranvier::Handle<S, A>::replace<I, O>(&self, &ranvier::Workflow<A, I, O>) -> core::result::Result<(), ranvier::ReplaceError>
 pub async fn ranvier::Handle<S, A>::replace_stream<I, T, O>(&self, &ranvier::StreamWorkflow<A, I, T, O>) -> core::result::Result<(), ranvier::ReplaceError>

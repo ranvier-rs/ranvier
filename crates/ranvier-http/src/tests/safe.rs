@@ -217,6 +217,25 @@ async fn htt_024_where_a_request_comes_from() {
     ] {
         assert_eq!(from(peer, lines).await, client, "{peer} {lines:?}");
     }
+    // A proxy appends to a line in which the client has written what is no text.
+    for (line, client) in [
+        (&b"\xff, 9.9.9.9, \xff, 2.2.2.2"[..], "2.2.2.2"),
+        (b"9.9.9.9, \xff", "10.0.0.1"),
+    ] {
+        let line = http::HeaderValue::from_bytes(line).unwrap();
+        let peer = Peer {
+            address: [10, 0, 0, 1].into(),
+            proxies: proxies.clone(),
+            stopping: Stopping::default(),
+        };
+        let request = http::Request::get("/").header("x-forwarded-for", line);
+        let mut request = request
+            .extension(Arc::new(peer))
+            .body(Body::empty())
+            .unwrap();
+        let ClientIp(address) = ClientIp::take(&mut request, &Arc::new(())).await.unwrap();
+        assert_eq!(address.to_string(), client);
+    }
     let why = Proxies::read(["10.0.0.0/99"]).unwrap_err().to_string();
     assert!(why.contains("\"10.0.0.0/99\" is neither"), "{why}");
 }
@@ -281,4 +300,22 @@ async fn htt_025_the_limit_of_a_group() {
         let answer = head(&endpoint, "POST", path, &[]).await;
         assert_eq!(answer.status(), status, "{path}");
     }
+}
+
+#[test]
+fn htt_020_who_asks_is_an_argument_before_the_body() {
+    async fn right(_: super::User, _: Json<u32>, _: super::User) -> NoContent {
+        NoContent
+    }
+    async fn wrong(_: Json<u32>, _: super::User) -> NoContent {
+        NoContent
+    }
+    async fn nobody(_: Json<u32>, _: State<App>) -> NoContent {
+        NoContent
+    }
+    _ = Routes::new().post("/", right).post("/nobody", nobody);
+    let why = panics(|| Routes::new().post("/a", wrong));
+    assert!(why.contains("for /a have who asks after the body"), "{why}");
+    // A guard around them has asked before.
+    _ = Routes::new().post("/", nobody).require::<super::User>();
 }

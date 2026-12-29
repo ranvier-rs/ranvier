@@ -8,6 +8,7 @@ pub use ranvier_http as http;
 #[cfg(feature = "postgres")]
 pub use sqlx;
 
+mod alive;
 mod caller;
 mod check;
 mod client;
@@ -37,6 +38,7 @@ pub mod tooling;
 mod trouble;
 mod upgrade;
 
+pub use alive::{Alive, Definition};
 pub use caller::{Actor, Caller, Delegation, DelegationError};
 pub use check::{Misfits, Unfit};
 pub use client::{Client, End, Held, Outcome, StartError, Started};

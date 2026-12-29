@@ -357,3 +357,16 @@ async fn htt_008_a_request_that_does_not_come() {
         tokio::time::resume();
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn htt_026_one_that_asks_while_it_is_told_to_stop() {
+    let health = Health::new().check("slow", async || {
+        sleep(SECOND).await;
+        Ok(())
+    });
+    let endpoint = Endpoint::from(health.routes::<()>());
+    let asked = tokio::spawn(async move { answer(&endpoint, "GET", "/readyz").await });
+    sleep(SECOND / 2).await;
+    health.leave();
+    assert_eq!(asked.await.unwrap().status(), 503);
+}

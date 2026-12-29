@@ -17,6 +17,7 @@ pub(crate) mod stores;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use crate::alive::Sign;
 use crate::caller::{Actor, Caller};
 use crate::client::{Client, End, Outcome};
 use crate::flow::Workflow;
@@ -566,6 +567,9 @@ impl<S: Store> Backend for Crashing<S> {
         after: &str,
     ) -> Result<Option<(String, u64)>> {
         self.store.purge(workflow, older_than, tenant, after).await
+    }
+    async fn runners(&self, dead: Duration) -> Result<Vec<Sign>> {
+        self.store.runners(dead).await
     }
     async fn schedules(&self, dead: Duration) -> Result<Vec<Entry>> {
         self.fate.is_there()?;

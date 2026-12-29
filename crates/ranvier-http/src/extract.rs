@@ -222,6 +222,12 @@ struct PageParams {
 impl<S: Send + Sync, const MAX: u32> FromRequest<S> for PageQuery<MAX> {
     fn describe(contract: &mut Contract) {
         <Query<PageParams> as FromRequest<S>>::describe(contract);
+        let read = contract.query_params.last_mut();
+        if let Some(limit) = read.and_then(|it| it.schema.pointer_mut("/properties/limit")) {
+            limit["minimum"] = 1.into();
+            limit["maximum"] = MAX.into();
+            limit["default"] = 50.min(MAX).into();
+        }
     }
 
     async fn from_request(request: &mut Request, state: &Arc<S>) -> Result<Self, Response> {

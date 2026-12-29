@@ -12,6 +12,7 @@ use super::{
     Appended, Beat, Beside, Birth, Call, Change, Changed, Changes, Ended, Head, Loaded, PAGE,
     Result, Rules, StoreError, Stranger, Troubled,
 };
+use crate::alive::Sign;
 use crate::caller::Actor;
 use crate::codec::Codec;
 use crate::look::{Filter, Summary};
@@ -167,6 +168,7 @@ struct Sql {
     times: SqlStr,
     plan: SqlStr,
     register: SqlStr,
+    runners: SqlStr,
     clear: SqlStr,
     beat: SqlStr,
     leave: SqlStr,
@@ -380,6 +382,10 @@ impl Sql {
                 VALUES ($1, $2, clock_timestamp(), $3, $4)
                 ON CONFLICT (id) DO UPDATE SET seen_at = excluded.seen_at, plans = excluded.plans,
                   schedules = excluded.schedules",
+            ),
+            runners: sql(
+                "SELECT name, (extract(epoch FROM seen_at) * 1000)::int8, plans FROM {runner}
+                WHERE seen_at > clock_timestamp() - $1 * interval '1 millisecond' ORDER BY name",
             ),
             clear: sql("DELETE FROM {runner} WHERE seen_at < clock_timestamp() - interval '1 day'"),
             beat: sql(
@@ -1244,6 +1250,19 @@ impl Backend for PgStore {
         };
         in_time(self.limit, register).await?;
         Ok(())
+    }
+
+    async fn runners(&self, dead_after: Duration) -> Result<Vec<Sign>> {
+        let query = sqlx::query_as(self.shared.sql.runners.clone());
+        let query = query.bind(dead_after.as_millis() as f64);
+        let rows: Vec<(String, i64, Vec<String>)> =
+            in_time(self.limit, query.fetch_all(&self.pool)).await?;
+        let sign = |(name, seen_at, plans)| Sign {
+            name,
+            seen_at,
+            plans,
+        };
+        Ok(rows.into_iter().map(sign).collect())
     }
 
     async fn beat(&self, runner: Uuid) -> Result<Option<Beat>> {

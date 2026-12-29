@@ -454,9 +454,16 @@ pub(crate) async fn a_sign_of_life<S: Store>(store: &S) {
     // Whoever is gone is dead at once.
     let other = Uuid::new_v4();
     store.register(other, "two", plans, &[]).await.unwrap();
+    let signs = store.runners(HOUR).await.unwrap();
+    let names: Vec<_> = signs.iter().map(|sign| &*sign.name).collect();
+    assert_eq!(names, ["one", "two"]);
+    assert_eq!(signs[0].plans, [own.fingerprint()]);
+    assert!((signs[0].seen_at - beat.now.0).abs() < 60_000);
+    assert!(store.runners(DEAD).await.unwrap().is_empty());
     assert!(claimed(store, other, HOUR).await.is_empty());
     store.leave(runner).await.unwrap();
     assert!(store.beat(runner).await.unwrap().is_none());
+    assert_eq!(store.runners(HOUR).await.unwrap().len(), 1);
     let mut free = claimed(store, other, HOUR).await;
     free.sort();
     assert_eq!(free, ["e", "f"]);

@@ -355,3 +355,31 @@ async fn htt_034_what_is_over_is_thrown_away() {
     }
     assert!(store.len() <= 2000, "{}", store.len());
 }
+
+#[tokio::test(start_paused = true)]
+async fn htt_033_more_answers_than_the_memory_takes() {
+    let store = IdempotencyMemory::new();
+    let answer = vec![b'x'; 1 << 20];
+    let begin = async |n: usize| {
+        let claim = Claim::new(n.to_string(), "f", "one");
+        (store.begin(&claim, MINUTE).await.is_ok(), claim)
+    };
+    let mut kept = 0;
+    loop {
+        let (is_new, claim) = begin(kept).await;
+        if !is_new {
+            break;
+        }
+        kept += 1;
+        let answer = Some((&*answer, MINUTE));
+        store.finish(&claim, answer).await.unwrap();
+    }
+    assert!((60..70).contains(&kept), "{kept}");
+    assert!(begin(0).await.0, "what is there is known still");
+    tokio::time::sleep(MINUTE).await;
+    let (is_new, claim) = begin(kept).await;
+    assert!(is_new);
+    assert_eq!(store.len(), 1);
+    store.finish(&claim, None).await.unwrap();
+    assert_eq!(store.len(), 0);
+}

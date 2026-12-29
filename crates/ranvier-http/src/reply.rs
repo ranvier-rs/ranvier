@@ -131,7 +131,8 @@ pub struct Status<const CODE: u16, R>(pub R);
 impl<const CODE: u16, R: Reply> Reply for Status<CODE, R> {
     /// # Panics
     ///
-    /// If `CODE` is not a status of HTTP.
+    /// If `CODE` is not a status of HTTP, or `R` has a body and an answer with this status has
+    /// none, such as a 204.
     fn describe(contract: &mut Contract) {
         let mut own = Contract::default();
         R::describe(&mut own);
@@ -140,6 +141,11 @@ impl<const CODE: u16, R: Reply> Reply for Status<CODE, R> {
                 let status = Answer::new(CODE, "").status;
                 let reason = status.and_then(|status| status.canonical_reason());
                 answer.description = reason.unwrap_or_default().to_owned();
+                let has_none = CODE < 200 || matches!(CODE, 204 | 205 | 304);
+                assert!(
+                    !has_none || answer.contents.is_empty(),
+                    "an answer with the status {CODE} has no body"
+                );
                 answer.status = status;
             }
             contract.answers(answer);

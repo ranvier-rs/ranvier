@@ -55,12 +55,14 @@ impl Peer {
     /// was written by a proxy of ours, and nothing before it was.
     fn client(&self, request: &Request) -> IpAddr {
         let lines = request.headers().get_all("x-forwarded-for").iter().rev();
-        let said = lines.flat_map(|line| line.to_str().unwrap_or_default().rsplit(','));
+        // The client can write anything into a line, and a proxy appends to it.
+        let said = lines.flat_map(|line| line.as_bytes().rsplit(|byte| *byte == b','));
         let mut client = self.address.to_canonical();
         for address in said {
             if !self.proxies.have(client) {
                 break;
             }
+            let address = std::str::from_utf8(address).unwrap_or_default();
             let Some(address) = read(address.trim()) else {
                 break;
             };

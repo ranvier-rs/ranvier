@@ -17,6 +17,8 @@ const KEY: HeaderName = HeaderName::from_static("idempotency-key");
 const REPLAYED: HeaderName = HeaderName::from_static("idempotency-replayed");
 /// The largest answer that is kept.
 const LARGEST: u64 = 1 << 20;
+/// How much [`IdempotencyMemory`] keeps.
+const MEMORY: usize = 64 << 20;
 /// How long an answer may take to be kept, after the longest time of a request.
 const LAST_WRITE: Duration = Duration::from_secs(10);
 
@@ -60,7 +62,7 @@ const LOST: &str = "it was done, and its answer is too large to be given again";
 /// ```
 pub struct Idempotency<K, M> {
     store: Arc<M>,
-    whose: fn(&K) -> String,
+    whose: Arc<dyn Fn(&K) -> String + Send + Sync>,
     is_required: bool,
     longest: Duration,
     keep: Duration,
@@ -89,10 +91,10 @@ impl<M: IdempotencyStore> Idempotency<Anybody, M> {
 impl<K, M: IdempotencyStore> Idempotency<K, M> {
     /// `whose` says whose a request is, such as the id of the user. Two of them can have the
     /// same key, and never get each other's answer.
-    pub fn by(whose: fn(&K) -> String, store: M) -> Self {
+    pub fn by(whose: impl Fn(&K) -> String + Send + Sync + 'static, store: M) -> Self {
         Self {
             store: Arc::new(store),
-            whose,
+            whose: Arc::new(whose),
             is_required: false,
             longest: Duration::from_secs(60),
             keep: Duration::from_secs(24 * 60 * 60),
@@ -164,6 +166,7 @@ impl Claim {
 
 /// What an [`IdempotencyStore`] knows of a place.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Claimed {
     /// It was free, and is taken now.
     New,
@@ -364,7 +367,8 @@ fn replay(kept: &[u8]) -> Option<Response> {
 }
 
 /// Keeps the answers in the memory of the process: for one that is alone, and for tests. They
-/// are gone when it ends.
+/// are gone when it ends. If there are more than 64 MiB of them, requests with a new key are
+/// a 503 until some are over.
 #[derive(Clone, Debug, Default)]
 pub struct IdempotencyMemory(Arc<Mutex<Entries>>);
 
@@ -373,6 +377,8 @@ struct Entries {
     all: HashMap<String, Entry>,
     /// When there are so many, those that are over are thrown away.
     sweep_at: usize,
+    /// The size of all answers, and something for each entry.
+    size: usize,
 }
 
 #[derive(Debug)]
@@ -381,6 +387,20 @@ struct Entry {
     owner: String,
     until: Instant,
     answer: Option<Vec<u8>>,
+}
+
+impl Entry {
+    fn size(&self) -> usize {
+        500 + self.answer.as_ref().map_or(0, Vec::len)
+    }
+}
+
+impl Entries {
+    fn sweep(&mut self, now: Instant) {
+        self.all.retain(|_, entry| entry.until > now);
+        self.sweep_at = (self.all.len() * 2).max(1000);
+        self.size = self.all.values().map(Entry::size).sum();
+    }
 }
 
 impl IdempotencyMemory {
@@ -404,8 +424,7 @@ impl IdempotencyStore for IdempotencyMemory {
         let mut entries = self.entries();
         let now = Instant::now();
         if entries.all.len() >= entries.sweep_at {
-            entries.all.retain(|_, entry| entry.until > now);
-            entries.sweep_at = (entries.all.len() * 2).max(1000);
+            entries.sweep(now);
         }
         if let Some(entry) = entries.all.get(&claim.place)
             && entry.until > now
@@ -415,13 +434,21 @@ impl IdempotencyStore for IdempotencyMemory {
                 answer: entry.answer.clone(),
             });
         }
+        if entries.size > MEMORY {
+            entries.sweep(now);
+            if entries.size > MEMORY {
+                return Err("there are too many answers in memory".into());
+            }
+        }
         let entry = Entry {
             fingerprint: claim.fingerprint.clone(),
             owner: claim.owner.clone(),
             until: now + longest,
             answer: None,
         };
-        entries.all.insert(claim.place.clone(), entry);
+        entries.size += entry.size();
+        let before = entries.all.insert(claim.place.clone(), entry);
+        entries.size -= before.map_or(0, |before| before.size());
         Ok(Claimed::New)
     }
 
@@ -431,16 +458,20 @@ impl IdempotencyStore for IdempotencyMemory {
         answer: Option<(&[u8], Duration)>,
     ) -> Result<(), CheckError> {
         let mut entries = self.entries();
-        let entry = entries.all.get_mut(&claim.place);
-        let Some(entry) = entry.filter(|entry| entry.owner == claim.owner) else {
+        let is_own = |entry: &Entry| entry.owner == claim.owner;
+        if !entries.all.get(&claim.place).is_some_and(is_own) {
             return Ok(());
-        };
-        match answer {
-            Some((answer, keep)) => {
+        }
+        let entry = entries.all.remove(&claim.place);
+        let entry = entry.map(|entry| (entry.size(), entry));
+        if let Some((size, mut entry)) = entry {
+            entries.size -= size;
+            if let Some((answer, keep)) = answer {
                 entry.answer = Some(answer.to_vec());
                 entry.until = Instant::now() + keep;
+                entries.size += entry.size();
+                entries.all.insert(claim.place.clone(), entry);
             }
-            None => _ = entries.all.remove(&claim.place),
         }
         Ok(())
     }

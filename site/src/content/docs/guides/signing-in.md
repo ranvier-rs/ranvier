@@ -198,7 +198,7 @@ Browsers send the cookies along even if the page of somebody else has made the r
 with a 403, unless it only reads. So a `GET` must not change anything. If your own pages are on another host, name it:
 `OwnSite::only().and("https://app.example.com")`.
 
-`SafeHeaders::new()` puts headers on every answer that tell browsers to be careful: they do not guess what a file is, no
+`SafeHeaders::new()` puts headers on every answer of the routes and policies that tell browsers to be careful: they do not guess what a file is, no
 other page shows yours in itself, and scripts come from your host only. The last one may be too strict for your pages;
 `with` replaces it. Once every address of your host has HTTPS, add `https_only()`.
 

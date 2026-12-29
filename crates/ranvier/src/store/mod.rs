@@ -18,6 +18,7 @@ pub(crate) type Work = Tx;
 #[derive(Debug)]
 pub enum Work {}
 
+use crate::alive::Sign;
 use crate::caller::Actor;
 use crate::codec::{Codec, Seal};
 use crate::json::Json;
@@ -497,6 +498,9 @@ pub(crate) mod backend {
 
         /// A sign of life; nothing if the runner is not known any more.
         fn beat(&self, runner: Uuid) -> impl Future<Output = Result<Option<Beat>>> + Send;
+
+        /// The runners with a sign of life within `dead_after`, by their names.
+        fn runners(&self, dead_after: Duration) -> impl Future<Output = Result<Vec<Sign>>> + Send;
 
         /// The runner ends.
         fn leave(&self, runner: Uuid) -> impl Future<Output = Result<()>> + Send;

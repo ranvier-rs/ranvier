@@ -3,6 +3,7 @@
 //! here to show that the trait is enough to write one, and what that takes. It
 //! wants to be short, not fast.
 
+use crate::alive::Sign;
 use crate::caller::Actor;
 use crate::codec::Codec;
 use crate::json::Json;
@@ -71,6 +72,7 @@ struct Offered {
 
 #[derive(Serialize, Deserialize)]
 struct Seen {
+    name: String,
     at: Time,
     plans: Vec<String>,
     schedules: Vec<String>,
@@ -484,7 +486,7 @@ impl Backend for PlainStore {
     async fn register(
         &self,
         runner: Uuid,
-        _: &str,
+        name: &str,
         plans: &[Arc<Plan>],
         schedules: &[String],
     ) -> Result<()> {
@@ -493,6 +495,7 @@ impl Backend for PlainStore {
             texts.offer(plan, self.now());
         }
         let seen = Seen {
+            name: name.to_owned(),
             at: self.now(),
             plans: plans.iter().map(|plan| plan.fingerprint()).collect(),
             schedules: schedules.to_vec(),
@@ -704,6 +707,21 @@ impl Backend for PlainStore {
             texts.0.remove(&format!("execution/{id}"));
         }
         Ok(Some((root, tree.len() as u64)))
+    }
+
+    async fn runners(&self, dead_after: Duration) -> Result<Vec<Sign>> {
+        let (texts, now) = (self.texts(), self.now());
+        let runners = texts.all::<Seen>("runner").into_iter();
+        let living = runners.filter(|(id, _)| texts.is_alive(id, now, dead_after));
+        let mut living: Vec<_> = living
+            .map(|(_, seen)| Sign {
+                name: seen.name,
+                seen_at: seen.at.0,
+                plans: seen.plans,
+            })
+            .collect();
+        living.sort_by(|one, other| one.name.cmp(&other.name));
+        Ok(living)
     }
 
     async fn schedules(&self, dead_after: Duration) -> Result<Vec<Entry>> {

@@ -1,4 +1,5 @@
 use crate::client_ip::{Peer, Proxies};
+use crate::patient::{Asked, Patient};
 use crate::{Body, Endpoint, Health, Stopping};
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
@@ -11,13 +12,8 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::TcpStream;
-use tokio::sync::watch;
+use tokio::sync::{Semaphore, watch};
 use tokio::task::JoinSet;
-
-/// How long a client may take to agree on TLS, the same as for its headers.
-#[cfg(feature = "tls")]
-const HANDSHAKE: Duration = Duration::from_secs(30);
 
 /// Answers requests at an address.
 pub struct Server {
@@ -28,6 +24,7 @@ pub struct Server {
     proxies: Proxies,
     health: Option<Health>,
     notice: Duration,
+    connections: usize,
     #[cfg(feature = "tls")]
     tls: Option<crate::Tls>,
 }
@@ -57,6 +54,7 @@ impl Server {
             proxies: Proxies::default(),
             health: None,
             notice: Duration::from_secs(5),
+            connections: 10_000,
             #[cfg(feature = "tls")]
             tls: None,
         })
@@ -116,6 +114,17 @@ impl Server {
         }
     }
 
+    /// How many connections there can be at the same time, 10,000 if not set. The next ones
+    /// wait until one of them ends. The limit that the system has for the files of a process
+    /// has to be higher.
+    #[must_use]
+    pub fn connections(self, limit: usize) -> Self {
+        Self {
+            connections: limit.max(1),
+            ..self
+        }
+    }
+
     /// The longest time from the moment it is told to stop until it has. Whoever kills the
     /// process has to wait longer.
     pub fn longest_stop(&self) -> Duration {
@@ -138,6 +147,10 @@ impl Server {
     ///
     /// # Errors
     ///
+    /// If the system does not let it wait for connections.
+    ///
+    /// # Panics
+    ///
     /// If it is not called in a Tokio runtime with I/O.
     pub async fn run(self, stop: impl Future<Output = ()> + Send) -> io::Result<()> {
         let listener = tokio::net::TcpListener::from_std(self.listener)?;
@@ -158,10 +171,17 @@ impl Server {
             }
         };
         let mut stop = pin!(stop);
+        let room = Arc::new(Semaphore::new(self.connections));
+        let accept = async || {
+            let seat = room.clone().acquire_owned().await.ok();
+            let (stream, client) = listener.accept().await?;
+            _ = stream.set_nodelay(true);
+            Ok::<_, io::Error>((Patient::new(stream, seat), client))
+        };
         loop {
             tokio::select! {
                 () = &mut stop => break,
-                accepted = listener.accept() => match accepted {
+                accepted = accept() => match accepted {
                     Ok((stream, client)) => {
                         let connection = Connection {
                             peer: Arc::new(Peer {
@@ -176,7 +196,7 @@ impl Server {
                             connections.spawn(connection.with_tls(stream, tls.acceptor()));
                             continue;
                         }
-                        connections.spawn(connection.serve(stream));
+                        connections.spawn(connection.answer(stream));
                     }
                     Err(error) => {
                         tracing::warn!(%error, "a connection was not accepted");
@@ -214,18 +234,21 @@ fn is_of_the_client(error: &io::Error) -> bool {
     )
 }
 
-struct Connection {
-    peer: Arc<Peer>,
-    endpoint: Endpoint,
+pub(crate) struct Connection {
+    pub(crate) peer: Arc<Peer>,
+    pub(crate) endpoint: Endpoint,
 }
 
 impl Connection {
     #[cfg(feature = "tls")]
-    async fn with_tls(self, stream: TcpStream, tls: tokio_rustls::TlsAcceptor) {
-        _ = stream.set_nodelay(true);
+    async fn with_tls(
+        self,
+        stream: Patient<tokio::net::TcpStream>,
+        tls: tokio_rustls::TlsAcceptor,
+    ) {
         let stopping = self.peer.stopping.clone();
         tokio::select! {
-            shaken = tokio::time::timeout(HANDSHAKE, tls.accept(stream)) => match shaken {
+            shaken = tokio::time::timeout(crate::patient::PATIENCE, tls.accept(stream)) => match shaken {
                 Ok(Ok(stream)) => self.answer(stream).await,
                 Ok(Err(error)) => tracing::debug!(%error, "a client did not agree on TLS"),
                 Err(_) => tracing::debug!("a client took too long to agree on TLS"),
@@ -234,19 +257,21 @@ impl Connection {
         }
     }
 
-    async fn serve(self, stream: TcpStream) {
-        _ = stream.set_nodelay(true);
-        self.answer(stream).await;
-    }
-
-    async fn answer(self, stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static) {
+    pub(crate) async fn answer(self, stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static) {
         let Self { peer, endpoint } = self;
         let stopping = peer.stopping.clone();
+        let asked = Arc::new(Asked::new());
+        let requests = asked.clone();
         let service = service_fn(move |request: http::Request<hyper::body::Incoming>| {
             let endpoint = endpoint.clone();
             let mut request = request.map(Body::incoming);
             request.extensions_mut().insert(peer.clone());
-            async move { Ok::<_, Infallible>(endpoint.ask(request).await) }
+            let one = requests.one();
+            async move {
+                let answer = endpoint.ask(request).await;
+                drop(one);
+                Ok::<_, Infallible>(answer)
+            }
         });
         let mut builder = auto::Builder::new(TokioExecutor::new());
         // With a timer, a client has 30 seconds to send the headers of every request.
@@ -255,19 +280,21 @@ impl Connection {
         builder
             .http2()
             .timer(TokioTimer::new())
+            .max_concurrent_streams(100)
             // One that is gone without a word is found.
-            .keep_alive_interval(Duration::from_secs(30));
+            .keep_alive_interval(crate::patient::PATIENCE);
         let connection = builder.serve_connection_with_upgrades(TokioIo::new(stream), service);
         let mut connection = pin!(connection);
         let mut ends = false;
         let served = loop {
             tokio::select! {
                 served = &mut connection => break served,
-                () = stopping.begins(), if !ends => {
-                    ends = true;
-                    connection.as_mut().graceful_shutdown();
-                }
+                () = stopping.begins(), if !ends => {}
+                // What is on its way to the client still gets there.
+                () = asked.is_over(), if !ends => {}
             }
+            ends = true;
+            connection.as_mut().graceful_shutdown();
         };
         if let Err(error) = served {
             tracing::debug!(%error, "a connection ended early");

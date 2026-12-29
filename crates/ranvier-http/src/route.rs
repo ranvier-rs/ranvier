@@ -30,6 +30,22 @@ pub trait Handler<S, Args>: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Response> + Send + 'static;
 }
 
+/// Whoever asks is asked first: otherwise a stranger learns what the body should be, and has it
+/// read.
+fn argument<S, T: FromRequest<S>>(contract: &mut Contract) {
+    let asks_who = |contract: &Contract| {
+        let mut statuses = contract.answers.iter().filter_map(|answer| answer.status);
+        !contract.security.is_empty() || statuses.any(|status| status == 401)
+    };
+    let is_late = contract.body.is_some() && !asks_who(contract);
+    T::describe(contract);
+    assert!(
+        !is_late || !asks_who(contract),
+        "the arguments for {} have who asks after the body: it belongs before it",
+        contract.path
+    );
+}
+
 macro_rules! handler {
     ($($arg:ident)*) => {
         #[allow(non_snake_case, unused_mut, unused_variables)]
@@ -42,7 +58,7 @@ macro_rules! handler {
             $($arg: FromRequest<S>,)*
         {
             fn describe(contract: &mut Contract) {
-                $($arg::describe(contract);)*
+                $(argument::<S, $arg>(contract);)*
                 R::describe(contract);
             }
 

@@ -1,6 +1,6 @@
 pub mod ranvier_http
 pub use ranvier_http::http
-pub enum ranvier_http::Claimed
+#[non_exhaustive] pub enum ranvier_http::Claimed
 pub ranvier_http::Claimed::New
 pub ranvier_http::Claimed::Taken
 pub ranvier_http::Claimed::Taken::answer: core::option::Option<alloc::vec::Vec<u8>>
@@ -176,7 +176,7 @@ pub fn ranvier_http::Html<T>::describe(&mut ranvier_http::Contract)
 pub fn ranvier_http::Html<T>::into_response(self) -> ranvier_http::Response
 pub struct ranvier_http::Idempotency<K, M>
 impl<K, M: ranvier_http::IdempotencyStore> ranvier_http::Idempotency<K, M>
-pub fn ranvier_http::Idempotency<K, M>::by(fn(&K) -> alloc::string::String, M) -> Self
+pub fn ranvier_http::Idempotency<K, M>::by(impl core::ops::function::Fn(&K) -> alloc::string::String + core::marker::Send + core::marker::Sync + 'static, M) -> Self
 pub fn ranvier_http::Idempotency<K, M>::keep(self, core::time::Duration) -> Self
 pub fn ranvier_http::Idempotency<K, M>::longest(self, core::time::Duration) -> Self
 pub fn ranvier_http::Idempotency<K, M>::required(self) -> Self
@@ -332,6 +332,7 @@ pub struct ranvier_http::Server
 impl ranvier_http::Server
 pub fn ranvier_http::Server::address(&self) -> core::net::socket_addr::SocketAddr
 pub fn ranvier_http::Server::bind(impl core::convert::Into<core::net::socket_addr::SocketAddr>, impl core::convert::Into<ranvier_http::Endpoint>) -> core::io::error::Result<Self>
+pub fn ranvier_http::Server::connections(self, usize) -> Self
 pub fn ranvier_http::Server::finish_within(self, core::time::Duration) -> Self
 pub fn ranvier_http::Server::health(self, &ranvier_http::Health) -> Self
 pub fn ranvier_http::Server::longest_stop(&self) -> core::time::Duration

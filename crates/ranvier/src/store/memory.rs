@@ -5,6 +5,7 @@ use super::{
     Appended, Beat, Beside, Birth, Call, Change, Changed, Changes, Ended, Head, Loaded, PAGE,
     Result, Rules, StoreError, Stranger, Troubled,
 };
+use crate::alive::Sign;
 use crate::caller::Actor;
 use crate::codec::Codec;
 use crate::look::{Filter, Summary};
@@ -68,6 +69,7 @@ struct Offered {
 }
 
 struct Seen {
+    name: String,
     at: Instant,
     plans: Vec<String>,
     schedules: Vec<String>,
@@ -461,7 +463,7 @@ impl Backend for MemoryStore {
     async fn register(
         &self,
         runner: Uuid,
-        _: &str,
+        name: &str,
         plans: &[Arc<Plan>],
         schedules: &[String],
     ) -> Result<()> {
@@ -474,12 +476,27 @@ impl Backend for MemoryStore {
         inner.runners.insert(
             runner,
             Seen {
+                name: name.to_owned(),
                 at: Instant::now(),
                 plans: names,
                 schedules: schedules.to_vec(),
             },
         );
         Ok(())
+    }
+
+    async fn runners(&self, dead_after: Duration) -> Result<Vec<Sign>> {
+        let inner = self.lock();
+        let sign = |seen: &Seen| Sign {
+            name: seen.name.clone(),
+            seen_at: inner.began.0.after(seen.at - inner.began.1).0,
+            plans: seen.plans.clone(),
+        };
+        let alive = inner.runners.values();
+        let alive = alive.filter(|seen| seen.at.elapsed() < dead_after);
+        let mut alive: Vec<_> = alive.map(sign).collect();
+        alive.sort_by(|one, other| one.name.cmp(&other.name));
+        Ok(alive)
     }
 
     async fn beat(&self, runner: Uuid) -> Result<Option<Beat>> {

@@ -174,7 +174,8 @@ async fn svc_001_the_order_of_the_end() {
     let answer = answer.await.unwrap().unwrap();
     assert!(answer.ends_with("\r\n\r\n300"), "{answer}");
     sleep(millis(50)).await;
-    assert!(ask(lives.front, "/none").await.is_err());
+    // Its address is free. To be refused there can take seconds.
+    drop(std::net::TcpListener::bind(lives.front).expect("the server has ended"));
     ask(lives.last, "/livez")
         .await
         .expect("the runner still works");
