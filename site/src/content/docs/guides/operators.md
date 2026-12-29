@@ -76,6 +76,8 @@ The list is read when the service starts. If something is wrong with it, the ser
 
 ## Looking and deciding
 
+In a terminal there is [`ranvier ops`](/guides/terminal/) for all of this. What it does is here, for a client of your own.
+
 ```sh
 curl localhost:9090/v1/executions?state=held -H "authorization: Bearer $KIM"
 curl localhost:9090/v1/executions/refund-1 -H "authorization: Bearer $KIM"

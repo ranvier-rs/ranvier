@@ -1,0 +1,19 @@
+[package]
+name = "example-hello"
+version = "0.1.0"
+publish = false
+edition = "2024"
+rust-version = "1.94"
+
+[dependencies]
+ranvier-http = { version = "0.60.0-dev", features = ["validator"] }
+ranvier-openapi = "0.60.0-dev"
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1.44", default-features = false, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+tower-http = { version = "0.7", features = ["compression-gzip"] }
+validator = { version = "0.21", features = ["derive"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+serde_json = { version = "1", features = ["raw_value"] }

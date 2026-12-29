@@ -1,6 +1,6 @@
 //! What `check`, `gate` and `audit` run.
 
-use crate::{PUBLISHED, Result, api, docs, rules, size};
+use crate::{PUBLISHED, Result, api, docs, rules, size, templates};
 use std::process::Command;
 use std::time::Instant;
 
@@ -114,6 +114,7 @@ fn quick() -> Vec<Step> {
         cargo("gate", "fmt --all -- --check", &[]),
         step("rules between crates", rules::check),
         step("code in the guides", docs::compare),
+        step("templates", templates::compare),
         step("code size", || size::check().map(drop)),
         cargo(
             "gate",
@@ -162,6 +163,7 @@ pub(crate) fn gate() -> Result {
         "doc --locked --workspace --no-deps --all-features",
         &[("RUSTDOCFLAGS", "-Dwarnings")],
     ));
+    latest.push(step("a new project of each template", templates::test));
     // Clients that are made of an OpenAPI document ask the server it describes.
     latest.push(npm("clients", "run check"));
     latest.push(step("public API", api::compare));

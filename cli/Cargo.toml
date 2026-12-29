@@ -15,5 +15,20 @@ categories.workspace = true
 name = "ranvier"
 path = "src/main.rs"
 
+[dependencies]
+clap = { workspace = true }
+reqwest = { workspace = true, features = ["json", "query", "rustls"] }
+rmcp = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+
+[dev-dependencies]
+ranvier = { workspace = true, features = ["schedule"] }
+ranvier-http = { workspace = true }
+ranvier-inspector = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
 [lints]
 workspace = true

@@ -24,6 +24,7 @@ A test that fails leaves its tables there.
 | `cargo xtask gate` | Everything a commit has to pass. The same commit gives the same answer on any day | Linux, or WSL in a clone below `$HOME` |
 | `cargo xtask audit` | Known vulnerabilities of the dependencies. Runs every week and before a release | Any system |
 | `cargo xtask docs --write` | Writes the code of the examples into the guides in `site/` | Any system |
+| `cargo xtask templates --write` | Makes what `ranvier new` writes of the examples `order` and `hello` | Any system |
 | `cargo xtask api --write` | Writes the public API to `api/`. The diff belongs to the commit | Any system |
 
 ## What a change consists of

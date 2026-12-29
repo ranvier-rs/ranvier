@@ -5,6 +5,7 @@ mod docs;
 mod rules;
 mod size;
 mod steps;
+mod templates;
 
 use std::process::ExitCode;
 
@@ -30,6 +31,8 @@ cargo xtask <command>
   audit          known vulnerabilities; the answer changes from day to day
   api [--write]  compare the public API with api/, or write it there
   docs [--write] compare the code in the guides with the examples, or write it there
+  templates [--write]
+                 compare what `ranvier new` writes with the examples, or make it of them
   size [DIR...]  count code lines, of the crates or of any directory
 ";
 
@@ -44,6 +47,8 @@ fn main() -> ExitCode {
         ["api", "--write"] => api::write(),
         ["docs"] => docs::compare(),
         ["docs", "--write"] => docs::write(),
+        ["templates"] => templates::compare(),
+        ["templates", "--write"] => templates::write(),
         ["size"] => size::check().map(|report| print!("{report}")),
         ["size", ref directories @ ..] => size::print(directories),
         _ => {

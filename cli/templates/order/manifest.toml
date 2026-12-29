@@ -1,0 +1,16 @@
+[package]
+name = "example-order"
+version = "0.1.0"
+publish = false
+edition = "2024"
+rust-version = "1.94"
+
+[dependencies]
+ranvier = { version = "0.60.0-dev", features = ["http"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1.44", default-features = false, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1.44", default-features = false, features = ["io-util", "macros", "net", "rt", "sync", "time"] }

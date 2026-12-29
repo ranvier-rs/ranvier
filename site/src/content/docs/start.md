@@ -166,5 +166,7 @@ The last one waits for a person: [When an execution stops](/guides/stopped/) goe
 
 [Larger workflows](/guides/larger/) shows what else a workflow can do: choose, go through a list, wait for an answer.
 
+The command [`ranvier new`](/guides/terminal/#a-new-project) makes a project of your own from this example.
+
 This example forgets everything when it ends, because it uses `MemoryStore`. To keep the journal, see
 [Executions in your database](/guides/database/).

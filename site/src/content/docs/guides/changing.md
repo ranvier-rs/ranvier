@@ -126,7 +126,7 @@ async fn main() -> Result<ExitCode, Box<dyn Error>> {
 |---|---|
 | `check` | Lists the executions that could not go on with this build, with the step and the reason. It ends with 1 if there is one. It reads their values with the new types, writes nothing and does no step |
 | `check --skip NAME` | Leaves a workflow out, for example one that another service runs |
-| `plans` | Writes the definitions as JSON, to compare them in a review. It does not open the store |
+| `plans` | Writes the definitions as JSON, to [compare them](/guides/terminal/#what-has-changed-in-a-definition) in a review. It does not open the store |
 | `prefer NAME` | For going back, see below |
 
 Run `check` with the new build against the database in production, before the first new process starts.
