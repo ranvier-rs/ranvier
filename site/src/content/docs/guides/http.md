@@ -202,6 +202,18 @@ needs. `TimeLimit` is [for handlers that take too long](/guides/running/#a-limit
 A layer of [tower](https://docs.rs/tower-http), such as one that compresses, can be used as it is. It does not know
 the routes, and what it answers itself is not in the contract.
 
+`recommended()` puts around everything what an application for people with a browser should have: `SafeHeaders`,
+`OwnSite` and a `TimeLimit` of 30 seconds.
+
+These layers of `tower-http` are tested with it, all at once. Write them in this order, from the outside to the inside:
+
+| Layer | Worth knowing |
+|---|---|
+| `SetRequestIdLayer`, `TraceLayer`, `PropagateRequestIdLayer` | Every answer has the id, also a 404. |
+| `CorsLayer` | For pages on another host. Name that host for `OwnSite` too: `OwnSite::only().and(…)` instead of `recommended()`. |
+| `CompressionLayer` | It leaves events alone, so that they arrive when they happen. |
+| `RequestDecompressionLayer` | The limit for a body counts what comes out. |
+
 A request goes through them in this order, and its answer back:
 
 1. the layers, in the order they are written;

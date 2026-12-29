@@ -453,6 +453,17 @@ impl<S: Send + Sync + 'static> Routes<S> {
         self
     }
 
+    /// What an application for people with a browser should have around all of it:
+    /// [`SafeHeaders`](crate::SafeHeaders), [`OwnSite`](crate::OwnSite), and a
+    /// [`TimeLimit`](crate::TimeLimit) of 30 seconds, in this order. If you need one of them
+    /// in another way, write them yourself.
+    #[must_use]
+    pub fn recommended(self) -> Self {
+        self.policy(crate::SafeHeaders::new())
+            .policy(crate::OwnSite::only())
+            .policy(crate::TimeLimit(std::time::Duration::from_secs(30)))
+    }
+
     /// Puts a borrowed layer of `tower` around this group, such as one that
     /// compresses. If the group is not nested, it is around all that the server
     /// answers, also around what has no route.

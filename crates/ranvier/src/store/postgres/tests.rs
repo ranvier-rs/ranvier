@@ -524,7 +524,13 @@ async fn pgs_003_the_connection_of_an_accident_is_ended() {
         );
     }
     drop(all);
+    #[cfg(feature = "http")]
+    let client = Client::new(place.store.clone());
+    #[cfg(feature = "http")]
+    ranvier_http::Check::ready(&client).await.unwrap();
     place.pool.close().await;
+    #[cfg(feature = "http")]
+    assert!(ranvier_http::Check::ready(&client).await.is_err());
 }
 
 #[tokio::test]

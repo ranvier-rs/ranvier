@@ -1,0 +1,18 @@
+[package]
+name = "example-once"
+description = "An API without a workflow in which a request that comes twice is done once"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ranvier-http = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+sqlx = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

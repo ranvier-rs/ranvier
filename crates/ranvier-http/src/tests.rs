@@ -1,5 +1,6 @@
 mod borrowed;
 mod life;
+mod once;
 mod routes;
 mod safe;
 #[cfg(feature = "tls")]

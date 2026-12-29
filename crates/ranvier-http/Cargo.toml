@@ -26,20 +26,24 @@ percent-encoding = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 tokio = { workspace = true, features = ["net", "signal"] }
 tokio-rustls = { workspace = true, optional = true }
 tower-http = { workspace = true, features = ["csrf"] }
 tower-layer = { workspace = true }
 tower-service = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
 validator = { workspace = true, optional = true }
 
 [dev-dependencies]
+flate2 = "1"
 hyper = { workspace = true, features = ["client", "http2"] }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 tower = { version = "0.5", features = ["limit", "util"] }
-tower-http = { workspace = true, features = ["compression-gzip", "decompression-gzip", "fs", "limit"] }
+tower-http = { workspace = true, features = ["compression-gzip", "cors", "decompression-gzip", "fs", "limit", "request-id", "trace", "util"] }
 tokio = { workspace = true, features = ["io-util", "rt-multi-thread", "test-util"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry"] }
 validator = { workspace = true, features = ["derive"] }
 
 [features]

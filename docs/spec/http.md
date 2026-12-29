@@ -34,3 +34,6 @@
 | HTT-030 | With a `TimeLimit`, a handler that takes longer is dropped, and the answer is a 503. A body that has begun is not cut off. |
 | HTT-031 | With `Tls`, a server speaks HTTPS only. A certificate that was renewed is used within a minute and a bit, and one that does not fit its key never. |
 | HTT-032 | With the feature `http2`, a client can choose it over TLS or begin with it. Everything else is the same. A client that is gone without a word is found within a minute. |
+| HTT-033 | With `Idempotency`, a request that comes again with its key is not done again: it gets the answer of the first, or a 409 as long as there is none. If it asks for something else it is a 422. The key of one person says nothing to another. |
+| HTT-034 | A request with a key is done to its end although the client goes away, and the server waits for it when it stops. If it takes too long, or its answer is a refusal or an error, the next one is done. A cookie is not given again, and an answer that is too large or has no end is a 409. |
+| HTT-035 | `recommended` is around everything, also around what has no route and what is refused. Compression, CORS, request ids, traces, files and compressed requests can be put around it, and each does what it does alone. |

@@ -157,6 +157,13 @@ impl Body {
     }
 }
 
+/// Without a byte. Some layers of `tower` make their own answers of it.
+impl Default for Body {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
 impl<T: Into<Bytes>> From<T> for Body {
     fn from(bytes: T) -> Self {
         Self(Inner::Whole(Some(bytes.into())))

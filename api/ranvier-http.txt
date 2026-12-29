@@ -1,5 +1,10 @@
 pub mod ranvier_http
 pub use ranvier_http::http
+pub enum ranvier_http::Claimed
+pub ranvier_http::Claimed::New
+pub ranvier_http::Claimed::Taken
+pub ranvier_http::Claimed::Taken::answer: core::option::Option<alloc::vec::Vec<u8>>
+pub ranvier_http::Claimed::Taken::fingerprint: alloc::string::String
 #[non_exhaustive] pub struct ranvier_http::Answer
 pub ranvier_http::Answer::contents: alloc::vec::Vec<ranvier_http::Content>
 pub ranvier_http::Answer::description: alloc::string::String
@@ -15,11 +20,19 @@ pub fn ranvier_http::Answered::fmt(&self, &mut core::fmt::Formatter<'_>) -> core
 impl core::future::future::Future for ranvier_http::Answered
 pub type ranvier_http::Answered::Output = core::result::Result<http::response::Response<ranvier_http::Body>, never>
 pub fn ranvier_http::Answered::poll(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<Self::Output>
+pub struct ranvier_http::Anybody
+impl<S: core::marker::Send + core::marker::Sync> ranvier_http::FromRequest<S> for ranvier_http::Anybody
+pub fn ranvier_http::Anybody::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::Anybody::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::Anybody::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::Anybody::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 pub struct ranvier_http::Body(_)
 impl ranvier_http::Body
 pub fn ranvier_http::Body::empty() -> Self
 pub fn ranvier_http::Body::new<B>(B) -> Self where B: http_body::Body<Data = bytes::bytes::Bytes> + core::marker::Send + 'static, <B as http_body::Body>::Error: core::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
 pub async fn ranvier_http::Body::read(&mut self, usize) -> core::result::Result<bytes::bytes::Bytes, ranvier_http::BodyError>
+impl core::default::Default for ranvier_http::Body
+pub fn ranvier_http::Body::default() -> Self
 impl core::fmt::Debug for ranvier_http::Body
 pub fn ranvier_http::Body::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl http_body::Body for ranvier_http::Body
@@ -47,6 +60,12 @@ pub struct ranvier_http::BodyLimit(pub usize)
 impl<S: core::marker::Send + core::marker::Sync + 'static> ranvier_http::Policy<S> for ranvier_http::BodyLimit
 pub async fn ranvier_http::BodyLimit::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
 pub fn ranvier_http::BodyLimit::describe(&self, &mut ranvier_http::Contract)
+#[non_exhaustive] pub struct ranvier_http::Claim
+pub ranvier_http::Claim::fingerprint: alloc::string::String
+pub ranvier_http::Claim::owner: alloc::string::String
+pub ranvier_http::Claim::place: alloc::string::String
+impl ranvier_http::Claim
+pub fn ranvier_http::Claim::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
 pub struct ranvier_http::ClientIp(pub core::net::ip_addr::IpAddr)
 impl<S: core::marker::Send + core::marker::Sync> ranvier_http::FromRequest<S> for ranvier_http::ClientIp
 pub fn ranvier_http::ClientIp::describe(&mut ranvier_http::Contract)
@@ -155,6 +174,25 @@ pub struct ranvier_http::Html<T>(pub T)
 impl<T: core::convert::Into<ranvier_http::Body>> ranvier_http::Reply for ranvier_http::Html<T>
 pub fn ranvier_http::Html<T>::describe(&mut ranvier_http::Contract)
 pub fn ranvier_http::Html<T>::into_response(self) -> ranvier_http::Response
+pub struct ranvier_http::Idempotency<K, M>
+impl<K, M: ranvier_http::IdempotencyStore> ranvier_http::Idempotency<K, M>
+pub fn ranvier_http::Idempotency<K, M>::by(fn(&K) -> alloc::string::String, M) -> Self
+pub fn ranvier_http::Idempotency<K, M>::keep(self, core::time::Duration) -> Self
+pub fn ranvier_http::Idempotency<K, M>::longest(self, core::time::Duration) -> Self
+pub fn ranvier_http::Idempotency<K, M>::required(self) -> Self
+impl<M: ranvier_http::IdempotencyStore> ranvier_http::Idempotency<ranvier_http::Anybody, M>
+pub fn ranvier_http::Idempotency<ranvier_http::Anybody, M>::of_anybody(M) -> Self
+impl<K, M> core::fmt::Debug for ranvier_http::Idempotency<K, M>
+pub fn ranvier_http::Idempotency<K, M>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S, K, M> ranvier_http::Policy<S> for ranvier_http::Idempotency<K, M> where S: core::marker::Send + core::marker::Sync + 'static, K: ranvier_http::FromRequest<S>, M: ranvier_http::IdempotencyStore
+pub async fn ranvier_http::Idempotency<K, M>::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
+pub fn ranvier_http::Idempotency<K, M>::describe(&self, &mut ranvier_http::Contract)
+pub struct ranvier_http::IdempotencyMemory(_)
+impl ranvier_http::IdempotencyMemory
+pub fn ranvier_http::IdempotencyMemory::new() -> Self
+impl ranvier_http::IdempotencyStore for ranvier_http::IdempotencyMemory
+pub async fn ranvier_http::IdempotencyMemory::begin(&self, &ranvier_http::Claim, core::time::Duration) -> core::result::Result<ranvier_http::Claimed, ranvier_http::CheckError>
+pub async fn ranvier_http::IdempotencyMemory::finish(&self, &ranvier_http::Claim, core::option::Option<(&[u8], core::time::Duration)>) -> core::result::Result<(), ranvier_http::CheckError>
 pub struct ranvier_http::Inner(_)
 impl<B> tower_service::Service<http::request::Request<B>> for ranvier_http::Inner where B: http_body::Body<Data = bytes::bytes::Bytes, Errorcore::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>> + core::marker::Send + 'static
 pub type ranvier_http::Inner::Error = never
@@ -262,6 +300,7 @@ pub fn ranvier_http::Routes<S>::patch<Args, H: ranvier_http::Handler<S, Args>>(s
 pub fn ranvier_http::Routes<S>::policy(self, impl ranvier_http::Policy<S>) -> Self
 pub fn ranvier_http::Routes<S>::post<Args, H: ranvier_http::Handler<S, Args>>(self, impl core::convert::Into<ranvier_http::Route>, H) -> Self
 pub fn ranvier_http::Routes<S>::put<Args, H: ranvier_http::Handler<S, Args>>(self, impl core::convert::Into<ranvier_http::Route>, H) -> Self
+pub fn ranvier_http::Routes<S>::recommended(self) -> Self
 pub fn ranvier_http::Routes<S>::require<G: ranvier_http::FromRequest<S>>(self) -> Self
 pub fn ranvier_http::Routes<S>::service<T, B>(self, &str, T) -> Self where T: tower_service::Service<ranvier_http::Request, Response = http::response::Response<B>, Errorcore::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>, Futurecore::marker::Send> + core::clone::Clone + core::marker::Send + core::marker::Sync + 'static, B: http_body::Body<Data = bytes::bytes::Bytes, Errorcore::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>> + core::marker::Send + 'static
 pub fn ranvier_http::Routes<S>::with_state(self, alloc::rcs::arc::Arc<S>) -> ranvier_http::Endpoint
@@ -451,6 +490,11 @@ pub fn http::uri::Uri::describe(&mut ranvier_http::Contract)
 pub async fn http::uri::Uri::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn http::uri::Uri::keep(&self) -> core::option::Option<Self>
 pub fn http::uri::Uri::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+impl<S: core::marker::Send + core::marker::Sync> ranvier_http::FromRequest<S> for ranvier_http::Anybody
+pub fn ranvier_http::Anybody::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::Anybody::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::Anybody::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::Anybody::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 impl<S: core::marker::Send + core::marker::Sync> ranvier_http::FromRequest<S> for ranvier_http::Body
 pub fn ranvier_http::Body::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Body::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
@@ -501,9 +545,18 @@ pub fn F::describe(&mut ranvier_http::Contract)
 impl<S, F, Fut, R> ranvier_http::Handler<S, ()> for F where S: core::marker::Send + core::marker::Sync + 'static, F: core::ops::function::Fn() -> Fut + core::clone::Clone + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = R> + core::marker::Send + 'static, R: ranvier_http::Reply + 'static
 pub async fn F::call(self, ranvier_http::Request, alloc::rcs::arc::Arc<S>) -> ranvier_http::Response
 pub fn F::describe(&mut ranvier_http::Contract)
+pub trait ranvier_http::IdempotencyStore: core::marker::Send + core::marker::Sync + 'static
+pub fn ranvier_http::IdempotencyStore::begin(&self, &ranvier_http::Claim, core::time::Duration) -> impl core::future::future::Future<Output = core::result::Result<ranvier_http::Claimed, ranvier_http::CheckError>> + core::marker::Send
+pub fn ranvier_http::IdempotencyStore::finish(&self, &ranvier_http::Claim, core::option::Option<(&[u8], core::time::Duration)>) -> impl core::future::future::Future<Output = core::result::Result<(), ranvier_http::CheckError>> + core::marker::Send
+impl ranvier_http::IdempotencyStore for ranvier_http::IdempotencyMemory
+pub async fn ranvier_http::IdempotencyMemory::begin(&self, &ranvier_http::Claim, core::time::Duration) -> core::result::Result<ranvier_http::Claimed, ranvier_http::CheckError>
+pub async fn ranvier_http::IdempotencyMemory::finish(&self, &ranvier_http::Claim, core::option::Option<(&[u8], core::time::Duration)>) -> core::result::Result<(), ranvier_http::CheckError>
 pub trait ranvier_http::Policy<S>: core::marker::Send + core::marker::Sync + 'static
 pub fn ranvier_http::Policy::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> impl core::future::future::Future<Output = ranvier_http::Response> + core::marker::Send
 pub fn ranvier_http::Policy::describe(&self, &mut ranvier_http::Contract)
+impl<S, K, M> ranvier_http::Policy<S> for ranvier_http::Idempotency<K, M> where S: core::marker::Send + core::marker::Sync + 'static, K: ranvier_http::FromRequest<S>, M: ranvier_http::IdempotencyStore
+pub async fn ranvier_http::Idempotency<K, M>::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
+pub fn ranvier_http::Idempotency<K, M>::describe(&self, &mut ranvier_http::Contract)
 impl<S: core::marker::Send + core::marker::Sync + 'static> ranvier_http::Policy<S> for ranvier_http::BodyLimit
 pub async fn ranvier_http::BodyLimit::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
 pub fn ranvier_http::BodyLimit::describe(&self, &mut ranvier_http::Contract)

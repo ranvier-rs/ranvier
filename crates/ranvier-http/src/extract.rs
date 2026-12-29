@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// The largest body that is read, if no [`BodyLimit`] says another one.
 const BODY_LIMIT: usize = 2 << 20;
 
-fn limit(request: &Request) -> usize {
+pub(crate) fn limit(request: &Request) -> usize {
     let limit = request.extensions().get::<BodyLimit>();
     limit.map_or(BODY_LIMIT, |limit| limit.0)
 }
@@ -272,7 +272,7 @@ impl<S: Send + Sync> FromRequest<S> for Body {
     }
 
     async fn from_request(request: &mut Request, _: &Arc<S>) -> Result<Self, Response> {
-        let body = std::mem::replace(request.body_mut(), Self::empty());
+        let body = std::mem::take(request.body_mut());
         let limit = request.extensions().get::<BodyLimit>();
         Ok(match limit {
             Some(limit) => Self::new(Limited::new(body, limit.0)),
