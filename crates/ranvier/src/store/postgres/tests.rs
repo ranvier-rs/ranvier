@@ -10,15 +10,27 @@ use crate::runner::deaths::{self, App, Begun, Case, Doing, Effect, World, does, 
 use crate::runner::{Flows, Runner};
 use crate::step::{Cx, Failure, Round};
 use std::sync::atomic::{AtomicU32, Ordering};
-use tokio::sync::oneshot;
+use tokio::sync::{Semaphore, SemaphorePermit, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{Instant, sleep, timeout};
+
+/// The connections that the tests may have at the same time. A server takes 100
+/// if nobody told it otherwise. The rest is for what a test opens beside its
+/// place, and for connections that the server has yet to see end.
+static SEATS: Semaphore = Semaphore::const_new(72);
+
+/// Waits until a store with a pool of this size may be opened.
+async fn seats(size: u32) -> SemaphorePermit<'static> {
+    // A store has two connections of its own.
+    SEATS.acquire_many(size + 2).await.unwrap()
+}
 
 /// Tables of its own for one test. They stay if the test fails.
 struct Place {
     pool: PgPool,
     store: PgStore,
     prefix: String,
+    _seats: SemaphorePermit<'static>,
 }
 
 fn options() -> sqlx::postgres::PgConnectOptions {
@@ -34,6 +46,7 @@ async fn pool(size: u32) -> PgPool {
 }
 
 async fn place(size: u32) -> Place {
+    let seats = seats(size).await;
     let pool = pool(size).await;
     let prefix = format!("t{}", Uuid::new_v4().simple());
     let store = PgStore::create(pool.clone(), &prefix).await.unwrap();
@@ -48,6 +61,7 @@ async fn place(size: u32) -> Place {
         pool,
         store,
         prefix,
+        _seats: seats,
     }
 }
 
@@ -81,6 +95,12 @@ impl Place {
         let names = tables.map(|table| format!("{}_{table}", self.prefix));
         self.run(&format!("DROP TABLE {} CASCADE", names.join(", ")))
             .await;
+        // The next test may have the connections once they are gone. A client that
+        // the test still has keeps one, and nobody waits for that.
+        let own = self.store.shared.own.clone();
+        drop(self.store);
+        let gone = async { tokio::join!(self.pool.close(), own.close()) };
+        _ = timeout(Duration::from_secs(1), gone).await;
     }
 }
 
@@ -238,7 +258,7 @@ async fn play_all(play: impl AsyncFn(&Place, &Case) -> usize + Copy + Send + 'st
     let mut plays = JoinSet::new();
     for case in all.filter(|case| !sql || case.workflow.plan.name.starts_with("sql")) {
         let play = async move {
-            let place = place(10).await;
+            let place = place(6).await;
             let plays = play(&place, &case).await;
             place.clean_up().await;
             plays
@@ -323,6 +343,7 @@ async fn note(tx: &mut PgConnection, place: &Place, step: &str) -> Result<(), Fa
 #[tokio::test]
 #[ignore = "needs PostgreSQL"]
 async fn pgs_002_tables_are_created_only_when_asked() {
+    let _seats = seats(8).await;
     let pool = pool(8).await;
     let prefix = format!("t{}", Uuid::new_v4().simple());
     let missing = PgStore::open(pool.clone(), &prefix).await;
