@@ -1,6 +1,7 @@
 //! The one way to check this repository: `cargo xtask <command>`.
 
 mod api;
+mod docs;
 mod rules;
 mod size;
 mod steps;
@@ -28,6 +29,7 @@ cargo xtask <command>
   gate           everything a commit has to pass; its answer depends on the commit alone
   audit          known vulnerabilities; the answer changes from day to day
   api [--write]  compare the public API with api/, or write it there
+  docs [--write] compare the code in the guides with the examples, or write it there
   size [DIR...]  count code lines, of the crates or of any directory
 ";
 
@@ -40,6 +42,8 @@ fn main() -> ExitCode {
         ["audit"] => steps::audit(),
         ["api"] => api::compare(),
         ["api", "--write"] => api::write(),
+        ["docs"] => docs::compare(),
+        ["docs", "--write"] => docs::write(),
         ["size"] => size::check().map(|report| print!("{report}")),
         ["size", ref directories @ ..] => size::print(directories),
         _ => {

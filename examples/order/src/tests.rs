@@ -113,11 +113,13 @@ async fn two_people_decide_when_the_bank_does_not_answer() {
     assert_eq!(status, 503);
     assert_eq!(shop.books(), [2, 1, 0, 0]);
 
-    // Kim asks the bank, which has the money, and Lee agrees.
+    // Kim asks the bank about the key of the payment. It has the money, and Lee
+    // agrees.
     let kim = shop.client.by(Caller::new("kim"));
     let explained = kim.explain("o-1").await.unwrap();
     assert_eq!(explained.summary.step.as_deref(), Some("charge"));
-    let payment = shop.shop.books().payments[0].clone();
+    let payment = explained.offers[0].idempotency_key.clone().unwrap();
+    assert!(shop.shop.books().payments.contains(&payment));
     let paid = serde_json::json!({
         "order": {"item": "book", "card": "silent", "email": "kim@example.com"},
         "payment": payment,

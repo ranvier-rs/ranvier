@@ -253,11 +253,19 @@ async fn ops_005_what_can_be_decided() {
     ];
     let expected = ["e", "w", "held", "a", "no answer", "ranvier:system"];
     assert_eq!(texts, expected);
+    // The key is random: see below.
+    let given = |mut offers: Vec<Offer>| {
+        for offer in &mut offers {
+            offer.idempotency_key = None;
+        }
+        offers
+    };
     let offer = |decision, needs_approval| Offer {
         step: "a".into(),
         reason: "no answer".into(),
         decision,
         undo: false,
+        idempotency_key: None,
         needs_approval,
     };
     let all = |again| {
@@ -267,11 +275,11 @@ async fn ops_005_what_can_be_decided() {
             offer("run_again", again),
         ]
     };
-    assert_eq!(explained.offers, all(true));
+    assert_eq!(given(explained.offers), all(true));
     let repeatable = Begun::new("w").step("a", who_knows).repeatable().build();
     let desk = Desk::new(repeatable).await;
     let offers = desk.kim.explain("e").await.unwrap().offers;
-    assert_eq!(offers, all(false));
+    assert_eq!(given(offers), all(false));
     desk.settles(&desk.kim, Decision::RunAgain).await.unwrap();
     desk.outcome().await;
     let ended = desk.kim.explain("e").await.unwrap();
@@ -279,6 +287,38 @@ async fn ops_005_what_can_be_decided() {
         (ended.summary.state.as_str(), ended.offers.len()),
         ("completed", 0)
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn ops_005_the_key_that_was_given_away() {
+    async fn step(cx: Cx<AtomicU32>, _: u32) -> Result<u32, Failure> {
+        Err(Failure::unknown(cx.idempotency_key()))
+    }
+    async fn undo(cx: Cx<AtomicU32>, _: u32, _: u32) -> Result<(), Failure> {
+        Err(Failure::unknown(cx.idempotency_key()))
+    }
+    for (workflow, of_undo) in [
+        (
+            Begun::new("w").step("b", add).step("a", step).build(),
+            false,
+        ),
+        (
+            Begun::new("w")
+                .step("a", add)
+                .undo(undo)
+                .step("b", refuse)
+                .build(),
+            true,
+        ),
+    ] {
+        let desk = Desk::new(workflow).await;
+        let offers = desk.kim.explain("e").await.unwrap().offers;
+        assert_eq!(offers.len(), 3);
+        for offer in offers {
+            assert_eq!((offer.step.as_str(), offer.undo), ("a", of_undo));
+            assert_eq!(offer.idempotency_key, Some(offer.reason));
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]

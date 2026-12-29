@@ -1,6 +1,6 @@
 //! What `check`, `gate` and `audit` run.
 
-use crate::{PUBLISHED, Result, api, rules, size};
+use crate::{PUBLISHED, Result, api, docs, rules, size};
 use std::process::Command;
 use std::time::Instant;
 
@@ -33,6 +33,16 @@ fn cargo(target: &str, arguments: &str, environment: &[(&str, &str)]) -> Step {
         .env("CARGO_TARGET_DIR", format!("target/{target}"))
         .envs(environment.iter().copied());
     step(format!("cargo {arguments}"), move || capture(command))
+}
+
+/// A call of npm for the site.
+fn npm(arguments: &str) -> Step {
+    let mut command = Command::new(if cfg!(windows) { "npm.cmd" } else { "npm" });
+    command
+        .args(arguments.split_whitespace())
+        .current_dir("site")
+        .env("ASTRO_TELEMETRY_DISABLED", "1");
+    step(format!("npm {arguments}"), move || capture(command))
 }
 
 fn capture(mut command: Command) -> Result {
@@ -95,6 +105,7 @@ fn quick() -> Vec<Step> {
     vec![
         cargo("gate", "fmt --all -- --check", &[]),
         step("rules between crates", rules::check),
+        step("code in the guides", docs::compare),
         step("code size", || size::check().map(drop)),
         cargo(
             "gate",
@@ -124,8 +135,12 @@ pub(crate) fn gate() -> Result {
         .output()?;
     println!("commit {}", String::from_utf8_lossy(&commit.stdout).trim());
 
-    // Cargo.lock names every byte this downloads; nothing below needs a network.
-    run(vec![vec![cargo("gate", "fetch --locked", &[])]])?;
+    // The lock files name every byte this downloads; nothing below needs a
+    // network. No package gets to run a script while it is installed.
+    run(vec![
+        vec![cargo("gate", "fetch --locked", &[])],
+        vec![npm("ci --ignore-scripts --no-audit --no-fund")],
+    ])?;
 
     if std::env::var_os(DATABASE).is_none() {
         return Err(format!(
@@ -158,7 +173,9 @@ pub(crate) fn gate() -> Result {
         "test --locked -p ranvier -p example-alert-delivery --all-features --lib --bins -- --ignored",
         &[],
     )];
-    run(vec![latest, other, database])
+    // It fails if a link leads nowhere.
+    let site = vec![npm("run build")];
+    run(vec![latest, other, database, site])
 }
 
 /// Compiles each published crate as its users do: by itself, without
@@ -198,9 +215,10 @@ fn oldest_toolchain() -> Result<String> {
 }
 
 pub(crate) fn audit() -> Result {
-    run(vec![vec![cargo(
-        "gate",
-        "deny --locked check advisories",
-        &[],
-    )]])
+    run(vec![
+        vec![cargo("gate", "deny --locked check advisories", &[])],
+        // What builds the site reads only our own files, and none of it is in
+        // the pages. A malicious package is always critical.
+        vec![npm("audit --audit-level=critical")],
+    ])
 }

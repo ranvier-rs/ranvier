@@ -234,6 +234,7 @@ impl core::fmt::Debug for ranvier::MemoryStore
 pub fn ranvier::MemoryStore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct ranvier::Offer
 pub ranvier::Offer::decision: &'static str
+pub ranvier::Offer::idempotency_key: core::option::Option<alloc::string::String>
 pub ranvier::Offer::needs_approval: bool
 pub ranvier::Offer::reason: alloc::string::String
 pub ranvier::Offer::step: alloc::string::String

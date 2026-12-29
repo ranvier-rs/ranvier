@@ -149,6 +149,9 @@ pub struct Offer {
     pub decision: &'static str,
     /// Whether it is about the undo of the step.
     pub undo: bool,
+    /// The key the step or the undo has given to whoever takes its effect: ask
+    /// them with it what happened.
+    pub idempotency_key: Option<String>,
     /// Whether another person has to approve it.
     pub needs_approval: bool,
 }
@@ -187,6 +190,17 @@ fn may_run_again(folded: &Folded, step: &str, undo: bool) -> bool {
     }
 }
 
+fn idempotency_key(folded: &Folded, step: &str, undo: bool) -> Option<String> {
+    let Folded { plan, state, .. } = folded;
+    let at = state.at(plan, step)?;
+    let lane = state.lane(plan, &at.path).1;
+    match lane.done.get(at.node) {
+        Some(Done::Step { undo: begun, .. }) if undo => begun.key.clone(),
+        _ if undo => None,
+        _ => lane.now.key.clone(),
+    }
+}
+
 fn shown(decision: &record::Decision) -> Decision {
     match decision {
         record::Decision::Happened { value } => {
@@ -218,6 +232,7 @@ impl<S: Store> Client<S> {
                 if let Ok((undo, _)) = folded.state.settle(&folded.plan, &waits.step, said) {
                     offers.push(Offer {
                         needs_approval: !(again && may_run_again(&folded, &waits.step, undo)),
+                        idempotency_key: idempotency_key(&folded, &waits.step, undo),
                         step: waits.step.clone(),
                         reason: waits.reason.clone(),
                         decision,
