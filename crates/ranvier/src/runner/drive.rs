@@ -1,9 +1,10 @@
 //! One execution, as long as this runner has something to do with it.
 
 use super::attempt::{Key, Said, Word, attempt};
-use super::{BEAT, Ends, READ_AGAIN, Read, Shared, Told};
+use super::{BEAT, READ_AGAIN, Read, Shared, Told};
 use crate::caller::Actor;
 use crate::client::Prepared;
+use crate::codec::{self, Seal};
 use crate::flow::{Code, Does, Ready};
 use crate::json::Json;
 use crate::machine::decide::Answered;
@@ -14,10 +15,11 @@ use crate::machine::state::{At, Done, Folded, Lane, State};
 use crate::machine::view::{Due, Phase};
 use crate::step::{Attempt, Cx, Stop};
 use crate::store::{
-    Appended, Beside, Birth, Call, Change, Head, Loaded, Position, Positions, Result, Store,
+    Appended, Beside, Birth, Call, Change, Ends, Head, Loaded, Position, Positions, Result, Store,
     StoreError, read,
 };
 use crate::stream::{Mark, Outflow, Outlet};
+use crate::trouble::is_alert;
 use crate::upgrade::{Known, take_over};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -35,6 +37,11 @@ pub(super) struct Drive<S: Store, A> {
     shared: Arc<Shared<S, A>>,
     id: String,
     revision: u64,
+    /// How many records there are.
+    records: u64,
+    seal: Option<Seal>,
+    /// What waits for a person according to its row, by step and reason.
+    held: Vec<(String, String)>,
     plan: Arc<Plan>,
     code: Arc<[Code<A>]>,
     started: Started,
@@ -113,6 +120,8 @@ struct Decided<A> {
     head: Head,
     /// The answers that are in it, by their place in the list.
     answers: Vec<usize>,
+    /// What waits for a person then.
+    held: Vec<(String, String)>,
     /// How many of the marks are in it.
     marks: usize,
     /// When it was decided.
@@ -142,6 +151,9 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         Some(Self {
             id: new.id,
             revision: 0,
+            records: 0,
+            seal: new.seal,
+            held: Vec::new(),
             state: State::new(&plan, new.started.input.clone()),
             plan,
             code,
@@ -180,6 +192,9 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             shared: shared.clone(),
             id: loaded.id,
             revision: loaded.revision,
+            records: loaded.records.len() as u64,
+            seal: loaded.seal,
+            held: held(&loaded.head, &folded),
             plan: folded.plan,
             code,
             started: folded.started,
@@ -472,7 +487,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                             },
                         ) = (does, &record)
                         {
-                            beside.push(Beside::Start(self.child(plan, id, input)));
+                            beside.push(Beside::Start(Box::new(self.child(plan, id, input))));
                         }
                         write(&mut state, &mut records, record);
                         if !waits {
@@ -559,7 +574,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             head.stands = true;
             head.wake_at = Some(now.after(READ_AGAIN));
         }
+        let waits = view.waits.into_iter().map(|it| (it.step, it.reason));
+        let row = (head.phase == Phase::Held).then(|| in_words(&head));
         Decided {
+            held: waits.chain(row).collect(),
             state,
             records,
             launches,
@@ -591,6 +609,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             plan: plan.fingerprint(),
             input,
             key: Uuid::new_v4().simple().to_string(),
+            sealed_by: self.started.sealed_by.clone(),
             caller: self.started.caller.clone(),
             trace: None,
             parent: Some(self.id.clone()),
@@ -601,7 +620,15 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             plan,
             belongs: true,
         };
-        Prepared { id, started, birth }.change()
+        let seal = self.seal.as_ref();
+        let seal = seal.map(|seal| seal.of_child(&started.key));
+        Prepared {
+            id,
+            started,
+            birth,
+            seal,
+        }
+        .change()
     }
 
     /// Every `each` around a place, and how many attempts it lets go on.
@@ -845,11 +872,18 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             (None, Some(index)) => (self.answers[index].work.take(), None),
             (None, None) => (None, None),
         };
+        let troubles = !is_alert(&self.started)
+            && (decided.head.phase == Phase::Failed && self.state.ended.is_none()
+                || decided.held.iter().any(|held| !self.held.contains(held)));
         let change = Change {
             id: self.id.clone(),
             expect: self.revision,
             write: Uuid::new_v4(),
+            after: self.records,
+            seal: self.seal.clone(),
+            troubles,
             calls: match &decided.head {
+                _ if troubles => Call::Troubled,
                 head if head.stands => Call::Waiters,
                 // It is let go of while there is something to do.
                 Head {
@@ -879,8 +913,12 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             }
         };
         if !is_written {
-            let is_refused = matches!(appended, Ok(Appended::NotAccepting));
-            let took_part = !is_refused && !matches!(appended, Ok(Appended::Changed(_)));
+            let told = match &appended {
+                Ok(Appended::NotAccepting) => Told::NotAccepting,
+                Ok(Appended::NotSealed) => Told::NotSealed,
+                _ => Told::Not,
+            };
+            let took_part = told == Told::Not && !matches!(appended, Ok(Appended::Changed(_)));
             if let Some(index) = with {
                 self.not_committed(index, appended);
             }
@@ -893,11 +931,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 .takes_over
                 .take_if(|takes| matches!(takes, TakesOver::New(..)))
             {
-                _ = tell.send(if is_refused {
-                    Told::NotAccepting
-                } else {
-                    Told::Not
-                });
+                _ = tell.send(told);
                 return Written::Never;
             }
             return if self.refresh().await {
@@ -908,6 +942,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         }
         self.failures = 0;
         self.revision += 1;
+        self.records += change.records.len() as u64;
+        self.held = decided.held;
         self.state = decided.state;
         self.positions = change.head.positions;
         self.owner = change.head.owner;
@@ -946,7 +982,9 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 });
             }
             Ok(Appended::Escaped) => said.word = Word::Escaped,
-            Ok(Appended::Written | Appended::NotAccepting) | Err(_) => said.word = Word::Lost,
+            Ok(Appended::Written | Appended::NotAccepting | Appended::NotSealed) | Err(_) => {
+                said.word = Word::Lost
+            }
         }
     }
 
@@ -1042,15 +1080,15 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     /// Reads again what others wrote. False if the execution is gone or cannot
     /// be read, or another runner has it and nothing is left to do here.
     async fn refresh(&mut self) -> bool {
-        let shared = &self.shared;
+        let (shared, seal) = (&self.shared, self.seal.as_ref());
         // With the connection that is here already: when every connection of a
         // pool waits for this, there is no other one.
         let mut work = self.answers.iter_mut().find_map(|said| said.work.as_mut());
         let found = match &mut work {
-            Some(work) => load(shared, Some(work), &self.id).await.ok(),
+            Some(work) => load(shared, Some(work), &self.id, seal).await.ok(),
             None => None,
         };
-        let again = || load(shared, None, &self.id);
+        let again = || load(shared, None, &self.id, seal);
         let found = match found {
             Some(found) => found,
             None => shared.until_it_answers(again).await,
@@ -1064,6 +1102,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             return false;
         };
         self.revision = loaded.revision;
+        self.records = loaded.records.len() as u64;
+        self.held = held(&loaded.head, &folded);
         // What the store has is without retries and time limits.
         if folded.plan.fingerprint() != self.plan.fingerprint() {
             self.is_foreign |= folded.plan.version() != self.plan.version();
@@ -1158,6 +1198,22 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     }
 }
 
+/// The step a row is about, and why.
+fn in_words(head: &Head) -> (String, String) {
+    let of = |text: &Option<String>| text.clone().unwrap_or_default();
+    (of(&head.step), of(&head.reason))
+}
+
+/// What a row that was read says about steps that wait for a person.
+fn held(head: &Head, folded: &Folded) -> Vec<(String, String)> {
+    if head.phase != Phase::Held {
+        return Vec::new();
+    }
+    let waits = folded.state.view(&folded.plan).waits.into_iter();
+    let waits = waits.map(|it| (it.step, it.reason));
+    waits.chain([in_words(head)]).collect()
+}
+
 enum Written {
     Yes,
     /// Somebody else wrote first. What to do is decided again.
@@ -1172,13 +1228,16 @@ async fn load<S: Store, A>(
     shared: &Shared<S, A>,
     mut hold: Option<&mut S::Hold>,
     id: &str,
+    seal: Option<&Seal>,
 ) -> Result<Option<(Loaded, Result<(Folded, Ends)>)>> {
-    let Some(loaded) = shared.store.load(hold.as_deref_mut(), id).await? else {
+    let Some(mut loaded) = shared.store.load(hold.as_deref_mut(), id).await? else {
         return Ok(None);
     };
     let read = async {
-        let folded = read(&shared.store, hold.as_deref_mut(), &loaded).await?;
-        let ends = shared.ends(hold, &folded).await?;
+        // The key is here already: nobody has to be asked for it.
+        codec::open(&shared.store, &mut loaded, seal).await?;
+        let folded = read(&shared.store, hold.as_deref_mut(), &mut loaded).await?;
+        let ends = shared.ends(hold, &folded, seal).await?;
         Ok((folded, ends))
     };
     match read.await {

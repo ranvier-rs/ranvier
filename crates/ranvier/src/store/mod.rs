@@ -19,6 +19,7 @@ pub(crate) type Work = Tx;
 pub enum Work {}
 
 use crate::caller::Actor;
+use crate::codec::{Codec, Seal};
 use crate::json::Json;
 use crate::machine::plan::Plan;
 use crate::machine::record::{End, Record, Started, Time};
@@ -26,6 +27,7 @@ use crate::machine::state::{Folded, State};
 use crate::machine::view::Phase;
 use crate::mode::{Mode, Setting};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::Arc;
@@ -60,6 +62,13 @@ pub enum StoreError {
     },
     /// The prefix of the tables is not a name.
     Prefix(String),
+    /// The values are encrypted, and this store has no [`Codec`].
+    CodecRequired,
+    /// The key with this name is gone, and with it the values.
+    Erased(String),
+    /// The store wants to know whose executions are meant, see
+    /// [`across_tenants`](crate::Client::across_tenants).
+    TenantRequired,
 }
 
 impl fmt::Display for StoreError {
@@ -76,6 +85,9 @@ impl fmt::Display for StoreError {
                 )
             }
             Self::Prefix(why) => write!(f, "the prefix of the tables cannot be used: {why}"),
+            Self::CodecRequired => f.write_str("the values are encrypted, and there is no codec"),
+            Self::Erased(key) => write!(f, "there is no key {key:?} any more"),
+            Self::TenantRequired => f.write_str("the caller has no tenant"),
         }
     }
 }
@@ -119,6 +131,8 @@ pub enum Call {
     Waiters,
     /// Runners have something to do now, and waiters may see it as well.
     Runners,
+    /// Whoever waits, and those who tell of trouble.
+    Troubled,
 }
 
 /// One write: all of it, or nothing.
@@ -131,8 +145,14 @@ pub struct Change {
     /// Finds the write again if its confirmation is lost.
     pub(crate) write: Uuid,
     pub(crate) records: Vec<Record>,
+    /// How many records there are before these.
+    pub(crate) after: u64,
+    /// Encrypts what is readable here, if the execution is encrypted.
+    pub(crate) seal: Option<Seal>,
     pub(crate) head: Head,
     pub(crate) calls: Call,
+    /// It has failed, or a person has to look at something new.
+    pub(crate) troubles: bool,
     /// The definition, for the first write, which expects revision 0. Its first
     /// record is the start.
     pub(crate) birth: Option<Birth>,
@@ -159,9 +179,49 @@ pub(crate) struct Birth {
 #[derive(Clone, Debug)]
 pub(crate) enum Beside {
     /// Starts one for a step of this execution.
-    Start(Change),
+    Start(Box<Change>),
     /// Asks it to cancel, unless it has ended.
     Cancel { id: String, by: Actor },
+    /// This execution tells of the trouble of another one, up to this number.
+    /// If somebody has done that already, the whole write does nothing.
+    Told { id: String, number: u64 },
+}
+
+impl Change {
+    /// A write to an execution that was read.
+    pub(crate) fn of(loaded: Loaded, records: Vec<Record>, calls: Call) -> Self {
+        Self {
+            expect: loaded.revision,
+            write: Uuid::new_v4(),
+            after: loaded.records.len() as u64,
+            seal: loaded.seal,
+            records,
+            head: loaded.head,
+            id: loaded.id,
+            calls,
+            troubles: false,
+            birth: None,
+            beside: Vec::new(),
+            wakes: None,
+        }
+    }
+
+    /// As it is to be stored.
+    fn sealed(&self) -> Cow<'_, Self> {
+        let Some(seal) = &self.seal else {
+            return Cow::Borrowed(self);
+        };
+        let mut change = self.clone();
+        change.seal = None;
+        seal.close_records(change.after, &mut change.records);
+        seal.close_positions(&mut change.head.positions);
+        for beside in &mut change.beside {
+            if let Beside::Start(child) = beside {
+                **child = child.sealed().into_owned();
+            }
+        }
+        Cow::Owned(change)
+    }
 }
 
 /// An execution as it was read.
@@ -172,6 +232,9 @@ pub struct Loaded {
     pub(crate) workflow: String,
     pub(crate) head: Head,
     pub(crate) records: Vec<Record>,
+    /// If the execution is encrypted, its values are readable once this is
+    /// there, see [`open`](crate::codec::open).
+    pub(crate) seal: Option<Seal>,
     /// Why this version cannot read what comes after these records.
     pub(crate) unread: Option<String>,
 }
@@ -226,17 +289,41 @@ pub enum Appended<H> {
     /// It was the start of an execution, and the store takes no new ones. There
     /// may be one with this id.
     NotAccepting,
+    /// The same, because it takes only encrypted ones.
+    NotSealed,
 }
 
-/// Reads the journal with the definitions it was written with.
+/// What a store asks of those who use it.
+#[derive(Clone)]
+pub struct Rules {
+    pub(crate) codec: Option<Arc<dyn Codec>>,
+    /// Whoever has no tenant has to say so.
+    pub(crate) by_tenant: bool,
+    /// The largest value, in bytes.
+    pub(crate) value_limit: usize,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self {
+            codec: None,
+            by_tenant: false,
+            value_limit: 1 << 20,
+        }
+    }
+}
+
+/// Reads the journal with the definitions it was written with, and makes its
+/// values readable.
 pub(crate) async fn read<S: Store>(
     store: &S,
     mut hold: Option<&mut S::Hold>,
-    loaded: &Loaded,
+    loaded: &mut Loaded,
 ) -> Result<Folded> {
     if let Some(why) = &loaded.unread {
         return Err(StoreError::Corrupt(why.clone()));
     }
+    crate::codec::open(store, loaded, None).await?;
     let mut plans = HashMap::new();
     for record in &loaded.records {
         if let Record::Started(Started { plan, .. }) | Record::Adopted { plan, .. } = record
@@ -259,9 +346,27 @@ pub(crate) async fn read<S: Store>(
 
 /// How the executions that somebody waits for ended, by their ids.
 #[derive(Debug, Default)]
-pub struct Ends(pub(crate) HashMap<String, End>);
+pub(crate) struct Ends(pub(crate) HashMap<String, End>);
 
-pub(crate) const VALUE_LIMIT: usize = 1 << 20;
+/// The end of an execution as it is stored.
+#[derive(Debug)]
+pub struct Ended {
+    pub(crate) id: String,
+    /// Its random key.
+    pub(crate) key: String,
+    /// The number of the record.
+    pub(crate) number: u64,
+    pub(crate) record: Record,
+}
+
+/// An execution whose trouble nobody has told of yet.
+#[derive(Clone, Debug)]
+pub struct Troubled {
+    pub(crate) id: String,
+    /// How often there was trouble.
+    pub(crate) number: u64,
+}
+
 /// How many ids are read at once.
 const PAGE: usize = 1_000;
 
@@ -322,7 +427,7 @@ pub(crate) mod backend {
             &self,
             hold: Option<&mut Self::Hold>,
             ids: &[String],
-        ) -> impl Future<Output = Result<Ends>> + Send;
+        ) -> impl Future<Output = Result<Vec<Ended>>> + Send;
 
         /// A definition that was ever offered.
         fn plan(
@@ -406,7 +511,40 @@ pub(crate) mod backend {
         /// time to time.
         fn changes(&self) -> Changes;
 
-        /// The largest value, in bytes.
-        fn value_limit(&self) -> usize;
+        /// From now on every execution that is started has to be encrypted,
+        /// unless a step waits for it. The same promise as for
+        /// [`set_mode`](Self::set_mode).
+        fn require_encryption(&self) -> impl Future<Output = Result<bool>> + Send;
+
+        /// Some executions with trouble since `workflow` was offered for the
+        /// first time that nobody has told of, in the order of their ids after
+        /// this one.
+        fn troubled(
+            &self,
+            workflow: &str,
+            after: &str,
+        ) -> impl Future<Output = Result<Vec<Troubled>>> + Send;
+
+        /// Deletes some executions of a workflow that ended so long ago, in the
+        /// order of their ids after this one, together with all that were
+        /// started for their steps. Gives the last id it has looked at and how
+        /// many are gone, or nothing if there are no more.
+        ///
+        /// One that is waited for by an execution that is still there stays, and
+        /// so does one with an answer that came too late, and whatever belongs
+        /// together with one of these.
+        fn purge(
+            &self,
+            workflow: &str,
+            older_than: Duration,
+            tenant: Option<&str>,
+            after: &str,
+        ) -> impl Future<Output = Result<Option<(String, u64)>>> + Send;
+
+        fn rules(&self) -> &Rules;
+
+        fn value_limit(&self) -> usize {
+            self.rules().value_limit
+        }
     }
 }

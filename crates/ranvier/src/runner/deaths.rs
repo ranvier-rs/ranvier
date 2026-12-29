@@ -12,7 +12,8 @@ use crate::signal::{Answer, Signal, SignalError};
 use crate::step::{Cx, Failure};
 use crate::store::backend::Backend;
 use crate::store::{
-    Appended, Beat, Change, Changes, Loaded, MemoryStore, Result, Store, StoreError, Stranger, Work,
+    Appended, Beat, Change, Changes, Ended, Loaded, MemoryStore, Result, Rules, Store, StoreError,
+    Stranger, Troubled, Work,
 };
 use crate::upgrade::Upgrade;
 use std::future::pending;
@@ -34,7 +35,7 @@ pub(super) enum Fault {
     /// The runner lives, and the store wrote and did not answer.
     NotConfirmed,
 }
-const FAULTS: [Fault; 4] = [
+pub(super) const FAULTS: [Fault; 4] = [
     Fault::DieBefore,
     Fault::DieAfter,
     Fault::NotWritten,
@@ -157,7 +158,7 @@ impl<S: Store> Backend for Fated<S> {
         self.fate.loads.fetch_add(1, Ordering::SeqCst);
         self.store.load(hold, id).await
     }
-    async fn ends(&self, hold: Option<&mut S::Hold>, ids: &[String]) -> Result<crate::store::Ends> {
+    async fn ends(&self, hold: Option<&mut S::Hold>, ids: &[String]) -> Result<Vec<Ended>> {
         self.store.ends(hold, ids).await
     }
     async fn plan(
@@ -217,8 +218,23 @@ impl<S: Store> Backend for Fated<S> {
     fn changes(&self) -> Changes {
         self.store.changes()
     }
-    fn value_limit(&self) -> usize {
-        self.store.value_limit()
+    async fn require_encryption(&self) -> Result<bool> {
+        self.store.require_encryption().await
+    }
+    async fn troubled(&self, workflow: &str, after: &str) -> Result<Vec<Troubled>> {
+        self.store.troubled(workflow, after).await
+    }
+    async fn purge(
+        &self,
+        workflow: &str,
+        older_than: Duration,
+        tenant: Option<&str>,
+        after: &str,
+    ) -> Result<Option<(String, u64)>> {
+        self.store.purge(workflow, older_than, tenant, after).await
+    }
+    fn rules(&self) -> &Rules {
+        self.store.rules()
     }
 }
 

@@ -9,3 +9,5 @@
 | OPS-005 | The explanation of an execution says where it stands, which decisions are possible for which step, whether they need approval, the idempotency key the step or its undo has given away, what is proposed, with its value, and which steps wait for which signal, time or execution. |
 | OPS-006 | A decision has a reason. One that does not fit how the step stands, or whose value is too large, is refused, and nothing is written. |
 | OPS-007 | An execution cannot be paused as long as it needs the consumer of its stream. |
+| OPS-008 | Somebody for whom a credential acts can approve only if the scope of the credential says so. That is not in the journal. |
+| OPS-009 | Executions that ended long enough ago can be deleted, by workflow and by nobody but a person, together with those their steps have waited for. If one of these has not ended or has an answer that came too late, all of them stay, and so does one whose parent is there. The id can be used again. |

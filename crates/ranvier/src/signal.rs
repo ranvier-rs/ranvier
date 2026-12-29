@@ -177,8 +177,8 @@ impl<S: Store> Client<S> {
             return Err(SignalError::TooLarge);
         }
         loop {
-            let loaded = self.find(id).await?;
-            let folded = read(&self.store, None, &loaded).await?;
+            let mut loaded = self.find(id).await?;
+            let folded = read(&self.store, None, &mut loaded).await?;
             let place = folded.state.place_of(&folded.plan, signal.name, lane);
             let place = place.map_err(|nowhere| match nowhere {
                 Nowhere::Unknown => SignalError::NoSuchSignal,

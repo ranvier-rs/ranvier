@@ -7,8 +7,11 @@ pub use ranvier_http as http;
 mod caller;
 mod check;
 mod client;
+mod codec;
 mod flow;
 mod json;
+#[cfg(feature = "encrypt")]
+mod keyring;
 mod machine;
 mod mode;
 mod operate;
@@ -18,14 +21,18 @@ mod step;
 mod store;
 mod stream;
 pub mod tooling;
+mod trouble;
 mod upgrade;
 
-pub use caller::{Actor, Caller};
+pub use caller::{Actor, Caller, Delegation, DelegationError};
 pub use check::{Misfits, Unfit};
 pub use client::{Client, End, Held, Outcome, StartError};
+pub use codec::{Cipher, Codec, KeyError, KeyFuture, NewExecution, Place};
 pub use flow::{
     Choice, Choosing, Flow, Lane, Lanes, Optional, Refusal, StreamWorkflow, Workflow, node,
 };
+#[cfg(feature = "encrypt")]
+pub use keyring::Keyring;
 pub use machine::plan::Retry;
 pub use machine::record::Cause;
 pub use mode::{Mode, Setting};
@@ -39,4 +46,5 @@ pub use store::{MemoryStore, Store, StoreError};
 #[cfg(feature = "postgres")]
 pub use store::{PgStore, Tx};
 pub use stream::{Disconnected, Items, Running};
+pub use trouble::Trouble;
 pub use upgrade::Upgrade;

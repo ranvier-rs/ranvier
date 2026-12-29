@@ -2,12 +2,13 @@
 
 use super::backend::Backend;
 use super::{
-    Appended, Beat, Beside, Birth, Call, Change, Changed, Changes, Ends, Head, Loaded, PAGE,
-    Result, StoreError, Stranger, VALUE_LIMIT, Work,
+    Appended, Beat, Beside, Birth, Call, Change, Changed, Changes, Ended, Head, Loaded, PAGE,
+    Result, Rules, StoreError, Stranger, Troubled, Work,
 };
 use crate::caller::Actor;
+use crate::codec::Codec;
 use crate::machine::plan::Plan;
-use crate::machine::record::{Record, Request, Time};
+use crate::machine::record::{Record, Request, Started, Time};
 use crate::mode::{Mode, Setting};
 use std::collections::{BTreeMap, HashMap};
 use std::convert::Infallible;
@@ -25,6 +26,7 @@ use uuid::Uuid;
 pub struct MemoryStore {
     inner: Arc<Mutex<Inner>>,
     changes: broadcast::Sender<Changed>,
+    rules: Rules,
     /// Its clock follows that of the runtime, which a test can move.
     began: (Time, Instant),
 }
@@ -47,10 +49,17 @@ struct Execution {
     head: Head,
     records: Vec<(Uuid, Record)>,
     updated: Instant,
+    ended: Option<Instant>,
+    late: bool,
+    /// How often there was trouble, and up to which one somebody was told.
+    trouble: u64,
+    told: u64,
 }
 
 struct Offered {
     plan: Arc<Plan>,
+    /// When it was offered for the first time.
+    first: Instant,
     /// Which offer it was.
     at: u64,
 }
@@ -97,8 +106,29 @@ impl MemoryStore {
         Self {
             inner: Arc::default(),
             changes: broadcast::channel(1024).0,
+            rules: Rules::default(),
             began: (Time(since.as_millis() as i64), Instant::now()),
         }
+    }
+
+    /// See `PgStore::codec`.
+    #[must_use]
+    pub fn codec(mut self, codec: impl Codec) -> Self {
+        self.rules.codec = Some(Arc::new(codec));
+        self
+    }
+
+    /// See `PgStore::tenant_required`.
+    #[must_use]
+    pub fn tenant_required(mut self) -> Self {
+        self.rules.by_tenant = true;
+        self
+    }
+
+    /// How many executions there are.
+    #[cfg(test)]
+    pub(crate) fn count(&self) -> usize {
+        self.lock().executions.len()
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -118,6 +148,7 @@ impl Inner {
         let known = self.plans.entry(plan.fingerprint());
         known.or_insert_with(|| Offered {
             plan: plan.clone(),
+            first: Instant::now(),
             at,
         });
     }
@@ -152,10 +183,20 @@ impl Inner {
             head: change.head.clone(),
             records: Vec::new(),
             updated: Instant::now(),
+            ended: None,
+            late: false,
+            trouble: 0,
+            told: 0,
         });
         execution.revision += 1;
         execution.updated = Instant::now();
         execution.head = change.head.clone();
+        if change.head.phase.has_ended() {
+            execution.ended.get_or_insert_with(Instant::now);
+        }
+        execution.trouble += u64::from(change.troubles);
+        let is_late = |record: &Record| matches!(record, Record::Late { .. });
+        execution.late |= change.records.iter().any(is_late);
         let records = change.records.iter().cloned();
         let records = records.map(|record| (change.write, record));
         execution.records.extend(records);
@@ -175,9 +216,27 @@ impl Inner {
         execution.records.extend(record);
         Some(execution.revision)
     }
+
+    fn children(&self, id: &str) -> impl Iterator<Item = &String> {
+        let is_child = move |execution: &Execution| execution.parent() == Some(id);
+        let all = self.executions.iter();
+        all.filter(move |(_, execution)| is_child(execution))
+            .map(|(id, _)| id)
+    }
 }
 
 impl Execution {
+    fn started(&self) -> Option<&Started> {
+        match self.records.first() {
+            Some((_, Record::Started(started))) => Some(started),
+            _ => None,
+        }
+    }
+
+    fn parent(&self) -> Option<&str> {
+        self.started()?.parent.as_deref()
+    }
+
     fn loaded(&self, id: &str) -> Loaded {
         Loaded {
             id: id.to_owned(),
@@ -189,6 +248,7 @@ impl Execution {
                 .iter()
                 .map(|(_, record)| record.clone())
                 .collect(),
+            seal: None,
             unread: None,
         }
     }
@@ -220,6 +280,7 @@ impl Backend for MemoryStore {
     }
 
     async fn append(&self, hold: Option<Hold>, change: &Change) -> Result<Appended<Hold>> {
+        let change = &*change.sealed();
         let mut inner = self.lock();
         let revision = inner
             .executions
@@ -235,9 +296,26 @@ impl Backend for MemoryStore {
         if is_new && inner.setting.mode != Mode::Open {
             return Ok(Appended::NotAccepting);
         }
+        let is_open = |started: &Started| started.sealed_by.is_none() && started.parent.is_none();
+        if let Some(Record::Started(started)) = change.records.first()
+            && inner.setting.requires_encryption
+            && is_open(started)
+        {
+            return Ok(Appended::NotSealed);
+        }
+        let is_told = |beside: &Beside| match beside {
+            Beside::Told { id, number } => {
+                let execution = inner.executions.get(id);
+                execution.is_none_or(|execution| execution.told >= *number)
+            }
+            _ => false,
+        };
+        if change.beside.iter().any(is_told) {
+            return Ok(Appended::Changed(hold));
+        }
         let is_taken = |beside: &Beside| match beside {
             Beside::Start(child) => inner.executions.contains_key(&child.id),
-            Beside::Cancel { .. } => false,
+            Beside::Cancel { .. } | Beside::Told { .. } => false,
         };
         if change.beside.iter().any(is_taken) {
             return Err(StoreError::Corrupt("a child is there already".into()));
@@ -253,6 +331,12 @@ impl Backend for MemoryStore {
                     };
                     let record = Some((change.write, record));
                     inner.touch(id, record).map(|revision| (id, revision))
+                }
+                Beside::Told { id, number } => {
+                    if let Some(execution) = inner.executions.get_mut(id) {
+                        execution.told = *number;
+                    }
+                    None
                 }
             };
             written.extend(revision.map(|(id, revision)| (id, revision, Call::Runners)));
@@ -288,16 +372,20 @@ impl Backend for MemoryStore {
             .map(|execution| execution.loaded(id)))
     }
 
-    async fn ends(&self, _: Option<&mut Hold>, ids: &[String]) -> Result<Ends> {
+    async fn ends(&self, _: Option<&mut Hold>, ids: &[String]) -> Result<Vec<Ended>> {
         let inner = self.lock();
         let end = |id: &String| {
-            let records = &inner.executions.get(id)?.records;
-            records.iter().rev().find_map(|(_, record)| match record {
-                Record::Ended(end) => Some((id.clone(), end.clone())),
-                _ => None,
+            let execution = inner.executions.get(id)?;
+            let is_end = |(_, record): &(Uuid, Record)| matches!(record, Record::Ended(_));
+            let number = execution.records.iter().position(is_end)?;
+            Some(Ended {
+                id: id.clone(),
+                key: execution.started()?.key.clone(),
+                number: number as u64 + 1,
+                record: execution.records[number].1.clone(),
             })
         };
-        Ok(Ends(ids.iter().filter_map(end).collect()))
+        Ok(ids.iter().filter_map(end).collect())
     }
 
     async fn plan(&self, _: Option<&mut Hold>, fingerprint: &str) -> Result<Option<Arc<Plan>>> {
@@ -461,22 +549,90 @@ impl Backend for MemoryStore {
     }
 
     async fn set_mode(&self, mode: Mode, by: &Actor, reason: &str) -> Result<bool> {
-        self.lock().setting = Setting {
+        let mut inner = self.lock();
+        inner.setting = Setting {
             mode,
             by: Some(by.clone()),
             reason: Some(reason.to_owned()),
             at: Some(self.now().0),
+            ..inner.setting.clone()
         };
+        drop(inner);
         _ = self.changes.send(Changed::Anything);
         Ok(true)
+    }
+
+    async fn require_encryption(&self) -> Result<bool> {
+        self.lock().setting.requires_encryption = true;
+        Ok(true)
+    }
+
+    async fn troubled(&self, workflow: &str, after: &str) -> Result<Vec<Troubled>> {
+        let inner = self.lock();
+        let own = inner.plans.values().filter(|own| own.plan.name == workflow);
+        let Some(first) = own.map(|own| own.first).min() else {
+            return Ok(Vec::new());
+        };
+        let is_meant = |(id, execution): &(&String, &Execution)| {
+            id.as_str() > after && execution.trouble > execution.told && execution.updated >= first
+        };
+        let found = inner.executions.iter().filter(is_meant).take(PAGE);
+        let of = |(id, execution): (&String, &Execution)| Troubled {
+            id: id.clone(),
+            number: execution.trouble,
+        };
+        Ok(found.map(of).collect())
+    }
+
+    async fn purge(
+        &self,
+        workflow: &str,
+        older_than: Duration,
+        tenant: Option<&str>,
+        after: &str,
+    ) -> Result<Option<(String, u64)>> {
+        let mut inner = self.lock();
+        let is_meant = |(id, execution): &(&String, &Execution)| {
+            let its = execution
+                .started()
+                .and_then(|it| it.caller.tenant.as_deref());
+            id.as_str() > after
+                && execution.workflow == workflow
+                && execution.ended.is_some_and(|it| it.elapsed() > older_than)
+                && (tenant.is_none() || its == tenant)
+                && execution
+                    .parent()
+                    .is_none_or(|id| !inner.executions.contains_key(id))
+        };
+        let Some(root) = inner.executions.iter().find(is_meant).map(|(id, _)| id) else {
+            return Ok(None);
+        };
+        let mut tree = vec![root.clone()];
+        let mut seen = 0;
+        while let Some(id) = tree.get(seen) {
+            tree.extend(inner.children(id).cloned().collect::<Vec<_>>());
+            seen += 1;
+        }
+        let root = root.clone();
+        let stays = |id: &String| {
+            let execution = &inner.executions[id];
+            execution.late || execution.ended.is_none()
+        };
+        if tree.iter().any(stays) {
+            return Ok(Some((root, 0)));
+        }
+        for id in &tree {
+            inner.executions.remove(id);
+        }
+        Ok(Some((root, tree.len() as u64)))
     }
 
     fn changes(&self) -> Changes {
         self.changes.subscribe()
     }
 
-    fn value_limit(&self) -> usize {
-        VALUE_LIMIT
+    fn rules(&self) -> &Rules {
+        &self.rules
     }
 }
 

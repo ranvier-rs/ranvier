@@ -292,8 +292,8 @@ async fn upg_006_the_journal_is_read_without_the_upgrade() {
     let running = text_runner(&client, &log, &two);
     assert_eq!(client.wait(&two, "e").await, Ok(completed("v3".to_owned())));
     running.ends().await;
-    let loaded = load(&client.store, "e").await;
-    let folded = crate::store::read(&client.store, None, &loaded)
+    let mut loaded = load(&client.store, "e").await;
+    let folded = crate::store::read(&client.store, None, &mut loaded)
         .await
         .unwrap();
     let lane = &folded.state.root;

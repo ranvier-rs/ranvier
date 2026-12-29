@@ -6,6 +6,10 @@
 | STA-002 | For a client of a tenant only the executions of that tenant exist. Ids are shared by all tenants: a start tells that an id is taken, and nothing else about the execution that has it. |
 | STA-003 | A start in the process of the runner waits for the result. The execution goes on if nobody waits any more. |
 | STA-004 | A start in the process of the runner that comes before the runner runs waits for it. If the runner has stopped or was dropped, it is an error. |
+| STA-005 | A workflow can say who may start it with which input. The answer is the same wherever the start comes from, and nothing is written if it is no. It is not asked for an execution that a step waits for or that tells of trouble. |
+| STA-006 | An execution that has failed or was cancelled can be done again: a new one starts from the beginning with the same input, in the same tenant, by who asks for it, and says which one it does again. One that has not ended, has succeeded or was closed cannot. |
+| STA-007 | A store can ask for a tenant. Whoever has none can neither start, find, check nor delete an execution there, unless they say that they mean all tenants. |
+| STA-008 | A credential can act for people, within a scope that is not a part of the request: its tenants, and the roles it may ask for. A credential of a tenant never leaves it, an automated tool makes the person one, and nobody acts for somebody who acts for somebody. What such a person starts, asks, sends or decides names the credential. |
 | RUN-001 | Whenever a runner dies or a write gets no answer, before or after any write and any effect: no effect that must not happen twice does so, everything is undone that must be, the result is the same, and a person is asked only about a step that must not be repeated and was under way. A write that got no answer needs no person. |
 | RUN-002 | A result and the start of the next step are one write. A workflow of N steps in a row takes N + 1 writes if it starts where it runs, and one more if not. |
 | RUN-003 | After 30 seconds without a sign of life another runner takes the executions over. |

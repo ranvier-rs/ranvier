@@ -38,6 +38,9 @@ pub struct Setting {
     pub reason: Option<String>,
     /// When, in milliseconds since 1970.
     pub at: Option<i64>,
+    /// Whether it takes only executions that are encrypted, see
+    /// [`require_encryption`](Client::require_encryption).
+    pub requires_encryption: bool,
 }
 
 impl<S: Store> Client<S> {
@@ -84,11 +87,39 @@ impl<S: Store> Client<S> {
         Ok(())
     }
 
+    /// Lets the store take only executions whose values are encrypted, from now on
+    /// and for good. Do this once every process has its [`Codec`](crate::Codec):
+    /// one that was forgotten can start nothing then, and leaves nothing
+    /// readable behind.
+    ///
+    /// Executions that are not encrypted go on as they are, and so do those that
+    /// their steps wait for.
+    ///
+    /// # Errors
+    ///
+    /// [`ActError::Forbidden`] for a caller of a tenant and an automated tool.
+    /// [`ActError::NotApplicable`] if this process has no codec itself.
+    /// [`ActError::Busy`] as for [`set_mode`](Self::set_mode).
+    pub async fn require_encryption(&self) -> Result<(), ActError> {
+        self.concerns_all()?;
+        if self.store.rules().codec.is_none() {
+            let why = "this process has no codec".to_owned();
+            return Err(ActError::NotApplicable(why));
+        }
+        if !self.store.require_encryption().await? {
+            return Err(ActError::Busy);
+        }
+        let by = &self.caller.subject;
+        tracing::info!(by, "the store takes only encrypted executions");
+        Ok(())
+    }
+
     /// Only for somebody who may decide for all tenants.
     pub(crate) fn concerns_all(&self) -> Result<(), ActError> {
         if self.caller.agent || self.caller.tenant.is_some() {
             return Err(ActError::Forbidden);
         }
+        self.tenant()?;
         Ok(())
     }
 }

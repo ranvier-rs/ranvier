@@ -1,6 +1,7 @@
 //! Starting executions and asking things of them.
 
 use crate::caller::{Actor, Caller};
+use crate::codec::{self, NewExecution, Seal};
 use crate::flow::Workflow;
 use crate::json::Json;
 use crate::machine::plan::{Plan, is_id};
@@ -36,6 +37,8 @@ use uuid::Uuid;
 pub struct Client<S> {
     pub(crate) store: S,
     pub(crate) caller: Caller,
+    /// It means all tenants, and has said so.
+    is_across: bool,
 }
 
 /// Why an execution did not start.
@@ -49,6 +52,12 @@ pub enum StartError {
     BadInput,
     /// The input is larger than the store takes.
     TooLarge,
+    /// This caller may not start it, see [`Workflow::allow`].
+    Forbidden,
+    /// It cannot be done again: it has not ended, it has succeeded, or a person
+    /// closed it, so that effects may be left. Only
+    /// [`restart`](Client::restart) says this.
+    NotApplicable,
     /// There is this execution already. Only
     /// [`Local::open`](crate::Local::open) says this: nobody can take part in a
     /// stream later.
@@ -60,6 +69,9 @@ pub enum StartError {
     /// The store takes no new executions at the moment, see
     /// [`set_mode`](Client::set_mode).
     NotAccepting,
+    /// The store takes only encrypted executions, and this process has no
+    /// [`Codec`](crate::Codec).
+    CodecRequired,
     /// The runner has another definition of this workflow by now, see
     /// [`Handle::replace_stream`](crate::Handle::replace_stream). Only
     /// [`Local::open`](crate::Local::open) says this.
@@ -77,10 +89,13 @@ impl fmt::Display for StartError {
             Self::BadId => "an id has 1 to 255 bytes without `/`, spaces and control characters, and does not start with `~`",
             Self::BadInput => "the input cannot be written as JSON",
             Self::TooLarge => "the input is too large",
+            Self::Forbidden => "this caller may not start the workflow",
+            Self::NotApplicable => "it has not ended, or not in a way that it can be done again",
             Self::AlreadyStarted => "the stream was opened before",
             Self::InputDiffers => "there is an execution with this id and another input",
             Self::IdTaken => "the id is used for something else",
             Self::NotAccepting => "no new executions are taken at the moment",
+            Self::CodecRequired => "the store takes only encrypted executions",
             Self::Replaced => "the runner has another definition of this workflow",
             Self::NotRunning => "the runner has stopped",
             Self::Store(error) => return error.fmt(f),
@@ -154,6 +169,7 @@ pub(crate) struct Prepared {
     pub(crate) id: String,
     pub(crate) started: Started,
     pub(crate) birth: Birth,
+    pub(crate) seal: Option<Seal>,
 }
 
 impl Prepared {
@@ -174,13 +190,18 @@ impl Prepared {
                 positions: Positions::new(),
             },
             records: vec![Record::Started(self.started.clone())],
+            after: 0,
+            seal: self.seal.clone(),
             calls: Call::Runners,
+            troubles: false,
             birth: Some(self.birth.clone()),
             beside: Vec::new(),
             wakes: None,
         }
     }
 }
+
+const NO_START: &str = "it has no start";
 
 /// How often whoever waits looks again, in case it missed a change.
 const LOOK_AGAIN: Duration = Duration::from_secs(5);
@@ -191,6 +212,7 @@ impl<S: Store> Client<S> {
         Self {
             store,
             caller: Caller::new("ranvier:system"),
+            is_across: false,
         }
     }
 
@@ -200,7 +222,28 @@ impl<S: Store> Client<S> {
         Self {
             store: self.store.clone(),
             caller,
+            is_across: false,
         }
+    }
+
+    /// The same client, and the caller means the executions of all tenants. Only
+    /// a store with `tenant_required` asks for this. Someone who has a tenant
+    /// sees no more than before.
+    #[must_use]
+    pub fn across_tenants(&self) -> Self {
+        Self {
+            is_across: true,
+            ..self.clone()
+        }
+    }
+
+    /// The tenant whose executions there are for this client; nothing for all.
+    pub(crate) fn tenant(&self) -> Result<Option<&str>, StoreError> {
+        let tenant = self.caller.tenant.as_deref();
+        if tenant.is_none() && !self.is_across && self.store.rules().by_tenant {
+            return Err(StoreError::TenantRequired);
+        }
+        Ok(tenant)
     }
 
     /// Starts an execution. If there is one with the same id and the same
@@ -215,8 +258,78 @@ impl<S: Store> Client<S> {
         id: &str,
         input: &I,
     ) -> Result<(), StartError> {
-        let new = self.prepare(&workflow.plan, id, input)?;
+        let new = self.prepare_start(workflow, id, input).await?;
         self.write_start(new).await
+    }
+
+    /// Starts a new execution with the input of one that has failed or was
+    /// cancelled, from the beginning: that one has undone what it did. It is in
+    /// the journal which one it does again. To call this again with the same
+    /// `new_id` does nothing.
+    ///
+    /// The one who does this is the caller of the new execution, in the tenant
+    /// of the first one.
+    ///
+    /// # Errors
+    ///
+    /// [`StartError::NotApplicable`] if it did not end in one of these ways, and
+    /// [`StartError::BadInput`] if this version of the workflow does not take its
+    /// input: start a new one with another input then. Otherwise see [`StartError`].
+    pub async fn restart<A, I: Data, O: Data>(
+        &self,
+        workflow: &Workflow<A, I, O>,
+        id: &str,
+        new_id: &str,
+    ) -> Result<(), StartError> {
+        let mut loaded = self.find(id).await?;
+        if loaded.workflow != workflow.plan.name {
+            return Err(StoreError::NotFound.into());
+        }
+        if !matches!(loaded.head.phase, Phase::Failed | Phase::Cancelled) {
+            return Err(StartError::NotApplicable);
+        }
+        let folded = read(&self.store, None, &mut loaded).await?;
+        let input: I = folded
+            .started
+            .input
+            .read()
+            .map_err(|_| StartError::BadInput)?;
+        let mut again = self.clone();
+        again.caller.tenant = folded.started.caller.tenant;
+        let mut new = again.prepare_start(workflow, new_id, &input).await?;
+        new.started.restarts = Some(id.to_owned());
+        again.write_start(new).await
+    }
+
+    /// Deletes the executions of a workflow that ended longer ago than this, with
+    /// their journals and with the executions that were started for their steps.
+    /// Gives how many are gone.
+    ///
+    /// Some stay: those that an execution waits for that is there still, and
+    /// those with an answer that came after they were settled without it. If a
+    /// deleted id is started again, that is a new execution: keep them for longer
+    /// than somebody may repeat a start.
+    ///
+    /// # Errors
+    ///
+    /// [`ActError::Forbidden`] for an automated tool. A caller of a tenant
+    /// deletes those of the tenant.
+    pub async fn purge(&self, workflow: &str, older_than: Duration) -> Result<u64, ActError> {
+        if self.caller.agent {
+            return Err(ActError::Forbidden);
+        }
+        let tenant = self.tenant()?;
+        let (mut after, mut gone) = (String::new(), 0);
+        while let Some((last, count)) = self
+            .store
+            .purge(workflow, older_than, tenant, &after)
+            .await?
+        {
+            (after, gone) = (last, gone + count);
+        }
+        let by = &self.caller.subject;
+        tracing::info!(workflow, by, gone, "executions were deleted");
+        Ok(gone)
     }
 
     /// Writes a start for any runner, unless it is there already.
@@ -224,22 +337,48 @@ impl<S: Store> Client<S> {
         match self.store.append(None, &new.change()).await? {
             Appended::Written => Ok(()),
             Appended::Changed(_) => self.is_same(&new).await,
-            Appended::NotAccepting => self.turned_away(&new).await,
+            Appended::NotAccepting => self.turned_away(&new, StartError::NotAccepting).await,
+            Appended::NotSealed => self.turned_away(&new, StartError::CodecRequired).await,
             Appended::RolledBack { .. } | Appended::Escaped => {
                 Err(StartError::Store(StoreError::Unavailable))
             }
         }
     }
 
-    pub(crate) fn prepare<I: Data>(
+    async fn prepare_start<A, I: Data, O: Data>(
+        &self,
+        workflow: &Workflow<A, I, O>,
+        id: &str,
+        input: &I,
+    ) -> Result<Prepared, StartError> {
+        let is_allowed = workflow.is_allowed(&self.caller, input);
+        self.prepare(&workflow.plan, id, input, is_allowed).await
+    }
+
+    pub(crate) async fn prepare<I: Data>(
+        &self,
+        plan: &Arc<Plan>,
+        id: &str,
+        input: &I,
+        is_allowed: bool,
+    ) -> Result<Prepared, StartError> {
+        if !is_id(id) {
+            return Err(StartError::BadId);
+        }
+        self.tenant()?;
+        if !is_allowed {
+            return Err(StartError::Forbidden);
+        }
+        self.prepare_any(plan, id, input).await
+    }
+
+    /// The same without asking whether the caller may.
+    pub(crate) async fn prepare_any<I: Data>(
         &self,
         plan: &Arc<Plan>,
         id: &str,
         input: &I,
     ) -> Result<Prepared, StartError> {
-        if !is_id(id) {
-            return Err(StartError::BadId);
-        }
         let input = Json::of(input).map_err(|_| StartError::BadInput)?;
         if input.text().len() > self.store.value_limit() {
             return Err(StartError::TooLarge);
@@ -247,10 +386,21 @@ impl<S: Store> Client<S> {
         if input.read::<I>().is_err() {
             return Err(StartError::BadInput);
         }
+        let key = Uuid::new_v4().simple().to_string();
+        let new = NewExecution {
+            id,
+            workflow: &plan.name,
+            caller: &self.caller,
+        };
+        let seal = match &self.store.rules().codec {
+            Some(codec) => Some(Seal::choose(&**codec, &new, &key).await?),
+            None => None,
+        };
         let started = Started {
             plan: plan.fingerprint(),
             input,
-            key: Uuid::new_v4().simple().to_string(),
+            key,
+            sealed_by: seal.as_ref().map(|seal| seal.key.clone()),
             caller: self.caller.clone(),
             trace: None,
             parent: None,
@@ -263,35 +413,47 @@ impl<S: Store> Client<S> {
                 plan: plan.clone(),
                 belongs: is_in_a_step(),
             },
+            seal,
         })
     }
 
     /// Whether the execution that is there is the one that was to be started.
     pub(crate) async fn is_same(&self, new: &Prepared) -> Result<(), StartError> {
-        self.compare(new, self.store.load(None, &new.id).await?)
+        let found = self.store.load(None, &new.id).await?;
+        self.compare(new, found).await
     }
 
     /// The store takes nothing new. What is there already may be started again.
-    pub(crate) async fn turned_away(&self, new: &Prepared) -> Result<(), StartError> {
+    pub(crate) async fn turned_away(
+        &self,
+        new: &Prepared,
+        why: StartError,
+    ) -> Result<(), StartError> {
         match self.store.load(None, &new.id).await? {
-            None => Err(StartError::NotAccepting),
-            found => self.compare(new, found),
+            None => Err(why),
+            found => self.compare(new, found).await,
         }
     }
 
-    fn compare(&self, new: &Prepared, found: Option<Loaded>) -> Result<(), StartError> {
-        let Some(found) = found else {
+    async fn compare(&self, new: &Prepared, found: Option<Loaded>) -> Result<(), StartError> {
+        let Some(mut found) = found else {
             // Deleted between the two: the caller may try again.
             return Err(StartError::Store(StoreError::Unavailable));
         };
         let Some(Record::Started(started)) = found.records.first() else {
-            return Err(StartError::Store(StoreError::Corrupt(
-                "it has no start".into(),
-            )));
+            return Err(StartError::Store(StoreError::Corrupt(NO_START.into())));
         };
         if found.workflow != new.birth.plan.name || started.caller.tenant != self.caller.tenant {
             return Err(StartError::IdTaken);
         }
+        let again = &new.started.restarts;
+        if again.is_some() && *again != started.restarts {
+            return Err(StartError::IdTaken);
+        }
+        codec::open(&self.store, &mut found, None).await?;
+        let Some(Record::Started(started)) = found.records.first() else {
+            return Err(StartError::Store(StoreError::Corrupt(NO_START.into())));
+        };
         // The keys of a map may have another order in every process.
         let value = |json: &Json| json.read::<Value>().ok();
         let same = started.input == new.started.input
@@ -304,10 +466,11 @@ impl<S: Store> Client<S> {
     }
 
     pub(crate) async fn find(&self, id: &str) -> Result<Loaded, StoreError> {
+        let tenant = self.tenant()?;
         let found = self.store.load(None, id).await?;
         let visible = |loaded: &Loaded| match loaded.records.first() {
             Some(Record::Started(started)) => {
-                self.caller.tenant.is_none() || self.caller.tenant == started.caller.tenant
+                tenant.is_none() || tenant == started.caller.tenant.as_deref()
             }
             _ => false,
         };
@@ -335,9 +498,12 @@ impl<S: Store> Client<S> {
     ) -> Result<Outcome<O>, StoreError> {
         let mut changes = self.store.changes();
         loop {
-            let loaded = self.find(id).await?;
+            let mut loaded = self.find(id).await?;
             if loaded.workflow != workflow {
                 return Err(StoreError::NotFound);
+            }
+            if loaded.head.phase == Phase::Completed {
+                codec::open(&self.store, &mut loaded, None).await?;
             }
             if let Some(Record::Ended(end)) = loaded
                 .records
@@ -348,7 +514,7 @@ impl<S: Store> Client<S> {
                 return Ok(Outcome::Ended(typed(end)?));
             }
             if loaded.head.stands {
-                return self.standing(&loaded).await;
+                return self.standing(loaded).await;
             }
             let changed = async {
                 loop {
@@ -367,9 +533,14 @@ impl<S: Store> Client<S> {
         }
     }
 
-    async fn standing<O>(&self, loaded: &Loaded) -> Result<Outcome<O>, StoreError> {
-        let folded = read(&self.store, None, loaded).await?;
-        let waits = folded.state.view(&folded.plan).waits;
+    async fn standing<O>(&self, mut loaded: Loaded) -> Result<Outcome<O>, StoreError> {
+        let waits = match read(&self.store, None, &mut loaded).await {
+            Ok(folded) => folded.state.view(&folded.plan).waits,
+            Err(StoreError::Unavailable) => return Err(StoreError::Unavailable),
+            // Whoever set it aside could not read it either.
+            Err(_) if loaded.head.phase == Phase::Held => Vec::new(),
+            Err(error) => return Err(error),
+        };
         let mut held: Vec<_> = waits
             .into_iter()
             .map(|waits| Held {
@@ -425,14 +596,14 @@ impl<S: Store> Client<S> {
 
     async fn request(&self, id: &str, what: Request) -> Result<(), ActError> {
         loop {
-            let loaded = self.find(id).await?;
+            let mut loaded = self.find(id).await?;
             if loaded.head.phase.has_ended() {
                 return Ok(());
             }
             if what == Request::Pause {
                 let plan = self.store.plan(None, &loaded.head.plan).await?;
                 if plan.is_some_and(|plan| plan.stream().is_some()) {
-                    let folded = read(&self.store, None, &loaded).await?;
+                    let folded = read(&self.store, None, &mut loaded).await?;
                     if folded.state.needs_consumer(&folded.plan) {
                         let why = "a stream cannot be paused: its consumer waits";
                         return Err(ActError::NotApplicable(why.to_owned()));
@@ -452,27 +623,16 @@ impl<S: Store> Client<S> {
     /// Writes a record that somebody outside of the runner decided on. A
     /// runner looks at it next. False if another write came first.
     pub(crate) async fn write(&self, loaded: Loaded, record: Record) -> Result<bool, StoreError> {
-        let change = Change {
-            id: loaded.id,
-            expect: loaded.revision,
-            write: Uuid::new_v4(),
-            records: vec![record],
-            head: Head {
-                wake_at: Some(Time::AT_ONCE),
-                stands: false,
-                ..loaded.head
-            },
-            calls: Call::Runners,
-            birth: None,
-            beside: Vec::new(),
-            wakes: None,
-        };
+        let mut change = Change::of(loaded, vec![record], Call::Runners);
+        change.head.wake_at = Some(Time::AT_ONCE);
+        change.head.stands = false;
         match self.store.append(None, &change).await? {
             Appended::Written => Ok(true),
             Appended::Changed(_) => Ok(false),
-            Appended::RolledBack { .. } | Appended::Escaped | Appended::NotAccepting => {
-                Err(StoreError::Unavailable)
-            }
+            Appended::RolledBack { .. }
+            | Appended::Escaped
+            | Appended::NotAccepting
+            | Appended::NotSealed => Err(StoreError::Unavailable),
         }
     }
 
@@ -523,14 +683,16 @@ impl Client<PgStore> {
         id: &str,
         input: &I,
     ) -> Result<(), StartError> {
-        let new = self.prepare(&workflow.plan, id, input)?;
-        let is_accepted = match self.store.append_in(tx, &new.change()).await? {
+        let new = self.prepare_start(workflow, id, input).await?;
+        let why = match self.store.append_in(tx, &new.change()).await? {
             Appended::Written => return Ok(()),
-            appended => !matches!(appended, Appended::NotAccepting),
+            Appended::NotAccepting => Some(StartError::NotAccepting),
+            Appended::NotSealed => Some(StartError::CodecRequired),
+            _ => None,
         };
-        match self.store.load_in(tx, id).await? {
-            None if !is_accepted => Err(StartError::NotAccepting),
-            found => self.compare(&new, found),
+        match (self.store.load_in(tx, id).await?, why) {
+            (None, Some(why)) => Err(why),
+            (found, _) => self.compare(&new, found).await,
         }
     }
 

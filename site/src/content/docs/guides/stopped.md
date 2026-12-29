@@ -16,6 +16,46 @@ what may not have happened. It is then `held`. The usual reasons:
 
 A step that is refused does not stop anything: what was done before it is undone, and the execution is `failed`.
 
+## Being told of it
+
+Nobody watches a page all day. A workflow that you give to `on_trouble` is started whenever an execution begins to
+wait for a person, or has failed. It gets a `Trouble`, with the execution, its state and the reason, and can send a
+message. In the [alert example](/guides/database/) it writes into a file:
+
+```rust title="examples/alert-delivery/src/main.rs" items="report operators"
+/// Somebody has to hear of it another way than by the webhook that does not
+/// work. Here that is the file.
+async fn report(cx: Cx<App>, trouble: Trouble) -> std::result::Result<String, Failure> {
+    let Trouble {
+        execution, state, ..
+    } = trouble;
+    let reason = trouble.reason.unwrap_or_default();
+    let alert = Alert {
+        rule: "somebody has to look".into(),
+        text: format!("{execution} is {state}: {reason}"),
+    };
+    write(cx, alert).await
+}
+
+/// It is started for every execution that fails or waits for a person.
+fn operators() -> Workflow<App, Trouble, String> {
+    Flow::new("operators").step("report", report).build()
+}
+```
+
+```rust title="examples/alert-delivery/src/main.rs" items="runner"
+/// A real one runs in every process of the service until that ends.
+fn runner(client: &Client<PgStore>, app: App) -> Runner<PgStore, App> {
+    let flows = Flows::new().with(alert_delivery()).on_trouble(operators());
+    // One slow webhook does not hold up the others.
+    Runner::new(client, app, flows).concurrency(8)
+}
+```
+
+This holds for all workflows in the store. It is done once for each time, also if the process dies in between, and if
+no runner has such a workflow at the moment, it is done later. What was there before the first of them is not told. If
+the message itself cannot be sent, nobody is told of that: have another way to see whether your messages work.
+
 ## Where it stands
 
 `client.explain(id)` gives an `Explanation`:
@@ -108,6 +148,39 @@ same name wherever they come from, or they could approve what they have proposed
   [stream](/guides/streams/) cannot be paused while somebody reads it.
 - `client.cancel(id)`: what was done is undone. If a step is unknown, the execution waits for a decision about it
   first.
+
+## Doing it again
+
+An execution that has failed or was cancelled has undone what it did. When the reason is gone, start a new one with
+the same input. The [payroll example](/guides/people/) does that when a month is open again:
+
+```rust title="examples/payroll/src/tests.rs" items="what_the_month_refuses_is_done_again"
+#[tokio::test]
+async fn what_the_month_refuses_is_done_again() {
+    let client = Client::new(store(old()));
+    let payroll = Payroll::default();
+    payroll.month().is_closed = true;
+    let running = run(&client, &payroll);
+    let kim = client.by(hr("kim", "red"));
+    let workflow = change_salary();
+    kim.start(&workflow, "lee-1", &raise()).await.unwrap();
+    let end = kim.wait(&workflow, "lee-1").await.unwrap();
+    assert!(matches!(end, Outcome::Ended(End::Failed { .. })), "{end:?}");
+    payroll.month().is_closed = false;
+    // Asked for twice, it is one change.
+    for _ in 0..2 {
+        kim.restart(&workflow, "lee-1", "lee-2").await.unwrap();
+    }
+    let end = kim.wait(&workflow, "lee-2").await;
+    assert_eq!(end, Ok(Outcome::Ended(End::Completed(None))));
+    assert_eq!(payroll.month().salaries["lee"], 4200);
+    assert_eq!(clean_up(&client).await.unwrap(), 0);
+    running.ends().await;
+}
+```
+
+It begins with the first step, belongs to the same tenant, and says in the journal which one it does again. With the
+same two ids it can be called again without harm.
 
 ## Fewer questions
 

@@ -191,6 +191,20 @@ async fn an_alert_that_may_have_arrived_waits_for_a_person() {
     assert_eq!(state, "held");
     assert!(reason.unwrap().contains("there was no answer"));
     assert_eq!(requests.lock().unwrap().len(), 1);
+    // Whoever looks was told, although every process ended at once: the next one
+    // does it.
+    let (stop, ran) = place.run(&url);
+    let text = loop {
+        if let Ok(text) = std::fs::read_to_string(&place.file) {
+            break text;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    stop.send(()).unwrap();
+    ran.await.unwrap().unwrap();
+    let told = format!("somebody has to look: {id} is held: ");
+    assert!(text.starts_with(&told), "{text}");
+    assert_eq!(text.lines().count(), 1, "{text}");
     place.clean_up().await;
 }
 

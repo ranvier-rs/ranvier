@@ -915,6 +915,7 @@ fn fold_again(plans: &[&Plan], history: &[&Move]) -> Option<State> {
         plan: plans[0].fingerprint(),
         input: list(),
         key: text(),
+        sealed_by: None,
         caller: Caller::new("test"),
         trace: None,
         parent: None,

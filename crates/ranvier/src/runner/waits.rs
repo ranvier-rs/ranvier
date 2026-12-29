@@ -420,6 +420,9 @@ async fn wai_006_a_child_that_was_closed() {
             ..open.head
         },
         calls: Call::Waiters,
+        after: 0,
+        seal: None,
+        troubles: false,
         birth: None,
         beside: Vec::new(),
         wakes: Some("e".into()),

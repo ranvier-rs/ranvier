@@ -163,6 +163,10 @@ pub(crate) struct Started {
     /// Random. Idempotency keys come from it, so that an id that is used again
     /// after a purge does not repeat the keys of the first execution.
     pub(crate) key: String,
+    /// The name of the key all values of this execution are encrypted with.
+    /// Without it none of them is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) sealed_by: Option<String>,
     pub(crate) caller: Caller,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) trace: Option<String>,
@@ -271,6 +275,42 @@ fn is_false(value: &bool) -> bool {
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
+}
+
+impl Record {
+    /// Every value in it, with a name for what it is and the address it belongs
+    /// to. An encrypted value opens only with the same name and address: a value
+    /// that is missing here is written as it is.
+    pub(crate) fn values(&mut self) -> Vec<(&'static str, String, &mut Json)> {
+        fn decided(decision: &mut Decision) -> Option<&mut Json> {
+            match decision {
+                Decision::Happened { value } => value.as_mut(),
+                _ => None,
+            }
+        }
+        match self {
+            Self::Started(started) => vec![("started", String::new(), &mut started.input)],
+            Self::Succeeded { step, value } => vec![("succeeded", step.clone(), value)],
+            Self::Signalled { step, value, .. } => vec![("signalled", step.clone(), value)],
+            Self::Proposed { step, decision, .. } => {
+                let value = decided(decision).into_iter();
+                value.map(|it| ("proposed", step.clone(), it)).collect()
+            }
+            Self::Settled { step, decision, .. } => {
+                let value = decided(decision).into_iter();
+                value.map(|it| ("settled", step.clone(), it)).collect()
+            }
+            Self::Adopted { with, .. } => {
+                let input = with.input.iter_mut();
+                let input = input.map(|input| ("adopted input", String::new(), input));
+                let values = with.values.iter_mut();
+                let values = values.map(|(step, value)| ("adopted", step.clone(), value));
+                input.chain(values).collect()
+            }
+            Self::Ended(End::Completed { value }) => vec![("ended", String::new(), value)],
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// A record as the store keeps it: its kind and the rest.

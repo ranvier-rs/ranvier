@@ -25,6 +25,20 @@ pub(crate) enum Phase {
 }
 
 impl Phase {
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Running => "running",
+            Self::Waiting => "waiting",
+            Self::Paused => "paused",
+            Self::Held => "held",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+            Self::Closed => "closed",
+        }
+    }
+
     pub(crate) fn has_ended(self) -> bool {
         matches!(
             self,

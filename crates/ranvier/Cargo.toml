@@ -13,11 +13,15 @@ categories.workspace = true
 
 [features]
 default = []
+encrypt = ["dep:aes-gcm", "dep:hkdf"]
 http = ["dep:ranvier-http"]
 postgres = ["dep:sqlx"]
 
 [dependencies]
+aes-gcm = { workspace = true, optional = true }
+base64 = { workspace = true }
 futures-core = { workspace = true }
+hkdf = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

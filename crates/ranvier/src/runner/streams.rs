@@ -755,6 +755,9 @@ async fn str_008_how_far_it_has_come() {
             ..written.head
         },
         calls: Call::Runners,
+        after: 0,
+        seal: None,
+        troubles: false,
         birth: None,
         beside: Vec::new(),
         wakes: None,

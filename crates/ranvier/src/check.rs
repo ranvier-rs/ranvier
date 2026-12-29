@@ -81,7 +81,7 @@ pub(crate) async fn look<S: Store, A>(
         };
         after.clone_from(last);
         for id in &ids {
-            let Some(loaded) = store.load(None, id).await? else {
+            let Some(mut loaded) = store.load(None, id).await? else {
                 continue;
             };
             let is_meant = match loaded.records.first() {
@@ -93,7 +93,7 @@ pub(crate) async fn look<S: Store, A>(
             if !is_meant || loaded.head.phase.has_ended() {
                 continue;
             }
-            let misfit = match ask(store, flows, &loaded).await {
+            let misfit = match ask(store, flows, &mut loaded).await {
                 Err(StoreError::Unavailable) => return Err(StoreError::Unavailable),
                 Err(error) => Some(Misfit::new("", error.to_string())),
                 Ok(Err(misfit)) => Some(misfit),
@@ -111,7 +111,7 @@ const NEWER: &str = "its definition is newer, and this one was not preferred";
 async fn ask<S: Store, A>(
     store: &S,
     flows: &Flows<A>,
-    loaded: &Loaded,
+    loaded: &mut Loaded,
 ) -> Result<Result<bool, Misfit>, StoreError> {
     let folded = read(store, None, loaded).await?;
     let Some(known) = flows.named(&loaded.workflow) else {
@@ -139,7 +139,7 @@ impl<S: Store> Client<S> {
     ///
     /// If the store cannot be reached.
     pub async fn check<A>(&self, flows: &Flows<A>) -> Result<Misfits, StoreError> {
-        look(&self.store, flows, None, self.caller.tenant.as_deref()).await
+        look(&self.store, flows, None, self.tenant()?).await
     }
 
     /// Makes this definition the latest one of its workflow, so that executions

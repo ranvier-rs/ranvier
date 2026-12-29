@@ -241,7 +241,8 @@ impl<S: Store, A> Shared<S, A> {
         } = taken;
         (folded.plan, folded.state) = (known.plan, state);
         loaded.head.positions = positions;
-        let ends = self.ends(hold.as_mut(), &folded).await?;
+        let ends = self.ends(hold.as_mut(), &folded, loaded.seal.as_ref());
+        let ends = ends.await?;
         Ok(Ok(((folded, ends, known.code), record)))
     }
 }

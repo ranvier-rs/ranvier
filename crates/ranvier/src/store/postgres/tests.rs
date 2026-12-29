@@ -1961,3 +1961,208 @@ async fn rpl_001_the_policies_of_the_runner_count_in_postgres() {
     drop((client, store));
     ends(place).await;
 }
+
+/// Everything that is in the tables about executions, as one text.
+async fn everything(place: &Place) -> String {
+    let sql = "SELECT concat(
+        (SELECT string_agg(e::text, ' ') FROM {t}_execution e),
+        (SELECT string_agg(r::text, ' ') FROM {t}_record r))";
+    place.ask::<String>(sql).await
+}
+
+#[cfg(feature = "encrypt")]
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn enc_001_no_value_is_written_as_it_is_in_postgres() {
+    use crate::runner::secrets::{a_whole_execution, ring};
+    let place = Arc::new(place(4).await);
+    let store = place.store.clone().codec(ring("one"));
+    let written = a_whole_execution(&store).await;
+    assert!(!written.contains("secret"), "{written}");
+    let all = everything(&place).await;
+    assert!(all.contains("answer") && !all.contains("secret"), "{all}");
+
+    // The position of a transaction that is repeated.
+    async fn rounds(
+        _: Cx<Arc<Place>>,
+        _: Tx,
+        value: u32,
+        at: Option<String>,
+    ) -> Result<Round<String, u32>, Failure> {
+        match at.as_deref() {
+            None => Ok(Round::More("the secret place".into())),
+            Some("the secret place") => {
+                sleep(Duration::from_millis(300)).await;
+                Ok(Round::Done(value + 1))
+            }
+            Some(other) => panic!("{other}"),
+        }
+    }
+    let workflow = Start::new("w").repeat_tx("a", rounds).build();
+    let client = Client::new(store.clone());
+    let running = run(&store, &place, &workflow);
+    client.start(&workflow, "r", &1).await.unwrap();
+    let positions = "SELECT position::text FROM {t}_execution WHERE id = 'r'";
+    let at = loop {
+        let at = place.ask::<Option<String>>(positions).await;
+        if let Some(at) = at.filter(|at| at.contains("\"a\"")) {
+            break at;
+        }
+    };
+    assert!(!at.contains("secret"), "{at}");
+    assert_eq!(client.wait(&workflow, "r").await, Ok(DONE));
+    running.ends().await;
+    drop((client, store));
+    ends(place).await;
+}
+
+#[cfg(feature = "encrypt")]
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn enc_004_a_silent_key_service_keeps_no_connection() {
+    use crate::runner::secrets::{Answers, Keys, ring};
+    async fn add(_: Cx<Arc<Place>>, value: u32) -> Result<u32, Failure> {
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(1).await);
+    let keys = Keys::new(ring("one"));
+    let coded = place.store.clone().codec(keys.clone());
+    let client = Client::new(coded.clone());
+    let workflow = Start::new("w").step("a", add).build();
+    for id in ["e", "f"] {
+        client.start(&workflow, id, &1).await.unwrap();
+    }
+    keys.answer(Answers::Never);
+    let running = run(&coded, &place, &workflow);
+    // Both are waited for, and the only connection is free.
+    for _ in 0..20 {
+        sleep(Duration::from_millis(50)).await;
+        let ask = place.ask::<i64>("SELECT count(*) FROM {t}_execution WHERE state = 'ready'");
+        let ready = timeout(Duration::from_secs(1), ask).await;
+        assert_eq!(ready, Ok(2));
+    }
+    let locked = "SELECT count(*) FROM (SELECT 1 FROM {t}_execution FOR UPDATE SKIP LOCKED) t";
+    assert_eq!(place.ask::<i64>(locked).await, 2);
+    // Somebody else may write meanwhile.
+    let plain = Client::new(place.store.clone());
+    let cancelled = timeout(Duration::from_secs(1), plain.cancel("f")).await;
+    assert_eq!(cancelled, Ok(Ok(())));
+    keys.answer(Answers::Well);
+    let ended = timeout(Duration::from_secs(25), client.wait(&workflow, "e")).await;
+    assert_eq!(ended, Ok(Ok(DONE)));
+    let ended = timeout(Duration::from_secs(5), client.wait(&workflow, "f")).await;
+    assert!(matches!(
+        ended,
+        Ok(Ok(Outcome::Ended(End::Cancelled { .. })))
+    ));
+    running.ends().await;
+    drop((client, plain, coded));
+    ends(place).await;
+}
+
+#[cfg(feature = "encrypt")]
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn enc_006_a_store_that_takes_only_what_is_encrypted_in_postgres() {
+    use crate::runner::secrets::{a_store_that_wants_keys, ring};
+    let place = Arc::new(place(4).await);
+    let coded = place.store.clone().codec(ring("one"));
+    // Another process, which has heard of nothing.
+    let old = PgStore::open(place.pool.clone(), &place.prefix);
+    let old = Client::new(old.await.unwrap());
+    a_store_that_wants_keys(&place.store, &coded).await;
+
+    let workflow = Start::new("w").build();
+    let refused = Err(StartError::CodecRequired);
+    assert_eq!(old.start(&workflow, "x", &1).await, refused);
+    let mut tx = place.pool.begin().await.unwrap();
+    assert_eq!(old.start_in(&mut tx, &workflow, "x", &1).await, refused);
+    let coded = Client::new(coded);
+    assert_eq!(coded.start_in(&mut tx, &workflow, "x", &1).await, Ok(()));
+    tx.commit().await.unwrap();
+    // One that sees the database as it was when it began.
+    place
+        .run("UPDATE {t}_format SET encryption_required = false")
+        .await;
+    let mut tx = place.pool.begin().await.unwrap();
+    for sql in [
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+        "SELECT 1",
+    ] {
+        sqlx::query(sql).execute(&mut *tx).await.unwrap();
+    }
+    coded.require_encryption().await.unwrap();
+    let start = old.start_in(&mut tx, &workflow, "y", &1).await;
+    assert!(start.is_err(), "{start:?}");
+    drop(tx);
+    assert_eq!(
+        place
+            .ask::<i64>("SELECT count(*) FROM {t}_execution WHERE id = 'y'")
+            .await,
+        0
+    );
+    drop((old, coded));
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn tro_001_somebody_is_told_once_in_postgres() {
+    let place = Arc::new(place(4).await);
+    crate::runner::alerts::a_failure_and_what_waits(&place.store).await;
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn tro_003_nobody_is_told_of_what_was_before_in_postgres() {
+    let place = Arc::new(place(4).await);
+    crate::runner::alerts::what_was_before(&place.store).await;
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn sta_007_a_store_that_asks_for_a_tenant_in_postgres() {
+    let place = Arc::new(place(4).await);
+    let store = place.store.clone().tenant_required();
+    crate::runner::owners::a_store_for_tenants(&store).await;
+    let client = Client::new(store);
+    let workflow = Start::new("w").build();
+    let mut tx = place.pool.begin().await.unwrap();
+    let start = client.start_in(&mut tx, &workflow, "x", &1).await;
+    assert_eq!(start, Err(StartError::Store(StoreError::TenantRequired)));
+    drop((tx, client));
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn sta_005_who_may_start_it_in_a_transaction() {
+    let place = Arc::new(place(2).await);
+    let client = Client::new(place.store.clone());
+    let workflow = Start::new("w").build().allow(|_, input| *input < 10);
+    let mut tx = place.pool.begin().await.unwrap();
+    let start = client.start_in(&mut tx, &workflow, "x", &10).await;
+    assert_eq!(start, Err(StartError::Forbidden));
+    assert_eq!(client.start_in(&mut tx, &workflow, "x", &9).await, Ok(()));
+    tx.commit().await.unwrap();
+    drop(client);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn ops_009_what_ended_long_ago_is_deleted_in_postgres() {
+    let place = Arc::new(place(4).await);
+    let count = async || {
+        let count = place.ask::<i64>("SELECT count(*) FROM {t}_execution");
+        usize::try_from(count.await).unwrap()
+    };
+    let many = 2 * usize::try_from(PURGED_AT_ONCE).unwrap() + 5;
+    crate::runner::owners::what_is_deleted(&place.store, many, count).await;
+    let left = "SELECT count(*) FROM {t}_record r
+        WHERE NOT EXISTS (SELECT 1 FROM {t}_execution e WHERE e.id = r.execution)";
+    assert_eq!(place.ask::<i64>(left).await, 0, "no record is left alone");
+    ends(place).await;
+}

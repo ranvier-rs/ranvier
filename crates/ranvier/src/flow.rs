@@ -2,6 +2,7 @@
 
 #![allow(private_interfaces)] // only in the sealed traits of lanes
 
+use crate::caller::Caller;
 use crate::json::Json;
 use crate::machine::decide::Answered;
 use crate::machine::plan::{
@@ -91,6 +92,8 @@ impl<A> Code<A> {
     }
 }
 
+type Allow<I> = fn(&Caller, &I) -> bool;
+
 /// A workflow that takes an `I` and gives an `O`, and uses the resources `A` of
 /// the application. It is cheap to clone.
 ///
@@ -100,6 +103,7 @@ pub struct Workflow<A, I, O> {
     pub(crate) plan: Arc<Plan>,
     pub(crate) code: Arc<[Code<A>]>,
     upgrades: Arc<[Upgrade]>,
+    allow: Option<Allow<I>>,
     types: PhantomData<fn(I) -> O>,
 }
 
@@ -109,6 +113,7 @@ impl<A, I, O> Clone for Workflow<A, I, O> {
             plan: self.plan.clone(),
             code: self.code.clone(),
             upgrades: self.upgrades.clone(),
+            allow: self.allow,
             types: PhantomData,
         }
     }
@@ -121,6 +126,24 @@ impl<A, I, O> std::fmt::Debug for Workflow<A, I, O> {
 }
 
 impl<A, I, O> Workflow<A, I, O> {
+    /// Who may start it with what: here, in a batch and in a tool alike. To do
+    /// it [again](crate::Client::restart) is a start as well.
+    ///
+    /// This is asked once, with the roles of that moment. It does not hold where
+    /// the workflow is a part of another one, or is started by its step
+    /// ([`child`](Flow::child)): that was decided with the other one.
+    #[must_use]
+    pub fn allow(self, test: fn(&Caller, &I) -> bool) -> Self {
+        Self {
+            allow: Some(test),
+            ..self
+        }
+    }
+
+    pub(crate) fn is_allowed(&self, caller: &Caller, input: &I) -> bool {
+        self.allow.is_none_or(|allow| allow(caller, input))
+    }
+
     /// As a lane: a refusal in it does not undo the whole execution, but only
     /// what this lane did, and the next step gets an `Err`.
     pub fn optional(self) -> Optional<Self> {
@@ -147,6 +170,19 @@ impl<A, I, O> Workflow<A, I, O> {
 }
 
 impl<A, I, T, O> StreamWorkflow<A, I, T, O> {
+    /// Who may start it with what, see [`Workflow::allow`].
+    #[must_use]
+    pub fn allow(self, test: fn(&Caller, &I) -> bool) -> Self {
+        Self {
+            allow: Some(test),
+            ..self
+        }
+    }
+
+    pub(crate) fn is_allowed(&self, caller: &Caller, input: &I) -> bool {
+        self.allow.is_none_or(|allow| allow(caller, input))
+    }
+
     pub(crate) fn known(&self) -> Known<A> {
         Known {
             plan: self.plan.clone(),
@@ -162,6 +198,7 @@ pub struct StreamWorkflow<A, I, T, O> {
     pub(crate) plan: Arc<Plan>,
     pub(crate) code: Arc<[Code<A>]>,
     upgrades: Arc<[Upgrade]>,
+    allow: Option<Allow<I>>,
     types: PhantomData<fn(I) -> (T, O)>,
 }
 
@@ -171,6 +208,7 @@ impl<A, I, T, O> Clone for StreamWorkflow<A, I, T, O> {
             plan: self.plan.clone(),
             code: self.code.clone(),
             upgrades: self.upgrades.clone(),
+            allow: self.allow,
             types: PhantomData,
         }
     }
@@ -879,6 +917,7 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K> Flow<A, I, O, P, K>
             plan: known.plan,
             code: known.code,
             upgrades: known.upgrades,
+            allow: None,
             types: PhantomData,
         }
     }
@@ -948,6 +987,7 @@ where
             plan: known.plan,
             code: known.code,
             upgrades: known.upgrades,
+            allow: None,
             types: PhantomData,
         }
     }

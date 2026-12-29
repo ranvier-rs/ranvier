@@ -18,12 +18,18 @@ CREATE TABLE IF NOT EXISTS {execution} (
   plan text NOT NULL,
   runner uuid,
   wake_at timestamptz,
-  position json NOT NULL
+  position json NOT NULL,
+  trouble bigint NOT NULL DEFAULT 0,
+  told bigint NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS {execution_wake} ON {execution} (wake_at)
   WHERE runner IS NULL AND ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS {execution_runner} ON {execution} (runner)
   WHERE runner IS NOT NULL;
+CREATE INDEX IF NOT EXISTS {execution_told} ON {execution} (id)
+  WHERE trouble > told;
+CREATE INDEX IF NOT EXISTS {execution_parent} ON {execution} (parent)
+  WHERE parent IS NOT NULL;
 CREATE TABLE IF NOT EXISTS {record} (
   execution text NOT NULL,
   seq bigint NOT NULL,
@@ -53,6 +59,7 @@ CREATE TABLE IF NOT EXISTS {format} (
   mode text NOT NULL DEFAULT 'open' CHECK (mode IN ('open', 'draining', 'stopped')),
   mode_by json,
   mode_reason text,
-  mode_at timestamptz
+  mode_at timestamptz,
+  encryption_required boolean NOT NULL DEFAULT false
 );
 INSERT INTO {format} (version) VALUES (1) ON CONFLICT DO NOTHING;

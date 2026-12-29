@@ -117,7 +117,7 @@ async fn check<S: Store, A, E: Error>(
         };
         skips.push(*name);
     }
-    let client = Client::new(open().await.map_err(text)?);
+    let client = Client::new(open().await.map_err(text)?).across_tenants();
     let mut misfits = client.check(flows).await.map_err(text)?;
     misfits
         .unfit
@@ -141,7 +141,7 @@ async fn prefer<S: Store, A, E: Error>(
     };
     let known = flows.named(name);
     let known = known.ok_or_else(|| format!("there is no workflow {name:?}"))?;
-    let client = Client::new(open().await.map_err(text)?);
+    let client = Client::new(open().await.map_err(text)?).across_tenants();
     client.prefer_plan(&known.plan).await.map_err(text)?;
     let (version, fingerprint) = (known.plan.version(), known.plan.fingerprint());
     writeln!(out, "{name} {version} {fingerprint} is preferred").map_err(text)?;

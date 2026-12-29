@@ -18,7 +18,10 @@ categories = ["asynchronous", "web-programming"]
 ranvier = { path = "crates/ranvier", version = "=0.60.0-dev" }
 ranvier-http = { path = "crates/ranvier-http", version = "=0.60.0-dev" }
 
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "getrandom", "zeroize"] }
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 bytes = "1"
+hkdf = "0.13"
 http = "1"
 http-body = "1"
 http-body-util = "0.1"

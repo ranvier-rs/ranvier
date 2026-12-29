@@ -117,7 +117,7 @@ after 30 seconds.
 ```rust title="examples/alert-delivery/src/main.rs" items="runner"
 /// A real one runs in every process of the service until that ends.
 fn runner(client: &Client<PgStore>, app: App) -> Runner<PgStore, App> {
-    let flows = Flows::new().with(alert_delivery());
+    let flows = Flows::new().with(alert_delivery()).on_trouble(operators());
     // One slow webhook does not hold up the others.
     Runner::new(client, app, flows).concurrency(8)
 }
@@ -145,6 +145,23 @@ async fn latest(pool: &PgPool) -> sqlx::Result<Vec<(String, String, Option<Strin
 
 Only read it. Whatever changes an execution goes through `Client`: see
 [When an execution stops](/guides/stopped/).
+
+## Deleting
+
+Executions stay until you delete them. Do that from time to time, for each workflow:
+
+```rust title="examples/payroll/src/main.rs" items="clean_up"
+/// Deletes what ended long ago, as it is done once a day.
+async fn clean_up(client: &Client<MemoryStore>) -> Result<u64> {
+    let year = Duration::from_secs(365 * 24 * 60 * 60);
+    let everywhere = client.by(Caller::new("clean-up")).across_tenants();
+    Ok(everywhere.purge("change-salary", year).await?)
+}
+```
+
+The ones that their steps have waited for go with them. An execution stays if it has not ended, or if an answer came
+after a person had decided without it: look at that one first. A deleted id can be started again, and that is a new
+execution then. So keep them for longer than somebody may repeat a start.
 
 ## Steps in the database
 

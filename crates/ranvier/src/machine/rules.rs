@@ -139,6 +139,7 @@ impl Run {
             plan: plan.fingerprint(),
             input: json(input),
             key: "k".into(),
+            sealed_by: None,
             caller: Caller::new("kim"),
             trace: None,
             parent: None,

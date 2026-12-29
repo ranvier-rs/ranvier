@@ -5,10 +5,12 @@ use sha2::{Digest, Sha256};
 /// The part of a name that PostgreSQL would not cut off.
 const LONGEST: usize = 63;
 
-const TABLES: [&str; 7] = [
+const TABLES: [&str; 9] = [
     "execution",
     "execution_wake",
     "execution_runner",
+    "execution_told",
+    "execution_parent",
     "record",
     "plan",
     "runner",
@@ -76,7 +78,7 @@ impl Names {
             let known = part.split_once('}');
             match known.filter(|(table, _)| index > 0 && TABLES.contains(table)) {
                 // An index has the schema of its table and cannot name one.
-                Some((table @ ("execution_wake" | "execution_runner"), rest)) => {
+                Some((table, rest)) if table.starts_with("execution_") => {
                     filled.push_str(&quoted(&format!("{}_{table}", self.prefix)));
                     filled.push_str(rest);
                 }

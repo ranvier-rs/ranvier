@@ -1,12 +1,18 @@
 //! Running executions.
 
+#[cfg(test)]
+pub(crate) mod alerts;
 mod attempt;
 #[cfg(test)]
 pub(crate) mod deaths;
 mod drive;
 #[cfg(test)]
 mod modes;
+#[cfg(test)]
+pub(crate) mod owners;
 mod replace;
+#[cfg(test)]
+pub(crate) mod secrets;
 #[cfg(test)]
 mod streams;
 #[cfg(test)]
@@ -18,16 +24,18 @@ mod waits;
 
 use crate::caller::Caller;
 use crate::client::{Client, Outcome, Prepared, StartError};
+use crate::codec::{self, Seal};
 use crate::flow::{Code, StreamWorkflow, Workflow};
 use crate::machine::adopt::Misfit;
 use crate::machine::plan::{Kind, Node, Plan, Step, UndoKind};
-use crate::machine::record::Time;
+use crate::machine::record::{Record, Time};
 use crate::machine::state::Folded;
 use crate::machine::view::Phase;
 use crate::mode::Mode;
 use crate::step::Data;
 use crate::store::{Call, Change, Changed, Ends, Head, Loaded, Result, Store, StoreError, read};
 use crate::stream::{self, Outlet, Running};
+use crate::trouble::{Trouble, is_alert, tell};
 use crate::upgrade::Known;
 pub(crate) use attempt::is_in_a_step;
 use drive::Drive;
@@ -36,8 +44,10 @@ pub use replace::{Handle, ReplaceError};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::fmt;
+use std::pin::pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::Poll;
 use std::time::Duration;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
@@ -67,12 +77,15 @@ type Read<A> = (Folded, Ends, Arc<[Code<A>]>);
 /// deployment take the same value, so that neither can know less than the other.
 pub struct Flows<A> {
     all: HashMap<String, Known<A>>,
+    /// The name of the one that tells of trouble.
+    alert: Option<String>,
 }
 
 impl<A> Clone for Flows<A> {
     fn clone(&self) -> Self {
         Self {
             all: self.all.clone(),
+            alert: self.alert.clone(),
         }
     }
 }
@@ -96,6 +109,7 @@ impl<A> Flows<A> {
     pub fn new() -> Self {
         Self {
             all: HashMap::new(),
+            alert: None,
         }
     }
 
@@ -123,6 +137,27 @@ impl<A> Flows<A> {
         workflow: StreamWorkflow<A, I, T, O>,
     ) -> Self {
         self.with_known(workflow.known())
+    }
+
+    /// Adds a workflow that is started whenever another execution fails, or a
+    /// person has to look at it: to send a message, for example. This holds for
+    /// every workflow in the store, whoever runs it.
+    ///
+    /// The store itself remembers whom nobody was told of. So it happens once,
+    /// whichever process dies, and if no runner has such a workflow at the
+    /// moment, it happens later. What happened before the store has seen this
+    /// workflow for the first time is told to nobody, and neither is the trouble
+    /// of these executions themselves.
+    ///
+    /// # Panics
+    ///
+    /// If there is one with the same name, or another one that does this.
+    #[must_use]
+    pub fn on_trouble<O: Data>(mut self, workflow: Workflow<A, Trouble, O>) -> Self {
+        let name = workflow.plan.name.clone();
+        let before = self.alert.replace(name);
+        assert!(before.is_none(), "two workflows tell of trouble");
+        self.with(workflow)
     }
 
     fn with_known(mut self, known: Known<A>) -> Self {
@@ -197,6 +232,8 @@ enum Told {
     Not,
     /// The store takes nothing new.
     NotAccepting,
+    /// It takes only what is encrypted.
+    NotSealed,
 }
 
 /// What all parts of a runner know.
@@ -349,23 +386,50 @@ impl<S: Store, A> Shared<S, A> {
         true
     }
 
-    async fn read(&self, mut hold: Option<&mut S::Hold>, loaded: &Loaded) -> Result<Read<A>> {
+    /// Makes the values readable. To wait for a key service nothing stays
+    /// locked: whoever writes first has the execution then.
+    async fn open(&self, loaded: &mut Loaded, hold: &mut Option<S::Hold>) -> Result<()> {
+        let mut open = pin!(codec::open(&self.store, loaded, None));
+        let first = std::future::poll_fn(|cx| Poll::Ready(open.as_mut().poll(cx))).await;
+        if let Poll::Ready(opened) = first {
+            return opened;
+        }
+        drop(hold.take());
+        open.await
+    }
+
+    async fn read(&self, mut hold: Option<&mut S::Hold>, loaded: &mut Loaded) -> Result<Read<A>> {
         let mut folded = read(&self.store, hold.as_deref_mut(), loaded).await?;
         let flow = self.flow(&folded.plan.fingerprint());
         let flow = flow.ok_or_else(|| StoreError::Corrupt("the row has another plan".into()))?;
         // That of the store may be without retries and time limits.
         folded.plan = flow.plan;
-        let ends = self.ends(hold, &folded).await?;
+        let ends = self.ends(hold, &folded, loaded.seal.as_ref()).await?;
         Ok((folded, ends, flow.code))
     }
 
     /// The ends of the executions that this one waits for.
-    async fn ends(&self, hold: Option<&mut S::Hold>, folded: &Folded) -> Result<Ends> {
+    async fn ends(
+        &self,
+        hold: Option<&mut S::Hold>,
+        folded: &Folded,
+        seal: Option<&Seal>,
+    ) -> Result<Ends> {
         let awaited = folded.state.awaited(&folded.plan);
         if awaited.is_empty() {
             return Ok(Ends::default());
         }
-        self.store.ends(hold, &awaited).await
+        let mut ends = Ends::default();
+        for mut ended in self.store.ends(hold, &awaited).await? {
+            if let Some(seal) = seal {
+                let own = seal.of_child(&ended.key);
+                own.open_records(ended.number - 1, std::slice::from_mut(&mut ended.record))?;
+            }
+            if let Record::Ended(end) = ended.record {
+                ends.0.insert(ended.id, end);
+            }
+        }
+        Ok(ends)
     }
 
     /// Marks an execution that cannot go on here, so that it is not claimed
@@ -377,30 +441,45 @@ impl<S: Store, A> Shared<S, A> {
         Misfit { step, why }: Misfit,
     ) -> Option<Time> {
         let wake_at = Some(self.now().after(READ_AGAIN));
+        let step = Some(step).filter(|step| !step.is_empty());
+        let head = Head {
+            phase: Phase::Held,
+            step: step.or_else(|| loaded.head.step.clone()),
+            reason: Some(why),
+            stands: true,
+            wake_at,
+            owner: None,
+            ..loaded.head.clone()
+        };
+        let is_known = |head: &Head| (head.phase, head.step.clone(), head.reason.clone());
+        let is_told = match loaded.records.first() {
+            Some(Record::Started(started)) => is_alert(started),
+            _ => false,
+        };
+        let troubles = !is_told && is_known(&head) != is_known(&loaded.head);
+        let calls = if troubles {
+            Call::Troubled
+        } else {
+            Call::Waiters
+        };
         let change = Change {
-            id: loaded.id,
-            expect: loaded.revision,
-            write: Uuid::new_v4(),
-            records: Vec::new(),
-            head: Head {
-                phase: Phase::Held,
-                step: Some(step)
-                    .filter(|step| !step.is_empty())
-                    .or(loaded.head.step),
-                reason: Some(why),
-                stands: true,
-                wake_at,
-                owner: None,
-                ..loaded.head
-            },
-            calls: Call::Waiters,
-            birth: None,
-            beside: Vec::new(),
-            wakes: None,
+            head,
+            troubles,
+            ..Change::of(loaded, Vec::new(), calls)
         };
         // Without this write it is tried again, which is no harm.
         _ = self.store.append(hold, &change).await;
         wake_at
+    }
+
+    /// Leaves an execution alone for a moment: nobody can say what its values
+    /// are. That is nothing for a person.
+    async fn put_off(&self, loaded: Loaded, hold: Option<S::Hold>) -> Option<Time> {
+        let mut change = Change::of(loaded, Vec::new(), Call::Nobody);
+        change.head.wake_at = Some(self.now().after(BEAT));
+        change.head.owner = None;
+        _ = self.store.append(hold, &change).await;
+        change.head.wake_at
     }
 
     /// The same for one whose journal cannot be read.
@@ -558,6 +637,9 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         let (tell, mut found) = mpsc::unbounded_channel();
         let mut beats = JoinSet::new();
         beats.spawn(beats_of(shared.clone(), tell));
+        if locked(&shared.flows).alert.is_some() {
+            beats.spawn(alerts_of(shared.clone()));
+        }
         let mut drives: JoinSet<Option<Time>> = JoinSet::new();
         // When executions that were driven here have something to do again.
         let mut wakes = BinaryHeap::<Reverse<Time>>::new();
@@ -736,7 +818,16 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         };
         let shared = self.shared.clone();
         drives.spawn(async move {
-            let read = shared.read_foreign(&mut foreign).await;
+            let opened = shared.open(&mut foreign.loaded, &mut foreign.hold).await;
+            let read = match opened {
+                Ok(()) => shared.read_foreign(&mut foreign).await,
+                Err(StoreError::Unavailable) => {
+                    let wake_at = shared.put_off(foreign.loaded, foreign.hold).await;
+                    drop(listed);
+                    return wake_at;
+                }
+                Err(error) => Err(error),
+            };
             let Foreign { loaded, hold, .. } = foreign;
             let wake_at = match read {
                 Ok(Ok((read, record))) => {
@@ -760,7 +851,7 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
     fn go_on(
         &self,
         drives: &mut JoinSet<Option<Time>>,
-        loaded: Loaded,
+        mut loaded: Loaded,
         mut hold: Option<S::Hold>,
     ) -> bool {
         // The definition may have been replaced since the store was asked.
@@ -772,7 +863,16 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         };
         let shared = self.shared.clone();
         drives.spawn(async move {
-            let wake_at = match shared.read(hold.as_mut(), &loaded).await {
+            let read = match shared.open(&mut loaded, &mut hold).await {
+                Ok(()) => shared.read(hold.as_mut(), &mut loaded).await,
+                Err(StoreError::Unavailable) => {
+                    let wake_at = shared.put_off(loaded, hold).await;
+                    drop(listed);
+                    return wake_at;
+                }
+                Err(error) => Err(error),
+            };
+            let wake_at = match read {
                 Ok(read) => {
                     Drive::claimed(&shared, loaded, read, hold, hears)
                         .run()
@@ -802,6 +902,51 @@ async fn beats_of<S: Store, A: Send + Sync + 'static>(
             }
             Ok(_) => {}
             Err(error) => tracing::warn!(%error, "a sign of life was not confirmed"),
+        }
+    }
+}
+
+/// Tells of the trouble of executions, at once and of what was missed.
+async fn alerts_of<S: Store, A: Send + Sync + 'static>(shared: Arc<Shared<S, A>>) {
+    let mut changes = shared.store.changes();
+    loop {
+        if shared.may_begin()
+            && let Err(error) = shared.tell_of_all().await
+        {
+            tracing::warn!(%error, "cannot look for trouble that nobody was told of");
+        }
+        let trouble = async {
+            loop {
+                match changes.recv().await {
+                    Ok(Changed::One { calls, .. }) if calls != Call::Troubled => {}
+                    Ok(_) | Err(RecvError::Lagged(_)) => return,
+                    Err(RecvError::Closed) => std::future::pending().await,
+                }
+            }
+        };
+        _ = tokio::time::timeout(BEAT, trouble).await;
+    }
+}
+
+impl<S: Store, A> Shared<S, A> {
+    async fn tell_of_all(&self) -> Result<()> {
+        let mut after = String::new();
+        loop {
+            let alert = locked(&self.flows).alert.clone();
+            let Some(Known { plan, .. }) = alert.and_then(|name| self.named(&name)) else {
+                return Ok(());
+            };
+            let troubled = self.store.troubled(&plan.name, &after).await?;
+            let Some(last) = troubled.last() else {
+                return Ok(());
+            };
+            after.clone_from(&last.id);
+            for one in troubled {
+                let id = one.id.clone();
+                if let Err(error) = tell(&self.store, &plan, one).await {
+                    tracing::warn!(execution = id, %error, "cannot tell of its trouble yet");
+                }
+            }
         }
     }
 }
@@ -841,6 +986,16 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         }
     }
 
+    /// The same, and the caller means all tenants, see
+    /// [`Client::across_tenants`].
+    #[must_use]
+    pub fn across_tenants(&self) -> Self {
+        Self {
+            client: self.client.across_tenants(),
+            shared: self.shared.clone(),
+        }
+    }
+
     /// Starts an execution and waits for it. If there is one with this id and
     /// this input, only waits. The execution goes on if nobody waits any more.
     ///
@@ -861,7 +1016,9 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         id: &str,
         input: &I,
     ) -> Result<Outcome<O>, StartError> {
-        let new = self.client.prepare(&workflow.plan, id, input)?;
+        let is_allowed = workflow.is_allowed(&self.client.caller, input);
+        let new = self.client.prepare(&workflow.plan, id, input, is_allowed);
+        let new = new.await?;
         if self.is_replaced(&workflow.plan) {
             self.client.write_start(new).await?;
             self.shared.strangers.notify_one();
@@ -871,7 +1028,16 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
             Told::Begins => {}
             // There is one already, or it is just beginning here.
             Told::Not => self.client.write_start(new).await?,
-            Told::NotAccepting => self.client.turned_away(&new).await?,
+            Told::NotAccepting => {
+                self.client
+                    .turned_away(&new, StartError::NotAccepting)
+                    .await?
+            }
+            Told::NotSealed => {
+                self.client
+                    .turned_away(&new, StartError::CodecRequired)
+                    .await?
+            }
         }
         Ok(self.client.wait(workflow, id).await?)
     }
@@ -894,7 +1060,9 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         id: &str,
         input: &I,
     ) -> Result<Running<T, O>, StartError> {
-        let new = self.client.prepare(&workflow.plan, id, input)?;
+        let is_allowed = workflow.is_allowed(&self.client.caller, input);
+        let new = self.client.prepare(&workflow.plan, id, input, is_allowed);
+        let new = new.await?;
         if self.is_replaced(&workflow.plan) {
             return Err(StartError::Replaced);
         }
@@ -907,10 +1075,16 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         match self.begin(&new, Some(outlet)).await? {
             Told::Begins => {}
             told => {
-                if told == Told::NotAccepting {
-                    self.client.turned_away(&new).await?;
-                } else {
-                    self.client.is_same(&new).await?;
+                match told {
+                    Told::NotAccepting => {
+                        let why = StartError::NotAccepting;
+                        self.client.turned_away(&new, why).await?;
+                    }
+                    Told::NotSealed => {
+                        let why = StartError::CodecRequired;
+                        self.client.turned_away(&new, why).await?;
+                    }
+                    _ => self.client.is_same(&new).await?,
                 }
                 return Err(StartError::AlreadyStarted);
             }

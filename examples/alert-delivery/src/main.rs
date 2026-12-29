@@ -1,6 +1,6 @@
 //! An alert that is sent to a webhook, or written into a file if the webhook
 //! does not take it. If nobody knows whether it arrived, it is not sent again:
-//! a person looks.
+//! a person looks, and the file says so.
 //!
 //! ```text
 //! export DATABASE_URL=postgres://user:password@localhost/database
@@ -11,7 +11,7 @@
 #[cfg(test)]
 mod tests;
 
-use ranvier::{Client, Cx, Failure, Flow, Flows, PgStore, Retry, Runner, Workflow};
+use ranvier::{Client, Cx, Failure, Flow, Flows, PgStore, Retry, Runner, Trouble, Workflow};
 use reqwest::header::RETRY_AFTER;
 use reqwest::redirect::Policy;
 use serde::{Deserialize, Serialize};
@@ -90,6 +90,25 @@ fn alert_delivery() -> Workflow<App, Alert, String> {
         .build()
 }
 
+/// Somebody has to hear of it another way than by the webhook that does not
+/// work. Here that is the file.
+async fn report(cx: Cx<App>, trouble: Trouble) -> std::result::Result<String, Failure> {
+    let Trouble {
+        execution, state, ..
+    } = trouble;
+    let reason = trouble.reason.unwrap_or_default();
+    let alert = Alert {
+        rule: "somebody has to look".into(),
+        text: format!("{execution} is {state}: {reason}"),
+    };
+    write(cx, alert).await
+}
+
+/// It is started for every execution that fails or waits for a person.
+fn operators() -> Workflow<App, Trouble, String> {
+    Flow::new("operators").step("report", report).build()
+}
+
 const COOLDOWN: &str = "CREATE TABLE IF NOT EXISTS alert_cooldown (
     rule text PRIMARY KEY,
     raised_at timestamptz NOT NULL
@@ -134,7 +153,7 @@ async fn latest(pool: &PgPool) -> sqlx::Result<Vec<(String, String, Option<Strin
 
 /// A real one runs in every process of the service until that ends.
 fn runner(client: &Client<PgStore>, app: App) -> Runner<PgStore, App> {
-    let flows = Flows::new().with(alert_delivery());
+    let flows = Flows::new().with(alert_delivery()).on_trouble(operators());
     // One slow webhook does not hold up the others.
     Runner::new(client, app, flows).concurrency(8)
 }

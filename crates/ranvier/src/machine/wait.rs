@@ -130,9 +130,7 @@ impl State {
     /// random, so that an id that is used again after a purge does not meet the
     /// children of the first execution.
     pub(super) fn child_id(&self, id: &str, execution_key: &str) -> String {
-        let begins = if id.starts_with('~') { "" } else { "~" };
-        let key = execution_key.get(..8).unwrap_or(execution_key);
-        format!("{begins}{id}~{key}-{}", self.children + 1)
+        format!("{}-{}", belonging(id, execution_key), self.children + 1)
     }
 }
 
@@ -217,4 +215,12 @@ impl End {
             }
         }
     }
+}
+/// How the ids begin of the executions that Ranvier starts because of this one.
+/// The part of the random key tells it from another execution that had the same
+/// id before.
+pub(crate) fn belonging(id: &str, execution_key: &str) -> String {
+    let begins = if id.starts_with('~') { "" } else { "~" };
+    let key = execution_key.get(..8).unwrap_or(execution_key);
+    format!("{begins}{id}~{key}")
 }

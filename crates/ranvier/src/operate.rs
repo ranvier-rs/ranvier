@@ -3,8 +3,9 @@
 #[cfg(test)]
 mod tests;
 
-use crate::caller::Actor;
+use crate::caller::{Actor, Caller};
 use crate::client::Client;
+use crate::codec;
 use crate::flow::cut;
 use crate::json::Json;
 use crate::machine::decide::Said;
@@ -16,7 +17,6 @@ use crate::store::{Appended, Call, Change, Head, Loaded, Store, StoreError, read
 use serde::Serialize;
 use serde_json::Value;
 use std::fmt;
-use uuid::Uuid;
 
 /// What a person says about a step that waits, or about its undo.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -119,6 +119,10 @@ pub struct Explanation {
     pub awaited: Vec<Awaited>,
     /// What waits for approval.
     pub proposal: Option<Proposal>,
+    /// Why nobody can say more than the summary, if that is so: the values are
+    /// encrypted with a key that this process does not have, or the journal
+    /// cannot be read.
+    pub unread: Option<String>,
 }
 
 /// One execution in a few words.
@@ -142,6 +146,23 @@ pub struct Summary {
     pub tenant: Option<String>,
     /// How often it was written. An action names the revision it is about.
     pub revision: u64,
+}
+
+fn summary(loaded: &Loaded) -> Summary {
+    let caller = match loaded.records.first() {
+        Some(Record::Started(started)) => started.caller.clone(),
+        _ => Caller::new(""),
+    };
+    Summary {
+        id: loaded.id.clone(),
+        workflow: loaded.workflow.clone(),
+        state: loaded.head.phase.word().to_owned(),
+        step: loaded.head.step.clone(),
+        reason: loaded.head.reason.clone(),
+        caller: caller.actor(),
+        tenant: caller.tenant,
+        revision: loaded.revision,
+    }
 }
 
 /// A decision that is possible.
@@ -262,8 +283,22 @@ impl<S: Store> Client<S> {
     ///
     /// If the store cannot be reached or there is no such execution.
     pub async fn explain(&self, id: &str) -> Result<Explanation, StoreError> {
-        let loaded = self.find(id).await?;
-        let folded = read(&self.store, None, &loaded).await?;
+        let mut loaded = self.find(id).await?;
+        let mut explanation = Explanation {
+            summary: summary(&loaded),
+            offers: Vec::new(),
+            awaited: Vec::new(),
+            proposal: None,
+            unread: None,
+        };
+        let folded = match read(&self.store, None, &mut loaded).await {
+            Ok(folded) => folded,
+            Err(StoreError::Unavailable) => return Err(StoreError::Unavailable),
+            Err(error) => {
+                explanation.unread = Some(error.to_string());
+                return Ok(explanation);
+            }
+        };
         let mut offers = Vec::new();
         for waits in folded.state.view(&folded.plan).waits {
             for (decision, said) in [
@@ -301,27 +336,9 @@ impl<S: Store> Client<S> {
             }),
             _ => None,
         };
-        let awaited = awaited(&folded);
-        let state = serde_json::to_value(loaded.head.phase).ok();
-        Ok(Explanation {
-            summary: Summary {
-                state: state
-                    .as_ref()
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned(),
-                id: loaded.id,
-                workflow: loaded.workflow,
-                step: loaded.head.step,
-                reason: loaded.head.reason,
-                caller: folded.started.caller.actor(),
-                tenant: folded.started.caller.tenant,
-                revision: loaded.revision,
-            },
-            offers,
-            awaited,
-            proposal,
-        })
+        explanation.awaited = awaited(&folded);
+        (explanation.offers, explanation.proposal) = (offers, proposal);
+        Ok(explanation)
     }
 
     /// Writes what a person decided. `revision` is the one they looked at, see
@@ -342,7 +359,7 @@ impl<S: Store> Client<S> {
         action: Action,
         reason: &str,
     ) -> Result<Acted, ActError> {
-        let loaded = self.find(id).await?;
+        let mut loaded = self.find(id).await?;
         if loaded.revision != revision {
             let revision = loaded.revision;
             return Err(ActError::Stale { revision });
@@ -354,7 +371,7 @@ impl<S: Store> Client<S> {
                 return Err(ActError::NotApplicable(why));
             }
             Action::Settle { step, decision } => {
-                let folded = read(&self.store, None, &loaded).await?;
+                let folded = read(&self.store, None, &mut loaded).await?;
                 let said = self.said(&decision)?;
                 let again = said == Said::RunAgain;
                 let settled = folded.state.settle(&folded.plan, &step, said);
@@ -376,25 +393,29 @@ impl<S: Store> Client<S> {
                 }
                 (step, undo, decision, by, None)
             }
-            Action::Approve => match loaded.records.last() {
-                Some(Record::Proposed {
-                    step,
-                    undo,
-                    decision,
-                    by,
-                    ..
-                }) => {
-                    if !self.caller.may_approve(by) {
-                        return Err(ActError::Forbidden);
+            Action::Approve => {
+                // Nobody approves a value that nobody can show them.
+                codec::open(&self.store, &mut loaded, None).await?;
+                match loaded.records.last() {
+                    Some(Record::Proposed {
+                        step,
+                        undo,
+                        decision,
+                        by,
+                        ..
+                    }) => {
+                        if !self.caller.may_approve(by) {
+                            return Err(ActError::Forbidden);
+                        }
+                        let approver = Some(self.caller.actor());
+                        (step.clone(), *undo, decision.clone(), by.clone(), approver)
                     }
-                    let approver = Some(self.caller.actor());
-                    (step.clone(), *undo, decision.clone(), by.clone(), approver)
+                    _ => {
+                        let why = "nothing waits for approval".to_owned();
+                        return Err(ActError::NotApplicable(why));
+                    }
                 }
-                _ => {
-                    let why = "nothing waits for approval".to_owned();
-                    return Err(ActError::NotApplicable(why));
-                }
-            },
+            }
         };
         let record = Record::Settled {
             step,
@@ -436,25 +457,19 @@ impl<S: Store> Client<S> {
         calls: Call,
     ) -> Result<u64, ActError> {
         let change = Change {
-            id: loaded.id,
-            expect: loaded.revision,
-            write: Uuid::new_v4(),
-            records: vec![record],
             head,
-            calls,
-            birth: None,
-            beside: Vec::new(),
-            wakes: None,
+            ..Change::of(loaded, vec![record], calls)
         };
         match self.store.append(None, &change).await? {
-            Appended::Written => Ok(loaded.revision + 1),
+            Appended::Written => Ok(change.expect + 1),
             Appended::Changed(_) => {
                 let revision = self.find(&change.id).await?.revision;
                 Err(ActError::Stale { revision })
             }
-            Appended::RolledBack { .. } | Appended::Escaped | Appended::NotAccepting => {
-                Err(ActError::Store(StoreError::Unavailable))
-            }
+            Appended::RolledBack { .. }
+            | Appended::Escaped
+            | Appended::NotAccepting
+            | Appended::NotSealed => Err(ActError::Store(StoreError::Unavailable)),
         }
     }
 }
