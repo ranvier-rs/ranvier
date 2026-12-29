@@ -52,7 +52,7 @@ async fn mod_001_a_store_that_takes_nothing_new() {
         let open = local.open(&items, "g", &1).await;
         assert_eq!(open.err(), Some(StartError::NotAccepting));
         // What is there is answered as always.
-        assert_eq!(client.start(&workflow, "e", &1).await, Ok(()));
+        client.start(&workflow, "e", &1).await.unwrap();
         assert_eq!(local.run(&workflow, "e", &1).await, Ok(completed(2)));
         let differs = client.start(&workflow, "e", &2).await;
         assert_eq!(differs, Err(StartError::InputDiffers));
@@ -218,7 +218,7 @@ async fn mod_005_who_may_change_the_mode() {
     kim.tenant = Some("a".into());
     let mode = client.by(kim).mode().await.unwrap();
     assert_eq!(
-        (mode.mode, mode.by, mode.reason),
-        (Mode::Draining, None, None)
+        (mode.mode, mode.by, mode.reason, mode.at),
+        (Mode::Draining, None, None, None)
     );
 }

@@ -94,7 +94,7 @@ impl<A> Code<A> {
     }
 }
 
-type Allow<I> = fn(&Caller, &I) -> bool;
+type Allow<I> = Arc<dyn Fn(&Caller, &I) -> bool + Send + Sync>;
 
 /// A workflow that takes an `I` and gives an `O`, and uses the resources `A` of
 /// the application. It is cheap to clone.
@@ -115,7 +115,7 @@ impl<A, I, O> Clone for Workflow<A, I, O> {
             plan: self.plan.clone(),
             code: self.code.clone(),
             upgrades: self.upgrades.clone(),
-            allow: self.allow,
+            allow: self.allow.clone(),
             types: PhantomData,
         }
     }
@@ -131,19 +131,22 @@ impl<A, I, O> Workflow<A, I, O> {
     /// Who may start it with what: here, in a batch and in a tool alike. To do
     /// it [again](crate::Client::restart) is a start as well.
     ///
-    /// This is asked once, with the roles of that moment. It does not hold where
+    /// This is asked once, with the roles of that moment, and not for a
+    /// [schedule](crate::Flows::schedule) or for
+    /// [`Action::Restart`](crate::Action::Restart): whoever may act on
+    /// executions may do each of them again. It does not hold where
     /// the workflow is a part of another one, or is started by its step
     /// ([`child`](Flow::child)): that was decided with the other one.
     #[must_use]
-    pub fn allow(self, test: fn(&Caller, &I) -> bool) -> Self {
+    pub fn allow(self, test: impl Fn(&Caller, &I) -> bool + Send + Sync + 'static) -> Self {
         Self {
-            allow: Some(test),
+            allow: Some(Arc::new(test)),
             ..self
         }
     }
 
     pub(crate) fn is_allowed(&self, caller: &Caller, input: &I) -> bool {
-        self.allow.is_none_or(|allow| allow(caller, input))
+        self.allow.as_ref().is_none_or(|allow| allow(caller, input))
     }
 
     /// As a lane: a refusal in it does not undo the whole execution, but only
@@ -171,54 +174,27 @@ impl<A, I, O> Workflow<A, I, O> {
     }
 }
 
+/// A workflow with a step that hands out items of the type `T`, see
+/// [`Flow::stream`]. It is cheap to clone.
+pub struct StreamWorkflow<A, I, T, O>(pub(crate) Workflow<A, I, O>, PhantomData<fn() -> T>);
+
 impl<A, I, T, O> StreamWorkflow<A, I, T, O> {
     /// Who may start it with what, see [`Workflow::allow`].
     #[must_use]
-    pub fn allow(self, test: fn(&Caller, &I) -> bool) -> Self {
-        Self {
-            allow: Some(test),
-            ..self
-        }
+    pub fn allow(self, test: impl Fn(&Caller, &I) -> bool + Send + Sync + 'static) -> Self {
+        Self(self.0.allow(test), PhantomData)
     }
-
-    pub(crate) fn is_allowed(&self, caller: &Caller, input: &I) -> bool {
-        self.allow.is_none_or(|allow| allow(caller, input))
-    }
-
-    pub(crate) fn known(&self) -> Known<A> {
-        Known {
-            plan: self.plan.clone(),
-            code: self.code.clone(),
-            upgrades: self.upgrades.clone(),
-        }
-    }
-}
-
-/// A workflow with a step that hands out items of the type `T`, see
-/// [`Flow::stream`]. It is cheap to clone.
-pub struct StreamWorkflow<A, I, T, O> {
-    pub(crate) plan: Arc<Plan>,
-    pub(crate) code: Arc<[Code<A>]>,
-    upgrades: Arc<[Upgrade]>,
-    allow: Option<Allow<I>>,
-    types: PhantomData<fn(I) -> (T, O)>,
 }
 
 impl<A, I, T, O> Clone for StreamWorkflow<A, I, T, O> {
     fn clone(&self) -> Self {
-        Self {
-            plan: self.plan.clone(),
-            code: self.code.clone(),
-            upgrades: self.upgrades.clone(),
-            allow: self.allow,
-            types: PhantomData,
-        }
+        Self(self.0.clone(), PhantomData)
     }
 }
 
 impl<A, I, T, O> std::fmt::Debug for StreamWorkflow<A, I, T, O> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "StreamWorkflow({:?})", self.plan.name)
+        write!(f, "StreamWorkflow({:?})", self.0.plan.name)
     }
 }
 
@@ -235,6 +211,7 @@ pub struct Optional<W>(W);
 
 /// The refusal of an optional lane that has undone what it did.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Refusal {
     /// The address of the step that was refused.
     pub step: String,
@@ -604,7 +581,7 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K, T> Flow<A, I, O, P,
         self
     }
 
-    fn finish(mut self) -> Known<A> {
+    fn finish(mut self) -> Workflow<A, I, O> {
         let mut names = std::collections::BTreeSet::new();
         for node in &self.plan.nodes {
             let instead = match node {
@@ -621,10 +598,12 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K, T> Flow<A, I, O, P,
         }
         upgrade::check(&self.plan, &self.upgrades);
         self.code.push(Code::End(|value| value.read::<O>().is_ok()));
-        Known {
+        Workflow {
             plan: Arc::new(self.plan),
             code: self.code.into(),
             upgrades: self.upgrades.into(),
+            allow: None,
+            types: PhantomData,
         }
     }
 
@@ -915,14 +894,7 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K> Flow<A, I, O, P, K>
     /// If two steps have the same name, or an [`upgrade`](Self::upgrade) speaks
     /// of a step that the definition does not have.
     pub fn build(self) -> Workflow<A, I, O> {
-        let known = self.finish();
-        Workflow {
-            plan: known.plan,
-            code: known.code,
-            upgrades: known.upgrades,
-            allow: None,
-            types: PhantomData,
-        }
+        self.finish()
     }
 
     /// A step that hands out items, one after the other, to a consumer in the
@@ -985,14 +957,7 @@ where
     /// If two steps have the same name, or an [`upgrade`](Self::upgrade) speaks
     /// of a step that the definition does not have.
     pub fn build(self) -> StreamWorkflow<A, I, T, O> {
-        let known = self.finish();
-        StreamWorkflow {
-            plan: known.plan,
-            code: known.code,
-            upgrades: known.upgrades,
-            allow: None,
-            types: PhantomData,
-        }
+        StreamWorkflow(self.finish(), PhantomData)
     }
 }
 

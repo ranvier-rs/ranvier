@@ -55,6 +55,7 @@ struct Execution {
     late: bool,
     /// How often there was trouble, and up to which one somebody was told.
     trouble: u64,
+    troubled: Option<Time>,
     told: u64,
 }
 
@@ -257,6 +258,7 @@ impl Inner {
             ended: None,
             late: false,
             trouble: 0,
+            troubled: None,
             told: 0,
         });
         execution.revision += 1;
@@ -265,7 +267,10 @@ impl Inner {
         if change.head.phase.has_ended() {
             execution.ended.get_or_insert(now);
         }
-        execution.trouble += u64::from(change.troubles);
+        if change.troubles {
+            execution.trouble += 1;
+            execution.troubled = Some(now);
+        }
         let is_late = |record: &Record| matches!(record, Record::Late { .. });
         execution.late |= change.records.iter().any(is_late);
         let records = change.records.iter().cloned();
@@ -667,7 +672,9 @@ impl Backend for MemoryStore {
             return Ok(Vec::new());
         };
         let is_meant = |(id, execution): &(&String, &Execution)| {
-            id.as_str() > after && execution.trouble > execution.told && execution.updated >= first
+            id.as_str() > after
+                && execution.trouble > execution.told
+                && execution.troubled >= Some(first)
         };
         let found = inner.executions.iter().filter(is_meant).take(PAGE);
         let of = |(id, execution): (&String, &Execution)| Troubled {

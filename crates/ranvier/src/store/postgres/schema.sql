@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS {execution} (
   wake_at timestamptz,
   position json NOT NULL,
   trouble bigint NOT NULL DEFAULT 0,
+  troubled_at timestamptz,
   told bigint NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS {execution_wake} ON {execution} (wake_at)

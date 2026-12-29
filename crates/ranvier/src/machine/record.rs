@@ -63,6 +63,8 @@ pub(crate) enum Record {
     /// It was a transaction, and ended it itself: what it did may be there.
     Escaped {
         step: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        undo: bool,
         reason: String,
     },
     /// It stopped without an effect because it was asked to.
@@ -526,9 +528,18 @@ mod tests {
             (
                 Record::Escaped {
                     step: "a".into(),
+                    undo: false,
                     reason: "?".into(),
                 },
                 r#"{"kind":"escaped","body":{"step":"a","reason":"?"}}"#,
+            ),
+            (
+                Record::Escaped {
+                    step: "a".into(),
+                    undo: true,
+                    reason: "?".into(),
+                },
+                r#"{"kind":"escaped","body":{"step":"a","undo":true,"reason":"?"}}"#,
             ),
             (
                 Record::Lost {

@@ -2,7 +2,7 @@
 
 use super::{Flows, Runner};
 use crate::caller::Caller;
-use crate::client::{Client, End, Held, Outcome, StartError};
+use crate::client::{Client, End, Held, Outcome, StartError, Started};
 use crate::flow::{Flow, Workflow, node};
 use crate::machine::plan::Retry;
 use crate::machine::record::{Record, Time};
@@ -120,8 +120,10 @@ async fn sta_001_a_start_can_be_repeated() {
     let workflow = Begun::new("w").step("a", add).build();
     let other = Begun::new("other").step("a", add).build();
     let client = Client::new(MemoryStore::new());
-    client.start(&workflow, "e", &1).await.unwrap();
-    client.start(&workflow, "e", &1).await.unwrap();
+    let first = client.start(&workflow, "e", &1).await;
+    assert_eq!(first, Ok(Started::New));
+    let again = client.start(&workflow, "e", &1).await;
+    assert_eq!(again, Ok(Started::Existing));
     assert_eq!(load(&client.store, "e").await.revision, 1);
     let differs = client.start(&workflow, "e", &2).await;
     assert_eq!(differs, Err(StartError::InputDiffers));
@@ -1146,6 +1148,33 @@ async fn run_009_a_panic_while_a_value_is_read() {
     assert_eq!(head.reason.as_deref(), Some(unread));
     assert_eq!(said(&log), "begin, end");
     running.ends().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_013_a_store_that_is_gone_for_a_while() {
+    let workflow = Begun::new("w")
+        .step("a", slowly)
+        .sleep("s", seconds(5))
+        .step("b", add)
+        .build();
+    for (from, long) in (0..20).flat_map(|from| [(from, 3), (from, 70)]) {
+        let client = Client::new(MemoryStore::new());
+        let log = Log::default();
+        let (fate, running) = cut_off(&client.store, &log, &workflow);
+        client.start(&workflow, "e", &1).await.unwrap();
+        sleep(Duration::from_millis(1000 * from + 500)).await;
+        fate.is_down.store(true, Ordering::SeqCst);
+        sleep(seconds(1)).await;
+        let before = said(&log);
+        sleep(seconds(long)).await;
+        // What is under way ends, and nothing begins.
+        assert_eq!(said(&log).replace(", end", ""), before.replace(", end", ""));
+        fate.is_down.store(false, Ordering::SeqCst);
+        let outcome = client.wait(&workflow, "e").await.unwrap();
+        assert_eq!(outcome, Outcome::Ended(End::Completed(3)), "{from} {long}");
+        assert_eq!(said(&log), "begin, end, add 2");
+        running.ends().await;
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::caller::Caller;
-use crate::client::{Client, End, Held, Outcome, StartError};
+use crate::client::{Client, End, Held, Outcome, StartError, Started};
 use crate::flow::{Flow, node};
 use crate::look::Filter;
 use crate::machine::plan::Retry;
@@ -552,6 +552,47 @@ async fn pgs_004_a_step_that_ends_its_transaction_itself() {
         .collect();
     let all = ["happened", "did_not_happen", "run_again", "close"];
     assert_eq!(offers, all.map(|action| (action, true)));
+    drop(client);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn pgs_004_an_undo_that_ends_its_transaction_itself() {
+    async fn commits(cx: Cx<Arc<Place>>, mut tx: Tx, _: u32, _: u32) -> Result<(), Failure> {
+        note(&mut tx, &cx, "undo").await?;
+        sqlx::query("COMMIT").execute(&mut *tx).await.unwrap();
+        Ok(())
+    }
+    async fn add(_: Cx<Arc<Place>>, value: u32) -> Result<u32, Failure> {
+        Ok(value + 1)
+    }
+    async fn refuse(_: Cx<Arc<Place>>, _: u32) -> Result<u32, Failure> {
+        Err(Failure::refused("no"))
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w")
+        .step("a", add)
+        .undo_tx(commits)
+        .step("b", refuse)
+        .build();
+    let why = "it ended its transaction itself, and what it did may be there";
+    assert_eq!(outcome(&place, &workflow).await, held("a", why));
+    let did: i64 = place.ask("SELECT count(*) FROM {t}_did").await;
+    assert_eq!(did, 1, "it is not repeated");
+    let client = Client::new(place.store.clone()).by(Caller::new("kim"));
+    let offers = client.explain("e").await.unwrap().offers;
+    let offers: Vec<_> = offers
+        .iter()
+        .map(|offer| (offer.action, offer.undo, offer.needs_approval))
+        .collect();
+    let expected = [
+        ("happened", true, true),
+        ("did_not_happen", true, true),
+        ("run_again", true, true),
+        ("close", false, true),
+    ];
+    assert_eq!(offers, expected);
     drop(client);
     ends(place).await;
 }
@@ -1580,11 +1621,14 @@ async fn mod_001_a_start_in_a_transaction_is_refused() {
     assert_eq!(mode.by.unwrap().subject, "ranvier:system");
     let refused = Err(StartError::NotAccepting);
     assert_eq!(other.start(&workflow, "f", &1).await, refused);
-    assert_eq!(other.start(&workflow, "e", &1).await, Ok(()));
+    assert_eq!(other.start(&workflow, "e", &1).await, Ok(Started::Existing));
     let mut tx = place.pool.begin().await.unwrap();
     assert_eq!(other.start_in(&mut tx, &workflow, "f", &1).await, refused);
     // The transaction can still be used.
-    assert_eq!(other.start_in(&mut tx, &workflow, "e", &1).await, Ok(()));
+    assert_eq!(
+        other.start_in(&mut tx, &workflow, "e", &1).await,
+        Ok(Started::Existing)
+    );
     let differs = other.start_in(&mut tx, &workflow, "e", &2).await;
     assert_eq!(differs, Err(StartError::InputDiffers));
     tx.commit().await.unwrap();
@@ -1634,7 +1678,7 @@ async fn mod_003_nothing_begins_after_the_mode_was_set() {
                     started
                 };
                 match started {
-                    Ok(()) => {}
+                    Ok(_) => {}
                     Err(StartError::NotAccepting) => return index,
                     Err(error) => panic!("{error:?}"),
                 }
@@ -2111,7 +2155,10 @@ async fn enc_006_a_store_that_takes_only_what_is_encrypted_in_postgres() {
     let mut tx = place.pool.begin().await.unwrap();
     assert_eq!(old.start_in(&mut tx, &workflow, "x", &1).await, refused);
     let coded = Client::new(coded);
-    assert_eq!(coded.start_in(&mut tx, &workflow, "x", &1).await, Ok(()));
+    assert_eq!(
+        coded.start_in(&mut tx, &workflow, "x", &1).await,
+        Ok(Started::New)
+    );
     tx.commit().await.unwrap();
     // One that sees the database as it was when it began.
     place
@@ -2178,7 +2225,10 @@ async fn sta_005_who_may_start_it_in_a_transaction() {
     let mut tx = place.pool.begin().await.unwrap();
     let start = client.start_in(&mut tx, &workflow, "x", &10).await;
     assert_eq!(start, Err(StartError::Forbidden));
-    assert_eq!(client.start_in(&mut tx, &workflow, "x", &9).await, Ok(()));
+    assert_eq!(
+        client.start_in(&mut tx, &workflow, "x", &9).await,
+        Ok(Started::New)
+    );
     tx.commit().await.unwrap();
     drop(client);
     ends(place).await;
@@ -2197,6 +2247,47 @@ async fn ops_009_what_ended_long_ago_is_deleted_in_postgres() {
     let left = "SELECT count(*) FROM {t}_record r
         WHERE NOT EXISTS (SELECT 1 FROM {t}_execution e WHERE e.id = r.execution)";
     assert_eq!(place.ask::<i64>(left).await, 0, "no record is left alone");
+    ends(place).await;
+}
+
+/// An answer comes too late for a child while its parent is being deleted.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn ops_009_whoever_writes_meanwhile_is_waited_for() {
+    let place = Arc::new(place(4).await);
+    let child = Start::new("child").build();
+    let parent = Start::new("w").child("c", &child).build();
+    let client = Client::new(place.store.clone());
+    let flows = Flows::new().with(parent.clone()).with(child);
+    let (stop, stopped) = oneshot::channel::<()>();
+    let runner = Runner::new(&client, place.clone(), flows);
+    let running = tokio::spawn(runner.run(async { drop(stopped.await) }));
+    for id in ["e", "f"] {
+        client.start(&parent, id, &1).await.unwrap();
+        client.wait(&parent, id).await.unwrap();
+    }
+    stop.send(()).unwrap();
+    running.await.unwrap().unwrap();
+    sleep(Duration::from_millis(50)).await;
+
+    let mut tx = place.pool.begin().await.unwrap();
+    let late = format!(
+        "UPDATE {}_execution SET late = true WHERE parent = 'e'",
+        place.prefix
+    );
+    let late = sqlx::query(AssertSqlSafe(late));
+    let late = late.execute(&mut *tx).await.unwrap();
+    assert_eq!(late.rows_affected(), 1);
+    let purge = client.purge("w", Duration::from_millis(10));
+    let commit = async {
+        sleep(Duration::from_millis(300)).await;
+        tx.commit().await.unwrap();
+    };
+    let (gone, ()) = tokio::join!(purge, commit);
+    assert_eq!(gone, Ok(2), "only f and its child");
+    let left = "SELECT count(*) FROM {t}_execution";
+    assert_eq!(place.ask::<i64>(left).await, 2);
+    drop(client);
     ends(place).await;
 }
 

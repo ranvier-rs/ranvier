@@ -4,7 +4,7 @@
 use super::tests::{Begun, Log, Whole, add, load, refuse, run, seconds};
 use super::{Flows, Runner};
 use crate::caller::{Caller, Delegation};
-use crate::client::{Client, End, Outcome, StartError};
+use crate::client::{self, Client, End, Outcome, StartError};
 use crate::flow::{Flow, node};
 use crate::machine::record::{Record, Started};
 use crate::machine::view::Phase;
@@ -13,6 +13,7 @@ use crate::signal::Signal;
 use crate::step::{Cx, Failure};
 use crate::store::backend::Backend;
 use crate::store::{Call, Change, MemoryStore, Store, StoreError};
+use crate::upgrade::Upgrade;
 use std::time::Duration;
 use tokio::time::sleep;
 
@@ -67,19 +68,21 @@ async fn sta_005_who_may_start_it() {
     assert_eq!(open.err(), forbidden.clone().err());
     assert!(local.by(kim.clone()).open(&stream, "s", &1).await.is_ok());
     assert!(client.store.load(None, "e").await.unwrap().is_none());
-    assert_eq!(
-        client.by(kim.clone()).start(&workflow, "small", &9).await,
-        Ok(())
-    );
-    assert_eq!(
-        client.by(clerk.clone()).start(&workflow, "e", &10).await,
-        Ok(())
-    );
+    client
+        .by(kim.clone())
+        .start(&workflow, "small", &9)
+        .await
+        .unwrap();
+    client
+        .by(clerk.clone())
+        .start(&workflow, "e", &10)
+        .await
+        .unwrap();
     client.wait(&workflow, "e").await.unwrap();
     // To do it again is to start it.
     let again = client.by(kim.clone()).restart(&workflow, "e", "f").await;
     assert_eq!(again, forbidden);
-    assert_eq!(client.by(clerk).restart(&workflow, "e", "f").await, Ok(()));
+    client.by(clerk).restart(&workflow, "e", "f").await.unwrap();
     // Whoever may start the parent has the child as well.
     client.by(kim).start(&parent, "p", &10).await.unwrap();
     let end = client.wait(&parent, "p").await.unwrap();
@@ -156,6 +159,94 @@ async fn sta_006_what_has_failed_is_done_again() {
     running.ends().await;
 }
 
+/// The application and whoever looks after it do the same.
+#[tokio::test(start_paused = true)]
+async fn sta_006_a_new_version_does_again_what_an_old_one_did() {
+    let old = Begun::new("w").step("a", refuse).build();
+    let upgrade = Upgrade::from("1").input(|old: u32| match old {
+        9 => Err("not nine".to_owned()),
+        old => Ok(old * 100),
+    });
+    let new = Begun::new("w").version("2").upgrade(upgrade);
+    let new = new.step("a", add).build().allow(|_, input| *input < 1000);
+    let client = Client::new(MemoryStore::new());
+    let running = run(Runner::new(
+        &client,
+        Log::default(),
+        Flows::new().with(old.clone()),
+    ));
+    for (id, input) in [("e", 7), ("nine", 9), ("many", 10)] {
+        client.start(&old, id, &input).await.unwrap();
+        client.wait(&old, id).await.unwrap();
+    }
+    running.ends().await;
+
+    let running = run(Runner::new(
+        &client,
+        Log::default(),
+        Flows::new().with(new.clone()),
+    ));
+    let revision = load(&client.store, "e").await.revision;
+    let new_id = "by-action".into();
+    let kim = client.by(Caller::new("kim"));
+    let acted = kim.act("e", revision, Action::Restart { new_id }, "again");
+    acted.await.unwrap();
+    client.restart(&new, "e", "by-function").await.unwrap();
+    for id in ["by-action", "by-function"] {
+        let outcome = client.wait(&new, id).await;
+        assert_eq!(outcome, Ok(Outcome::Ended(End::Completed(701))));
+    }
+    // What it does not take, and what this caller may not start.
+    let bad = client.restart(&new, "nine", "x").await;
+    assert_eq!(bad, Err(StartError::BadInput));
+    let forbidden = client.restart(&new, "many", "x").await;
+    assert_eq!(forbidden, Err(StartError::Forbidden));
+    running.ends().await;
+}
+
+/// Nobody knows then whether it has undone what it did.
+#[tokio::test(start_paused = true)]
+async fn sta_006_not_after_an_answer_that_came_too_late() {
+    let workflow = Begun::new("w").step("a", refuse).build();
+    let client = Client::new(MemoryStore::new());
+    let flows = Flows::new().with(workflow.clone());
+    let running = run(Runner::new(&client, Log::default(), flows));
+    for (undo, answer, may_be) in [
+        (false, "succeeded", false),
+        (false, "unknown", false),
+        (false, "refused", true),
+        (false, "interrupted", true),
+        (true, "succeeded", true),
+    ] {
+        let id = format!("{answer}-{undo}");
+        client.start(&workflow, &id, &1).await.unwrap();
+        client.wait(&workflow, &id).await.unwrap();
+        let late = Record::Late {
+            step: "a".into(),
+            undo,
+            attempt: 1,
+            answer: answer.into(),
+        };
+        let late = Change::of(load(&client.store, &id).await, vec![late], Call::Nobody);
+        client.store.append(None, &late).await.unwrap();
+
+        let offers = client.explain(&id).await.unwrap().offers;
+        let is_offered = offers.iter().any(|offer| offer.action == "restart");
+        assert_eq!(is_offered, may_be, "{id}");
+        let revision = load(&client.store, &id).await.revision;
+        let new_id = format!("{id}-2");
+        let act = client.act(&id, revision, Action::Restart { new_id }, "again");
+        assert_eq!(act.await.is_ok(), may_be, "{id}");
+        let again = client.restart(&workflow, &id, &format!("{id}-3")).await;
+        let expected = match may_be {
+            true => Ok(client::Started::New),
+            false => Err(StartError::NotApplicable),
+        };
+        assert_eq!(again, expected, "{id}");
+    }
+    running.ends().await;
+}
+
 pub(crate) async fn a_store_for_tenants<S: Store>(store: &S) {
     let client = Client::new(store.clone());
     let workflow = Begun::new("w").step("a", add).build();
@@ -184,7 +275,7 @@ pub(crate) async fn a_store_for_tenants<S: Store>(store: &S) {
 
     let all = client.across_tenants();
     assert_eq!(all.wait(&workflow, "e").await, done);
-    assert_eq!(all.start(&workflow, "f", &1).await, Ok(()));
+    all.start(&workflow, "f", &1).await.unwrap();
     let run = local.across_tenants().run(&workflow, "g", &1).await;
     assert_eq!(run, Ok(Outcome::Ended(End::Completed(2))));
     assert_eq!(all.set_mode(crate::Mode::Open, "why").await, Ok(()));

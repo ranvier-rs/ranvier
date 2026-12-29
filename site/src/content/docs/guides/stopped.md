@@ -283,11 +283,15 @@ async fn what_the_month_refuses_is_done_again() {
 ```
 
 It begins with the first step, belongs to the same tenant, and says in the journal which one it does again, and the
-first one says by which it was done again. With the same two ids it can be called again without harm.
+first one says by which it was done again. With the same two ids it can be called again without harm. If the workflow
+has a new version by now, its [upgrades](/guides/changing/) make the input what the new one takes.
+
+One of these cannot be done again: where an answer came after everybody had given up on it, and says that an effect may
+be there. `explain` does not offer it then. Look at what is there, and start a new one if that is right.
 
 `restart` is for the application: it has the workflow and asks its `allow`. Whoever looks after the executions does the
 same without the code with `Action::Restart { new_id }`, and whoever may use your page for them may do that for every
-workflow. A tool can propose it.
+workflow. A tool can propose it. A workflow with a stream cannot be done again like this: nobody would take its items.
 
 ## Fewer questions
 

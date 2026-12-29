@@ -200,6 +200,31 @@ pub(crate) async fn what_was_written<S: Store>(store: &S) {
     assert_eq!(times.len(), 4);
     assert!(times.is_sorted());
 
+    // Whoever reads meanwhile sees one moment.
+    let one = birth("moments", &plan);
+    writes(store, &one).await;
+    let write = async {
+        for _ in 0..20 {
+            let mut change = next(store, "moments", vec![succeeded("a")]).await;
+            change.head.step = Some(change.expect.to_string());
+            writes(store, &change).await;
+        }
+    };
+    let look = async {
+        loop {
+            let seen = load(store, "moments").await;
+            assert_eq!(seen.records.len() as u64, seen.revision);
+            if let Some(step) = seen.head.step {
+                assert_eq!(step, (seen.revision - 1).to_string());
+            }
+            if seen.revision == 21 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::join!(write, look);
+
     // Without a new record there is a new revision.
     let mut quiet = next(store, "e", Vec::new()).await;
     quiet.head.wake_at = None;
@@ -672,6 +697,9 @@ pub(crate) async fn what_there_is<S: Store>(store: &S) {
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(5)).await;
+    // Something else is written to it.
+    let change = next(store, "b", Vec::new()).await;
+    writes(store, &change).await;
     assert!(troubled("").await.is_empty(), "that was before");
     for id in ["a", "a", "d"] {
         trouble(id).await;

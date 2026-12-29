@@ -81,8 +81,8 @@ Without its key nobody reads a value any more, not even in a backup. With a key 
 data of one of them everywhere: `chosen_by` says which key an execution gets. The journal still says what was done
 and when.
 
-An execution that has not ended by then waits for a person. It can be cancelled, and nothing else: to undo a step
-needs the values.
+An execution that has not ended by then waits for a person. All that is left is to close it, if two people agree
+(`Action::Close`). To cancel it does nothing as long as the key is gone: to undo a step needs the values.
 
 ## Nothing without a key
 

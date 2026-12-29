@@ -1,6 +1,8 @@
 //! What people see of executions.
 
 #[cfg(test)]
+mod leads;
+#[cfg(test)]
 mod tests;
 
 use crate::caller::{Actor, Caller};
@@ -260,6 +262,13 @@ fn prospect(folded: &Folded, step: &str, undo: bool, decision: record::Decision)
                     undoes.push(step.clone());
                     Record::UndoSucceeded { step }
                 }
+                Answer::Drop { at } => Record::Interrupted {
+                    step: state.address(plan, &at),
+                },
+                // It waits for the child then.
+                Answer::StopChild { at } => Record::ToldChild {
+                    step: state.address(plan, &at),
+                },
                 Answer::End(end) => Record::Ended(end),
                 _ => continue,
             };
@@ -377,7 +386,7 @@ pub struct Event {
     /// The address of the step.
     pub step: Option<String>,
     /// Which attempt it was.
-    pub attempt: Option<u64>,
+    pub attempt: Option<u32>,
     /// Whether it is about the undo of the step.
     pub undo: bool,
     /// What the step or the person said.
@@ -426,6 +435,7 @@ impl Event {
             let found = names.iter().find_map(|name| body.get(*name)?.as_str());
             found.map(ToOwned::to_owned)
         };
+        let number = body.get("attempt").and_then(Value::as_u64);
         let who = |name| serde_json::from_value(body.get(name)?.clone()).ok();
         Self {
             at,
@@ -435,7 +445,7 @@ impl Event {
                 false => Some(words.join(" ")),
             },
             step: text(&["step"]),
-            attempt: body.get("attempt").and_then(Value::as_u64),
+            attempt: number.and_then(|number| u32::try_from(number).ok()),
             undo: body.get("undo") == Some(&Value::Bool(true)),
             reason: text(&["reason"]),
             by: who("by").or_else(|| who("caller")),
@@ -501,8 +511,10 @@ impl<S: Store> Client<S> {
             proposal: None,
             unread: None,
         };
+        let mut streams = false;
         match read(&self.store, None, &mut loaded).await {
             Ok(folded) => {
+                streams = folded.plan.stream().is_some();
                 let found = &mut explanation.steps;
                 steps(&folded.state.root, &folded.plan, "", found);
                 explanation.offers = offers(&folded, &loaded.records);
@@ -513,7 +525,7 @@ impl<S: Store> Client<S> {
         }
         let whole = match loaded.head.phase {
             _ if loaded.head.may_close() => Some(("close", true)),
-            Phase::Failed | Phase::Cancelled => Some(("restart", false)),
+            _ if !streams && loaded.may_be_done_again() => Some(("restart", false)),
             _ => None,
         };
         let whole = whole.map(|(action, needs_approval)| Offer {

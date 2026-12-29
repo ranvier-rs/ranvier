@@ -243,9 +243,16 @@ pub(crate) async fn what_was_before<S: Store>(store: &S) {
     let running = run(Runner::new(&client, log.clone(), flows));
     client.start(&workflow, "new", &1).await.unwrap();
     client.wait(&workflow, "new").await.unwrap();
+    // That this is written to the old one is no trouble of it.
+    client.restart(&workflow, "old", "again").await.unwrap();
+    client.wait(&workflow, "again").await.unwrap();
     running.ends().await;
     let running = run(Runner::new(&client, log.clone(), with(&workflow)));
-    assert_eq!(hears(&log, 1).await, "w new  failed a: no");
+    hears(&log, 2).await;
+    sleep(Duration::from_millis(500)).await;
+    let mut told = log.lock().unwrap().clone();
+    told.sort();
+    assert_eq!(told, ["w again  failed a: no", "w new  failed a: no"]);
     running.ends().await;
 }
 

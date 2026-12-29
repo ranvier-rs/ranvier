@@ -3,14 +3,14 @@
 use super::attempt::{Key, Said, Word, attempt};
 use super::{BEAT, READ_AGAIN, Read, Shared, Told};
 use crate::caller::Actor;
-use crate::client::Prepared;
+use crate::client::{Prepared, StartError};
 use crate::codec::{self, Seal};
 use crate::flow::{Code, Does, Ready};
 use crate::json::Json;
 use crate::machine::decide::Answered;
 use crate::machine::next::{Answer, next};
 use crate::machine::plan::{Kind, Node, Plan, Step, UndoKind};
-use crate::machine::record::{Cause, End, Record, Request, Started, Then, Time};
+use crate::machine::record::{Cause, End, Record, Request, Started, Time};
 use crate::machine::state::{At, Done, Folded, Lane, State};
 use crate::machine::view::{Due, Phase};
 use crate::step::{Attempt, Cx, Stop};
@@ -221,11 +221,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     }
 
     /// With this record in its first write.
-    pub(super) fn after(self, adopted: Record) -> Self {
-        Self {
-            adopted: Some(adopted),
-            ..self
-        }
+    pub(super) fn after(self, adopted: Option<Record>) -> Self {
+        Self { adopted, ..self }
     }
 
     /// Goes on with what the runner has now for this definition.
@@ -922,8 +919,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         };
         if !is_written {
             let told = match &appended {
-                Ok(Appended::NotAccepting) => Told::NotAccepting,
-                Ok(Appended::NotSealed) => Told::NotSealed,
+                Ok(Appended::NotAccepting) => Told::Refused(StartError::NotAccepting),
+                Ok(Appended::NotSealed) => Told::Refused(StartError::CodecRequired),
                 _ => Told::Not,
             };
             let took_part = told == Told::Not && !matches!(appended, Ok(Appended::Changed(_)));
@@ -1256,13 +1253,10 @@ async fn load<S: Store, A>(
 
 /// Nobody can say what a step did that ended its transaction itself.
 fn escaped(key: &Key) -> Record {
-    let step = key.step.clone();
-    let reason = "it ended its transaction itself, and what it did may be there".to_owned();
-    if key.undo {
-        let then = Then::Hold;
-        Record::UndoUnknown { step, reason, then }
-    } else {
-        Record::Escaped { step, reason }
+    Record::Escaped {
+        step: key.step.clone(),
+        undo: key.undo,
+        reason: "it ended its transaction itself, and what it did may be there".to_owned(),
     }
 }
 

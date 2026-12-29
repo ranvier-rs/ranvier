@@ -21,6 +21,7 @@ use std::fmt;
 /// What a person says about a step that waits, or about its undo.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Decision {
     /// It happened, with this result. An undo has none.
     Happened(Value),
@@ -153,7 +154,7 @@ pub(crate) fn settled(
 
 /// Whether the decision is to do a step or an undo again that may be done again
 /// without asking anybody: it may happen twice, or it was rolled back. A
-/// transaction that a step ended itself was not.
+/// transaction that ended itself was not.
 pub(crate) fn may_run_again(
     folded: &Folded,
     step: &str,
@@ -167,11 +168,10 @@ pub(crate) fn may_run_again(
     };
     let lane = state.lane(plan, &at.path).1;
     if undo {
-        let kind = match lane.done.get(at.node) {
-            Some(Done::Step { undo, .. }) => undo.kind,
-            _ => None,
+        let Some(Done::Step { undo, .. }) = lane.done.get(at.node) else {
+            return false;
         };
-        return kind.is_some_and(|kind| kind.may_repeat());
+        return !undo.unsure && undo.kind.is_some_and(|kind| kind.may_repeat());
     }
     match lane.now.kind {
         Some(Kind::Tx | Kind::Rounds) => !lane.now.unsure,
@@ -312,13 +312,13 @@ impl<S: Store> Client<S> {
             }
             Action::Close if loaded.head.may_close() => Ok((Deed::Close, true)),
             Action::Close => Err(not_applicable("it does not wait for a person")),
-            Action::Restart { new_id } => match loaded.head.phase {
-                Phase::Failed | Phase::Cancelled if is_id(&new_id) => {
-                    Ok((Deed::Restart { id: new_id }, false))
-                }
-                Phase::Failed | Phase::Cancelled => Err(StartError::BadId.into()),
-                _ => Err(StartError::NotApplicable.into()),
-            },
+            Action::Restart { .. } if !loaded.may_be_done_again() => {
+                Err(StartError::NotApplicable.into())
+            }
+            Action::Restart { new_id } if is_id(&new_id) => {
+                Ok((Deed::Restart { id: new_id }, false))
+            }
+            Action::Restart { .. } => Err(StartError::BadId.into()),
             Action::Approve | Action::Reject => unreachable!("they are about a proposal"),
         }
     }
@@ -375,6 +375,9 @@ impl<S: Store> Client<S> {
             }
             Deed::Restart { id: new_id } => {
                 let folded = read(&self.store, None, &mut loaded).await?;
+                if folded.plan.stream().is_some() {
+                    return Err(StartError::NotApplicable.into()); // For whom?
+                }
                 let mut again = self.clone();
                 if approved_by.is_some() {
                     again.caller = Caller::of(by);
@@ -386,7 +389,7 @@ impl<S: Store> Client<S> {
                 let started = again.start_again(loaded, new, approved_by).await;
                 let revision = self.find(&id).await?.revision;
                 return match started {
-                    Ok(()) => Ok(Acted::Applied { revision }),
+                    Ok(_) => Ok(Acted::Applied { revision }),
                     Err(_) if revision != before => Err(ActError::Stale { revision }),
                     Err(error) => Err(error.into()),
                 };

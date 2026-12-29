@@ -3,6 +3,10 @@
 #[cfg(feature = "http")]
 #[doc(inline)]
 pub use ranvier_http as http;
+/// The version of `sqlx` that the steps with SQL are written with. A new one that
+/// does not fit this one comes with a new minor version of Ranvier.
+#[cfg(feature = "postgres")]
+pub use sqlx;
 
 mod caller;
 mod check;
@@ -33,7 +37,7 @@ mod upgrade;
 
 pub use caller::{Actor, Caller, Delegation, DelegationError};
 pub use check::{Misfits, Unfit};
-pub use client::{Client, End, Held, Outcome, StartError};
+pub use client::{Client, End, Held, Outcome, StartError, Started};
 pub use codec::{Cipher, Codec, KeyError, KeyFuture, NewExecution, Place};
 #[cfg(feature = "schedule")]
 pub use cron::{Schedule, Tick};

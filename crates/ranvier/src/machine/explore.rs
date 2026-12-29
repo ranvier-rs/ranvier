@@ -69,6 +69,7 @@ impl Lane {
                         kind: undo.kind,
                         used: undo.used,
                         lost: undo.lost,
+                        unsure: undo.unsure,
                         ..Undo::default()
                     };
                 }
@@ -305,6 +306,7 @@ fn moves(plan: &Plan, stand: &Stand) -> Vec<Move> {
                         if matches!(kind, Kind::Tx | Kind::Rounds) {
                             let escaped = Record::Escaped {
                                 step: state.address(plan, at),
+                                undo: false,
                                 reason: text(),
                             };
                             add("escaped", Some(at), false, vec![escaped]);
@@ -354,6 +356,17 @@ fn moves(plan: &Plan, stand: &Stand) -> Vec<Move> {
                     true,
                     vec![state.lose_undo(plan, at, "", NOW)],
                 );
+                let lane = state.lane(plan, &at.path).1;
+                if let Some(Done::Step { undo, .. }) = lane.done.get(at.node)
+                    && undo.kind == Some(UndoKind::Tx)
+                {
+                    let escaped = Record::Escaped {
+                        step: state.address(plan, at),
+                        undo: true,
+                        reason: text(),
+                    };
+                    add("undo escaped", Some(at), true, vec![escaped]);
+                }
             }
             Answer::UndoHeld { at } => {
                 let step = state.address(plan, at);
@@ -645,8 +658,13 @@ fn broken(plan: &Plan, from: &Stand, step: &Move, to: &Stand) -> Option<&'static
                 Done::Lanes { .. } => panic!("no step"),
             };
             let lost = matches!(label, "undo accident" | "undo lost");
-            if lost && undo(state).kind == Some(UndoKind::Once) && !undo(after).state.is_held() {
+            let escaped = label == "undo escaped";
+            let unknown = escaped || (lost && undo(state).kind == Some(UndoKind::Once));
+            if unknown && !undo(after).state.is_held() {
                 return Some("an undo nobody knows about does not wait for a person");
+            }
+            if escaped && !undo(after).unsure {
+                return Some("it is not remembered whether the undo may have happened");
             }
             return None;
         }
@@ -766,7 +784,7 @@ fn stands_wrongly(plan: &Plan, state: &State) -> Option<&'static str> {
 
 /// What the runner and the steps do without a person, an answer from outside, a
 /// lost process, or progress.
-const ALONE: [&str; 17] = [
+const ALONE: [&str; 18] = [
     "began",
     "undo began",
     "refused",
@@ -783,6 +801,7 @@ const ALONE: [&str; 17] = [
     "undo temporary",
     "undo interrupted",
     "undo accident",
+    "undo escaped",
     "ended",
 ];
 

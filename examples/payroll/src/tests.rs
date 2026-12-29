@@ -1,5 +1,5 @@
 use super::*;
-use ranvier::{ActError, End, Mode, Outcome, StartError, StoreError};
+use ranvier::{ActError, End, Mode, Outcome, StartError, Started, StoreError};
 
 fn raise() -> Change {
     Change {
@@ -50,7 +50,7 @@ async fn who_may_change_a_salary() {
     let nobody = start(Caller::new("kim")).await;
     assert_eq!(nobody, Err(StartError::Store(required)));
     assert!(person("kim", "green", &[]).is_err());
-    assert_eq!(start(hr("kim", "red")).await, Ok(()));
+    assert_eq!(start(hr("kim", "red")).await, Ok(Started::New));
     // Not even that it is there.
     let other = client.by(hr("kim", "blue")).explain("lee-1").await;
     assert_eq!(other.err(), Some(StoreError::NotFound));

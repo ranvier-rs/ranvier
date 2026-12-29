@@ -51,6 +51,10 @@ impl<T> Signal<T> {
 
     /// Who may answer what. An answer that is not allowed is not taken for one.
     ///
+    /// It is a constant, so the rule is a function that knows only the caller and
+    /// the value. Whatever depends on a configuration is asked before the signal
+    /// is sent, or turned into roles of the caller.
+    ///
     /// The definition says that there is such a rule. Another constant with the
     /// same name and without a rule does not get past it.
     #[must_use]

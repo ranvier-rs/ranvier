@@ -337,6 +337,8 @@ pub(crate) struct Fate {
     has_run: AtomicBool,
     /// Its signs of life do not reach the store.
     pub(crate) is_cut_off: AtomicBool,
+    /// The store does nothing and answers nothing.
+    pub(crate) is_down: AtomicBool,
     /// How often a journal was read.
     pub(crate) loads: AtomicUsize,
     /// How many of the next writes are not written, without an answer.
@@ -359,6 +361,7 @@ impl Fate {
             what: Mutex::default(),
             has_run: AtomicBool::new(false),
             is_cut_off: AtomicBool::new(false),
+            is_down: AtomicBool::new(false),
             loads: AtomicUsize::new(0),
             unwritten: AtomicUsize::new(0),
         })
@@ -367,6 +370,13 @@ impl Fate {
     pub(crate) fn moment(&self) -> Option<Fault> {
         let moment = self.moments.fetch_add(1, Ordering::SeqCst);
         (moment == self.at).then_some(self.fault)
+    }
+
+    fn is_there(&self) -> Result<()> {
+        match self.is_down.load(Ordering::SeqCst) {
+            true => Err(StoreError::Unavailable),
+            false => Ok(()),
+        }
     }
 
     pub(crate) async fn dies(&self) {
@@ -428,6 +438,7 @@ impl<S: Store> Backend for Crashing<S> {
     }
 
     async fn append(&self, hold: Option<S::Hold>, change: &Change) -> Result<Appended<S::Hold>> {
+        self.fate.is_there()?;
         let unwritten = &self.fate.unwritten;
         if unwritten.load(Ordering::SeqCst) > 0 {
             unwritten.fetch_sub(1, Ordering::SeqCst);
@@ -453,13 +464,16 @@ impl<S: Store> Backend for Crashing<S> {
     }
 
     async fn is_written(&self, id: &str, write: Uuid) -> Result<bool> {
+        self.fate.is_there()?;
         self.store.is_written(id, write).await
     }
     async fn load(&self, hold: Option<&mut S::Hold>, id: &str) -> Result<Option<Loaded>> {
+        self.fate.is_there()?;
         self.fate.loads.fetch_add(1, Ordering::SeqCst);
         self.store.load(hold, id).await
     }
     async fn ends(&self, hold: Option<&mut S::Hold>, ids: &[String]) -> Result<Vec<Ended>> {
+        self.fate.is_there()?;
         self.store.ends(hold, ids).await
     }
     async fn plan(
@@ -467,6 +481,7 @@ impl<S: Store> Backend for Crashing<S> {
         hold: Option<&mut S::Hold>,
         fingerprint: &str,
     ) -> Result<Option<Arc<Plan>>> {
+        self.fate.is_there()?;
         self.store.plan(hold, fingerprint).await
     }
     async fn register(
@@ -476,10 +491,12 @@ impl<S: Store> Backend for Crashing<S> {
         plans: &[Arc<Plan>],
         schedules: &[String],
     ) -> Result<()> {
+        self.fate.is_there()?;
         *lock(&self.fate.runner) = Some(runner);
         self.store.register(runner, name, plans, schedules).await
     }
     async fn beat(&self, runner: Uuid) -> Result<Option<Beat>> {
+        self.fate.is_there()?;
         if self.fate.is_cut_off.load(Ordering::SeqCst) {
             return Err(StoreError::Unavailable);
         }
@@ -494,6 +511,7 @@ impl<S: Store> Backend for Crashing<S> {
         dead: Duration,
         except: &[String],
     ) -> Result<Option<(Loaded, S::Hold)>> {
+        self.fate.is_there()?;
         self.store.claim(runner, dead, except).await
     }
     async fn claim_stranger(
@@ -503,23 +521,28 @@ impl<S: Store> Backend for Crashing<S> {
         ignored: Duration,
         except: &[String],
     ) -> Result<Option<Stranger<S::Hold>>> {
+        self.fate.is_there()?;
         self.store
             .claim_stranger(runner, dead, ignored, except)
             .await
     }
     async fn prefer(&self, plan: &Arc<Plan>) -> Result<()> {
+        self.fate.is_there()?;
         self.store.prefer(plan).await
     }
     async fn is_later(&self, fingerprint: &str, than: &str) -> Result<bool> {
+        self.fate.is_there()?;
         self.store.is_later(fingerprint, than).await
     }
     async fn list(&self, filter: &Filter, tenant: Option<&str>) -> Result<Vec<Summary>> {
+        self.fate.is_there()?;
         self.store.list(filter, tenant).await
     }
     async fn times(&self, id: &str) -> Result<Vec<i64>> {
         self.store.times(id).await
     }
     async fn mode(&self) -> Result<Setting> {
+        self.fate.is_there()?;
         self.store.mode().await
     }
     async fn set_mode(&self, mode: Mode, by: &Actor, reason: &str) -> Result<bool> {
@@ -532,6 +555,7 @@ impl<S: Store> Backend for Crashing<S> {
         self.store.require_encryption().await
     }
     async fn troubled(&self, workflow: &str, after: &str) -> Result<Vec<Troubled>> {
+        self.fate.is_there()?;
         self.store.troubled(workflow, after).await
     }
     async fn purge(
@@ -544,9 +568,11 @@ impl<S: Store> Backend for Crashing<S> {
         self.store.purge(workflow, older_than, tenant, after).await
     }
     async fn schedules(&self, dead: Duration) -> Result<Vec<Entry>> {
+        self.fate.is_there()?;
         self.store.schedules(dead).await
     }
     async fn set_schedule(&self, advance: &Advance) -> Result<bool> {
+        self.fate.is_there()?;
         self.store.set_schedule(advance).await
     }
     async fn hold_schedule(&self, name: &str, by: &Actor, reason: Option<&str>) -> Result<bool> {

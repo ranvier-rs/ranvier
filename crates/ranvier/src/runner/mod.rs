@@ -10,6 +10,8 @@ mod drive;
 mod modes;
 #[cfg(test)]
 pub(crate) mod owners;
+#[cfg(test)]
+mod quiet;
 mod replace;
 #[cfg(test)]
 pub(crate) mod secrets;
@@ -45,7 +47,7 @@ use crate::trouble::{Trouble, is_alert, tell};
 use crate::upgrade::Known;
 pub(crate) use attempt::is_in_a_step;
 use drive::Drive;
-use replace::Foreign;
+use replace::Claimed;
 pub use replace::{Handle, ReplaceError};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
@@ -148,7 +150,7 @@ impl<A> Flows<A> {
         self,
         workflow: StreamWorkflow<A, I, T, O>,
     ) -> Self {
-        self.with_known(workflow.known())
+        self.with_known(workflow.0.known())
     }
 
     /// Adds a workflow that is started whenever another execution fails, or a
@@ -241,16 +243,14 @@ struct Start {
 }
 
 /// What became of a start in this process.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Told {
     /// It began here.
     Begins,
     /// It is there already, or the store did not take it.
     Not,
-    /// The store takes nothing new.
-    NotAccepting,
-    /// It takes only what is encrypted.
-    NotSealed,
+    /// The store takes nothing new, or not like this.
+    Refused(StartError),
 }
 
 /// What all parts of a runner know.
@@ -711,9 +711,9 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
             let mut except = Vec::new();
             while std::mem::take(&mut looks) && shared.has_room(drives.len()) && shared.may_begin()
             {
-                looks = self.claim(&mut drives, &mut except).await;
+                looks = self.claim(&mut drives, false, &mut except).await;
                 if !looks && strangers_at <= Instant::now() {
-                    looks = self.claim_stranger(&mut drives, &mut except).await;
+                    looks = self.claim(&mut drives, true, &mut except).await;
                     if !looks {
                         strangers_at = Instant::now() + BEAT;
                     }
@@ -803,42 +803,25 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         }
     }
 
-    /// Takes the next execution. False if there is none.
-    async fn claim(&self, drives: &mut JoinSet<Option<Time>>, except: &mut Vec<String>) -> bool {
-        let store = &self.shared.store;
-        match store.claim(self.shared.id, DEAD_AFTER, except).await {
-            Ok(Some((loaded, hold))) => {
-                let id = loaded.id.clone();
-                if !self.go_on(drives, loaded, Some(hold)) {
-                    except.push(id);
-                }
-                true
-            }
-            Ok(None) => false,
-            Err(error) => {
-                tracing::warn!(%error, "cannot look for executions");
-                false
-            }
-        }
-    }
-
-    /// Takes the next execution that began with another definition.
-    async fn claim_stranger(
+    /// Takes the next execution, with a definition of this runner or with another
+    /// one. False if there is none.
+    async fn claim(
         &self,
         drives: &mut JoinSet<Option<Time>>,
+        strangers: bool,
         except: &mut Vec<String>,
     ) -> bool {
-        match self.shared.stranger(except).await {
-            Ok(Some(stranger)) => {
-                let id = stranger.loaded.id.clone();
-                if !self.adopt(drives, stranger) {
+        match self.shared.claim(strangers, except).await {
+            Ok(Some(claimed)) => {
+                let id = claimed.loaded.id.clone();
+                if !self.go_on(drives, claimed) {
                     except.push(id);
                 }
                 true
             }
             Ok(None) => false,
             Err(error) => {
-                tracing::warn!(%error, "cannot look for executions of other definitions");
+                tracing::warn!(%error, strangers, "cannot look for executions");
                 false
             }
         }
@@ -853,38 +836,36 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         if loaded.head.owner != Some(self.shared.id) {
             return;
         }
-        if self.shared.flow(&loaded.head.plan).is_some() {
-            self.go_on(drives, loaded, None);
-        } else {
-            let foreign = Foreign {
-                loaded,
-                hold: None,
-                is_later: true,
-            };
-            self.adopt(drives, foreign);
-        }
+        let is_own = self.shared.flow(&loaded.head.plan).is_some();
+        let claimed = Claimed {
+            loaded,
+            hold: None,
+            is_later: (!is_own).then_some(true),
+        };
+        self.go_on(drives, claimed);
     }
 
-    /// Goes on with an execution that has another definition. False if it is
-    /// driven already.
-    fn adopt(&self, drives: &mut JoinSet<Option<Time>>, mut foreign: Foreign<S>) -> bool {
-        let Some((listed, hears)) = self.list(&foreign.loaded.id, foreign.loaded.revision) else {
+    /// Drives an execution that is in the store. False if it is driven already.
+    fn go_on(&self, drives: &mut JoinSet<Option<Time>>, mut claimed: Claimed<S>) -> bool {
+        let loaded = &claimed.loaded;
+        // The definition may have been replaced since the store was asked.
+        if claimed.is_later.is_none() && self.shared.flow(&loaded.head.plan).is_none() {
+            return false;
+        }
+        let Some((listed, hears)) = self.list(&loaded.id, loaded.revision) else {
             return false;
         };
         let shared = self.shared.clone();
         drives.spawn(async move {
-            let opened = shared.open(&mut foreign.loaded, &mut foreign.hold).await;
+            let opened = shared.open(&mut claimed.loaded, &mut claimed.hold).await;
+            let is_away = matches!(opened, Err(StoreError::Unavailable));
             let read = match opened {
-                Ok(()) => shared.read_foreign(&mut foreign).await,
-                Err(StoreError::Unavailable) => {
-                    let wake_at = shared.put_off(foreign.loaded, foreign.hold).await;
-                    drop(listed);
-                    return wake_at;
-                }
+                Ok(()) => shared.read_claimed(&mut claimed).await,
                 Err(error) => Err(error),
             };
-            let Foreign { loaded, hold, .. } = foreign;
+            let Claimed { loaded, hold, .. } = claimed;
             let wake_at = match read {
+                _ if is_away => shared.put_off(loaded, hold).await,
                 Ok(Ok((read, record))) => {
                     let drive = Drive::claimed(&shared, loaded, read, hold, hears);
                     drive.after(record).run().await
@@ -893,45 +874,6 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
                     let Misfit { step, why } = &misfit;
                     tracing::warn!(execution = loaded.id, step, why, "an execution waits");
                     shared.set_aside(loaded, hold, misfit).await
-                }
-                Err(error) => shared.unread(loaded, hold, error).await,
-            };
-            drop(listed);
-            wake_at
-        });
-        true
-    }
-
-    /// Drives an execution that is in the store. False if it is driven already.
-    fn go_on(
-        &self,
-        drives: &mut JoinSet<Option<Time>>,
-        mut loaded: Loaded,
-        mut hold: Option<S::Hold>,
-    ) -> bool {
-        // The definition may have been replaced since the store was asked.
-        if self.shared.flow(&loaded.head.plan).is_none() {
-            return false;
-        }
-        let Some((listed, hears)) = self.list(&loaded.id, loaded.revision) else {
-            return false;
-        };
-        let shared = self.shared.clone();
-        drives.spawn(async move {
-            let read = match shared.open(&mut loaded, &mut hold).await {
-                Ok(()) => shared.read(hold.as_mut(), &mut loaded).await,
-                Err(StoreError::Unavailable) => {
-                    let wake_at = shared.put_off(loaded, hold).await;
-                    drop(listed);
-                    return wake_at;
-                }
-                Err(error) => Err(error),
-            };
-            let wake_at = match read {
-                Ok(read) => {
-                    Drive::claimed(&shared, loaded, read, hold, hears)
-                        .run()
-                        .await
                 }
                 Err(error) => shared.unread(loaded, hold, error).await,
             };
@@ -1082,17 +1024,8 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         match self.begin(&new, None).await? {
             Told::Begins => {}
             // There is one already, or it is just beginning here.
-            Told::Not => self.client.write_start(new).await?,
-            Told::NotAccepting => {
-                self.client
-                    .turned_away(&new, StartError::NotAccepting)
-                    .await?
-            }
-            Told::NotSealed => {
-                self.client
-                    .turned_away(&new, StartError::CodecRequired)
-                    .await?
-            }
+            Told::Not => _ = self.client.write_start(new).await?,
+            Told::Refused(why) => _ = self.client.turned_away(&new, why).await?,
         }
         Ok(self.client.wait(workflow, id).await?)
     }
@@ -1115,6 +1048,7 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         id: &str,
         input: &I,
     ) -> Result<Running<T, O>, StartError> {
+        let workflow = &workflow.0;
         let is_allowed = workflow.is_allowed(&self.client.caller, input);
         let new = self.client.prepare(&workflow.plan, id, input, is_allowed);
         let new = new.await?;
@@ -1129,18 +1063,12 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         let (outlet, inlet) = stream::channel(policy.buffer);
         match self.begin(&new, Some(outlet)).await? {
             Told::Begins => {}
-            told => {
-                match told {
-                    Told::NotAccepting => {
-                        let why = StartError::NotAccepting;
-                        self.client.turned_away(&new, why).await?;
-                    }
-                    Told::NotSealed => {
-                        let why = StartError::CodecRequired;
-                        self.client.turned_away(&new, why).await?;
-                    }
-                    _ => self.client.is_same(&new).await?,
-                }
+            Told::Not => {
+                self.client.is_same(&new).await?;
+                return Err(StartError::AlreadyStarted);
+            }
+            Told::Refused(why) => {
+                self.client.turned_away(&new, why).await?;
                 return Err(StartError::AlreadyStarted);
             }
         }

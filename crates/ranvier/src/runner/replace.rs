@@ -7,7 +7,7 @@ use crate::flow::{StreamWorkflow, Workflow};
 use crate::machine::adopt::Misfit;
 use crate::machine::plan::Plan;
 use crate::machine::record::Record;
-use crate::store::{Loaded, Result, Store, StoreError, Stranger, read};
+use crate::store::{Loaded, Result, Store, StoreError, read};
 use crate::upgrade::{Known, TakenOver, take_over};
 use std::fmt;
 use std::sync::Arc;
@@ -117,7 +117,7 @@ impl<S: Store, A: Send + Sync + 'static> Handle<S, A> {
         &self,
         workflow: &StreamWorkflow<A, I, T, O>,
     ) -> Result<(), ReplaceError> {
-        self.exchange(workflow.known()).await
+        self.exchange(workflow.0.known()).await
     }
 
     async fn exchange(&self, new: Known<A>) -> Result<(), ReplaceError> {
@@ -186,46 +186,58 @@ impl<S, A> Shared<S, A> {
     }
 }
 
-/// An execution that is to go on here with another definition.
-pub(super) struct Foreign<S: Store> {
+/// An execution that this runner is to go on with.
+pub(super) struct Claimed<S: Store> {
     pub(super) loaded: Loaded,
     pub(super) hold: Option<S::Hold>,
-    pub(super) is_later: bool,
-}
-
-impl<S: Store> From<Stranger<S::Hold>> for Foreign<S> {
-    fn from(stranger: Stranger<S::Hold>) -> Self {
-        Self {
-            loaded: stranger.loaded,
-            hold: Some(stranger.hold),
-            is_later: stranger.is_later,
-        }
-    }
+    /// Nothing if this runner has its definition. Otherwise whether that of the
+    /// same name was offered later.
+    pub(super) is_later: Option<bool>,
 }
 
 impl<S: Store, A> Shared<S, A> {
-    pub(super) async fn stranger(&self, except: &[String]) -> Result<Option<Foreign<S>>> {
+    /// The next one with a definition of this runner, or with another one.
+    pub(super) async fn claim(
+        &self,
+        strangers: bool,
+        except: &[String],
+    ) -> Result<Option<Claimed<S>>> {
         let store = &self.store;
-        let found = store.claim_stranger(self.id, super::DEAD_AFTER, IGNORED_FOR, except);
-        Ok(found.await?.map(Foreign::from))
+        if strangers {
+            let found = store.claim_stranger(self.id, super::DEAD_AFTER, IGNORED_FOR, except);
+            return Ok(found.await?.map(|found| Claimed {
+                loaded: found.loaded,
+                hold: Some(found.hold),
+                is_later: Some(found.is_later),
+            }));
+        }
+        let found = store.claim(self.id, super::DEAD_AFTER, except).await?;
+        Ok(found.map(|(loaded, hold)| Claimed {
+            loaded,
+            hold: Some(hold),
+            is_later: None,
+        }))
     }
 
     /// The execution with the definition of this runner, and what is to be
     /// written first. An error with a [`Misfit`] is for its row.
-    pub(super) async fn read_foreign(
+    pub(super) async fn read_claimed(
         &self,
-        foreign: &mut Foreign<S>,
-    ) -> Result<Result<(Read<A>, Record), Misfit>> {
-        let Foreign {
+        claimed: &mut Claimed<S>,
+    ) -> Result<Result<(Read<A>, Option<Record>), Misfit>> {
+        let Claimed {
             loaded,
             hold,
             is_later,
-        } = foreign;
+        } = claimed;
+        let Some(is_later) = *is_later else {
+            return Ok(Ok((self.read(hold.as_mut(), loaded).await?, None)));
+        };
         let mut folded = read(&self.store, hold.as_mut(), loaded).await?;
         let Some(known) = self.named(&loaded.workflow) else {
             return Err(StoreError::Corrupt("the row has another workflow".into()));
         };
-        if !*is_later {
+        if !is_later {
             let why = "no runner has its definition, and the one of this build is not newer";
             return Ok(Err(Misfit::new("", why)));
         }
@@ -243,6 +255,6 @@ impl<S: Store, A> Shared<S, A> {
         loaded.head.positions = positions;
         let ends = self.ends(hold.as_mut(), &folded, loaded.seal.as_ref());
         let ends = ends.await?;
-        Ok(Ok(((folded, ends, known.code), record)))
+        Ok(Ok(((folded, ends, known.code), Some(record))))
     }
 }

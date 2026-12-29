@@ -45,7 +45,7 @@ pub struct Setting {
 
 impl<S: Store> Client<S> {
     /// What the store takes, and who has said so. A caller of a tenant hears
-    /// neither who it was nor why.
+    /// neither who it was, nor why, nor when.
     ///
     /// # Errors
     ///
@@ -53,7 +53,7 @@ impl<S: Store> Client<S> {
     pub async fn mode(&self) -> Result<Setting, StoreError> {
         let mut setting = self.store.mode().await?;
         if self.caller.tenant.is_some() {
-            (setting.by, setting.reason) = (None, None);
+            (setting.by, setting.reason, setting.at) = (None, None, None);
         }
         Ok(setting)
     }

@@ -108,6 +108,8 @@ pub(crate) struct Undo {
     pub(crate) kind: Option<UndoKind>,
     pub(crate) used: u32,
     pub(crate) lost: u32,
+    /// It was a transaction, and what it did may be there all the same.
+    pub(crate) unsure: bool,
     pub(crate) attempt: u32,
     pub(crate) key: Option<String>,
     pub(crate) not_before: Option<Time>,
@@ -662,7 +664,14 @@ impl State {
                     _ => now.held = Some(Held::Accident),
                 }
             }
-            Record::Escaped { step, reason } => {
+            Record::Escaped { step, undo, reason } if *undo => {
+                self.undo_mut(plan, step, |undo| {
+                    undo.fail(&Then::Hold, UndoState::Held);
+                    undo.unsure = true;
+                    undo.reason = Some(reason.clone());
+                })?;
+            }
+            Record::Escaped { step, reason, .. } => {
                 let now = self.close(plan, step)?;
                 now.unsure = true;
                 now.held = Some(Held::Unknown);
@@ -949,9 +958,9 @@ impl Undo {
             }
             _ => {
                 // Whether a person may have it repeated depends on what it was.
-                let kind = self.kind;
+                let (kind, unsure) = (self.kind, self.unsure);
                 self.close(held);
-                self.kind = kind;
+                (self.kind, self.unsure) = (kind, unsure);
             }
         }
     }

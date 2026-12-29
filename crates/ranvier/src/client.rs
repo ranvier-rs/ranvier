@@ -5,7 +5,8 @@ use crate::codec::{self, NewExecution, Seal};
 use crate::flow::Workflow;
 use crate::json::Json;
 use crate::machine::plan::{Plan, is_id};
-use crate::machine::record::{self, Cause, Record, Request, Started, Time};
+use crate::machine::record::{self, Cause, Record, Request, Time};
+use crate::machine::state::{Folded, State};
 use crate::machine::view::Phase;
 use crate::operate::ActError;
 #[cfg(test)]
@@ -20,6 +21,7 @@ use crate::store::{
     self, Appended, Beside, Birth, Call, Change, Changed, Head, Loaded, Positions, Store,
     StoreError, read,
 };
+use crate::upgrade::take_over;
 use serde_json::Value;
 use std::fmt;
 use std::sync::Arc;
@@ -40,6 +42,17 @@ pub struct Client<S> {
     pub(crate) caller: Caller,
     /// It means all tenants, and has said so.
     is_across: bool,
+}
+
+/// What a start found, see [`Client::start`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Started {
+    /// There was none with this id: it begins now.
+    New,
+    /// It was started before with the same input. That may have been by an
+    /// attempt that got no answer, so this does not say that somebody else did.
+    Existing,
 }
 
 /// Why an execution did not start.
@@ -182,7 +195,7 @@ pub(crate) fn checked_input<I: Data>(input: &I, limit: usize) -> Result<Json, St
 #[derive(Clone)]
 pub(crate) struct Prepared {
     pub(crate) id: String,
-    pub(crate) started: Started,
+    pub(crate) started: record::Started,
     pub(crate) birth: Birth,
     pub(crate) seal: Option<Seal>,
 }
@@ -262,7 +275,8 @@ impl<S: Store> Client<S> {
     }
 
     /// Starts an execution. If there is one with the same id and the same
-    /// input, nothing happens: a start can be repeated safely.
+    /// input, nothing happens: a start can be repeated safely. The answer says
+    /// which of them it was.
     ///
     /// # Errors
     ///
@@ -272,7 +286,7 @@ impl<S: Store> Client<S> {
         workflow: &Workflow<A, I, O>,
         id: &str,
         input: &I,
-    ) -> Result<(), StartError> {
+    ) -> Result<Started, StartError> {
         let new = self.prepare_start(workflow, id, input).await?;
         self.write_start(new).await
     }
@@ -287,27 +301,38 @@ impl<S: Store> Client<S> {
     ///
     /// # Errors
     ///
-    /// [`StartError::NotApplicable`] if it did not end in one of these ways, and
+    /// [`StartError::NotApplicable`] if it did not end in one of these ways, or
+    /// if an answer that came too late says that an effect may be left.
     /// [`StartError::BadInput`] if this version of the workflow does not take its
-    /// input: start a new one with another input then. Otherwise see [`StartError`].
+    /// input, with its [upgrades](crate::Upgrade): start a new one with another
+    /// input then. Otherwise see [`StartError`].
     pub async fn restart<A, I: Data, O: Data>(
         &self,
         workflow: &Workflow<A, I, O>,
         id: &str,
         new_id: &str,
-    ) -> Result<(), StartError> {
+    ) -> Result<Started, StartError> {
         let mut loaded = self.find(id).await?;
         if loaded.workflow != workflow.plan.name {
             return Err(StoreError::NotFound.into());
         }
-        if !matches!(loaded.head.phase, Phase::Failed | Phase::Cancelled) {
+        if !loaded.may_be_done_again() {
             return Err(StartError::NotApplicable);
         }
         let folded = read(&self.store, None, &mut loaded).await?;
-        let input = folded.state.root.input.read();
-        let input: I = input.map_err(|_| StartError::BadInput)?;
         let mut again = self.clone();
-        again.caller.tenant = folded.started.caller.tenant;
+        again.caller.tenant = folded.started.caller.tenant.clone();
+        // As if it had just begun: an upgrade changes the input.
+        let input = folded.state.root.input.clone();
+        let begun = Folded {
+            state: State::new(&folded.plan, input),
+            ..folded
+        };
+        let limit = self.store.value_limit();
+        let begun = take_over(&workflow.known(), &begun, &Positions::new(), limit);
+        let begun = begun.map_err(|_| StartError::BadInput)?;
+        let input = begun.state.root.input.read();
+        let input: I = input.map_err(|_| StartError::BadInput)?;
         let new = again.prepare_start(workflow, new_id, &input).await?;
         again.start_again(loaded, new, None).await
     }
@@ -319,7 +344,7 @@ impl<S: Store> Client<S> {
         loaded: Loaded,
         mut new: Prepared,
         approved_by: Option<Actor>,
-    ) -> Result<(), StartError> {
+    ) -> Result<Started, StartError> {
         new.started.restarts = Some(loaded.id.clone());
         let record = Record::Restarted {
             id: new.id.clone(),
@@ -364,14 +389,14 @@ impl<S: Store> Client<S> {
     }
 
     /// Writes a start for any runner, unless it is there already.
-    pub(crate) async fn write_start(&self, new: Prepared) -> Result<(), StartError> {
+    pub(crate) async fn write_start(&self, new: Prepared) -> Result<Started, StartError> {
         let change = new.change();
         self.write_first(new, change).await
     }
 
-    async fn write_first(&self, new: Prepared, change: Change) -> Result<(), StartError> {
+    async fn write_first(&self, new: Prepared, change: Change) -> Result<Started, StartError> {
         match store::write(&self.store, None, &change).await? {
-            Appended::Written => Ok(()),
+            Appended::Written => Ok(Started::New),
             Appended::Changed(_) => self.is_same(&new).await,
             Appended::NotAccepting => self.turned_away(&new, StartError::NotAccepting).await,
             Appended::NotSealed => self.turned_away(&new, StartError::CodecRequired).await,
@@ -435,7 +460,7 @@ impl<S: Store> Client<S> {
             Some(codec) => Some(Seal::choose(&**codec, &new, &key).await?),
             None => None,
         };
-        let started = Started {
+        let started = record::Started {
             plan: plan.fingerprint(),
             input,
             key,
@@ -457,7 +482,7 @@ impl<S: Store> Client<S> {
     }
 
     /// Whether the execution that is there is the one that was to be started.
-    pub(crate) async fn is_same(&self, new: &Prepared) -> Result<(), StartError> {
+    pub(crate) async fn is_same(&self, new: &Prepared) -> Result<Started, StartError> {
         let found = self.store.load(None, &new.id).await?;
         self.compare(new, found).await
     }
@@ -467,14 +492,14 @@ impl<S: Store> Client<S> {
         &self,
         new: &Prepared,
         why: StartError,
-    ) -> Result<(), StartError> {
+    ) -> Result<Started, StartError> {
         match self.store.load(None, &new.id).await? {
             None => Err(why),
             found => self.compare(new, found).await,
         }
     }
 
-    async fn compare(&self, new: &Prepared, found: Option<Loaded>) -> Result<(), StartError> {
+    async fn compare(&self, new: &Prepared, found: Option<Loaded>) -> Result<Started, StartError> {
         let Some(mut found) = found else {
             // Deleted between the two: the caller may try again.
             return Err(StartError::Store(StoreError::Unavailable));
@@ -498,7 +523,7 @@ impl<S: Store> Client<S> {
         let same = started.input == new.started.input
             || value(&started.input).is_some_and(|input| Some(input) == value(&new.started.input));
         if same {
-            Ok(())
+            Ok(Started::Existing)
         } else {
             Err(StartError::InputDiffers)
         }
@@ -721,10 +746,10 @@ impl Client<PgStore> {
         workflow: &Workflow<A, I, O>,
         id: &str,
         input: &I,
-    ) -> Result<(), StartError> {
+    ) -> Result<Started, StartError> {
         let new = self.prepare_start(workflow, id, input).await?;
         let why = match self.store.append_in(tx, &new.change()).await? {
-            Appended::Written => return Ok(()),
+            Appended::Written => return Ok(Started::New),
             Appended::NotAccepting => Some(StartError::NotAccepting),
             Appended::NotSealed => Some(StartError::CodecRequired),
             _ => None,

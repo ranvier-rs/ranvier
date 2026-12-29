@@ -210,7 +210,7 @@ pub(crate) async fn a_whole_execution<S: Store>(store: &S) -> String {
     let end = client.wait(&second(), "e").await.unwrap();
     let result = "the secret result".to_owned();
     assert_eq!(end, Outcome::Ended(End::Completed(result)));
-    assert_eq!(client.start(&second(), "e", &input).await, Ok(()));
+    client.start(&second(), "e", &input).await.unwrap();
     let differs = client.start(&second(), "e", &other).await;
     assert_eq!(differs, Err(StartError::InputDiffers));
     running.ends().await;
@@ -332,8 +332,8 @@ async fn enc_002_an_execution_keeps_its_key() {
     for (tenant, name) in [(Some("red"), Some("red")), (None, Some("all"))] {
         kim.tenant = tenant.map(Into::into);
         let id = name.unwrap();
-        let started = client.by(kim.clone()).start(&workflow, id, &secret).await;
-        assert_eq!(started, Ok(()));
+        let kim = client.by(kim.clone());
+        kim.start(&workflow, id, &secret).await.unwrap();
         assert_eq!(sealed_by(&load(&client.store, id).await), name);
     }
     // Nothing starts with a key that is not there.
@@ -595,7 +595,7 @@ pub(crate) async fn a_store_that_wants_keys<S: Store>(plain: &S, coded: &S) {
     let refused = Err(StartError::CodecRequired);
     assert_eq!(plain.start(&workflow, "after", &secret).await, refused);
     // What is there may be started again.
-    assert_eq!(plain.start(&workflow, "before", &secret).await, Ok(()));
+    plain.start(&workflow, "before", &secret).await.unwrap();
     let runner = Runner::new(&plain, Log::default(), flows(&workflow));
     let local = runner.local();
     let running = run(runner);
@@ -607,7 +607,7 @@ pub(crate) async fn a_store_that_wants_keys<S: Store>(plain: &S, coded: &S) {
     let value = "secret, secret, more".to_owned();
     assert_eq!(end, Outcome::Ended(End::Completed(value)));
     running.ends().await;
-    assert_eq!(coded.start(&workflow, "after", &secret).await, Ok(()));
+    coded.start(&workflow, "after", &secret).await.unwrap();
     let modes = coded.set_mode(crate::Mode::Open, "why").await;
     assert_eq!(modes, Ok(()));
     assert!(plain.mode().await.unwrap().requires_encryption);

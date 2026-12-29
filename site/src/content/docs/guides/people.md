@@ -33,15 +33,21 @@ fn change_salary() -> Workflow<Payroll, Change, Option<u32>> {
 }
 ```
 
-This is asked wherever the start comes from: a page, a job, a tool or `restart`. If the answer is no,
-`StartError::Forbidden` comes back and nothing is written. It is not asked for a workflow that another one starts
-as its step: whoever may start that one has the whole of it.
+This is asked wherever a client starts it: for a page, in a batch, in a tool, and for `client.restart`. If the answer
+is no, `StartError::Forbidden` comes back and nothing is written. It is not asked
+
+- for a workflow that another one starts as its step: whoever may start that one has the whole of it,
+- for a [schedule](/guides/schedules/): nobody asks then, and the definition is yours,
+- for [`Action::Restart`](/guides/stopped/): whoever you let act on executions may do each of them again.
 
 ## Tenants
 
 A caller with a tenant starts executions in that tenant, and finds no others: they get the same answer as if there
-were none. A caller without one finds all of them. That is right for an operator, and wrong for a program that
-forgot to say it. With `tenant_required()` such a call is an error, unless it says `across_tenants()`:
+were none. Only the ids belong to all of them together: a start says `IdTaken` if another tenant has the id. So do not
+take an id from a tenant as it is, and put the tenant in front of it.
+
+A caller without a tenant finds all of them. That is right for an operator, and wrong for a program that forgot to say
+it. With `tenant_required()` such a call is an error, unless it says `across_tenants()`:
 
 ```rust title="examples/payroll/src/main.rs" items="store clean_up"
 /// Only what has the key can read an amount. And who forgets to say for which

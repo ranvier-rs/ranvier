@@ -58,6 +58,7 @@ struct Execution {
     updated: Time,
     ended: Option<Time>,
     trouble: u64,
+    troubled: Option<Time>,
     told: u64,
 }
 
@@ -215,6 +216,7 @@ impl Texts {
             updated: now,
             ended: None,
             trouble: 0,
+            troubled: None,
             told: 0,
         });
         let head = change.head.clone();
@@ -229,7 +231,10 @@ impl Texts {
         if head.phase.has_ended() {
             execution.ended.get_or_insert(now);
         }
-        execution.trouble += u64::from(change.troubles);
+        if change.troubles {
+            execution.trouble += 1;
+            execution.troubled = Some(now);
+        }
         execution.goes_on(now, change.write, &change.records);
         self.put("execution", id, &execution);
     }
@@ -648,9 +653,9 @@ impl Backend for PlainStore {
         let Some(first) = own.map(|(_, it)| it.first).min() else {
             return Ok(Vec::new());
         };
-        let all = texts
-            .executions()
-            .filter(|it| it.id.as_str() > after && it.trouble > it.told && it.updated >= first);
+        let all = texts.executions().filter(|it| {
+            it.id.as_str() > after && it.trouble > it.told && it.troubled >= Some(first)
+        });
         let of = |it: Execution| Troubled {
             id: it.id,
             number: it.trouble,

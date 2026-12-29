@@ -799,6 +799,7 @@ fn stp_012_a_step_that_ended_its_transaction_itself() {
         run.step("reserve", ok()).begin("write");
         run.write([Record::Escaped {
             step: "write".into(),
+            undo: false,
             reason: "COMMIT".into(),
         }]);
         assert_eq!(run.next(), "held write Unknown");

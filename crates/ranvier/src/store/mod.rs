@@ -248,6 +248,21 @@ pub struct Loaded {
     pub(crate) times: (Time, Time, Option<Time>),
 }
 
+impl Loaded {
+    /// Whether it has undone what it did, so that it can begin again. After an
+    /// answer that came too late nobody knows that.
+    pub(crate) fn may_be_done_again(&self) -> bool {
+        let leaves_something = |record: &Record| match record {
+            Record::Late { undo, answer, .. } => {
+                !undo && matches!(answer.as_str(), "succeeded" | "unknown")
+            }
+            _ => false,
+        };
+        matches!(self.head.phase, Phase::Failed | Phase::Cancelled)
+            && !self.records.iter().any(leaves_something)
+    }
+}
+
 /// An execution with a definition that no runner has.
 pub struct Stranger<H> {
     pub(crate) loaded: Loaded,

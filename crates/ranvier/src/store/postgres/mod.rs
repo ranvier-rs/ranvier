@@ -213,6 +213,7 @@ impl Sql {
               UPDATE {{execution}} SET revision = revision + 1, state = $6, step = $7, reason = $8,
                 stands = $9, wake_at = to_timestamp($10::float8 / 1000), runner = $11, plan = $12,
                 position = $13::json, late = late OR $14, trouble = trouble + $19, updated_at = clock_timestamp(),
+                troubled_at = CASE WHEN $19 > 0 THEN clock_timestamp() ELSE troubled_at END,
                 ended_at = CASE WHEN $15 THEN coalesce(ended_at, clock_timestamp()) END
               WHERE id = $1 AND revision = $2
                 AND ($16::int8 IS NULL OR (extract(epoch FROM now()) * 1000000)::int8 = $16)
@@ -251,7 +252,7 @@ impl Sql {
             told: sql("UPDATE {execution} SET told = $2 WHERE id = $1 AND told < $2"),
             troubled: sql("SELECT id, trouble FROM {execution}
                 WHERE trouble > told AND id > $2
-                  AND updated_at >= (SELECT min(first_at) FROM {plan} WHERE workflow = $1)
+                  AND troubled_at >= (SELECT min(first_at) FROM {plan} WHERE workflow = $1)
                 ORDER BY id LIMIT $3"),
             // A root is what no other execution waits for. It goes with all that
             // belongs to it, or stays with it.
@@ -267,13 +268,15 @@ impl Sql {
                   SELECT id, id AS root FROM root
                   UNION ALL
                   SELECT e.id, tree.root FROM {execution} AS e JOIN tree ON e.parent = tree.id
+                ), held AS (
+                  -- As they are once whoever writes to them now is done.
+                  SELECT tree.root, e.late OR e.ended_at IS NULL AS stays
+                  FROM tree JOIN {execution} AS e USING (id) FOR UPDATE OF e
                 ), stays AS (
-                  SELECT DISTINCT tree.root FROM tree JOIN {execution} AS e USING (id)
-                  WHERE e.late OR e.ended_at IS NULL
+                  SELECT root FROM held WHERE stays
                 ), gone AS (
                   DELETE FROM {execution} AS e USING tree
-                  WHERE e.id = tree.id AND NOT e.late AND e.ended_at IS NOT NULL
-                    AND tree.root NOT IN (SELECT root FROM stays)
+                  WHERE e.id = tree.id AND tree.root NOT IN (SELECT root FROM stays)
                   RETURNING e.id
                 ), records AS (
                   DELETE FROM {record} AS r USING gone WHERE r.execution = gone.id

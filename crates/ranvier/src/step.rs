@@ -19,6 +19,7 @@ impl<T: Serialize + DeserializeOwned + Send + 'static> Data for T {}
 /// whether its effect happened. The reasons end in the journal and in front of
 /// operators, so they are texts and not errors, which may contain anything.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Failure {
     /// The effect surely did not happen.
     Refused(String),

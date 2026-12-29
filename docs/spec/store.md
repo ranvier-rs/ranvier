@@ -6,7 +6,7 @@ each store of the library, and with one that exists only for them.
 | Rule | |
 |---|---|
 | STO-001 | A write is done as a whole if the execution still has the revision it was decided on, and not at all otherwise. Of several at the same moment one is done. Whether a write was done can be asked later. |
-| STO-002 | What is read is what was written: the records in their order and with their times, the row of the execution, and how it ended. A write has a new revision, also without a record. |
+| STO-002 | What is read is what was written, as it was at one moment: the records in their order and with their times, the row of the execution, and how it ended. A write has a new revision, also without a record. |
 | STO-003 | What belongs to a write in other executions is done with it or not at all: starting a child, asking another one to cancel, a note in one that has ended, and waking the parent. What has ended is not asked and not woken. |
 | STO-004 | A store that is not open takes no new execution, and one that requires encryption takes none without it. What a step has started is taken. All other writes are done. |
 | STO-005 | A runner gets executions with one of its definitions that have something to do now and belong to nobody, the longest waiting first. Nobody else gets one meanwhile, and one that nothing was written to is there again. |

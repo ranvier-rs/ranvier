@@ -1,5 +1,6 @@
 pub mod ranvier
 pub use ranvier::http
+pub use ranvier::sqlx
 pub mod ranvier::node
 pub struct ranvier::node::Child
 impl ranvier::node::Refuses for ranvier::node::Child
@@ -131,7 +132,7 @@ pub ranvier::Cause::Fault
 pub ranvier::Cause::Idle
 pub ranvier::Cause::Refused
 pub ranvier::Cause::Timeout
-pub enum ranvier::Decision
+#[non_exhaustive] pub enum ranvier::Decision
 pub ranvier::Decision::DidNotHappen
 pub ranvier::Decision::Happened(serde_json::value::Value)
 pub ranvier::Decision::RunAgain
@@ -153,7 +154,7 @@ pub ranvier::End::Completed(O)
 pub ranvier::End::Failed::cause: ranvier::Cause
 pub ranvier::End::Failed::reason: alloc::string::String
 pub ranvier::End::Failed::step: alloc::string::String
-pub enum ranvier::Failure
+#[non_exhaustive] pub enum ranvier::Failure
 pub ranvier::Failure::Interrupted
 pub ranvier::Failure::Later(alloc::string::String, core::time::Duration)
 pub ranvier::Failure::Refused(alloc::string::String)
@@ -243,6 +244,9 @@ pub fn ranvier::StartError::from(ranvier::StoreError) -> Self
 impl core::error::Error for ranvier::StartError
 impl core::fmt::Display for ranvier::StartError
 pub fn ranvier::StartError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum ranvier::Started
+pub ranvier::Started::Existing
+pub ranvier::Started::New
 #[non_exhaustive] pub enum ranvier::Stop
 pub ranvier::Stop::Cancel
 pub ranvier::Stop::Pause
@@ -306,7 +310,7 @@ impl<A, I, O> core::fmt::Debug for ranvier::Choosing<A, I, O>
 pub fn ranvier::Choosing<A, I, O>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ranvier::Client<S>
 impl ranvier::Client<ranvier::PgStore>
-pub async fn ranvier::Client<ranvier::PgStore>::start_in<A, I: ranvier::Data, O: ranvier::Data>(&self, &mut sqlx_postgres::connection::PgConnection, &ranvier::Workflow<A, I, O>, &str, &I) -> core::result::Result<(), ranvier::StartError>
+pub async fn ranvier::Client<ranvier::PgStore>::start_in<A, I: ranvier::Data, O: ranvier::Data>(&self, &mut sqlx_postgres::connection::PgConnection, &ranvier::Workflow<A, I, O>, &str, &I) -> core::result::Result<ranvier::Started, ranvier::StartError>
 pub async fn ranvier::Client<ranvier::PgStore>::wake(&self, &str)
 impl<S: ranvier::Store> ranvier::Client<S>
 pub fn ranvier::Client<S>::across_tenants(&self) -> Self
@@ -315,9 +319,9 @@ pub async fn ranvier::Client<S>::cancel(&self, &str) -> core::result::Result<(),
 pub fn ranvier::Client<S>::new(S) -> Self
 pub async fn ranvier::Client<S>::pause(&self, &str) -> core::result::Result<(), ranvier::ActError>
 pub async fn ranvier::Client<S>::purge(&self, &str, core::time::Duration) -> core::result::Result<u64, ranvier::ActError>
-pub async fn ranvier::Client<S>::restart<A, I: ranvier::Data, O: ranvier::Data>(&self, &ranvier::Workflow<A, I, O>, &str, &str) -> core::result::Result<(), ranvier::StartError>
+pub async fn ranvier::Client<S>::restart<A, I: ranvier::Data, O: ranvier::Data>(&self, &ranvier::Workflow<A, I, O>, &str, &str) -> core::result::Result<ranvier::Started, ranvier::StartError>
 pub async fn ranvier::Client<S>::resume(&self, &str) -> core::result::Result<(), ranvier::ActError>
-pub async fn ranvier::Client<S>::start<A, I: ranvier::Data, O: ranvier::Data>(&self, &ranvier::Workflow<A, I, O>, &str, &I) -> core::result::Result<(), ranvier::StartError>
+pub async fn ranvier::Client<S>::start<A, I: ranvier::Data, O: ranvier::Data>(&self, &ranvier::Workflow<A, I, O>, &str, &I) -> core::result::Result<ranvier::Started, ranvier::StartError>
 pub async fn ranvier::Client<S>::wait<A, I: ranvier::Data, O: ranvier::Data>(&self, &ranvier::Workflow<A, I, O>, &str) -> core::result::Result<ranvier::Outcome<O>, ranvier::StoreError>
 impl<S: ranvier::Store> ranvier::Client<S>
 pub async fn ranvier::Client<S>::act(&self, &str, u64, ranvier::Action, &str) -> core::result::Result<ranvier::Acted, ranvier::ActError>
@@ -371,7 +375,7 @@ pub fn ranvier::Disconnected::fmt(&self, &mut core::fmt::Formatter<'_>) -> core:
 #[non_exhaustive] pub struct ranvier::Event
 pub ranvier::Event::approved_by: core::option::Option<ranvier::Actor>
 pub ranvier::Event::at: i64
-pub ranvier::Event::attempt: core::option::Option<u64>
+pub ranvier::Event::attempt: core::option::Option<u32>
 pub ranvier::Event::by: core::option::Option<ranvier::Actor>
 pub ranvier::Event::detail: core::option::Option<alloc::string::String>
 pub ranvier::Event::execution: core::option::Option<alloc::string::String>
@@ -537,7 +541,7 @@ pub ranvier::Proposal::reason: alloc::string::String
 pub ranvier::Prospect::state: ranvier::Phase
 pub ranvier::Prospect::step: core::option::Option<alloc::string::String>
 pub ranvier::Prospect::undoes: alloc::vec::Vec<alloc::string::String>
-pub struct ranvier::Refusal
+#[non_exhaustive] pub struct ranvier::Refusal
 pub ranvier::Refusal::reason: alloc::string::String
 pub ranvier::Refusal::step: alloc::string::String
 pub struct ranvier::Retry
@@ -606,9 +610,9 @@ impl<T> core::marker::Copy for ranvier::Signal<T>
 pub ranvier::StepState::reason: core::option::Option<alloc::string::String>
 pub ranvier::StepState::state: &'static str
 pub ranvier::StepState::step: alloc::string::String
-pub struct ranvier::StreamWorkflow<A, I, T, O>
+pub struct ranvier::StreamWorkflow<A, I, T, O>(_, _)
 impl<A, I, T, O> ranvier::StreamWorkflow<A, I, T, O>
-pub fn ranvier::StreamWorkflow<A, I, T, O>::allow(self, fn(&ranvier::Caller, &I) -> bool) -> Self
+pub fn ranvier::StreamWorkflow<A, I, T, O>::allow(self, impl core::ops::function::Fn(&ranvier::Caller, &I) -> bool + core::marker::Send + core::marker::Sync + 'static) -> Self
 impl<A, I, T, O> core::clone::Clone for ranvier::StreamWorkflow<A, I, T, O>
 pub fn ranvier::StreamWorkflow<A, I, T, O>::clone(&self) -> Self
 impl<A, I, T, O> core::fmt::Debug for ranvier::StreamWorkflow<A, I, T, O>
@@ -666,7 +670,7 @@ impl core::fmt::Debug for ranvier::Upgrade
 pub fn ranvier::Upgrade::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ranvier::Workflow<A, I, O>
 impl<A, I, O> ranvier::Workflow<A, I, O>
-pub fn ranvier::Workflow<A, I, O>::allow(self, fn(&ranvier::Caller, &I) -> bool) -> Self
+pub fn ranvier::Workflow<A, I, O>::allow(self, impl core::ops::function::Fn(&ranvier::Caller, &I) -> bool + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn ranvier::Workflow<A, I, O>::optional(self) -> ranvier::Optional<Self>
 impl<A, I, O: ranvier::Data> ranvier::Lane<A, I> for ranvier::Workflow<A, I, O>
 pub type ranvier::Workflow<A, I, O>::Out = O

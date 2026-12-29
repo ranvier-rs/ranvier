@@ -8,7 +8,7 @@ as well: the test of RUN-001 also runs against a database, with steps of every k
 | PGS-001 | A prefix names the tables, with or without a schema: `app`, `ops.app`, `"Ops".app`. It cannot contain anything but names, and one that PostgreSQL would cut off is refused. |
 | PGS-002 | Tables are created only by `create`. `open` says so if there are none, or if they have another format. Several processes may create them at the same time. |
 | PGS-003 | After a panic, the time limit, or a step that keeps its transaction, the server ends the connection: nothing the step left on it reaches anybody else, and no statement of it goes on. The pool opens another one. |
-| PGS-004 | A step that sent `COMMIT` or `ROLLBACK` itself, whatever it did or answered after that, waits for a person, who alone can say what is there. It is not repeated, and to run it again needs approval. |
+| PGS-004 | A step that sent `COMMIT` or `ROLLBACK` itself, whatever it did or answered after that, waits for a person, who alone can say what is there. It is not repeated, and to run it again needs approval. The same goes for an undo. |
 | PGS-005 | A step may use savepoints and `SET LOCAL`. The journal is found whatever the step set, the `search_path` too. |
 | PGS-006 | If the database refuses to commit, nothing of the step is there. A conflict with another transaction is a temporary failure; every other error is an accident. |
 | PGS-007 | A connection that is lost during a step uses no attempt. The time limit of a step is not that of the write of its result. |

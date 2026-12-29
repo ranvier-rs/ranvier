@@ -286,6 +286,13 @@ async fn ops_007_a_stream_cannot_be_paused() {
     client.cancel("e").await.unwrap();
     let outcome = stream.outcome().await.unwrap();
     assert!(matches!(outcome, Outcome::Ended(End::Cancelled { .. })));
+    // Nor done again by somebody who does not take its items.
+    let seen = client.explain("e").await.unwrap();
+    assert_eq!(seen.offers.len(), 0, "{seen:?}");
+    let new_id = "f".into();
+    let revision = seen.summary.revision;
+    let again = client.act("e", revision, Action::Restart { new_id }, "why");
+    assert!(matches!(again.await, Err(ActError::NotApplicable(_))));
 }
 
 impl Desk {
@@ -441,7 +448,7 @@ pub(crate) async fn written_only_once<A: Send + Sync + 'static, S: Store>(
     };
     let (first, second) = (new("first").await, new("second").await);
     let (loaded, prepared) = first;
-    assert_eq!(client.start_again(loaded, prepared, None).await, Ok(()));
+    client.start_again(loaded, prepared, None).await.unwrap();
     let (loaded, prepared) = second;
     assert!(client.start_again(loaded, prepared, None).await.is_err());
     assert!(client.explain("first").await.is_ok());

@@ -143,7 +143,13 @@ impl std::error::Error for Report {}
 fn day(text: &str) -> Option<i64> {
     let mut parts = text.splitn(3, '-').map(|part| part.parse::<i64>().ok());
     let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
-    if text.len() != 10 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    let is_leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        2 => 28 + i64::from(is_leap),
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if text.len() != 10 || !(1..=12).contains(&month) || !(1..=days).contains(&day) {
         return None;
     }
     // Years that begin in March end with the day that not all of them have.
@@ -330,6 +336,10 @@ mod tests {
             ("2027-13-01", None),
             ("2027-00-01", None),
             ("2027-01-32", None),
+            ("2027-04-31", None),
+            ("2027-02-29", None),
+            ("2100-02-29", None),
+            ("2028-02-29", Some(21_243)),
             ("2027-1-1", None),
             ("2027-01-1x", None),
             ("", None),
