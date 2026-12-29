@@ -3,7 +3,9 @@
 
 use crate::Result;
 use ranvier::startup::{self, Accepted, Finding, Profile, Report, Reviewed};
-use ranvier::{Client, Cx, Failure, Flow, Flows, Runner, Store, Workflow};
+use ranvier::{Client, Cx, Failure, Flow, Flows, Runner, Service, Store, Workflow};
+use ranvier_http::{Server, terminated};
+use ranvier_inspector::{Credentials, Inspector};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -49,19 +51,25 @@ pub(crate) fn refund() -> Workflow<(), u32, String> {
         .build()
 }
 
-/// The runner, if the service may start with this configuration.
-pub(crate) fn runner<S: Store>(
+/// What runs, if the service may start with this configuration.
+pub(crate) fn parts<S: Store>(
     client: &Client<S>,
     config: &Config,
-) -> std::result::Result<Runner<S, ()>, Report> {
+    operators: Credentials,
+) -> std::result::Result<(Runner<S, ()>, Inspector<S>), Report> {
     let runner = Runner::new(client, (), Flows::new().with(refund()));
-    startup::check(config.profile, &[&runner, config], &config.accepted)?;
-    Ok(runner)
+    let inspector = Inspector::new(client, operators).runner(runner.handle());
+    let parts: [&dyn Reviewed; 3] = [&runner, &inspector, config];
+    startup::check(config.profile, &parts, &config.accepted)?;
+    Ok((runner, inspector))
 }
 
+/// The operators have a port of their own, and see how the service ends.
 pub(crate) async fn serve<S: Store>(client: &Client<S>, config: &Config) -> Result {
-    let runner = runner(client, config)?;
+    let operators = std::fs::read_to_string(std::env::var("OPERATORS")?)?;
+    let (runner, inspector) = parts(client, config, Credentials::read(&operators)?)?;
+    let operations = Server::bind(([127, 0, 0, 1], 9090), inspector)?;
     client.start(&refund(), "refund-1", &30).await?;
-    let ctrl_c = async { _ = tokio::signal::ctrl_c().await };
-    Ok(runner.run(ctrl_c).await?)
+    let service = Service::new().runner(runner).last(operations);
+    Ok(service.run(terminated()).await?)
 }

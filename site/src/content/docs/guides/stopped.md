@@ -73,7 +73,7 @@ you do not say otherwise.
 
 All of it can be serialized, and none of it needs the code of the workflow: a page for your colleagues, or a tool,
 needs only the database. The [operate example](https://github.com/ranvier-rs/ranvier/tree/next/examples/operate) is
-such a tool. This is its list of what waits for a person:
+such a tool, and the same is there [over HTTP](/guides/operators/). This is its list of what waits for a person:
 
 ```rust title="examples/operate/src/desk.rs" items="list"
 /// Everything that waits for a person, one line for each.
@@ -186,7 +186,9 @@ until something has used the value, also if it has the right type and is only wr
 ```rust title="examples/operate/src/tests.rs" items="a_value_of_the_wrong_type_is_given_again"
 #[tokio::test(start_paused = true)]
 async fn a_value_of_the_wrong_type_is_given_again() {
-    let Desk { client, kim, lee } = desk().await;
+    let Desk {
+        client, kim, lee, ..
+    } = desk().await;
     let pay = |value: &str| {
         format!(r#"{{"settle": {{"step": "pay", "decision": {{"happened": {value}}}}}}}"#)
     };

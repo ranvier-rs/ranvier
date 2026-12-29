@@ -176,6 +176,11 @@ impl Delegation {
             ..self
         }
     }
+
+    /// Whether [`approvals`](Self::approvals) was said.
+    pub fn may_approve(&self) -> bool {
+        self.approves
+    }
 }
 
 /// Why a credential cannot act for somebody.

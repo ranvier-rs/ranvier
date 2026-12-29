@@ -1,17 +1,30 @@
-//! A tool for the people who look after the executions of a service. It needs
-//! nothing but the database: neither the code of the service nor its secrets.
+//! A service whose executions wait for people, and two ways for those people to decide: over
+//! HTTP, and with a tool that needs nothing but the database, neither the code of the
+//! service nor its secrets.
 //!
 //! ```text
 //! export DATABASE_URL=postgres://user:password@localhost/database
+//! export KIM=$(openssl rand -hex 32) LEE=$(openssl rand -hex 32) OPERATORS=operators.json
+//! echo '[{"token": "'$KIM'", "subject": "kim", "all_tenants": true, "roles": ["operator"]},
+//!   {"token": "'$LEE'", "subject": "lee", "all_tenants": true, "roles": ["operator"]}]' > $OPERATORS
 //! cargo run -p example-operate -- serve &
+//!
+//! curl localhost:9090/v1/executions?state=held -H "authorization: Bearer $KIM"
+//! curl localhost:9090/v1/executions/refund-1 -H "authorization: Bearer $KIM"
+//! curl localhost:9090/v1/executions/refund-1/actions -H "authorization: Bearer $KIM" \
+//!     -H 'content-type: application/json' -d '{"revision": 3, "reason": "the bank has it",
+//!     "action": {"kind": "happened", "step": "pay", "value": "p-7"}}'
+//! curl localhost:9090/v1/executions/refund-1/actions -H "authorization: Bearer $LEE" \
+//!     -H 'content-type: application/json' -d '{"revision": 4, "action": {"kind": "approve"}}'
+//!
 //! cargo run -p example-operate -- list
 //! cargo run -p example-operate -- show refund-1
-//! OPERATOR=kim cargo run -p example-operate -- \
-//!   act refund-1 '{"settle": {"step": "pay", "decision": {"happened": "p-7"}}}' 'the bank has it'
+//! OPERATOR=kim cargo run -p example-operate -- act refund-1 '"close"' 'paid by hand'
 //! OPERATOR=lee cargo run -p example-operate -- act refund-1 '"approve"'
 //! ```
 //!
-//! The other actions are `"reject"`, `"close"` and `{"restart": {"new_id": "refund-2"}}`.
+//! The other actions of the tool are `"reject"`, `{"restart": {"new_id": "refund-2"}}` and
+//! `{"settle": {"step": "pay", "decision": {"happened": "p-7"}}}`.
 
 mod desk;
 mod service;

@@ -9,15 +9,18 @@ Some configurations are good for trying things out and bad for everybody else: a
 key from an example. `startup::check` asks each part of your application for such things and says all of them at once.
 You decide what happens then. For production, do not start:
 
-```rust title="examples/operate/src/service.rs" items="runner"
-/// The runner, if the service may start with this configuration.
-pub(crate) fn runner<S: Store>(
+```rust title="examples/operate/src/service.rs" items="parts"
+/// What runs, if the service may start with this configuration.
+pub(crate) fn parts<S: Store>(
     client: &Client<S>,
     config: &Config,
-) -> std::result::Result<Runner<S, ()>, Report> {
+    operators: Credentials,
+) -> std::result::Result<(Runner<S, ()>, Inspector<S>), Report> {
     let runner = Runner::new(client, (), Flows::new().with(refund()));
-    startup::check(config.profile, &[&runner, config], &config.accepted)?;
-    Ok(runner)
+    let inspector = Inspector::new(client, operators).runner(runner.handle());
+    let parts: [&dyn Reviewed; 3] = [&runner, &inspector, config];
+    startup::check(config.profile, &parts, &config.accepted)?;
+    Ok((runner, inspector))
 }
 ```
 
@@ -35,6 +38,7 @@ Nothing calls it for you, and it reads no files or variables. Where `profile` co
 | `memory-store` | `Client`, `Runner` | The journals are gone with the process. Nobody can accept this |
 | `short-grace` | `Runner` | The process ends sooner than a step with an effect may take. That step then waits for a person |
 | `silent-trouble` | `Runner` | No workflow is there for [trouble](/guides/stopped/#being-told-of-it), so nobody hears of it |
+| `delegated-approval` | `Inspector` | A credential can [approve in the name of others](/guides/operators/#acting-for-people) |
 
 Your application knows more about itself. Whatever implements `Reviewed` can be asked too:
 

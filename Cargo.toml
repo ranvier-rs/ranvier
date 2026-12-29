@@ -17,6 +17,7 @@ categories = ["asynchronous", "web-programming"]
 [workspace.dependencies]
 ranvier = { path = "crates/ranvier", version = "=0.60.0-dev" }
 ranvier-http = { path = "crates/ranvier-http", version = "=0.60.0-dev" }
+ranvier-inspector = { path = "crates/ranvier-inspector", version = "=0.60.0-dev" }
 ranvier-openapi = { path = "crates/ranvier-openapi", version = "=0.60.0-dev" }
 
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "getrandom", "zeroize"] }

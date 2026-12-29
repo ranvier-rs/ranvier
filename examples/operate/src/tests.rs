@@ -1,6 +1,10 @@
-use super::service::{refund, runner};
+use super::service::{parts, refund};
 use super::*;
 use ranvier::{End, Flow, Flows, MemoryStore, Outcome, Runner};
+use ranvier_http::http::Request;
+use ranvier_http::{Body, Endpoint};
+use ranvier_inspector::{Credential, Credentials};
+use serde_json::{Value, json};
 use std::future::pending;
 use std::time::Duration;
 
@@ -9,6 +13,20 @@ struct Desk {
     client: Client<MemoryStore>,
     kim: Client<MemoryStore>,
     lee: Client<MemoryStore>,
+    /// The same over HTTP.
+    operations: Endpoint,
+}
+
+const KIM: &str = "a-token-for-the-tests-of-kim-only";
+const LEE: &str = "a-token-for-the-tests-of-lee-only";
+
+fn operators() -> Credentials {
+    let all = [(KIM, "kim"), (LEE, "lee")].map(|(token, name)| {
+        let mut caller = Caller::new(name);
+        caller.roles.push("operator".to_owned());
+        Credential::new(token, caller).all_tenants()
+    });
+    Credentials::new(all).unwrap()
 }
 
 fn config(more: &str) -> Config {
@@ -22,12 +40,14 @@ async fn desk() -> Desk {
     // The memory is not for production.
     let mut config = config("");
     config.profile = Default::default();
-    tokio::spawn(runner(&client, &config).unwrap().run(pending()));
+    let (runner, inspector) = parts(&client, &config, operators()).unwrap();
+    tokio::spawn(runner.run(pending()));
     client.wait(&refund(), "r-1").await.unwrap();
     Desk {
         kim: client.by(Caller::new("kim")),
         lee: client.by(Caller::new("lee")),
         client,
+        operations: inspector.into(),
     }
 }
 
@@ -35,7 +55,9 @@ const APPROVE: &str = r#""approve""#;
 
 #[tokio::test(start_paused = true)]
 async fn a_value_of_the_wrong_type_is_given_again() {
-    let Desk { client, kim, lee } = desk().await;
+    let Desk {
+        client, kim, lee, ..
+    } = desk().await;
     let pay = |value: &str| {
         format!(r#"{{"settle": {{"step": "pay", "decision": {{"happened": {value}}}}}}}"#)
     };
@@ -53,6 +75,40 @@ async fn a_value_of_the_wrong_type_is_given_again() {
         .await
         .unwrap();
     act(&lee, "r-1", APPROVE, "").await.unwrap();
+    let end = client.wait(&refund(), "r-1").await.unwrap();
+    let told = "we have sent it back: p-7".to_owned();
+    assert_eq!(end, Outcome::Ended(End::Completed(told)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_people_decide_over_http() {
+    let Desk {
+        client, operations, ..
+    } = desk().await;
+    let ask = async |token: &str, path: &str, body: Option<Value>| {
+        let request = Request::builder().uri(path);
+        let request = request.header("authorization", format!("Bearer {token}"));
+        let request = match body {
+            None => request.body(Body::empty()),
+            Some(body) => request
+                .method("POST")
+                .header("content-type", "application/json")
+                .body(body.to_string().into()),
+        };
+        let mut answer = operations.ask(request.unwrap()).await;
+        let body = answer.body_mut().read(1 << 20).await.unwrap();
+        assert!(answer.status().is_success(), "{path}: {body:?}");
+        serde_json::from_slice::<Value>(&body).unwrap()
+    };
+    let held = ask(KIM, "/v1/executions?state=held", None).await;
+    let revision = &held["items"][0]["revision"];
+    let paid = json!({"kind": "happened", "step": "pay", "value": "p-7"});
+    let decided = json!({"revision": revision, "action": paid, "reason": "the bank has it"});
+    let path = "/v1/executions/r-1/actions";
+    let proposed = ask(KIM, path, Some(decided)).await;
+    assert_eq!(proposed["outcome"], "proposed");
+    let approve = json!({"revision": proposed["revision"], "action": {"kind": "approve"}});
+    assert_eq!(ask(LEE, path, Some(approve)).await["outcome"], "applied");
     let end = client.wait(&refund(), "r-1").await.unwrap();
     let told = "we have sent it back: p-7".to_owned();
     assert_eq!(end, Outcome::Ended(End::Completed(told)));
@@ -118,7 +174,7 @@ async fn a_configuration_that_is_not_for_production() {
         r#", "accepted": [{"id": "silent-trouble", "owner": "kim", "reason": "soon", "until": "2020-01-31"}]"#,
     );
     config.bank = "https://test.bank.example".into();
-    let report = runner(&client, &config).unwrap_err();
+    let report = parts(&client, &config, operators()).unwrap_err();
     let blocks = report.findings.iter();
     let blocks: Vec<_> = blocks.map(|it| (it.id, it.blocks.unwrap())).collect();
     let expected = [

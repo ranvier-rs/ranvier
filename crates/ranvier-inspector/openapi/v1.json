@@ -1,0 +1,3176 @@
+{
+  "components": {
+    "schemas": {
+      "About": {
+        "description": "What this server is, and who it takes you for.",
+        "properties": {
+          "apis": {
+            "description": "The versions of the API it has.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the server.",
+            "type": "string"
+          },
+          "you": {
+            "$ref": "#/components/schemas/Caller"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "apis",
+          "you"
+        ],
+        "type": "object"
+      },
+      "Acted": {
+        "description": "What became of an action.",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "revision": {
+            "description": "The revision that the execution has with it.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "outcome",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "Action": {
+        "description": "What a person does about an execution.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "The step happened, or its undo did.",
+            "properties": {
+              "kind": {
+                "const": "happened",
+                "type": "string"
+              },
+              "step": {
+                "description": "The address of the step.",
+                "type": "string"
+              },
+              "value": {
+                "default": null,
+                "description": "What it answered. An undo has nothing."
+              }
+            },
+            "required": [
+              "kind",
+              "step",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "It did not happen. For a step that is a refusal. For an undo it means that the step\nis left as it is.",
+            "properties": {
+              "kind": {
+                "const": "did_not_happen",
+                "type": "string"
+              },
+              "step": {
+                "description": "The address of the step.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "step"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The step or its undo is to be done again.",
+            "properties": {
+              "kind": {
+                "const": "run_again",
+                "type": "string"
+              },
+              "step": {
+                "description": "The address of the step.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "step"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The execution ends as it is. Nothing is undone.",
+            "properties": {
+              "kind": {
+                "const": "close",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Another one starts with the same input.",
+            "properties": {
+              "kind": {
+                "const": "restart",
+                "type": "string"
+              },
+              "new_id": {
+                "description": "The id of the new one.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "new_id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Agrees with what was proposed.",
+            "properties": {
+              "kind": {
+                "const": "approve",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Does not agree with it, or takes it back.",
+            "properties": {
+              "kind": {
+                "const": "reject",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ActionInput": {
+        "description": "What a person does about an execution.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "The step happened, or its undo did.",
+            "properties": {
+              "kind": {
+                "const": "happened",
+                "type": "string"
+              },
+              "step": {
+                "description": "The address of the step.",
+                "type": "string"
+              },
+              "value": {
+                "default": null,
+                "description": "What it answered. An undo has nothing."
+              }
+            },
+            "required": [
+              "kind",
+              "step"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "It did not happen. For a step that is a refusal. For an undo it means that the step\nis left as it is.",
+            "properties": {
+              "kind": {
+                "const": "did_not_happen",
+                "type": "string"
+              },
+              "step": {
+                "description": "The address of the step.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "step"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The step or its undo is to be done again.",
+            "properties": {
+              "kind": {
+                "const": "run_again",
+                "type": "string"
+              },
+              "step": {
+                "description": "The address of the step.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "step"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The execution ends as it is. Nothing is undone.",
+            "properties": {
+              "kind": {
+                "const": "close",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Another one starts with the same input.",
+            "properties": {
+              "kind": {
+                "const": "restart",
+                "type": "string"
+              },
+              "new_id": {
+                "description": "The id of the new one.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "new_id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Agrees with what was proposed.",
+            "properties": {
+              "kind": {
+                "const": "approve",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Does not agree with it, or takes it back.",
+            "properties": {
+              "kind": {
+                "const": "reject",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Actor": {
+        "description": "Who did something. The library itself has names that start with `ranvier:`.",
+        "properties": {
+          "agent": {
+            "description": "Whether it is an automated tool.",
+            "type": "boolean"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "via": {
+            "description": "The credential that acted for them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "subject",
+          "via",
+          "agent"
+        ],
+        "type": "object"
+      },
+      "Awaited": {
+        "description": "A step that waits for a signal, a time or another execution.",
+        "properties": {
+          "execution": {
+            "description": "The id of the other execution.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "step": {
+            "description": "The address of the step.",
+            "type": "string"
+          },
+          "until": {
+            "description": "When it is over.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "what": {
+            "$ref": "#/components/schemas/AwaitedKind"
+          }
+        },
+        "required": [
+          "step",
+          "what",
+          "until",
+          "execution"
+        ],
+        "type": "object"
+      },
+      "AwaitedKind": {
+        "enum": [
+          "signal",
+          "time",
+          "execution"
+        ],
+        "type": "string"
+      },
+      "Caller": {
+        "description": "Who asks, as the server knows it from the credential.",
+        "properties": {
+          "agent": {
+            "description": "Whether it is an automated tool, which can only propose.",
+            "type": "boolean"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "tenant": {
+            "description": "The only tenant whose executions there are for them. Nothing: all of them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "via": {
+            "description": "The credential that acts for them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "subject",
+          "via",
+          "agent",
+          "tenant",
+          "roles"
+        ],
+        "type": "object"
+      },
+      "Check": {
+        "description": "The executions that have not ended, and the runners of this process.",
+        "properties": {
+          "fit": {
+            "description": "How many can go on.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unfit": {
+            "description": "Those that cannot.",
+            "items": {
+              "$ref": "#/components/schemas/Unfit"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "fit",
+          "unfit"
+        ],
+        "type": "object"
+      },
+      "Decision": {
+        "additionalProperties": false,
+        "description": "What somebody decides about an execution.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ActionInput"
+          },
+          "reason": {
+            "default": "",
+            "description": "Why, for whoever reads the journal later. Only `approve` and `reject` can do\nwithout.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision they looked at. If the execution has changed since, nothing happens.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "action"
+        ],
+        "type": "object"
+      },
+      "Definition": {
+        "description": "The definition of a workflow.",
+        "properties": {
+          "fingerprint": {
+            "description": "Another one if a step is another one.",
+            "type": "string"
+          },
+          "plan": {
+            "description": "Its steps, to draw or compare them."
+          },
+          "version": {
+            "description": "What the application calls this version of it.",
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow",
+          "version",
+          "fingerprint",
+          "plan"
+        ],
+        "type": "object"
+      },
+      "DefinitionPage": {
+        "description": "A part of a list.",
+        "properties": {
+          "items": {
+            "description": "What is in this part.",
+            "items": {
+              "$ref": "#/components/schemas/Definition"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Where the next part begins: the `after` of the next request. Nothing if\nthis is the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
+      "Event": {
+        "description": "Something that was written to a journal. It has no values.",
+        "properties": {
+          "approved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Actor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "description": "A time in UTC (RFC 3339).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "attempt": {
+            "description": "Which attempt it was.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Actor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "description": "What was requested, decided or proposed, how it ended, or the runner that was lost.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "execution": {
+            "description": "Another execution that has to do with it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "What the step or the person said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "step": {
+            "description": "The address of the step.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "undo": {
+            "description": "Whether it is about the undo of the step.",
+            "type": "boolean"
+          },
+          "what": {
+            "description": "Such as `began`, `succeeded`, `settled` or `ended`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "what",
+          "detail",
+          "step",
+          "attempt",
+          "undo",
+          "reason",
+          "by",
+          "approved_by",
+          "execution"
+        ],
+        "type": "object"
+      },
+      "EventPage": {
+        "description": "A part of a list.",
+        "properties": {
+          "items": {
+            "description": "What is in this part.",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Where the next part begins: the `after` of the next request. Nothing if\nthis is the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
+      "Execution": {
+        "description": "An execution in a few words.",
+        "properties": {
+          "caller": {
+            "$ref": "#/components/schemas/Actor",
+            "description": "Who started it."
+          },
+          "ended_at": {
+            "description": "A time in UTC (RFC 3339).",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "parent": {
+            "description": "The execution that has a step that waits for it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "Why it does not go on.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "description": "How often it was written. An action names the revision it is about.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "started_at": {
+            "description": "A time in UTC (RFC 3339).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/Phase"
+          },
+          "step": {
+            "description": "The address of the step this is about.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tenant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When it was last written.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workflow",
+          "state",
+          "step",
+          "reason",
+          "caller",
+          "tenant",
+          "parent",
+          "revision",
+          "started_at",
+          "updated_at",
+          "ended_at"
+        ],
+        "type": "object"
+      },
+      "ExecutionPage": {
+        "description": "A part of a list.",
+        "properties": {
+          "items": {
+            "description": "What is in this part.",
+            "items": {
+              "$ref": "#/components/schemas/Execution"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Where the next part begins: the `after` of the next request. Nothing if\nthis is the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
+      "Explanation": {
+        "description": "Where an execution stands, and what can be done about it.",
+        "properties": {
+          "awaited": {
+            "description": "The steps that wait for something else than a person.",
+            "items": {
+              "$ref": "#/components/schemas/Awaited"
+            },
+            "type": "array"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/Execution"
+          },
+          "offers": {
+            "description": "What a person can do now.",
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "type": "array"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Proposal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What waits for the approval of another person."
+          },
+          "steps": {
+            "description": "Every step, those of the lanes that have begun too.",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array"
+          },
+          "unread": {
+            "description": "Why nobody can say more than the execution, if that is so.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "execution",
+          "steps",
+          "offers",
+          "awaited",
+          "proposal",
+          "unread"
+        ],
+        "type": "object"
+      },
+      "Hold": {
+        "additionalProperties": false,
+        "description": "Why something is held.",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "Mode": {
+        "description": "What the store takes, for all processes at once.",
+        "oneOf": [
+          {
+            "const": "open",
+            "description": "Everything.",
+            "type": "string"
+          },
+          {
+            "const": "draining",
+            "description": "No new executions. Those that are there go on to their end.",
+            "type": "string"
+          },
+          {
+            "const": "stopped",
+            "description": "No new executions, and no step of the others begins.",
+            "type": "string"
+          }
+        ]
+      },
+      "NewMode": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "Offer": {
+        "description": "An action that is possible.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/OfferKind",
+            "description": "The `kind` of the action."
+          },
+          "idempotency_key": {
+            "description": "The key the step or the undo has given to whoever takes its effect: ask them with\nit what happened.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leads_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Prospect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What follows from it. It is left out if there are many steps to decide on."
+          },
+          "needs_approval": {
+            "description": "Whether another person has to approve it.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why somebody may want this.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "step": {
+            "description": "The address of the step, or nothing if it is about the execution.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "undo": {
+            "description": "Whether it is about the undo of the step.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "step",
+          "reason",
+          "undo",
+          "idempotency_key",
+          "needs_approval",
+          "leads_to"
+        ],
+        "type": "object"
+      },
+      "OfferKind": {
+        "enum": [
+          "happened",
+          "did_not_happen",
+          "run_again",
+          "close",
+          "restart"
+        ],
+        "type": "string"
+      },
+      "Outcome": {
+        "oneOf": [
+          {
+            "const": "applied",
+            "description": "It is done.",
+            "type": "string"
+          },
+          {
+            "const": "proposed",
+            "description": "Another person has to approve this revision.",
+            "type": "string"
+          }
+        ]
+      },
+      "Phase": {
+        "description": "How an execution stands.",
+        "oneOf": [
+          {
+            "const": "ready",
+            "description": "There is something to do, and nobody does it yet.",
+            "type": "string"
+          },
+          {
+            "const": "running",
+            "description": "A runner works on it.",
+            "type": "string"
+          },
+          {
+            "const": "waiting",
+            "description": "It waits for the next attempt, a time, a signal or another execution.",
+            "type": "string"
+          },
+          {
+            "const": "paused",
+            "description": "Somebody has paused it.",
+            "type": "string"
+          },
+          {
+            "const": "held",
+            "description": "A person has to decide.",
+            "type": "string"
+          },
+          {
+            "const": "completed",
+            "description": "Every step succeeded.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "A step was refused, and everything before it is undone.",
+            "type": "string"
+          },
+          {
+            "const": "cancelled",
+            "description": "It was cancelled, and everything is undone.",
+            "type": "string"
+          },
+          {
+            "const": "closed",
+            "description": "A person ended it as it was.",
+            "type": "string"
+          }
+        ]
+      },
+      "Problem": {
+        "additionalProperties": true,
+        "description": "An error as the client gets it (RFC 9457): a status and a text for people.",
+        "properties": {
+          "detail": {
+            "description": "What went wrong, for people.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The status.",
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": {
+            "description": "The name of the status.",
+            "type": "string"
+          },
+          "type": {
+            "description": "What programs tell the problem by, if the status is not enough.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "status",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "Proposal": {
+        "description": "An action that waits for the approval of another person.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "by": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "hides_value": {
+            "description": "The action has a value that only an operator sees.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "by",
+          "reason",
+          "hides_value"
+        ],
+        "type": "object"
+      },
+      "Prospect": {
+        "description": "Where an execution comes to without doing another step.",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/Phase"
+          },
+          "step": {
+            "description": "The step this is about: the next one, if it goes on.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "undoes": {
+            "description": "The steps it undoes on the way, if every undo works.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "step",
+          "undoes"
+        ],
+        "type": "object"
+      },
+      "Runner": {
+        "description": "A runner that has given a sign of life within the last 30 seconds.",
+        "properties": {
+          "name": {
+            "description": "The host it runs on and the number of its process. Empty for who has a tenant.",
+            "type": "string"
+          },
+          "seen_at": {
+            "description": "A time in UTC (RFC 3339).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "workflows": {
+            "items": {
+              "$ref": "#/components/schemas/RunnerWorkflow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "seen_at",
+          "workflows"
+        ],
+        "type": "object"
+      },
+      "RunnerPage": {
+        "description": "A part of a list.",
+        "properties": {
+          "items": {
+            "description": "What is in this part.",
+            "items": {
+              "$ref": "#/components/schemas/Runner"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Where the next part begins: the `after` of the next request. Nothing if\nthis is the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
+      "RunnerWorkflow": {
+        "description": "A workflow that a runner has. `/v1/plans` has its steps.",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow",
+          "version",
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "Schedule": {
+        "description": "Something that starts executions at certain times.",
+        "properties": {
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Actor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who has held it or let it go."
+          },
+          "cron": {
+            "description": "The times, as a cron expression.",
+            "type": "string"
+          },
+          "has_runner": {
+            "description": "Whether a living runner has it. Without one nothing is started.",
+            "type": "boolean"
+          },
+          "is_held": {
+            "type": "boolean"
+          },
+          "is_running": {
+            "description": "Whether that one has not ended yet.",
+            "type": "boolean"
+          },
+          "last": {
+            "description": "The execution that was started last.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "next": {
+            "description": "The next time. If that has passed, no runner was able to start it yet.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "Why it is held.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skipped": {
+            "description": "How often nothing was started because the one before had not ended.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tenant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workflow": {
+            "type": "string"
+          },
+          "zone": {
+            "description": "The time zone these are in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "workflow",
+          "tenant",
+          "cron",
+          "zone",
+          "next",
+          "last",
+          "is_running",
+          "skipped",
+          "has_runner",
+          "is_held",
+          "by",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SchedulePage": {
+        "description": "A part of a list.",
+        "properties": {
+          "items": {
+            "description": "What is in this part.",
+            "items": {
+              "$ref": "#/components/schemas/Schedule"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Where the next part begins: the `after` of the next request. Nothing if\nthis is the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
+      "Step": {
+        "description": "How far a step has come.",
+        "properties": {
+          "reason": {
+            "description": "What the last attempt or a person said about it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/StepState"
+          },
+          "step": {
+            "description": "The address of the step.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "state",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "StepState": {
+        "oneOf": [
+          {
+            "enum": [
+              "not_started",
+              "running",
+              "completed",
+              "refused",
+              "undoing",
+              "undone",
+              "undo_failed"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "waiting",
+            "description": "For the next attempt, or for what it is about.",
+            "type": "string"
+          },
+          {
+            "const": "unknown",
+            "description": "It may have happened.",
+            "type": "string"
+          },
+          {
+            "const": "partial",
+            "description": "Some rounds of it are done.",
+            "type": "string"
+          },
+          {
+            "const": "left",
+            "description": "A person decided to leave it as it is.",
+            "type": "string"
+          }
+        ]
+      },
+      "StoreState": {
+        "description": "The store that the executions are in.",
+        "properties": {
+          "at": {
+            "description": "A time in UTC (RFC 3339).",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Actor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who set it. This and the next two are empty if nobody did, or for who has a tenant."
+          },
+          "is_done": {
+            "description": "Whether every execution has ended, as far as you see them.",
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requires_encryption": {
+            "description": "Whether it takes only executions that are encrypted.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mode",
+          "by",
+          "reason",
+          "at",
+          "requires_encryption",
+          "is_done"
+        ],
+        "type": "object"
+      },
+      "Unfit": {
+        "description": "An execution that the definition of this process does not fit.",
+        "properties": {
+          "execution": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "What does not fit.",
+            "type": "string"
+          },
+          "step": {
+            "description": "The address of the step that does not fit.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workflow": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "execution",
+          "workflow",
+          "step",
+          "reason"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "A credential that may act for others says for whom with these headers, each percent-encoded: `ranvier-for` has the name of the person, `ranvier-for-tenant` their tenant or `*` for all, and `ranvier-for-roles` their roles with commas between them.",
+    "title": "Ranvier operations",
+    "version": "v1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "about",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/About"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What this server is, and who you are"
+      }
+    },
+    "/v1/check": {
+      "get": {
+        "operationId": "check",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Check"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Which executions this process cannot go on with"
+      }
+    },
+    "/v1/executions": {
+      "get": {
+        "operationId": "listExecutions",
+        "parameters": [
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many there should be. There may be fewer.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "uint32",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The execution that has a step that waits for them.",
+            "in": "query",
+            "name": "parent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Phase"
+            }
+          },
+          {
+            "description": "Their tenant. Whoever has a tenant sees no others anyway.",
+            "in": "query",
+            "name": "tenant",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Nothing was written to them for so many seconds.",
+            "in": "query",
+            "name": "unchanged_for",
+            "required": false,
+            "schema": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those that have not ended.",
+            "in": "query",
+            "name": "unfinished",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The name of their workflow.",
+            "in": "query",
+            "name": "workflow",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionPage"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or the query is not what is expected"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Executions by their ids"
+      }
+    },
+    "/v1/executions/{id}": {
+      "get": {
+        "operationId": "getExecution",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "string",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Explanation"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or a parameter of the path is not what is expected"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Where it stands, and what can be done"
+      }
+    },
+    "/v1/executions/{id}/actions": {
+      "post": {
+        "operationId": "act",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "string",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acted"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or a parameter of the path is not what is expected, or the body is not what is expected, or the body did not arrive"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this, or the request comes from another site"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body took too long"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "this cannot be done as it stands"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body is too large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body is not JSON"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decide about it"
+      }
+    },
+    "/v1/executions/{id}/cancel": {
+      "post": {
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "string",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "it was done"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or a parameter of the path is not what is expected"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this, or the request comes from another site"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "this cannot be done as it stands"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo it"
+      }
+    },
+    "/v1/executions/{id}/definition": {
+      "get": {
+        "operationId": "getDefinition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "string",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Definition"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or a parameter of the path is not what is expected"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The steps it goes through"
+      }
+    },
+    "/v1/executions/{id}/history": {
+      "get": {
+        "operationId": "getHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "string",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many there should be. There may be fewer.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "uint32",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or a parameter of the path is not what is expected, or the query is not what is expected"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What has happened to it"
+      }
+    },
+    "/v1/executions/{id}/pause": {
+      "post": {
+        "operationId": "pause",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "string",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "it was done"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or a parameter of the path is not what is expected"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this, or the request comes from another site"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "this cannot be done as it stands"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Begin no more steps"
+      }
+    },
+    "/v1/executions/{id}/resume": {
+      "post": {
+        "operationId": "resume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "string",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "it was done"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or a parameter of the path is not what is expected"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this, or the request comes from another site"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "this cannot be done as it stands"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Go on after a pause"
+      }
+    },
+    "/v1/plans": {
+      "get": {
+        "operationId": "listPlans",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionPage"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The definitions of these runners"
+      }
+    },
+    "/v1/runners": {
+      "get": {
+        "operationId": "listRunners",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunnerPage"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who does the work"
+      }
+    },
+    "/v1/schedules": {
+      "get": {
+        "operationId": "listSchedules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulePage"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What starts by itself"
+      }
+    },
+    "/v1/schedules/{name}": {
+      "delete": {
+        "operationId": "deleteSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "string",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "it was done"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or a parameter of the path is not what is expected"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this, or the request comes from another site"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "this cannot be done as it stands"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Forget one without a runner"
+      }
+    },
+    "/v1/schedules/{name}/hold": {
+      "post": {
+        "operationId": "holdSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "string",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Hold"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "it was done"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or a parameter of the path is not what is expected, or the body is not what is expected, or the body did not arrive"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this, or the request comes from another site"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body took too long"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "this cannot be done as it stands"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body is too large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body is not JSON"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start no more of it"
+      }
+    },
+    "/v1/schedules/{name}/release": {
+      "post": {
+        "operationId": "releaseSchedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "string",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "it was done"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or a parameter of the path is not what is expected"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this, or the request comes from another site"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "this cannot be done as it stands"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Start it again"
+      }
+    },
+    "/v1/store": {
+      "get": {
+        "operationId": "getStore",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreState"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What the store takes"
+      }
+    },
+    "/v1/store/mode": {
+      "put": {
+        "operationId": "setMode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "it was done"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or the body is not what is expected, or the body did not arrive"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this, or the request comes from another site"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body took too long"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is no reason"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body is too large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "the body is not JSON"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Take nothing new, or everything"
+      }
+    }
+  }
+}

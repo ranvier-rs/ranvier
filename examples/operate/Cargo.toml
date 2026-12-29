@@ -8,7 +8,9 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-ranvier = { workspace = true, features = ["postgres"] }
+ranvier = { workspace = true, features = ["http", "postgres"] }
+ranvier-http = { workspace = true }
+ranvier-inspector = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }

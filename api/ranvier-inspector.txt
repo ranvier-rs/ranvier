@@ -1,1 +1,26 @@
 pub mod ranvier_inspector
+pub struct ranvier_inspector::Credential
+impl ranvier_inspector::Credential
+pub fn ranvier_inspector::Credential::acts_for(self, ranvier::caller::Delegation) -> Self
+pub fn ranvier_inspector::Credential::all_tenants(self) -> Self
+pub fn ranvier_inspector::Credential::new(&str, ranvier::caller::Caller) -> Self
+impl core::fmt::Debug for ranvier_inspector::Credential
+pub fn ranvier_inspector::Credential::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier_inspector::Credentials(_)
+impl ranvier_inspector::Credentials
+pub fn ranvier_inspector::Credentials::new(impl core::iter::traits::collect::IntoIterator<Item = ranvier_inspector::Credential>) -> core::result::Result<Self, ranvier_inspector::CredentialsError>
+pub fn ranvier_inspector::Credentials::read(&str) -> core::result::Result<Self, ranvier_inspector::CredentialsError>
+pub struct ranvier_inspector::CredentialsError(_)
+impl core::error::Error for ranvier_inspector::CredentialsError
+impl core::fmt::Display for ranvier_inspector::CredentialsError
+pub fn ranvier_inspector::CredentialsError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier_inspector::Inspector<S>
+impl<S: ranvier::store::Store> ranvier_inspector::Inspector<S>
+pub fn ranvier_inspector::Inspector<S>::new(&ranvier::client::Client<S>, ranvier_inspector::Credentials) -> Self
+pub fn ranvier_inspector::Inspector<S>::runner<A: core::marker::Send + core::marker::Sync + 'static>(self, ranvier::runner::replace::Handle<S, A>) -> Self
+impl<S: ranvier::store::Store> core::convert::From<ranvier_inspector::Inspector<S>> for ranvier_http::endpoint::Endpoint
+pub fn ranvier_http::endpoint::Endpoint::from(ranvier_inspector::Inspector<S>) -> Self
+impl<S: ranvier::store::Store> ranvier::startup::Reviewed for ranvier_inspector::Inspector<S>
+pub fn ranvier_inspector::Inspector<S>::review(&self) -> alloc::vec::Vec<ranvier::startup::Finding>
+impl<S> core::fmt::Debug for ranvier_inspector::Inspector<S>
+pub fn ranvier_inspector::Inspector<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

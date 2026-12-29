@@ -568,8 +568,11 @@ impl<S: Store, A> Shared<S, A> {
     }
 
     async fn register(&self) -> Result<()> {
-        let host = std::env::var("HOSTNAME").or_else(|_| std::env::var("COMPUTERNAME"));
-        let name = format!("{}/{}", host.unwrap_or_default(), std::process::id());
+        // Not every shell hands `HOSTNAME` on. Without a name it is still one runner.
+        let host = std::env::var("HOSTNAME")
+            .or_else(|_| std::env::var("COMPUTERNAME"))
+            .or_else(|_| std::fs::read_to_string("/proc/sys/kernel/hostname"));
+        let name = format!("{}/{}", host.unwrap_or_default().trim(), std::process::id());
         let (plans, schedules) = {
             let flows = locked(&self.flows);
             (flows.plans(), flows.schedules())

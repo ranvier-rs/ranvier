@@ -12,8 +12,20 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+jiff = { workspace = true }
+percent-encoding = { workspace = true }
 ranvier = { workspace = true, features = ["http"] }
 ranvier-http = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+ranvier = { workspace = true, features = ["schedule"] }
+ranvier-openapi = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

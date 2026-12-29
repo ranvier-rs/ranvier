@@ -386,6 +386,7 @@ impl ranvier::Delegation
 pub fn ranvier::Delegation::approvals(self) -> Self
 pub fn ranvier::Delegation::everywhere() -> Self
 pub fn ranvier::Delegation::in_tenants(impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
+pub fn ranvier::Delegation::may_approve(&self) -> bool
 pub fn ranvier::Delegation::roles(self, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
 pub struct ranvier::Disconnected
 impl core::convert::From<ranvier::Disconnected> for ranvier::Failure

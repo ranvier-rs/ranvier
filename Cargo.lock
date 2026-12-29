@@ -721,6 +721,8 @@ name = "example-operate"
 version = "0.0.0"
 dependencies = [
  "ranvier",
+ "ranvier-http",
+ "ranvier-inspector",
  "serde",
  "serde_json",
  "sqlx",
@@ -1806,8 +1808,17 @@ dependencies = [
 name = "ranvier-inspector"
 version = "0.60.0-dev"
 dependencies = [
+ "jiff",
+ "percent-encoding",
  "ranvier",
  "ranvier-http",
+ "ranvier-openapi",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
