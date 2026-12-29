@@ -188,7 +188,7 @@ impl<A> Flows<A> {
         let (name, workflow) = (&schedule.name, &workflow.plan.name);
         assert!(
             self.named(workflow).is_some(),
-            "the schedule {name:?} starts {workflow:?}, which was not added"
+            "the schedule {name:?} starts {workflow:?}, which was not added before"
         );
         assert!(
             self.timed.iter().all(|timed| timed.schedule.name != *name),

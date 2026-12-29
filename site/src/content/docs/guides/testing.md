@@ -2,7 +2,7 @@
 title: Testing
 description: Let the process die in every place, answer for the people, and do not wait for three days
 sidebar:
-  order: 21
+  order: 20
 ---
 
 A workflow is an ordinary function in a test: start it in a `MemoryStore`, run a runner, look at the end. What is hard to

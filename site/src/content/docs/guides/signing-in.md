@@ -2,7 +2,7 @@
 title: Who asks
 description: Know people by a key or a cookie, let only some of them in, and be careful with browsers
 sidebar:
-  order: 9
+  order: 10
 ---
 
 `ranvier-http` does not know what a user is. You say it once, as an argument of a handler, and from then on nothing

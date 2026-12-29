@@ -2,7 +2,7 @@
 title: Runbook
 description: What to look at and what to do when a service with Ranvier is in trouble, step by step
 sidebar:
-  order: 17
+  order: 18
 ---
 
 For whoever is called at night. Each of these was done with the
@@ -159,7 +159,7 @@ It holds in all processes, also after they were started anew. What was due in th
 | | |
 |---|---|
 | The token of an operator, of Studio or of a tool | Take it out of the credentials, and start the service anew. `ranvier ops audit --subject kim` says what was done with it |
-| The key of the journals | [Take a new one](/guides/secrets/#a-new-key). What is written keeps the old key: delete it [as soon as you can](/guides/schedules/) |
+| The key of the journals | [Take a new one](/guides/secrets/#a-new-key). What is written keeps the old key: delete it [as soon as you can](/guides/database/#deleting) |
 | The key of the audit log | A new one, and the old one stays to check with. From then on only an [anchor](/guides/audit/#the-proof) proves what was sealed before |
 
 ## The audit log is not as it was

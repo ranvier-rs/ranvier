@@ -2,7 +2,7 @@
 title: Requests that come twice
 description: A client that got no answer asks again, and the thing is done once
 sidebar:
-  order: 11
+  order: 12
 ---
 
 A client that does not get an answer cannot know whether the thing was done. If it asks again, there may be two orders, and

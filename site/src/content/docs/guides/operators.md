@@ -2,7 +2,7 @@
 title: Deciding over HTTP
 description: Give operators and their tools an API of their own for the executions
 sidebar:
-  order: 12
+  order: 13
 ---
 
 What people see of an execution that [has stopped](/guides/stopped/), and what they decide, is there over HTTP too.

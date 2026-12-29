@@ -9,7 +9,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-0.60 is written anew. Its API and its journal are not those of 0.59.
+0.60 is written anew. No type and no macro of 0.59 is there any more, and it does not read a journal of 0.59.
+[Coming from 0.59](site/src/content/docs/guides/from-0-59.md) says what has another name, what means something else,
+and what to do with executions that have not ended. It needs Rust 1.94, and PostgreSQL 15 for a journal.
+
+### Added
+
+- **An error says what became of the effect:** `Failure::refused`, `temporary`, `later` and `unknown` decide whether the
+  steps before are undone, the step is tried again, or a person decides. Nothing with an effect is done twice on a guess.
+- **Every execution has a journal,** in memory or in your PostgreSQL. Any process with a runner goes on with it.
+  `start_in` starts one in your own transaction, and `step_tx` commits the effect of a step together with the journal.
+- **`choose`, `each`, `all`, `wait_for`, `sleep`, `child`, `repeat_tx` and streams** as parts of a workflow, checked by the
+  compiler.
+- **Deciding about an execution that waits:** `explain`, `history` and `act`, with a second person for what could do harm,
+  in the library, over HTTP (`ranvier-inspector`), in a terminal (`ranvier ops`), for an automated tool (`ranvier ops
+  mcp`) and in a browser (Studio).
+- **Changing what runs:** versions of a workflow with an upgrade for each, `check` before a deployment, going back, new
+  limits without one, and a store that takes nothing new.
+- **Schedules** that start once, however many processes there are.
+- **Callers, tenants and encryption** of the values in the journal, with keys that can be changed and forgotten.
+- **`ranvier-http`:** a handler is a function, and its signature is the contract that `ranvier-openapi` makes a document
+  of. Policies, sessions, `Idempotency`, server-sent events, health, HTTPS, and an end that loses nothing.
+- **`ranvier::testing`:** let the process die before and after each write, and pass the days that a workflow waits.
+- **`startup::check`:** do not start in production with what is only for trying things out.
+- **`ranvier new`** and `ranvier schematic diff` in the CLI.
+
+### Changed
+
+- **The core is one crate,** `ranvier`, in place of `ranvier-core`, `ranvier-runtime` and `ranvier-macros`. Everything,
+  with the CLI, Studio and the site, is in this repository.
+- **`ranvier-audit` keeps its log in your database** and proves that nobody has changed it. `ranvier-observe` makes one
+  trace of an execution, also across processes and days.
+- **The Inspector has no mode without credentials,** and nothing in common with the API of 0.59.
+
+### Removed
+
+- `ranvier-core`, `ranvier-runtime` and `ranvier-macros`: no new versions. The published ones stay on crates.io.
+- `Axon`, `Transition`, `Bus`, `Outcome::Jump` and `Outcome::Emit`.
+- The store in Redis.
+- Studio as an application for the desktop, and the extension for VS Code.
 
 ---
 

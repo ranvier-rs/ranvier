@@ -2,7 +2,7 @@
 title: Seeing how it goes
 description: Traces and metrics of executions, for an OpenTelemetry collector or for Prometheus
 sidebar:
-  order: 13
+  order: 14
 ---
 
 `ranvier-observe` tells the outside how your executions go. An execution is one trace, from the request that started it

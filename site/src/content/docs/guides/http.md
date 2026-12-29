@@ -2,7 +2,7 @@
 title: An API over HTTP
 description: Routes, what they read and answer, what is done around them, and the contract they make
 sidebar:
-  order: 8
+  order: 9
 ---
 
 `ranvier-http` is a thin server. It does not need a workflow, and a workflow does not need it: with

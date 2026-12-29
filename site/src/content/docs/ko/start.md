@@ -1,5 +1,5 @@
 ---
-translates: 100f3307779c5d57b8158b15e01f6a11b54de319
+translates: 8bce25ba1e19ce96abb48e8d50e7bdab04fda155
 title: 시작하기
 description: 여러 단계로 된 주문, 그리고 한 단계가 잘못되었을 때 일어나는 일
 ---
@@ -164,6 +164,8 @@ async fn create(State(api): State<Api>, Json(new): Json<NewOrder>) -> Result<Jso
 마지막 주문은 사람을 기다립니다. 이어지는 이야기는 [실행이 멈췄을 때](/ko/guides/stopped/)에 있습니다.
 
 워크플로가 더 할 수 있는 일은 [더 큰 워크플로](/ko/guides/larger/)에 있습니다. 고르기, 목록 돌기, 답 기다리기입니다.
+
+[`ranvier new`](/ko/guides/terminal/#새-프로젝트)는 이 예제로 여러분의 프로젝트를 만듭니다.
 
 이 예제는 `MemoryStore`를 쓰므로 끝나면 모두 잊습니다. 저널을 남기려면
 [데이터베이스에 두는 실행](/ko/guides/database/)을 보세요.
