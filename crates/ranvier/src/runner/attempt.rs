@@ -31,6 +31,16 @@ pub(super) enum Word {
     Escaped,
 }
 
+impl Word {
+    pub(super) fn word(&self) -> &'static str {
+        match self {
+            Self::Answer(answered) => answered.word(),
+            Self::More(_) => "completed",
+            Self::Lost | Self::Escaped => "unknown",
+        }
+    }
+}
+
 pub(super) struct Said<S: Store> {
     pub(super) key: Key,
     pub(super) word: Word,

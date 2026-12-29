@@ -35,6 +35,7 @@ mod stream;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod tooling;
+mod trace;
 mod trouble;
 mod upgrade;
 
@@ -68,5 +69,6 @@ pub use store::{MemoryStore, Store, StoreError};
 #[cfg(feature = "postgres")]
 pub use store::{PgStore, Tx};
 pub use stream::{Disconnected, Items, Running};
+pub use trace::Traces;
 pub use trouble::Trouble;
 pub use upgrade::Upgrade;

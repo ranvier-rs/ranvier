@@ -258,7 +258,7 @@ async fn ops_006_a_decision_that_cannot_be() {
     };
     assert_eq!(
         settle("a", Decision::RunAgain, " ").await,
-        "a decision needs a reason"
+        "this needs a reason"
     );
     let not_there = settle("b", Decision::RunAgain, "why").await;
     assert_eq!(not_there, "the step does not wait for a decision");
@@ -335,7 +335,7 @@ async fn ops_010_an_execution_is_closed_as_it_is() {
     let desk = Desk::new(child.clone()).await;
     let revision = desk.revision().await + 1;
     let alone = desk.kim.act("e", revision - 1, Action::Close, " ").await;
-    assert_eq!(alone, not_applicable("a decision needs a reason"));
+    assert_eq!(alone, not_applicable("this needs a reason"));
     let alone = desk.kim.act("e", revision - 1, Action::Close, "gone").await;
     assert_eq!(alone, Ok(Acted::Proposed { revision }));
     assert_eq!(desk.outcome().await, held("a", "no answer"));

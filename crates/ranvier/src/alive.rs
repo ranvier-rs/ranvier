@@ -35,7 +35,7 @@ pub struct Definition {
 }
 
 impl Definition {
-    fn of(plan: &Plan) -> Self {
+    pub(crate) fn of(plan: &Plan) -> Self {
         Self {
             workflow: plan.name.clone(),
             version: plan.version().to_owned(),

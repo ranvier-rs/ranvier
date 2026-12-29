@@ -26,14 +26,17 @@
 //! crate.
 
 mod asking;
+mod audit;
 mod credentials;
 mod routes;
 mod seen;
 #[cfg(test)]
 mod tests;
 
+pub use audit::{Asked, Auditor, Look, Proof, Written};
 pub use credentials::{Credential, Credentials, CredentialsError};
 
+use audit::AnyAuditor;
 use ranvier::startup::{Finding, Reviewed};
 use ranvier::{Client, Handle, Misfits, Store, StoreError};
 use ranvier_http::Endpoint;
@@ -53,6 +56,8 @@ pub struct Inspector<S> {
     client: Client<S>,
     credentials: Credentials,
     checks: Vec<Arc<dyn Fn() -> Checked + Send + Sync>>,
+    auditor: Option<Arc<dyn AnyAuditor>>,
+    metrics: Option<Box<dyn Fn() -> String + Send + Sync>>,
 }
 
 impl<S: Store> Inspector<S> {
@@ -62,6 +67,8 @@ impl<S: Store> Inspector<S> {
             client: client.clone(),
             credentials,
             checks: Vec::new(),
+            auditor: None,
+            metrics: None,
         }
     }
 
@@ -73,6 +80,25 @@ impl<S: Store> Inspector<S> {
             Box::pin(async move { runner.check().await })
         }));
         self
+    }
+
+    /// Writes down who wants to change what, also those who may not, and what came of it. If
+    /// that cannot be written, nothing is changed.
+    pub fn audited(self, auditor: impl Auditor) -> Self {
+        Self {
+            auditor: Some(Arc::new(auditor)),
+            ..self
+        }
+    }
+
+    /// What `/metrics` answers, in the text format of Prometheus, such as
+    /// `Telemetry::prometheus` of `ranvier-observe`. It is for every credential without a
+    /// tenant.
+    pub fn metrics(self, metrics: impl Fn() -> String + Send + Sync + 'static) -> Self {
+        Self {
+            metrics: Some(Box::new(metrics)),
+            ..self
+        }
     }
 }
 

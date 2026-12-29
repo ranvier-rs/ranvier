@@ -4,10 +4,15 @@
 use crate::Result;
 use ranvier::startup::{self, Accepted, Finding, Profile, Report, Reviewed};
 use ranvier::{Client, Cx, Failure, Flow, Flows, Runner, Service, Store, Workflow};
+use ranvier_audit::Log;
 use ranvier_http::{Server, terminated};
 use ranvier_inspector::{Credentials, Inspector};
+use ranvier_observe::{Observe, Telemetry};
 use serde::Deserialize;
 use std::path::Path;
+use tokio::sync::oneshot;
+use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::prelude::*;
 
 #[derive(Deserialize)]
 pub(crate) struct Config {
@@ -41,6 +46,7 @@ async fn pay(_: Cx<()>, _: u32) -> std::result::Result<String, Failure> {
 }
 
 async fn tell(_: Cx<()>, payment: String) -> std::result::Result<String, Failure> {
+    tracing::info!(monotonic_counter.letters = 1, language = "en");
     Ok(format!("we have sent it back: {payment}"))
 }
 
@@ -64,12 +70,40 @@ pub(crate) fn parts<S: Store>(
     Ok((runner, inspector))
 }
 
-/// The operators have a port of their own, and see how the service ends.
-pub(crate) async fn serve<S: Store>(client: &Client<S>, config: &Config) -> Result {
+/// The log of the service, and next to it the traces and numbers.
+fn telemetry() -> Result<Telemetry> {
+    let mut observe = Observe::new("refunds").hide(["account"]);
+    if let Ok(collector) = std::env::var("COLLECTOR") {
+        observe = observe.send_to(collector);
+    }
+    let telemetry = observe.start()?;
+    let log = tracing_subscriber::fmt::layer().with_filter(LevelFilter::INFO);
+    let all = tracing_subscriber::registry().with(log);
+    all.with(telemetry.layer().with_filter(LevelFilter::INFO))
+        .try_init()?;
+    Ok(telemetry)
+}
+
+/// The operators have a port of their own, and see how the service ends. What they do is
+/// written down, and sealed also after that.
+pub(crate) async fn serve<S: Store>(client: &Client<S>, config: &Config, audit: Log) -> Result {
+    let telemetry = telemetry()?;
+    telemetry.watch(client);
     let operators = std::fs::read_to_string(std::env::var("OPERATORS")?)?;
     let (runner, inspector) = parts(client, config, Credentials::read(&operators)?)?;
+    let numbers = telemetry.clone();
+    let inspector = inspector
+        .audited(audit.clone())
+        .metrics(move || numbers.prometheus());
     let operations = Server::bind(([127, 0, 0, 1], 9090), inspector)?;
     client.start(&refund(), "refund-1", &30).await?;
+
+    let (serves, ends) = oneshot::channel::<()>();
+    let seals = tokio::spawn(audit.run(async { _ = ends.await }));
     let service = Service::new().runner(runner).last(operations);
-    Ok(service.run(terminated()).await?)
+    let ended = service.run(terminated()).await;
+    drop(serves);
+    seals.await?;
+    telemetry.shutdown().await?;
+    Ok(ended?)
 }

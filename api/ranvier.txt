@@ -669,6 +669,11 @@ pub ranvier::Summary::workflow: alloc::string::String
 #[non_exhaustive] pub struct ranvier::Tick
 pub ranvier::Tick::at: std::time::SystemTime
 pub ranvier::Tick::local: alloc::string::String
+pub struct ranvier::Traces
+pub ranvier::Traces::current: fn() -> core::option::Option<alloc::string::String>
+pub ranvier::Traces::follow: fn(&tracing::span::Span, &str)
+impl ranvier::Traces
+pub fn ranvier::Traces::install(self) -> bool
 #[non_exhaustive] pub struct ranvier::Trouble
 pub ranvier::Trouble::execution: alloc::string::String
 pub ranvier::Trouble::reason: core::option::Option<alloc::string::String>

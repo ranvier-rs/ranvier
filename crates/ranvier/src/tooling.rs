@@ -24,10 +24,10 @@
 //! - `prefer NAME` makes the definition of this build the latest one of its
 //!   workflow, see [`Client::prefer`].
 
+use crate::alive::Definition;
 use crate::client::Client;
 use crate::runner::Flows;
 use crate::store::Store;
-use serde::Serialize;
 use std::error::Error;
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -43,27 +43,15 @@ pub async fn run<S: Store, A, E: Error>(
     let args: Vec<_> = args.into_iter().collect();
     let mut out = Vec::new();
     let code = answer(&args, flows, open, &mut out).await?;
-    let written = io::stdout().write_all(&out);
-    Some(match (code, written) {
-        (Ok(true), Ok(())) => ExitCode::SUCCESS,
-        (Ok(false), Ok(())) => ExitCode::from(1),
-        (Err(why), _) => {
+    let written = io::stdout().write_all(&out).map_err(text);
+    Some(match code.and_then(|code| written.map(|()| code)) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(1),
+        Err(why) => {
             _ = writeln!(io::stderr(), "{why}");
             ExitCode::from(2)
         }
-        (_, Err(error)) => {
-            _ = writeln!(io::stderr(), "{error}");
-            ExitCode::from(2)
-        }
     })
-}
-
-#[derive(Serialize)]
-struct Offer<'a, P> {
-    workflow: &'a str,
-    version: &'a str,
-    fingerprint: String,
-    plan: &'a P,
 }
 
 /// Whether everything is well, or why nobody can say.
@@ -92,14 +80,8 @@ fn plans<A>(args: &[&str], flows: &Flows<A>, out: &mut Vec<u8>) -> Result<bool, 
         return Err("usage: plans".to_owned());
     }
     let plans = flows.plans();
-    let offers = plans.iter().map(|plan| Offer {
-        workflow: &plan.name,
-        version: plan.version(),
-        fingerprint: plan.fingerprint(),
-        plan: &**plan,
-    });
-    let offers: Vec<_> = offers.collect();
-    serde_json::to_writer_pretty(&mut *out, &offers).map_err(text)?;
+    let plans: Vec<_> = plans.iter().map(|plan| Definition::of(plan)).collect();
+    serde_json::to_writer_pretty(&mut *out, &plans).map_err(text)?;
     writeln!(out).map_err(text)?;
     Ok(true)
 }

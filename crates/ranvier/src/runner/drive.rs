@@ -19,6 +19,7 @@ use crate::store::{
     Store, StoreError, read,
 };
 use crate::stream::{Mark, Outflow, Outlet};
+use crate::trace::Traces;
 use crate::trouble::is_alert;
 use crate::upgrade::{Known, take_over};
 use std::collections::{HashMap, HashSet};
@@ -27,6 +28,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{Id, JoinError, JoinSet};
+use tracing::{Instrument, Span};
 use uuid::Uuid;
 
 /// How many executions one write starts at most. More would keep the lock of
@@ -616,7 +618,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             key: Uuid::new_v4().simple().to_string(),
             sealed_by: self.started.sealed_by.clone(),
             caller: self.started.caller.clone(),
-            trace: None,
+            trace: self.started.trace.clone(),
             parent: Some(self.id.clone()),
             restarts: None,
         };
@@ -945,6 +947,14 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 Written::Never
             };
         }
+        if change.head.phase.has_ended() {
+            let (workflow, state) = (&self.plan.name, change.head.phase.word());
+            let end = tracing::info_span!(
+                target: "ranvier::execution", "end",
+                otel.name = format!("{workflow} {state}"), execution = self.id, workflow, state,
+            );
+            Traces::follow(&end, self.started.trace.as_deref());
+        }
         self.failures = 0;
         self.revision += 1;
         self.records += change.records.len() as u64;
@@ -1044,7 +1054,13 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             limit,
             ..
         } = launch;
-        let work = async move { attempt(&shared, of, ready, cx, limit, needs_sql).await };
+        let span = self.span(&of);
+        let work = async move {
+            let said = attempt(&shared, of, ready, cx, limit, needs_sql).await;
+            Span::current().record("outcome", said.word.word());
+            said
+        };
+        let work = work.instrument(span);
         let task = Some(self.attempts.spawn(work).id());
         let open = Open {
             stop,
@@ -1053,6 +1069,20 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             streams,
         };
         self.open.insert(key, open);
+    }
+
+    /// What an attempt does belongs to the trace of whoever has started the execution.
+    fn span(&self, key: &Key) -> Span {
+        let (workflow, step) = (&self.plan.name, &key.step);
+        let name = step.rsplit('/').next().unwrap_or_default();
+        let span = tracing::info_span!(
+            target: "ranvier::step", "step",
+            otel.name = format!("{workflow} {name}"),
+            execution = self.id, workflow, step, attempt = key.attempt, undo = key.undo,
+            outcome = tracing::field::Empty,
+        );
+        Traces::follow(&span, self.started.trace.as_deref());
+        span
     }
 
     fn was_asked(&self, key: &Key) -> bool {

@@ -217,8 +217,17 @@ impl Head {
     }
 }
 
-fn not_applicable(why: &str) -> ActError {
+pub(crate) fn not_applicable(why: &str) -> ActError {
     ActError::NotApplicable(why.to_owned())
+}
+
+/// The reason, if there is one.
+pub(crate) fn given(reason: &str) -> Result<String, ActError> {
+    let reason = cut(reason.trim().to_owned());
+    if reason.is_empty() {
+        return Err(not_applicable("this needs a reason"));
+    }
+    Ok(reason)
 }
 
 impl<S: Store> Client<S> {
@@ -247,12 +256,9 @@ impl<S: Store> Client<S> {
             let revision = loaded.revision;
             return Err(ActError::Stale { revision });
         }
-        let reason = cut(reason.trim().to_owned());
         let by = self.caller.actor();
         if !matches!(action, Action::Approve | Action::Reject) {
-            if reason.is_empty() {
-                return Err(not_applicable("a decision needs a reason"));
-            }
+            let reason = given(reason)?;
             let (what, needs_approval) = self.deed(&mut loaded, action).await?;
             if !by.agent && !needs_approval {
                 return self.carry_out(loaded, what, by, reason, None).await;
@@ -288,6 +294,7 @@ impl<S: Store> Client<S> {
         if by.agent && by != proposer {
             return Err(ActError::Forbidden);
         }
+        let reason = cut(reason.trim().to_owned());
         let record = Record::Rejected { by, reason };
         let change = Change::of(loaded, vec![record], Call::Nobody);
         let revision = self.decide(change).await?;

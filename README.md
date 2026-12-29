@@ -16,8 +16,8 @@ what can safely be done next. A thin HTTP server comes with it.
 | `ranvier-http` | Routes, extractors, responses and their contracts. It does not need `ranvier` |
 | `ranvier-openapi` | OpenAPI 3.1 documents from the contracts |
 | `ranvier-inspector` | The HTTP API for operations: list, diagnose, settle |
-| `ranvier-observe` | Names, redaction and OTLP export |
-| `ranvier-audit` | Tamper-evident audit records |
+| `ranvier-observe` | Traces and metrics of executions, for OpenTelemetry and Prometheus |
+| `ranvier-audit` | Who did what, in PostgreSQL, and proof that nobody has changed it since |
 | `ranvier-cli` | The command `ranvier`: new projects, operations, workflow definitions |
 
 [Changes](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Rules of behavior](docs/spec/README.md)

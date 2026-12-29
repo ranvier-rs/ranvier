@@ -1,6 +1,6 @@
 [package]
 name = "ranvier-audit"
-description = "Tamper-evident audit records for Ranvier"
+description = "Who did what, in PostgreSQL, and proof that nobody has changed it since"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,27 @@ repository.workspace = true
 homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
+
+[features]
+default = []
+inspector = ["dep:ranvier-inspector"]
+
+[dependencies]
+hmac = { workspace = true }
+ranvier = { workspace = true, features = ["postgres"] }
+ranvier-inspector = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+ranvier = { workspace = true, features = ["http"] }
+ranvier-http = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+uuid = { workspace = true }
 
 [lints]
 workspace = true

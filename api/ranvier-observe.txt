@@ -1,1 +1,39 @@
 pub mod ranvier_observe
+#[non_exhaustive] pub enum ranvier_observe::ObserveError
+pub ranvier_observe::ObserveError::Address
+pub ranvier_observe::ObserveError::Every
+pub ranvier_observe::ObserveError::Header(alloc::string::String)
+pub ranvier_observe::ObserveError::Lost(alloc::string::String)
+pub ranvier_observe::ObserveError::Service
+pub ranvier_observe::ObserveError::Setup(alloc::string::String)
+pub ranvier_observe::ObserveError::Share
+impl core::error::Error for ranvier_observe::ObserveError
+impl core::fmt::Display for ranvier_observe::ObserveError
+pub fn ranvier_observe::ObserveError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier_observe::Observe
+impl ranvier_observe::Observe
+pub fn ranvier_observe::Observe::attribute(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier_observe::Observe::every(self, core::time::Duration) -> Self
+pub fn ranvier_observe::Observe::header(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier_observe::Observe::hide(self, impl core::iter::traits::collect::IntoIterator<Item = impl core::convert::Into<alloc::string::String>>) -> Self
+pub fn ranvier_observe::Observe::new(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier_observe::Observe::send_to(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier_observe::Observe::share_of_traces(self, f64) -> Self
+pub fn ranvier_observe::Observe::start(self) -> core::result::Result<ranvier_observe::Telemetry, ranvier_observe::ObserveError>
+impl core::fmt::Debug for ranvier_observe::Observe
+pub fn ranvier_observe::Observe::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier_observe::Requests
+impl ranvier_observe::Requests
+pub fn ranvier_observe::Requests::from_other_services(self) -> Self
+impl<S: core::marker::Send + core::marker::Sync + 'static> ranvier_http::policy::Policy<S> for ranvier_observe::Requests
+pub async fn ranvier_observe::Requests::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::policy::Next) -> ranvier_http::Response
+pub fn ranvier_observe::Requests::describe(&self, &mut ranvier_http::contract::Contract)
+pub struct ranvier_observe::Telemetry(_)
+impl ranvier_observe::Telemetry
+pub fn ranvier_observe::Telemetry::layer<S>(&self) -> impl tracing_subscriber::layer::Layer<S> + core::marker::Send + core::marker::Sync + use<S> where S: tracing_core::subscriber::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a> + core::marker::Send + core::marker::Sync
+pub fn ranvier_observe::Telemetry::prometheus(&self) -> alloc::string::String
+pub fn ranvier_observe::Telemetry::requests(&self) -> ranvier_observe::Requests
+pub async fn ranvier_observe::Telemetry::shutdown(&self) -> core::result::Result<(), ranvier_observe::ObserveError>
+pub fn ranvier_observe::Telemetry::watch<S: ranvier::store::Store>(&self, &ranvier::client::Client<S>)
+impl core::fmt::Debug for ranvier_observe::Telemetry
+pub fn ranvier_observe::Telemetry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

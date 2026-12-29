@@ -22,14 +22,28 @@ pub(crate) fn parts<S: Store>(
     Ok((runner, inspector))
 }
 
-/// The operators have a port of their own, and see how the service ends.
-pub(crate) async fn serve<S: Store>(client: &Client<S>, config: &Config) -> Result {
+/// The operators have a port of their own, and see how the service ends. What they do is
+/// written down, and sealed also after that.
+pub(crate) async fn serve<S: Store>(client: &Client<S>, config: &Config, audit: Log) -> Result {
+    let telemetry = telemetry()?;
+    telemetry.watch(client);
     let operators = std::fs::read_to_string(std::env::var("OPERATORS")?)?;
     let (runner, inspector) = parts(client, config, Credentials::read(&operators)?)?;
+    let numbers = telemetry.clone();
+    let inspector = inspector
+        .audited(audit.clone())
+        .metrics(move || numbers.prometheus());
     let operations = Server::bind(([127, 0, 0, 1], 9090), inspector)?;
     client.start(&refund(), "refund-1", &30).await?;
+
+    let (serves, ends) = oneshot::channel::<()>();
+    let seals = tokio::spawn(audit.run(async { _ = ends.await }));
     let service = Service::new().runner(runner).last(operations);
-    Ok(service.run(terminated()).await?)
+    let ended = service.run(terminated()).await;
+    drop(serves);
+    seals.await?;
+    telemetry.shutdown().await?;
+    Ok(ended?)
 }
 ```
 
@@ -114,11 +128,15 @@ give are there for everybody in the list: do not write anything into a `Failure`
 | `GET /v1/schedules`, `POST …/{name}/hold`, `…/release`, `DELETE …/{name}` | [Schedules](/guides/schedules/) |
 | `GET /v1/runners`, `/v1/plans` | The runners that are alive, and their definitions |
 | `GET /v1/check` | The executions that this process cannot go on with |
+| `GET /v1/audit`, `/v1/audit/check` | [What people did](/guides/audit/), and whether that is as it was written. For operators |
+| `GET /metrics` | [The metrics](/guides/watching/#prometheus), if the application gives them, for whoever sees all tenants |
 | `GET /healthz` | Whether this server answers, for everybody |
 
 The [OpenAPI document](https://github.com/ranvier-rs/ranvier/blob/next/crates/ranvier-inspector/openapi/v1.json) has all
 of it, to make a client from. Within `/v1` something may be added, and nothing changes its meaning: let your client
 ignore what it does not know.
+
+What people change here can go into a [log that nobody can change](/guides/audit/), with those who have tried and may not.
 
 ## Acting for people
 

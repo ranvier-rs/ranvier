@@ -180,7 +180,7 @@ pub(crate) fn gate() -> Result {
     other.extend(alone()?);
     let database = vec![cargo(
         "database",
-        "test --locked -p ranvier -p example-alert-delivery -p example-once -p example-retention --all-features --lib --bins -- --ignored",
+        "test --locked -p ranvier -p ranvier-audit -p example-alert-delivery -p example-once -p example-retention --all-features --lib --bins -- --ignored",
         &[],
     )];
     // It fails if a link leads nowhere.

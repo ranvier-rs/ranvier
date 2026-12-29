@@ -6,9 +6,9 @@
 use crate::client::Client;
 use crate::runner::Runner;
 use crate::store::Store;
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What an application is started for: `development` or `production` in a file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,26 +139,7 @@ impl fmt::Display for Report {
 
 impl std::error::Error for Report {}
 
-/// The number of a day such as `2027-03-31`, from 1970 on.
-fn day(text: &str) -> Option<i64> {
-    let mut parts = text.splitn(3, '-').map(|part| part.parse::<i64>().ok());
-    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
-    let is_leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days = match month {
-        2 => 28 + i64::from(is_leap),
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    };
-    if text.len() != 10 || !(1..=12).contains(&month) || !(1..=days).contains(&day) {
-        return None;
-    }
-    // Years that begin in March end with the day that not all of them have.
-    let (year, month) = (year - i64::from(month < 3), (month + 9) % 12);
-    let days = year * 365 + year / 4 - year / 100 + year / 400;
-    Some(days + (month * 153 + 2) / 5 + day - 719_469)
-}
-
-fn judge(finding: Finding, accepted: &[Accepted], today: i64) -> Judged {
+fn judge(finding: Finding, accepted: &[Accepted], today: Date) -> Judged {
     let mut own = accepted.iter().filter(|accepted| accepted.id == finding.id);
     let (first, second) = (own.next(), own.next());
     let blocks = match first {
@@ -167,10 +148,10 @@ fn judge(finding: Finding, accepted: &[Accepted], today: i64) -> Judged {
         Some(_) if second.is_some() => Some("it is accepted twice"),
         Some(it) if it.owner.trim().is_empty() => Some("nobody answers for it"),
         Some(it) if it.reason.trim().is_empty() => Some("it is accepted without a reason"),
-        Some(it) => match day(&it.until) {
-            None => Some("the day it is accepted until is not a day"),
-            Some(last) if last < today => Some("it was accepted until a day that is over"),
-            Some(_) => None,
+        Some(it) => match it.until.parse::<Date>() {
+            Err(_) => Some("the day it is accepted until is not a day"),
+            Ok(last) if last < today => Some("it was accepted until a day that is over"),
+            Ok(_) => None,
         },
     };
     Judged {
@@ -192,13 +173,12 @@ pub fn check(
     parts: &[&dyn Reviewed],
     accepted: &[Accepted],
 ) -> Result<Report, Report> {
-    let since = SystemTime::now().duration_since(UNIX_EPOCH);
-    let today = since.unwrap_or_default().as_secs() / 86_400;
+    let today = Timestamp::now().to_zoned_datetime(TimeZone::UTC).date();
     let mut findings: Vec<Judged> = Vec::new();
     for finding in parts.iter().flat_map(|part| part.review()) {
         // Two parts can say the same.
         if findings.iter().all(|other| other.id != finding.id) {
-            findings.push(judge(finding, accepted, today as i64));
+            findings.push(judge(finding, accepted, today));
         }
     }
     let is_blocked = findings.iter().any(|finding| finding.blocks.is_some());
@@ -295,7 +275,7 @@ mod tests {
             reason: String::new(),
             ..later()
         };
-        let today = day("2027-03-31").unwrap();
+        let today = "2027-03-31".parse().unwrap();
         for (accepted, blocks) in [
             (vec![accepted("open-port", "2027-03-31")], None),
             (
@@ -307,6 +287,10 @@ mod tests {
             (vec![silent], Some("it is accepted without a reason")),
             (
                 vec![accepted("open-port", "soon")],
+                Some("the day it is accepted until is not a day"),
+            ),
+            (
+                vec![accepted("open-port", "2027-04-31")],
                 Some("the day it is accepted until is not a day"),
             ),
             (
@@ -322,30 +306,6 @@ mod tests {
             today,
         );
         assert_eq!(fatal.blocks, Some("this cannot be accepted"));
-    }
-
-    #[test]
-    fn chk_002_days() {
-        for (text, number) in [
-            ("1970-01-01", Some(0)),
-            ("1970-02-28", Some(58)),
-            ("1970-03-01", Some(59)),
-            ("2000-02-29", Some(11_016)),
-            ("2000-03-01", Some(11_017)),
-            ("2026-12-29", Some(20_816)),
-            ("2027-13-01", None),
-            ("2027-00-01", None),
-            ("2027-01-32", None),
-            ("2027-04-31", None),
-            ("2027-02-29", None),
-            ("2100-02-29", None),
-            ("2028-02-29", Some(21_243)),
-            ("2027-1-1", None),
-            ("2027-01-1x", None),
-            ("", None),
-        ] {
-            assert_eq!(day(text), number, "{text}");
-        }
     }
 
     #[tokio::test(start_paused = true)]

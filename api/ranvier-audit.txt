@@ -1,1 +1,100 @@
 pub mod ranvier_audit
+#[non_exhaustive] pub enum ranvier_audit::AuditError
+pub ranvier_audit::AuditError::Broken(ranvier_audit::Broken)
+pub ranvier_audit::AuditError::Database(sqlx_core::error::Error)
+pub ranvier_audit::AuditError::Kept(alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>)
+pub ranvier_audit::AuditError::NoTables
+pub ranvier_audit::AuditError::Prefix
+impl core::convert::From<sqlx_core::error::Error> for ranvier_audit::AuditError
+pub fn ranvier_audit::AuditError::from(sqlx_core::error::Error) -> Self
+impl core::error::Error for ranvier_audit::AuditError
+pub fn ranvier_audit::AuditError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Display for ranvier_audit::AuditError
+pub fn ranvier_audit::AuditError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct ranvier_audit::Broken
+pub ranvier_audit::Broken::seal: core::option::Option<i64>
+pub ranvier_audit::Broken::why: alloc::string::String
+impl core::error::Error for ranvier_audit::Broken
+impl core::fmt::Display for ranvier_audit::Broken
+pub fn ranvier_audit::Broken::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct ranvier_audit::Checked
+pub ranvier_audit::Checked::archived_to: core::option::Option<i64>
+pub ranvier_audit::Checked::broken: alloc::vec::Vec<ranvier_audit::Broken>
+pub ranvier_audit::Checked::entries: i64
+pub ranvier_audit::Checked::open: i64
+pub ranvier_audit::Checked::open_since: core::option::Option<i64>
+pub ranvier_audit::Checked::seals: i64
+pub struct ranvier_audit::Entry
+impl ranvier_audit::Entry
+pub fn ranvier_audit::Entry::because(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier_audit::Entry::detail(self, impl core::convert::Into<serde_json::value::Value>) -> Self
+pub fn ranvier_audit::Entry::new(&ranvier::caller::Caller, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier_audit::Entry::on(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier_audit::Entry::outcome(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier_audit::Entry::request(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn ranvier_audit::Entry::tenant(self, impl core::convert::Into<alloc::string::String>) -> Self
+#[non_exhaustive] pub struct ranvier_audit::File
+pub ranvier_audit::File::content: alloc::vec::Vec<u8>
+pub ranvier_audit::File::name: alloc::string::String
+pub ranvier_audit::File::seal: ranvier_audit::Seal
+pub struct ranvier_audit::Keys
+impl ranvier_audit::Keys
+pub fn ranvier_audit::Keys::check_file(&self, &[u8]) -> core::result::Result<ranvier_audit::Seal, ranvier_audit::Broken>
+pub fn ranvier_audit::Keys::new(impl core::convert::Into<alloc::string::String>, [u8; 32]) -> Self
+pub fn ranvier_audit::Keys::with(self, impl core::convert::Into<alloc::string::String>, [u8; 32]) -> Self
+impl core::fmt::Debug for ranvier_audit::Keys
+pub fn ranvier_audit::Keys::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier_audit::Log
+impl ranvier_audit::Log
+pub fn ranvier_audit::Log::anchor(self, impl ranvier_audit::Anchor) -> Self
+pub async fn ranvier_audit::Log::archive<K, F>(&self, core::time::Duration, K) -> core::result::Result<u32, ranvier_audit::AuditError> where K: core::ops::function::Fn(ranvier_audit::File) -> F + core::marker::Send + core::marker::Sync, F: core::future::future::Future<Output = core::result::Result<(), alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>> + core::marker::Send
+pub async fn ranvier_audit::Log::check(&self, &[ranvier_audit::Seal]) -> core::result::Result<ranvier_audit::Checked, ranvier_audit::AuditError>
+pub async fn ranvier_audit::Log::create(sqlx_postgres::PgPool, &str, ranvier_audit::Keys) -> core::result::Result<Self, ranvier_audit::AuditError>
+pub fn ranvier_audit::Log::every(self, core::time::Duration) -> Self
+pub async fn ranvier_audit::Log::open(sqlx_postgres::PgPool, &str, ranvier_audit::Keys) -> core::result::Result<Self, ranvier_audit::AuditError>
+pub async fn ranvier_audit::Log::record(&self, &mut sqlx_postgres::connection::PgConnection, ranvier_audit::Entry) -> core::result::Result<(), ranvier_audit::AuditError>
+pub async fn ranvier_audit::Log::run(self, impl core::future::future::Future<Output = ()> + core::marker::Send)
+pub fn ranvier_audit::Log::schema_sql(&str) -> core::result::Result<alloc::string::String, ranvier_audit::AuditError>
+pub async fn ranvier_audit::Log::seal_all(&self) -> core::result::Result<u32, ranvier_audit::AuditError>
+pub async fn ranvier_audit::Log::search(&self, &ranvier_audit::Search) -> core::result::Result<alloc::vec::Vec<ranvier_audit::Recorded>, ranvier_audit::AuditError>
+pub async fn ranvier_audit::Log::write(&self, ranvier_audit::Entry) -> core::result::Result<(), ranvier_audit::AuditError>
+impl core::fmt::Debug for ranvier_audit::Log
+pub fn ranvier_audit::Log::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl ranvier_inspector::audit::Auditor for ranvier_audit::Log
+pub async fn ranvier_audit::Log::check(&self) -> core::result::Result<core::option::Option<ranvier_inspector::audit::Proof>, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
+pub async fn ranvier_audit::Log::find(&self, &ranvier_inspector::audit::Look) -> core::result::Result<core::option::Option<alloc::vec::Vec<ranvier_inspector::audit::Written>>, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
+pub async fn ranvier_audit::Log::record(&self, &ranvier_inspector::audit::Asked) -> core::result::Result<(), alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>
+#[non_exhaustive] pub struct ranvier_audit::Recorded
+pub ranvier_audit::Recorded::agent: bool
+pub ranvier_audit::Recorded::at: i64
+pub ranvier_audit::Recorded::detail: core::option::Option<alloc::string::String>
+pub ranvier_audit::Recorded::id: i64
+pub ranvier_audit::Recorded::outcome: core::option::Option<alloc::string::String>
+pub ranvier_audit::Recorded::reason: core::option::Option<alloc::string::String>
+pub ranvier_audit::Recorded::request: core::option::Option<alloc::string::String>
+pub ranvier_audit::Recorded::seal: core::option::Option<i64>
+pub ranvier_audit::Recorded::subject: alloc::string::String
+pub ranvier_audit::Recorded::target: core::option::Option<alloc::string::String>
+pub ranvier_audit::Recorded::tenant: core::option::Option<alloc::string::String>
+pub ranvier_audit::Recorded::via: core::option::Option<alloc::string::String>
+pub ranvier_audit::Recorded::what: alloc::string::String
+#[non_exhaustive] pub struct ranvier_audit::Seal
+pub ranvier_audit::Seal::at: i64
+pub ranvier_audit::Seal::count: i32
+pub ranvier_audit::Seal::digest: alloc::string::String
+pub ranvier_audit::Seal::first_at: i64
+pub ranvier_audit::Seal::key: alloc::string::String
+pub ranvier_audit::Seal::last_at: i64
+pub ranvier_audit::Seal::mac: alloc::string::String
+pub ranvier_audit::Seal::number: i64
+pub ranvier_audit::Seal::previous: alloc::string::String
+pub struct ranvier_audit::Search
+pub ranvier_audit::Search::before: core::option::Option<i64>
+pub ranvier_audit::Search::limit: u32
+pub ranvier_audit::Search::request: core::option::Option<alloc::string::String>
+pub ranvier_audit::Search::subject: core::option::Option<alloc::string::String>
+pub ranvier_audit::Search::target: core::option::Option<alloc::string::String>
+pub ranvier_audit::Search::tenant: core::option::Option<alloc::string::String>
+pub ranvier_audit::Search::what: core::option::Option<alloc::string::String>
+pub trait ranvier_audit::Anchor: core::marker::Send + core::marker::Sync + 'static
+pub fn ranvier_audit::Anchor::keep(&self, &ranvier_audit::Seal) -> impl core::future::future::Future<Output = core::result::Result<(), alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>> + core::marker::Send

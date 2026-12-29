@@ -32,6 +32,9 @@ exceptions = [
     # Only with the feature `tls`. It asks for the same.
     { allow = ["BSD-3-Clause"], crate = "aws-lc-sys" },
     { allow = ["BSD-3-Clause"], crate = "subtle" },
+    # The certificates that the web trusts, as data: it asks for the text of the license
+    # to go with them, and nothing else. Only where a system has none of its own.
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
 ]
 
 [sources]

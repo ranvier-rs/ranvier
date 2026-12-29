@@ -12,6 +12,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [dependencies]
+bytes = { workspace = true }
 jiff = { workspace = true }
 percent-encoding = { workspace = true }
 ranvier = { workspace = true, features = ["http"] }
@@ -21,6 +22,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 ranvier = { workspace = true, features = ["schedule"] }

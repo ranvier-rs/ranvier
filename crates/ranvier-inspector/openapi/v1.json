@@ -329,6 +329,142 @@
         ],
         "type": "object"
       },
+      "AuditCheck": {
+        "description": "Whether the entries of the audit log are as they were when they were sealed.",
+        "properties": {
+          "broken": {
+            "description": "What is not as it was. Nothing if all is well.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "entries": {
+            "description": "How many entries were looked at and are as they were.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "description": "How many are not sealed yet.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "open_since": {
+            "description": "When the oldest of those was written. If that is long ago, nothing seals.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "entries",
+          "open",
+          "open_since",
+          "broken"
+        ],
+        "type": "object"
+      },
+      "AuditEntry": {
+        "description": "Something that somebody did, or wanted to do.",
+        "properties": {
+          "at": {
+            "description": "A time in UTC (RFC 3339).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "detail": {
+            "description": "Anything else. What it is depends on what was done."
+          },
+          "id": {
+            "description": "Its number. A later one has a larger one.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "is_sealed": {
+            "description": "Whether a change of it would be found.",
+            "type": "boolean"
+          },
+          "outcome": {
+            "description": "What came of it. Nothing: this was written before it was done, or nobody has said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "Why, in their words.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request": {
+            "description": "The request it belongs to.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tenant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "what",
+          "target",
+          "by",
+          "tenant",
+          "reason",
+          "outcome",
+          "request",
+          "detail",
+          "is_sealed"
+        ],
+        "type": "object"
+      },
+      "AuditEntryPage": {
+        "description": "A part of a list.",
+        "properties": {
+          "items": {
+            "description": "What is in this part.",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "Where the next part begins: the `after` of the next request. Nothing if\nthis is the last one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "type": "object"
+      },
       "Awaited": {
         "description": "A step that waits for a signal, a time or another execution.",
         "properties": {
@@ -1456,6 +1592,241 @@
           }
         ],
         "summary": "What this server is, and who you are"
+      }
+    },
+    "/v1/audit": {
+      "get": {
+        "operationId": "listAudit",
+        "parameters": [
+          {
+            "description": "The `next` of the page before.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many there should be. There may be fewer.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "uint32",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The request they belong to.",
+            "in": "query",
+            "name": "request",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Who did it.",
+            "in": "query",
+            "name": "subject",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What they are about, such as `executions/refund-1`.",
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Their tenant. Whoever has a tenant sees no others anyway.",
+            "in": "query",
+            "name": "tenant",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "What was done, such as `inspector.cancel`.",
+            "in": "query",
+            "name": "what",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEntryPage"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right, or the query is not what is expected"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "this server has no audit log to look at"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What people did, the last first"
+      }
+    },
+    "/v1/audit/check": {
+      "get": {
+        "operationId": "checkAudit",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditCheck"
+                }
+              }
+            },
+            "description": "it worked"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "a header about the person it acts for is not right"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "nobody has said who asks"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "whoever asks may not do this"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "there is none, or not for you"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it took too long"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "it did not work"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether the audit log is as it was written"
       }
     },
     "/v1/check": {

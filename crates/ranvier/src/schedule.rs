@@ -3,9 +3,8 @@
 
 use crate::caller::Actor;
 use crate::client::Client;
-use crate::flow::cut;
 use crate::machine::record::Time;
-use crate::operate::ActError;
+use crate::operate::{ActError, given, not_applicable};
 use crate::runner::DEAD_AFTER;
 use crate::store::{Store, StoreError};
 use serde::{Deserialize, Serialize};
@@ -173,12 +172,7 @@ impl<S: Store> Client<S> {
     /// [`StoreError::NotFound`] if there is no such schedule.
     pub async fn hold_schedule(&self, name: &str, reason: &str) -> Result<(), ActError> {
         self.concerns_all()?;
-        let reason = cut(reason.trim().to_owned());
-        if reason.is_empty() {
-            let why = "to hold a schedule needs a reason".to_owned();
-            return Err(ActError::NotApplicable(why));
-        }
-        self.set_held(name, Some(&reason)).await
+        self.set_held(name, Some(&given(reason)?)).await
     }
 
     /// Lets it go on with the next time from now. Nothing is made up for.
@@ -217,8 +211,7 @@ impl<S: Store> Client<S> {
         }
         let entries = self.store.schedules(DEAD_AFTER).await?;
         if entries.iter().any(|entry| entry.name == name) {
-            let why = "a runner still has this schedule".to_owned();
-            return Err(ActError::NotApplicable(why));
+            return Err(not_applicable("a runner still has this schedule"));
         }
         Err(StoreError::NotFound.into())
     }

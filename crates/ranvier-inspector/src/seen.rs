@@ -1,6 +1,7 @@
 //! What the API says. These types are its version 1: they do not change with those of the
 //! library.
 
+use crate::audit::{Proof, Written};
 use jiff::Timestamp;
 use ranvier::{Action, Decision};
 use schemars::JsonSchema;
@@ -646,6 +647,89 @@ impl From<ranvier::Scheduled> for Schedule {
             is_held: it.is_held,
             by: it.by.map(Actor::from),
             reason: it.reason,
+        }
+    }
+}
+
+/// Which entries of the audit log to list. All that is said has to be true of them.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct AuditSought {
+    /// What they are about, such as `executions/refund-1`.
+    pub(crate) target: Option<String>,
+    /// Who did it.
+    pub(crate) subject: Option<String>,
+    /// Their tenant. Whoever has a tenant sees no others anyway.
+    pub(crate) tenant: Option<String>,
+    /// What was done, such as `inspector.cancel`.
+    pub(crate) what: Option<String>,
+    /// The request they belong to.
+    pub(crate) request: Option<String>,
+}
+
+/// Something that somebody did, or wanted to do.
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct AuditEntry {
+    /// Its number. A later one has a larger one.
+    id: i64,
+    at: Time,
+    what: String,
+    target: Option<String>,
+    by: Actor,
+    tenant: Option<String>,
+    /// Why, in their words.
+    reason: Option<String>,
+    /// What came of it. Nothing: this was written before it was done, or nobody has said.
+    outcome: Option<String>,
+    /// The request it belongs to.
+    request: Option<String>,
+    /// Anything else. What it is depends on what was done.
+    detail: Value,
+    /// Whether a change of it would be found.
+    is_sealed: bool,
+}
+
+impl From<Written> for AuditEntry {
+    fn from(it: Written) -> Self {
+        Self {
+            id: it.id,
+            at: Time::from(it.at / 1000),
+            what: it.what,
+            target: it.target,
+            by: Actor {
+                subject: it.subject,
+                via: it.via,
+                agent: it.agent,
+            },
+            tenant: it.tenant,
+            reason: it.reason,
+            outcome: it.outcome,
+            request: it.request,
+            detail: it.detail,
+            is_sealed: it.is_sealed,
+        }
+    }
+}
+
+/// Whether the entries of the audit log are as they were when they were sealed.
+#[derive(Serialize, JsonSchema)]
+pub(crate) struct AuditCheck {
+    /// How many entries were looked at and are as they were.
+    entries: i64,
+    /// How many are not sealed yet.
+    open: i64,
+    /// When the oldest of those was written. If that is long ago, nothing seals.
+    open_since: Option<Time>,
+    /// What is not as it was. Nothing if all is well.
+    broken: Vec<String>,
+}
+
+impl From<Proof> for AuditCheck {
+    fn from(it: Proof) -> Self {
+        Self {
+            entries: it.entries,
+            open: it.open,
+            open_since: it.open_since.map(|since| Time::from(since / 1000)),
+            broken: it.broken,
         }
     }
 }

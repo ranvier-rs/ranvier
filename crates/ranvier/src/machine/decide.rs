@@ -38,6 +38,18 @@ pub(crate) enum Answered {
     Stopped,
 }
 
+impl Answered {
+    pub(crate) fn word(&self) -> &'static str {
+        match self {
+            Self::Ok(_) => "completed",
+            Self::Refused(_) => "refused",
+            Self::Temporary(_) | Self::Later(..) => "temporary",
+            Self::Unknown(_) | Self::Accident(..) => "unknown",
+            Self::Interrupted | Self::Stopped => "stopped",
+        }
+    }
+}
+
 /// What a person says about a step that waits for them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Said {

@@ -9,7 +9,7 @@ use std::process::Command;
 /// The crates of others whose names may appear in the public API. A breaking
 /// release of one of them is a breaking release of Ranvier, so adding one here
 /// is a decision, not a fix.
-const BORROWED: [&str; 12] = [
+const BORROWED: [&str; 15] = [
     // Every value goes through the journal. `serde` itself is only its front.
     "serde_core",
     // A value that is not typed yet: the claims of a caller. 1.0 since 2017.
@@ -32,6 +32,12 @@ const BORROWED: [&str; 12] = [
     // Only with a feature of its name: the rules of a type are written with it. It
     // is not 1.0 yet.
     "validator",
+    // The span of an attempt, so that whoever looks after traces can go on with one. 0.1
+    // since 2019.
+    "tracing",
+    "tracing_core",
+    // What a subscriber is made of: the layer of `ranvier-observe`. 0.3 since 2021.
+    "tracing_subscriber",
 ];
 
 pub(crate) fn compare() -> Result {

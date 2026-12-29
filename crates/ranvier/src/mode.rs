@@ -2,8 +2,7 @@
 
 use crate::caller::Actor;
 use crate::client::Client;
-use crate::flow::cut;
-use crate::operate::ActError;
+use crate::operate::{ActError, given, not_applicable};
 use crate::store::{Store, StoreError};
 use serde::{Deserialize, Serialize};
 
@@ -74,11 +73,7 @@ impl<S: Store> Client<S> {
     /// [`ActError::NotApplicable`] without a reason.
     pub async fn set_mode(&self, mode: Mode, reason: &str) -> Result<(), ActError> {
         self.concerns_all()?;
-        let reason = cut(reason.trim().to_owned());
-        if reason.is_empty() {
-            let why = "a new mode needs a reason".to_owned();
-            return Err(ActError::NotApplicable(why));
-        }
+        let reason = given(reason)?;
         let by = self.caller.actor();
         if !self.store.set_mode(mode, &by, &reason).await? {
             return Err(ActError::Busy);
@@ -103,8 +98,7 @@ impl<S: Store> Client<S> {
     pub async fn require_encryption(&self) -> Result<(), ActError> {
         self.concerns_all()?;
         if self.store.rules().codec.is_none() {
-            let why = "this process has no codec".to_owned();
-            return Err(ActError::NotApplicable(why));
+            return Err(not_applicable("this process has no codec"));
         }
         if !self.store.require_encryption().await? {
             return Err(ActError::Busy);

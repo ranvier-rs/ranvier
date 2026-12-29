@@ -2,16 +2,20 @@
 
 use crate::Inspector;
 use crate::asking::{Decides, Proposes, Sees};
+use crate::audit::{AnyAuditor, Audited, Look, Written};
 use crate::seen::{
-    About, Acted, Became, Check, Decided, Definition, Event, Execution, Explanation, NewMode,
-    Runner, Schedule, Sought, Stored, Why, You,
+    About, Acted, AuditCheck, AuditEntry, AuditSought, Became, Check, Decided, Definition, Event,
+    Execution, Explanation, NewMode, Runner, Schedule, Sought, Stored, Why, You,
 };
 use ranvier::{ActError, Filter, Store, StoreError};
+use ranvier_http::http::{HeaderMap, HeaderValue, header};
 use ranvier_http::{
     Json, NoContent, OwnSite, Page, PageQuery, Path, Problem, Query, Route, Routes, SafeHeaders,
     State, TimeLimit,
 };
 use std::collections::BTreeMap;
+use std::error::Error;
+use std::sync::Arc;
 use std::time::Duration;
 
 type Answer<T> = Result<T, Problem>;
@@ -110,6 +114,11 @@ pub(crate) fn routes<S: Store>() -> Routes<Inspector<S>> {
             runners,
         )
         .get(
+            route("listAudit", "/audit", "What people did, the last first")
+                .refuses(404, "this server has no audit log to look at"),
+            list_audit,
+        )
+        .get(
             route("listPlans", "/plans", "The definitions of these runners"),
             plans,
         );
@@ -121,12 +130,20 @@ pub(crate) fn routes<S: Store>() -> Routes<Inspector<S>> {
     let about = route("about", "/", "What this server is, and who you are");
     let quick = Routes::new()
         .get(about, tell_about)
+        .get(Route::new("/metrics").internal(), metrics)
         .nest("/v1", version_1)
         .require::<Sees<S>>()
-        .policy(TimeLimit(Duration::from_secs(30)));
-    // It reads the journal of every execution that has not ended.
+        .policy(TimeLimit(Duration::from_secs(30)))
+        .policy(Audited);
+    let check_log = one(
+        "checkAudit",
+        "/audit/check",
+        "Whether the audit log is as it was written",
+    );
+    // They read every execution that has not ended, and every entry.
+    let version_1 = Routes::new().get(check_all, check);
     let slow = Routes::new()
-        .nest("/v1", Routes::new().get(check_all, check))
+        .nest("/v1", version_1.get(check_log, check_audit))
         .require::<Sees<S>>()
         .policy(TimeLimit(Duration::from_secs(300)));
     Routes::new()
@@ -184,6 +201,20 @@ async fn tell_about<S: Store>(asks: Sees<S>) -> Json<About> {
             roles: caller.roles,
         },
     })
+}
+
+async fn metrics<S: Store>(
+    asks: Sees<S>,
+    State(inspector): State<Inspector<S>>,
+) -> Answer<(HeaderMap, String)> {
+    if asks.caller.tenant.is_some() {
+        return Err(Problem::new(403, "only for whoever sees all tenants"));
+    }
+    let metrics = inspector.metrics.as_ref();
+    let metrics = metrics.ok_or_else(|| Problem::new(404, "this server has no metrics"))?;
+    let kind = HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8");
+    let headers = HeaderMap::from_iter([(header::CONTENT_TYPE, kind)]);
+    Ok((headers, metrics()))
 }
 
 async fn list<S: Store>(
@@ -347,6 +378,69 @@ async fn plans<S: Store>(asks: Sees<S>) -> Answer<Json<Page<Definition>>> {
     let all = all.map(|it| ((it.workflow.clone(), it.fingerprint.clone()), it));
     let all: BTreeMap<_, _> = all.collect();
     Ok(whole(all.into_values().collect()))
+}
+
+/// The log, for whoever may see it. It says who may not do what.
+fn log<'a, S: Store>(
+    asks: &Sees<S>,
+    inspector: &'a Inspector<S>,
+) -> Answer<&'a Arc<dyn AnyAuditor>> {
+    if !asks.is_operator() {
+        return Err(Problem::new(403, "only for those with the role `operator`"));
+    }
+    inspector.auditor.as_ref().ok_or_else(no_log)
+}
+
+fn no_log() -> Problem {
+    Problem::new(404, "this server has no audit log to look at")
+}
+
+fn of_log(error: Box<dyn Error + Send + Sync>) -> Problem {
+    tracing::error!(error, "the audit log cannot be read");
+    Problem::new(503, "the audit log cannot be read; the log says why")
+}
+
+async fn list_audit<S: Store>(
+    asks: Sees<S>,
+    State(inspector): State<Inspector<S>>,
+    Query(sought): Query<AuditSought>,
+    page: PageQuery,
+) -> Answer<Json<Page<AuditEntry>>> {
+    let log = log(&asks, &inspector)?;
+    let own = asks.caller.tenant;
+    let is_other = |tenant: &String| own.as_ref().is_some_and(|own| own != tenant);
+    if sought.tenant.as_ref().is_some_and(is_other) {
+        return Ok(whole(Vec::<Written>::new()));
+    }
+    let before = page.after.map(|after| after.parse()).transpose();
+    let look = Look {
+        target: sought.target,
+        subject: sought.subject,
+        tenant: own.or(sought.tenant),
+        what: sought.what,
+        request: sought.request,
+        before: before.map_err(|_| Problem::new(400, "`after` is no `next` of a page"))?,
+        limit: page.limit,
+    };
+    let found = log.find(&look).await.map_err(of_log)?.ok_or_else(no_log)?;
+    let is_full = found.len() == page.limit as usize;
+    let last = found.last().filter(|_| is_full);
+    Ok(Json(Page {
+        next: last.map(|last| last.id.to_string()),
+        items: found.into_iter().map(AuditEntry::from).collect(),
+    }))
+}
+
+async fn check_audit<S: Store>(
+    asks: Sees<S>,
+    State(inspector): State<Inspector<S>>,
+) -> Answer<Json<AuditCheck>> {
+    let log = log(&asks, &inspector)?;
+    if asks.caller.tenant.is_some() {
+        return Err(Problem::new(403, "only for an operator of all tenants"));
+    }
+    let proof = log.check().await.map_err(of_log)?.ok_or_else(no_log)?;
+    Ok(Json(proof.into()))
 }
 
 async fn check<S: Store>(

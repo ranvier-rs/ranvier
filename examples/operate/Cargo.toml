@@ -9,12 +9,16 @@ license.workspace = true
 
 [dependencies]
 ranvier = { workspace = true, features = ["http", "postgres"] }
+ranvier-audit = { workspace = true, features = ["inspector"] }
 ranvier-http = { workspace = true }
 ranvier-inspector = { workspace = true }
+ranvier-observe = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+tokio = { workspace = true, features = ["fs", "io-util", "rt-multi-thread", "signal", "sync"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["fmt"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

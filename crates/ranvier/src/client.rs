@@ -21,6 +21,7 @@ use crate::store::{
     self, Appended, Beside, Birth, Call, Change, Changed, Head, Loaded, Positions, Store,
     StoreError, read,
 };
+use crate::trace::Traces;
 use crate::upgrade::take_over;
 use serde_json::Value;
 use std::fmt;
@@ -466,7 +467,7 @@ impl<S: Store> Client<S> {
             key,
             sealed_by: seal.as_ref().map(|seal| seal.key.clone()),
             caller: self.caller.clone(),
-            trace: None,
+            trace: Traces::current(),
             parent: None,
             restarts: None,
         };

@@ -1,4 +1,12 @@
 pub mod ranvier_inspector
+#[non_exhaustive] pub struct ranvier_inspector::Asked
+pub ranvier_inspector::Asked::by: ranvier::caller::Caller
+pub ranvier_inspector::Asked::detail: serde_json::value::Value
+pub ranvier_inspector::Asked::reason: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Asked::request: alloc::string::String
+pub ranvier_inspector::Asked::status: core::option::Option<u16>
+pub ranvier_inspector::Asked::target: alloc::string::String
+pub ranvier_inspector::Asked::what: alloc::string::String
 pub struct ranvier_inspector::Credential
 impl ranvier_inspector::Credential
 pub fn ranvier_inspector::Credential::acts_for(self, ranvier::caller::Delegation) -> Self
@@ -16,6 +24,8 @@ impl core::fmt::Display for ranvier_inspector::CredentialsError
 pub fn ranvier_inspector::CredentialsError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ranvier_inspector::Inspector<S>
 impl<S: ranvier::store::Store> ranvier_inspector::Inspector<S>
+pub fn ranvier_inspector::Inspector<S>::audited(self, impl ranvier_inspector::Auditor) -> Self
+pub fn ranvier_inspector::Inspector<S>::metrics(self, impl core::ops::function::Fn() -> alloc::string::String + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn ranvier_inspector::Inspector<S>::new(&ranvier::client::Client<S>, ranvier_inspector::Credentials) -> Self
 pub fn ranvier_inspector::Inspector<S>::runner<A: core::marker::Send + core::marker::Sync + 'static>(self, ranvier::runner::replace::Handle<S, A>) -> Self
 impl<S: ranvier::store::Store> core::convert::From<ranvier_inspector::Inspector<S>> for ranvier_http::endpoint::Endpoint
@@ -24,3 +34,34 @@ impl<S: ranvier::store::Store> ranvier::startup::Reviewed for ranvier_inspector:
 pub fn ranvier_inspector::Inspector<S>::review(&self) -> alloc::vec::Vec<ranvier::startup::Finding>
 impl<S> core::fmt::Debug for ranvier_inspector::Inspector<S>
 pub fn ranvier_inspector::Inspector<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct ranvier_inspector::Look
+pub ranvier_inspector::Look::before: core::option::Option<i64>
+pub ranvier_inspector::Look::limit: u32
+pub ranvier_inspector::Look::request: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Look::subject: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Look::target: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Look::tenant: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Look::what: core::option::Option<alloc::string::String>
+#[non_exhaustive] pub struct ranvier_inspector::Proof
+pub ranvier_inspector::Proof::broken: alloc::vec::Vec<alloc::string::String>
+pub ranvier_inspector::Proof::entries: i64
+pub ranvier_inspector::Proof::open: i64
+pub ranvier_inspector::Proof::open_since: core::option::Option<i64>
+#[non_exhaustive] pub struct ranvier_inspector::Written
+pub ranvier_inspector::Written::agent: bool
+pub ranvier_inspector::Written::at: i64
+pub ranvier_inspector::Written::detail: serde_json::value::Value
+pub ranvier_inspector::Written::id: i64
+pub ranvier_inspector::Written::is_sealed: bool
+pub ranvier_inspector::Written::outcome: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Written::reason: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Written::request: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Written::subject: alloc::string::String
+pub ranvier_inspector::Written::target: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Written::tenant: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Written::via: core::option::Option<alloc::string::String>
+pub ranvier_inspector::Written::what: alloc::string::String
+pub trait ranvier_inspector::Auditor: core::marker::Send + core::marker::Sync + 'static
+pub fn ranvier_inspector::Auditor::check(&self) -> impl core::future::future::Future<Output = core::result::Result<core::option::Option<ranvier_inspector::Proof>, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>> + core::marker::Send
+pub fn ranvier_inspector::Auditor::find(&self, &ranvier_inspector::Look) -> impl core::future::future::Future<Output = core::result::Result<core::option::Option<alloc::vec::Vec<ranvier_inspector::Written>>, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>> + core::marker::Send
+pub fn ranvier_inspector::Auditor::record(&self, &ranvier_inspector::Asked) -> impl core::future::future::Future<Output = core::result::Result<(), alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>> + core::marker::Send

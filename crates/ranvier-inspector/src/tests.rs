@@ -1,3 +1,4 @@
+mod audit;
 mod who;
 
 use crate::*;
@@ -56,7 +57,12 @@ struct Desk {
 impl Desk {
     /// `r-1` of the tenant `red` and `r-2` of `blue` wait for a person.
     async fn new() -> Self {
-        let client = Client::new(MemoryStore::new());
+        Self::with(|inspector| inspector).await
+    }
+
+    async fn with(set: impl FnOnce(Inspector<MemoryStore>) -> Inspector<MemoryStore>) -> Self {
+        // Whoever does not say which tenant they mean gets nothing from it.
+        let client = Client::new(MemoryStore::new().tenant_required()).across_tenants();
         for (id, tenant) in [("r-1", "red"), ("r-2", "blue")] {
             let mut caller = Caller::new("shop");
             caller.tenant = Some(tenant.to_owned());
@@ -73,7 +79,7 @@ impl Desk {
         tokio::time::sleep(Duration::from_secs(1)).await;
         Self {
             client,
-            endpoint: inspector.into(),
+            endpoint: set(inspector).into(),
         }
     }
 
@@ -178,6 +184,8 @@ async fn ins_008_pages_of_executions() {
     let what: Vec<_> = all["items"].as_array().unwrap().iter().collect();
     let what: Vec<_> = what.iter().map(|it| it["what"].as_str().unwrap()).collect();
     assert_eq!(what, ["started", "began", "unknown"]);
+    let whole = desk.get(ANN, &format!("{path}?limit=3")).await;
+    assert_eq!(whole, all);
     let part = desk.get(ANN, &format!("{path}?limit=2")).await;
     assert_eq!(part["next"], "2");
     let part = desk.get(ANN, &format!("{path}?limit=2&after=2")).await;
@@ -405,13 +413,26 @@ async fn ins_014_what_this_build_cannot_go_on_with() {
 
     let other = Flow::new("refund").step("send", pay).build();
     let runner = Runner::new(&desk.client, (), Flows::new().with(other));
-    let inspector = Inspector::new(&desk.client, credentials()).runner(runner.handle());
+    // One more that has nothing to do with it.
+    let idle = Runner::new(&desk.client, (), Flows::new());
+    let inspector = Inspector::new(&desk.client, credentials())
+        .runner(runner.handle())
+        .runner(idle.handle());
     let next = Desk {
         client: desk.client.clone(),
         endpoint: inspector.into(),
     };
     let found = next.get(KIM, "/v1/check").await;
     assert_eq!(found["fit"], 0);
+    let fits = Runner::new(&desk.client, (), flows());
+    let inspector = Inspector::new(&desk.client, credentials())
+        .runner(fits.handle())
+        .runner(idle.handle());
+    let both = Desk {
+        client: desk.client.clone(),
+        endpoint: inspector.into(),
+    };
+    assert_eq!(both.get(KIM, "/v1/check").await["fit"], 2);
     assert_eq!(found["unfit"][0]["execution"], "r-1");
     assert_eq!(found["unfit"][0]["workflow"], "refund");
     assert!(found["unfit"][0]["reason"].is_string());
