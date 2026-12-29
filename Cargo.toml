@@ -21,6 +21,7 @@ ranvier-http = { path = "crates/ranvier-http", version = "=0.60.0-dev" }
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "getrandom", "zeroize"] }
 base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 bytes = "1"
+croner = { version = "5.1", default-features = false, features = ["std", "jiff"] }
 hkdf = "0.13"
 http = "1"
 http-body = "1"
@@ -28,6 +29,8 @@ http-body-util = "0.1"
 futures-core = { version = "0.3", default-features = false }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+# The time zones of the system, or if it has none, those of the build.
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-fat", "tzdb-bundle-always", "tzdb-concatenated", "tzdb-zoneinfo"] }
 matchit = "0.9"
 reqwest = { version = "0.13", default-features = false }
 serde = { version = "1", features = ["derive"] }

@@ -8,6 +8,8 @@ mod caller;
 mod check;
 mod client;
 mod codec;
+#[cfg(feature = "schedule")]
+mod cron;
 mod flow;
 mod json;
 #[cfg(feature = "encrypt")]
@@ -16,6 +18,7 @@ mod machine;
 mod mode;
 mod operate;
 mod runner;
+mod schedule;
 mod signal;
 mod step;
 mod store;
@@ -28,6 +31,8 @@ pub use caller::{Actor, Caller, Delegation, DelegationError};
 pub use check::{Misfits, Unfit};
 pub use client::{Client, End, Held, Outcome, StartError};
 pub use codec::{Cipher, Codec, KeyError, KeyFuture, NewExecution, Place};
+#[cfg(feature = "schedule")]
+pub use cron::{Schedule, Tick};
 pub use flow::{
     Choice, Choosing, Flow, Lane, Lanes, Optional, Refusal, StreamWorkflow, Workflow, node,
 };
@@ -40,6 +45,7 @@ pub use operate::{
     ActError, Acted, Action, Awaited, Decision, Explanation, Offer, Proposal, Summary,
 };
 pub use runner::{Flows, Handle, Local, ReplaceError, Runner};
+pub use schedule::{Missed, Overlap, Scheduled};
 pub use signal::{Answer, Signal, SignalError};
 pub use step::{Cx, Data, Failure, Round, Stop};
 pub use store::{MemoryStore, Store, StoreError};

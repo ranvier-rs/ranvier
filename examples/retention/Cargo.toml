@@ -1,0 +1,17 @@
+[package]
+name = "example-retention"
+description = "Old readings that become one row a day, every night"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ranvier = { workspace = true, features = ["postgres", "schedule"] }
+serde = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

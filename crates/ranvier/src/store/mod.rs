@@ -26,6 +26,7 @@ use crate::machine::record::{End, Record, Started, Time};
 use crate::machine::state::{Folded, State};
 use crate::machine::view::Phase;
 use crate::mode::{Mode, Setting};
+use crate::schedule::{Advance, Entry};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
@@ -185,6 +186,10 @@ pub(crate) enum Beside {
     /// This execution tells of the trouble of another one, up to this number.
     /// If somebody has done that already, the whole write does nothing.
     Told { id: String, number: u64 },
+    /// This execution is that of a time of a schedule, which goes on to the next
+    /// one. If it is not as it was, the whole write does nothing.
+    #[cfg_attr(not(feature = "schedule"), allow(dead_code))]
+    Advance(Box<Advance>),
 }
 
 impl Change {
@@ -436,12 +441,14 @@ pub(crate) mod backend {
             fingerprint: &str,
         ) -> impl Future<Output = Result<Option<Arc<Plan>>>> + Send;
 
-        /// Makes a runner known, with the definitions it has.
+        /// Makes a runner known, with the definitions it has and the
+        /// fingerprints of its schedules.
         fn register(
             &self,
             runner: Uuid,
             name: &str,
             plans: &[Arc<Plan>],
+            schedules: &[String],
         ) -> impl Future<Output = Result<()>> + Send;
 
         /// A sign of life; nothing if the runner is not known any more.
@@ -540,6 +547,33 @@ pub(crate) mod backend {
             tenant: Option<&str>,
             after: &str,
         ) -> impl Future<Output = Result<Option<(String, u64)>>> + Send;
+
+        /// All schedules, by their names.
+        fn schedules(
+            &self,
+            dead_after: Duration,
+        ) -> impl Future<Output = Result<Vec<Entry>>> + Send;
+
+        /// Creates or changes a schedule. False if it is not as it was, or
+        /// somebody holds it.
+        fn set_schedule(&self, advance: &Advance) -> impl Future<Output = Result<bool>> + Send;
+
+        /// Holds a schedule for this reason, or lets it go: then a runner has to
+        /// find its next time. False if there is none.
+        fn hold_schedule(
+            &self,
+            name: &str,
+            by: &Actor,
+            reason: Option<&str>,
+        ) -> impl Future<Output = Result<bool>> + Send;
+
+        /// Deletes a schedule whose rule no living runner has. False if there is
+        /// no such one.
+        fn delete_schedule(
+            &self,
+            name: &str,
+            dead_after: Duration,
+        ) -> impl Future<Output = Result<bool>> + Send;
 
         fn rules(&self) -> &Rules;
 

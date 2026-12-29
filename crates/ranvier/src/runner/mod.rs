@@ -18,6 +18,8 @@ mod streams;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+pub(crate) mod times;
+#[cfg(test)]
 mod upgrades;
 #[cfg(test)]
 mod waits;
@@ -25,6 +27,8 @@ mod waits;
 use crate::caller::Caller;
 use crate::client::{Client, Outcome, Prepared, StartError};
 use crate::codec::{self, Seal};
+#[cfg(feature = "schedule")]
+use crate::cron::{Timed, schedules_of};
 use crate::flow::{Code, StreamWorkflow, Workflow};
 use crate::machine::adopt::Misfit;
 use crate::machine::plan::{Kind, Node, Plan, Step, UndoKind};
@@ -56,9 +60,9 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 /// How often a runner gives a sign of life, and looks for what it did not hear.
-const BEAT: Duration = Duration::from_secs(5);
+pub(crate) const BEAT: Duration = Duration::from_secs(5);
 /// Without a sign of life for this long, a runner is taken for dead.
-const DEAD_AFTER: Duration = Duration::from_secs(30);
+pub(crate) const DEAD_AFTER: Duration = Duration::from_secs(30);
 /// After this long without a confirmed sign of life, a runner begins no effect:
 /// another one may soon take its executions over.
 const BEGINS_UNTIL: Duration = Duration::from_secs(20);
@@ -79,6 +83,8 @@ pub struct Flows<A> {
     all: HashMap<String, Known<A>>,
     /// The name of the one that tells of trouble.
     alert: Option<String>,
+    #[cfg(feature = "schedule")]
+    pub(crate) timed: Vec<Arc<Timed>>,
 }
 
 impl<A> Clone for Flows<A> {
@@ -86,6 +92,8 @@ impl<A> Clone for Flows<A> {
         Self {
             all: self.all.clone(),
             alert: self.alert.clone(),
+            #[cfg(feature = "schedule")]
+            timed: self.timed.clone(),
         }
     }
 }
@@ -110,6 +118,8 @@ impl<A> Flows<A> {
         Self {
             all: HashMap::new(),
             alert: None,
+            #[cfg(feature = "schedule")]
+            timed: Vec::new(),
         }
     }
 
@@ -181,6 +191,11 @@ impl<A> Flows<A> {
         plans
     }
 
+    #[cfg(not(feature = "schedule"))]
+    fn schedules(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Puts one in the place of another. What there was before is given back.
     fn exchange(&mut self, old: &Plan, new: Known<A>) -> Self {
         let before = self.clone();
@@ -237,9 +252,9 @@ enum Told {
 }
 
 /// What all parts of a runner know.
-struct Shared<S, A> {
+pub(crate) struct Shared<S, A> {
     id: Uuid,
-    store: S,
+    pub(crate) store: S,
     app: Arc<A>,
     flows: Mutex<Flows<A>>,
     /// How often one of them was exchanged.
@@ -259,6 +274,8 @@ struct Shared<S, A> {
     starts: mpsc::Sender<Start>,
     /// The store may have another mode.
     beat_now: Notify,
+    /// It has another mode.
+    pub(crate) mode_is_new: Notify,
     /// There may be executions to take over from another definition, or more
     /// room for all.
     strangers: Notify,
@@ -308,7 +325,7 @@ impl<S: Store, A> Shared<S, A> {
         locked(&self.flows).all.get(fingerprint).cloned()
     }
 
-    fn named(&self, workflow: &str) -> Option<Known<A>> {
+    pub(crate) fn named(&self, workflow: &str) -> Option<Known<A>> {
         locked(&self.flows).named(workflow).cloned()
     }
 
@@ -316,18 +333,29 @@ impl<S: Store, A> Shared<S, A> {
         drives < self.concurrency.load(Ordering::SeqCst)
     }
 
-    fn now(&self) -> Time {
+    pub(crate) fn now(&self) -> Time {
         let clock = *locked(&self.clock);
         clock.store.after(clock.at.elapsed())
     }
 
+    /// What the store takes, as far as it is known here.
+    #[cfg(feature = "schedule")]
+    pub(crate) fn mode(&self) -> Mode {
+        locked(&self.clock).mode
+    }
+
+    #[cfg(feature = "schedule")]
+    pub(crate) fn timed(&self) -> Vec<Arc<Timed>> {
+        locked(&self.flows).timed.clone()
+    }
+
     /// From now to a time of the store.
-    fn until(&self, time: Time) -> Duration {
+    pub(crate) fn until(&self, time: Time) -> Duration {
         Duration::from_millis(u64::try_from(time.0.saturating_sub(self.now().0)).unwrap_or(0))
     }
 
     /// Whether an effect may begin now.
-    fn may_begin(&self) -> bool {
+    pub(crate) fn may_begin(&self) -> bool {
         let Clock {
             confirmed, mode, ..
         } = *locked(&self.clock);
@@ -521,14 +549,22 @@ impl<S: Store, A> Shared<S, A> {
             .into_iter()
             .filter(|(id, revision)| !self.heard(id, *revision));
         let forgotten = forgotten.map(|(id, _)| id).collect();
-        Ok((forgotten, before.mode != beat.mode))
+        let is_new = before.mode != beat.mode;
+        if is_new {
+            self.mode_is_new.notify_one();
+        }
+        Ok((forgotten, is_new))
     }
 
     async fn register(&self) -> Result<()> {
         let host = std::env::var("HOSTNAME").or_else(|_| std::env::var("COMPUTERNAME"));
         let name = format!("{}/{}", host.unwrap_or_default(), std::process::id());
-        let plans = locked(&self.flows).plans();
-        self.store.register(self.id, &name, &plans).await?;
+        let (plans, schedules) = {
+            let flows = locked(&self.flows);
+            (flows.plans(), flows.schedules())
+        };
+        let register = self.store.register(self.id, &name, &plans, &schedules);
+        register.await?;
         self.is_registered.store(true, Ordering::SeqCst);
         Ok(())
     }
@@ -579,6 +615,7 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
             stop: watch::Sender::new(None),
             starts,
             beat_now: Notify::new(),
+            mode_is_new: Notify::new(),
             strangers: Notify::new(),
         };
         Self {
@@ -639,6 +676,10 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         beats.spawn(beats_of(shared.clone(), tell));
         if locked(&shared.flows).alert.is_some() {
             beats.spawn(alerts_of(shared.clone()));
+        }
+        #[cfg(feature = "schedule")]
+        if !shared.timed().is_empty() {
+            beats.spawn(schedules_of(shared.clone()));
         }
         let mut drives: JoinSet<Option<Time>> = JoinSet::new();
         // When executions that were driven here have something to do again.

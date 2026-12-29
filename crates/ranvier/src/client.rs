@@ -163,6 +163,18 @@ pub struct Held {
     pub reason: String,
 }
 
+/// An input as it is written, if the workflow can read it again.
+pub(crate) fn checked_input<I: Data>(input: &I, limit: usize) -> Result<Json, StartError> {
+    let input = Json::of(input).map_err(|_| StartError::BadInput)?;
+    if input.text().len() > limit {
+        return Err(StartError::TooLarge);
+    }
+    if input.read::<I>().is_err() {
+        return Err(StartError::BadInput);
+    }
+    Ok(input)
+}
+
 /// A start that is ready to be written.
 #[derive(Clone)]
 pub(crate) struct Prepared {
@@ -379,13 +391,16 @@ impl<S: Store> Client<S> {
         id: &str,
         input: &I,
     ) -> Result<Prepared, StartError> {
-        let input = Json::of(input).map_err(|_| StartError::BadInput)?;
-        if input.text().len() > self.store.value_limit() {
-            return Err(StartError::TooLarge);
-        }
-        if input.read::<I>().is_err() {
-            return Err(StartError::BadInput);
-        }
+        let input = checked_input(input, self.store.value_limit())?;
+        self.prepare_json(plan, id, input).await
+    }
+
+    pub(crate) async fn prepare_json(
+        &self,
+        plan: &Arc<Plan>,
+        id: &str,
+        input: Json,
+    ) -> Result<Prepared, StartError> {
         let key = Uuid::new_v4().simple().to_string();
         let new = NewExecution {
             id,

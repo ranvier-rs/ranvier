@@ -8,6 +8,7 @@ use crate::flow::{Choice, Flow, Workflow, node};
 use crate::machine::plan::{Plan, Retry};
 use crate::mode::{Mode, Setting};
 use crate::operate::{Decision, Offer};
+use crate::schedule::{Advance, Entry};
 use crate::signal::{Answer, Signal, SignalError};
 use crate::step::{Cx, Failure};
 use crate::store::backend::Backend;
@@ -168,9 +169,15 @@ impl<S: Store> Backend for Fated<S> {
     ) -> Result<Option<Arc<Plan>>> {
         self.store.plan(hold, fingerprint).await
     }
-    async fn register(&self, runner: Uuid, name: &str, plans: &[Arc<Plan>]) -> Result<()> {
+    async fn register(
+        &self,
+        runner: Uuid,
+        name: &str,
+        plans: &[Arc<Plan>],
+        schedules: &[String],
+    ) -> Result<()> {
         *self.fate.runner.lock().unwrap() = Some(runner);
-        self.store.register(runner, name, plans).await
+        self.store.register(runner, name, plans, schedules).await
     }
     async fn beat(&self, runner: Uuid) -> Result<Option<Beat>> {
         if self.fate.is_cut_off.load(Ordering::SeqCst) {
@@ -232,6 +239,18 @@ impl<S: Store> Backend for Fated<S> {
         after: &str,
     ) -> Result<Option<(String, u64)>> {
         self.store.purge(workflow, older_than, tenant, after).await
+    }
+    async fn schedules(&self, dead: Duration) -> Result<Vec<Entry>> {
+        self.store.schedules(dead).await
+    }
+    async fn set_schedule(&self, advance: &Advance) -> Result<bool> {
+        self.store.set_schedule(advance).await
+    }
+    async fn hold_schedule(&self, name: &str, by: &Actor, reason: Option<&str>) -> Result<bool> {
+        self.store.hold_schedule(name, by, reason).await
+    }
+    async fn delete_schedule(&self, name: &str, dead: Duration) -> Result<bool> {
+        self.store.delete_schedule(name, dead).await
     }
     fn rules(&self) -> &Rules {
         self.store.rules()

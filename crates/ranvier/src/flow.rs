@@ -498,7 +498,7 @@ impl<A: Send + Sync + 'static, I: Data> Flow<A, I, I, I, node::Start> {
     }
 }
 
-fn checked(name: &str) -> String {
+pub(crate) fn checked(name: &str) -> String {
     match check_name(name) {
         Ok(()) => name.to_owned(),
         Err(why) => panic!("the name {name:?} {why}"),

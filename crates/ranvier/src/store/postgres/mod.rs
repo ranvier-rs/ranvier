@@ -17,6 +17,7 @@ use crate::codec::Codec;
 use crate::machine::plan::Plan;
 use crate::machine::record::{Record, Request, Row as Written, Time};
 use crate::mode::{Mode, Setting};
+use crate::schedule::{Advance, Entry};
 use lent::{Hold, Lent};
 use names::Names;
 use serde::Serialize;
@@ -155,6 +156,11 @@ struct Sql {
     told: SqlStr,
     troubled: SqlStr,
     purge: SqlStr,
+    schedules: SqlStr,
+    new_schedule: SqlStr,
+    advance: SqlStr,
+    hold: SqlStr,
+    delete: SqlStr,
     unfinished: SqlStr,
     plan: SqlStr,
     register: SqlStr,
@@ -271,6 +277,37 @@ impl Sql {
                 )
                 SELECT (SELECT max(id) FROM root), (SELECT count(*) FROM gone)",
             ),
+            schedules: sql(
+                "SELECT name, workflow, rule::text, fingerprint,
+                  (extract(epoch FROM next_at) * 1000)::int8, held, held_by::text, held_reason, last,
+                  skipped,
+                  EXISTS (SELECT FROM {runner} WHERE fingerprint = ANY (schedules)
+                    AND seen_at > clock_timestamp() - $1 * interval '1 millisecond'),
+                  EXISTS (SELECT FROM {execution} WHERE id = last AND ended_at IS NULL)
+                FROM {schedule} ORDER BY name",
+            ),
+            new_schedule: sql(
+                "INSERT INTO {schedule} (name, workflow, rule, fingerprint, next_at, last)
+                VALUES ($1, $2, $3::json, $4, to_timestamp($5::float8 / 1000), $6)
+                ON CONFLICT DO NOTHING",
+            ),
+            advance: sql(
+                "UPDATE {schedule} SET workflow = $2, rule = $3::json, fingerprint = $4,
+                  next_at = to_timestamp($5::float8 / 1000), last = coalesce($6, last),
+                  skipped = skipped + $7
+                WHERE name = $1 AND NOT held AND fingerprint = $8
+                  AND (extract(epoch FROM next_at) * 1000)::int8 IS NOT DISTINCT FROM $9",
+            ),
+            hold: sql(
+                "UPDATE {schedule} SET held = $3::text IS NOT NULL, held_by = $2::json, held_reason = $3,
+                  next_at = CASE WHEN held AND $3::text IS NULL THEN NULL ELSE next_at END
+                WHERE name = $1",
+            ),
+            delete: sql(
+                "DELETE FROM {schedule} WHERE name = $1 AND NOT EXISTS (
+                  SELECT FROM {runner} WHERE fingerprint = ANY (schedules)
+                    AND seen_at > clock_timestamp() - $2 * interval '1 millisecond')",
+            ),
             set_mode: sql("UPDATE {format} SET mode = $1, mode_by = $2::json, mode_reason = $3,
                 mode_at = clock_timestamp()"),
             lock: sql(
@@ -321,8 +358,10 @@ impl Sql {
             ),
             plan: sql("SELECT plan::text FROM {plan} WHERE fingerprint = $1"),
             register: sql(
-                "INSERT INTO {runner} (id, name, seen_at, plans) VALUES ($1, $2, clock_timestamp(), $3)
-                ON CONFLICT (id) DO UPDATE SET seen_at = excluded.seen_at, plans = excluded.plans",
+                "INSERT INTO {runner} (id, name, seen_at, plans, schedules)
+                VALUES ($1, $2, clock_timestamp(), $3, $4)
+                ON CONFLICT (id) DO UPDATE SET seen_at = excluded.seen_at, plans = excluded.plans,
+                  schedules = excluded.schedules",
             ),
             clear: sql("DELETE FROM {runner} WHERE seen_at < clock_timestamp() - interval '1 day'"),
             beat: sql(
@@ -711,6 +750,10 @@ impl PgStore {
                 let told = told.execute(tx).await?;
                 Ok((told.rows_affected() > 0).then_some(None))
             }
+            Beside::Advance(advance) => {
+                let set = self.advance(advance)?.execute(tx).await?;
+                Ok((set.rows_affected() > 0).then_some(None))
+            }
             Beside::Cancel { id, by } => {
                 // First the lock: what is written while this waits for it is not
                 // seen by the same statement.
@@ -735,6 +778,28 @@ impl PgStore {
                 Ok(Some(Some((id.clone(), revision))))
             }
         }
+    }
+
+    fn advance(&self, advance: &Advance) -> Result<Query<'static, Postgres, PgArguments>, Error> {
+        let sql = &self.shared.sql;
+        let text = match &advance.before {
+            None => &sql.new_schedule,
+            Some(_) => &sql.advance,
+        };
+        let query = sqlx::query(text.clone())
+            .bind(&advance.name)
+            .bind(&advance.workflow)
+            .bind(serde_json::to_string(&advance.rule)?)
+            .bind(&advance.fingerprint)
+            .bind(advance.next.0)
+            .bind(&advance.last);
+        Ok(match &advance.before {
+            None => query,
+            Some((fingerprint, next)) => query
+                .bind(i64::from(advance.skips))
+                .bind(fingerprint)
+                .bind(next.map(|next| next.0)),
+        })
     }
 
     /// The statement of a write. `began` is when the transaction it is to be a
@@ -893,6 +958,16 @@ impl PgStore {
         }))
     }
 
+    /// Lets everybody look again: something has changed that is no execution.
+    async fn tell_all(&self) {
+        _ = self.shared.changes.send(Changed::Anything);
+        let call = sqlx::query("SELECT pg_catalog.pg_notify($1, 'mode')");
+        let call = call.bind(&self.shared.channel).execute(&self.pool);
+        if !matches!(tokio::time::timeout(LONGEST_CALL, call).await, Ok(Ok(_))) {
+            tracing::debug!("other processes were not told of a setting");
+        }
+    }
+
     /// Changes what holds for all who start something. Starts wait for this one
     /// as long as it waits for them. False if one of them did not end in time.
     async fn set(&self, set: Query<'static, Postgres, PgArguments>) -> Result<bool> {
@@ -906,16 +981,11 @@ impl PgStore {
             let mut tx = self.pool.begin_with(AssertSqlSafe(begin)).await?;
             set.execute(&mut *tx).await?;
             tx.commit().await?;
-            let call = sqlx::query("SELECT pg_catalog.pg_notify($1, 'mode')");
-            let call = call.bind(&self.shared.channel).execute(&self.pool);
-            if let Err(error) = call.await {
-                tracing::debug!(?error, "other processes were not told of the mode");
-            }
             Ok::<_, Error>(())
         };
         match in_time(self.limit.saturating_mul(2), set).await {
             Ok(()) => {
-                _ = self.shared.changes.send(Changed::Anything);
+                self.tell_all().await;
                 Ok(true)
             }
             Err(error) if error.code().is_some_and(|code| code == "55P03") => Ok(false),
@@ -1023,7 +1093,7 @@ impl Backend for PgStore {
         let change = &*change.sealed();
         let births = change.beside.iter().filter_map(|beside| match beside {
             Beside::Start(child) => child.birth.clone(),
-            Beside::Cancel { .. } | Beside::Told { .. } => None,
+            Beside::Cancel { .. } | Beside::Told { .. } | Beside::Advance(_) => None,
         });
         let births = births.chain(change.birth.clone());
         let plans: Vec<_> = births.map(|birth| birth.plan).collect();
@@ -1131,7 +1201,13 @@ impl Backend for PgStore {
         Ok(Some(plan))
     }
 
-    async fn register(&self, runner: Uuid, name: &str, plans: &[Arc<Plan>]) -> Result<()> {
+    async fn register(
+        &self,
+        runner: Uuid,
+        name: &str,
+        plans: &[Arc<Plan>],
+        schedules: &[String],
+    ) -> Result<()> {
         self.offer(plans).await?;
         let (sql, own) = (&self.shared.sql, &self.shared.own);
         let fingerprints: Vec<_> = plans.iter().map(|plan| plan.fingerprint()).collect();
@@ -1141,6 +1217,7 @@ impl Backend for PgStore {
                 .bind(runner)
                 .bind(name)
                 .bind(fingerprints)
+                .bind(schedules)
                 .execute(own)
                 .await
         };
@@ -1265,6 +1342,55 @@ impl Backend for PgStore {
         let (last, gone): (Option<String>, i64) =
             in_time(self.limit, query.fetch_one(&self.pool)).await?;
         Ok(last.map(|last| (last, u64::try_from(gone).unwrap_or(0))))
+    }
+
+    async fn schedules(&self, dead_after: Duration) -> Result<Vec<Entry>> {
+        let query = sqlx::query(self.shared.sql.schedules.clone());
+        let query = query.bind(dead_after.as_millis() as f64);
+        let rows = in_time(self.limit, query.fetch_all(&self.pool)).await?;
+        let entry = |row: &PgRow| -> Result<Entry, Error> {
+            let by: Option<String> = row.try_get(6)?;
+            let skipped: i64 = row.try_get(9)?;
+            Ok(Entry {
+                name: row.try_get(0)?,
+                workflow: row.try_get(1)?,
+                rule: json(row.try_get(2)?)?,
+                fingerprint: row.try_get(3)?,
+                next: row.try_get::<Option<i64>, _>(4)?.map(Time),
+                held: row.try_get(5)?,
+                by: by.map(|by| json(&by)).transpose()?,
+                reason: row.try_get(7)?,
+                last: row.try_get(8)?,
+                skipped: u64::try_from(skipped).unwrap_or(0),
+                has_runner: row.try_get(10)?,
+                is_running: row.try_get(11)?,
+            })
+        };
+        Ok(rows.iter().map(entry).collect::<Result<_, _>>()?)
+    }
+
+    async fn set_schedule(&self, advance: &Advance) -> Result<bool> {
+        let set = self.advance(advance).map_err(StoreError::from)?;
+        let set = in_time(self.limit, set.execute(&self.pool)).await?;
+        Ok(set.rows_affected() > 0)
+    }
+
+    async fn hold_schedule(&self, name: &str, by: &Actor, reason: Option<&str>) -> Result<bool> {
+        let hold = sqlx::query(self.shared.sql.hold.clone())
+            .bind(name)
+            .bind(serde_json::to_string(by).map_err(Error::from)?)
+            .bind(reason.map(column));
+        let held = in_time(self.limit, hold.execute(&self.pool)).await?;
+        self.tell_all().await;
+        Ok(held.rows_affected() > 0)
+    }
+
+    async fn delete_schedule(&self, name: &str, dead_after: Duration) -> Result<bool> {
+        let delete = sqlx::query(self.shared.sql.delete.clone())
+            .bind(name)
+            .bind(dead_after.as_millis() as f64);
+        let deleted = in_time(self.limit, delete.execute(&self.pool)).await?;
+        Ok(deleted.rows_affected() > 0)
     }
 
     fn rules(&self) -> &Rules {

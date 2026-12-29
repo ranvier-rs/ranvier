@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 /// The part of a name that PostgreSQL would not cut off.
 const LONGEST: usize = 63;
 
-const TABLES: [&str; 9] = [
+const TABLES: [&str; 10] = [
     "execution",
     "execution_wake",
     "execution_runner",
@@ -14,6 +14,7 @@ const TABLES: [&str; 9] = [
     "record",
     "plan",
     "runner",
+    "schedule",
     "format",
 ];
 

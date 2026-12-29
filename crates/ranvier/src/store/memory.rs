@@ -10,6 +10,7 @@ use crate::codec::Codec;
 use crate::machine::plan::Plan;
 use crate::machine::record::{Record, Request, Started, Time};
 use crate::mode::{Mode, Setting};
+use crate::schedule::{Advance, Entry};
 use std::collections::{BTreeMap, HashMap};
 use std::convert::Infallible;
 use std::fmt;
@@ -38,6 +39,7 @@ struct Inner {
     /// How often a definition was offered.
     offers: u64,
     runners: HashMap<Uuid, Seen>,
+    schedules: BTreeMap<String, Entry>,
     /// Executions that are being claimed.
     held: Vec<String>,
     setting: Setting,
@@ -67,6 +69,7 @@ struct Offered {
 struct Seen {
     at: Instant,
     plans: Vec<String>,
+    schedules: Vec<String>,
 }
 
 /// An execution that nobody else can claim meanwhile.
@@ -125,6 +128,13 @@ impl MemoryStore {
         self
     }
 
+    /// The same store with another time.
+    #[cfg(all(test, feature = "schedule"))]
+    pub(crate) fn at(mut self, time: i64) -> Self {
+        self.began = (Time(time), Instant::now());
+        self
+    }
+
     /// How many executions there are.
     #[cfg(test)]
     pub(crate) fn count(&self) -> usize {
@@ -151,6 +161,45 @@ impl Inner {
             first: Instant::now(),
             at,
         });
+    }
+
+    /// Whether a schedule is as it was, and nobody holds it.
+    fn fits(&self, advance: &Advance) -> bool {
+        match (self.schedules.get(&advance.name), &advance.before) {
+            (None, None) => true,
+            (Some(entry), Some((fingerprint, next))) => {
+                !entry.held && entry.fingerprint == *fingerprint && entry.next == *next
+            }
+            _ => false,
+        }
+    }
+
+    fn set_schedule(&mut self, advance: &Advance) {
+        let before = self.schedules.remove(&advance.name);
+        let (last, skipped, by) = before.map_or((None, 0, None), |entry| {
+            (entry.last, entry.skipped, entry.by)
+        });
+        let entry = Entry {
+            name: advance.name.clone(),
+            workflow: advance.workflow.clone(),
+            rule: advance.rule.clone(),
+            fingerprint: advance.fingerprint.clone(),
+            next: Some(advance.next),
+            held: false,
+            by,
+            reason: None,
+            last: advance.last.clone().or(last),
+            skipped: skipped + u64::from(advance.skips),
+            has_runner: false,
+            is_running: false,
+        };
+        self.schedules.insert(advance.name.clone(), entry);
+    }
+
+    fn has_runner(&self, schedule: &Entry, dead_after: Duration) -> bool {
+        self.runners.values().any(|seen| {
+            seen.at.elapsed() < dead_after && seen.schedules.contains(&schedule.fingerprint)
+        })
     }
 
     fn is_alive(&self, runner: &Uuid, dead_after: Duration) -> bool {
@@ -308,6 +357,7 @@ impl Backend for MemoryStore {
                 let execution = inner.executions.get(id);
                 execution.is_none_or(|execution| execution.told >= *number)
             }
+            Beside::Advance(advance) => !inner.fits(advance),
             _ => false,
         };
         if change.beside.iter().any(is_told) {
@@ -315,7 +365,7 @@ impl Backend for MemoryStore {
         }
         let is_taken = |beside: &Beside| match beside {
             Beside::Start(child) => inner.executions.contains_key(&child.id),
-            Beside::Cancel { .. } | Beside::Told { .. } => false,
+            _ => false,
         };
         if change.beside.iter().any(is_taken) {
             return Err(StoreError::Corrupt("a child is there already".into()));
@@ -336,6 +386,10 @@ impl Backend for MemoryStore {
                     if let Some(execution) = inner.executions.get_mut(id) {
                         execution.told = *number;
                     }
+                    None
+                }
+                Beside::Advance(advance) => {
+                    inner.set_schedule(advance);
                     None
                 }
             };
@@ -394,7 +448,13 @@ impl Backend for MemoryStore {
         Ok(offered.map(|offered| offered.plan.clone()))
     }
 
-    async fn register(&self, runner: Uuid, _: &str, plans: &[Arc<Plan>]) -> Result<()> {
+    async fn register(
+        &self,
+        runner: Uuid,
+        _: &str,
+        plans: &[Arc<Plan>],
+        schedules: &[String],
+    ) -> Result<()> {
         let mut inner = self.lock();
         let mut names = Vec::new();
         for plan in plans {
@@ -406,6 +466,7 @@ impl Backend for MemoryStore {
             Seen {
                 at: Instant::now(),
                 plans: names,
+                schedules: schedules.to_vec(),
             },
         );
         Ok(())
@@ -627,6 +688,55 @@ impl Backend for MemoryStore {
         Ok(Some((root, tree.len() as u64)))
     }
 
+    async fn schedules(&self, dead_after: Duration) -> Result<Vec<Entry>> {
+        let inner = self.lock();
+        let entry = |entry: &Entry| {
+            let last = entry.last.as_ref();
+            let last = last.and_then(|last| inner.executions.get(last));
+            Entry {
+                has_runner: inner.has_runner(entry, dead_after),
+                is_running: last.is_some_and(|last| last.ended.is_none()),
+                ..entry.clone()
+            }
+        };
+        Ok(inner.schedules.values().map(entry).collect())
+    }
+
+    async fn set_schedule(&self, advance: &Advance) -> Result<bool> {
+        let mut inner = self.lock();
+        let fits = inner.fits(advance);
+        if fits {
+            inner.set_schedule(advance);
+        }
+        Ok(fits)
+    }
+
+    async fn hold_schedule(&self, name: &str, by: &Actor, reason: Option<&str>) -> Result<bool> {
+        let mut inner = self.lock();
+        let Some(entry) = inner.schedules.get_mut(name) else {
+            return Ok(false);
+        };
+        if entry.held && reason.is_none() {
+            entry.next = None;
+        }
+        entry.held = reason.is_some();
+        entry.by = Some(by.clone());
+        entry.reason = reason.map(ToOwned::to_owned);
+        drop(inner);
+        _ = self.changes.send(Changed::Anything);
+        Ok(true)
+    }
+
+    async fn delete_schedule(&self, name: &str, dead_after: Duration) -> Result<bool> {
+        let mut inner = self.lock();
+        let entry = inner.schedules.get(name);
+        let is_gone = entry.is_some_and(|entry| !inner.has_runner(entry, dead_after));
+        if is_gone {
+            inner.schedules.remove(name);
+        }
+        Ok(is_gone)
+    }
+
     fn changes(&self) -> Changes {
         self.changes.subscribe()
     }
@@ -645,7 +755,7 @@ mod tests {
         let store = MemoryStore::new();
         let runner = Uuid::new_v4();
         assert!(store.beat(runner).await.unwrap().is_none());
-        store.register(runner, "one", &[]).await.unwrap();
+        store.register(runner, "one", &[], &[]).await.unwrap();
         assert!(store.beat(runner).await.unwrap().is_some());
         store.leave(runner).await.unwrap();
         assert!(store.beat(runner).await.unwrap().is_none());

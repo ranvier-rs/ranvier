@@ -2,6 +2,7 @@
 //! `RANVIER_TEST_PG=postgres://… cargo test -- --include-ignored`.
 
 use super::*;
+use crate::ActError;
 use crate::caller::Caller;
 use crate::client::{Client, End, Held, Outcome, StartError};
 use crate::flow::{Flow, node};
@@ -92,7 +93,15 @@ impl Place {
     }
 
     async fn clean_up(self) {
-        let tables = ["execution", "record", "plan", "runner", "format", "did"];
+        let tables = [
+            "execution",
+            "record",
+            "plan",
+            "runner",
+            "schedule",
+            "format",
+            "did",
+        ];
         let names = tables.map(|table| format!("{}_{table}", self.prefix));
         self.run(&format!("DROP TABLE {} CASCADE", names.join(", ")))
             .await;
@@ -894,8 +903,8 @@ async fn pgs_009_locks_do_not_outlive_a_silent_process() {
     let plans = [workflow.plan.clone()];
     let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
     let long = Duration::from_secs(30);
-    slow.register(first, "first", &plans).await.unwrap();
-    slow.register(second, "second", &plans).await.unwrap();
+    slow.register(first, "first", &plans, &[]).await.unwrap();
+    slow.register(second, "second", &plans, &[]).await.unwrap();
     let held = slow.claim(first, long, &[]).await.unwrap();
     assert!(held.is_some());
     assert!(slow.claim(second, long, &[]).await.unwrap().is_none());
@@ -1746,7 +1755,11 @@ async fn pgs_019_what_waits_and_what_has_ended_is_not_read() {
     let runner = Uuid::new_v4();
     let register = async |workflow: &crate::flow::Workflow<Place, u32, u32>| {
         let plans = [workflow.plan.clone()];
-        place.store.register(runner, "r", &plans).await.unwrap();
+        place
+            .store
+            .register(runner, "r", &plans, &[])
+            .await
+            .unwrap();
     };
     // What a query has read in vain, and how.
     let explain = async |explain: sqlx::query::QueryScalar<'_, sqlx::Postgres, String, _>| {
@@ -1846,16 +1859,19 @@ async fn upg_001_who_takes_over_in_postgres() {
     };
     let [old, new, strange] = [(); 3].map(|()| Uuid::new_v4());
     store
-        .register(old, "old", std::slice::from_ref(&one.plan))
+        .register(old, "old", std::slice::from_ref(&one.plan), &[])
         .await
         .unwrap();
     client.start(&one, "e", &1).await.unwrap();
     store
-        .register(new, "new", std::slice::from_ref(&two.plan))
+        .register(new, "new", std::slice::from_ref(&two.plan), &[])
         .await
         .unwrap();
     let others = [other.plan.clone()];
-    store.register(strange, "strange", &others).await.unwrap();
+    store
+        .register(strange, "strange", &others, &[])
+        .await
+        .unwrap();
     assert_eq!(ask(new).await, None, "the old one lives");
     let dies =
         format!("UPDATE {{t}}_runner SET seen_at = now() - interval '31 s' WHERE id = '{old}'");
@@ -2164,5 +2180,181 @@ async fn ops_009_what_ended_long_ago_is_deleted_in_postgres() {
     let left = "SELECT count(*) FROM {t}_record r
         WHERE NOT EXISTS (SELECT 1 FROM {t}_execution e WHERE e.id = r.execution)";
     assert_eq!(place.ask::<i64>(left).await, 0, "no record is left alone");
+    ends(place).await;
+}
+
+/// The times are made with SQL: a schedule comes once a minute at most.
+#[cfg(feature = "schedule")]
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn sch_001_schedules_in_postgres() {
+    use crate::cron::Schedule;
+    async fn add(_: Cx<Arc<Place>>, value: u32) -> Result<u32, Failure> {
+        sleep(Duration::from_millis(100)).await;
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").step("a", add).build();
+    let run = |cron: &str| {
+        let (stop, stopped) = oneshot::channel();
+        let schedule = Schedule::cron("s", cron, "UTC").tenant("red");
+        let flows = Flows::new().with(workflow.clone());
+        let flows = flows.schedule(schedule, &workflow, |tick| {
+            u32::try_from(tick.local.len()).unwrap()
+        });
+        let runner = Runner::new(&Client::new(place.store.clone()), place.clone(), flows);
+        let task = tokio::spawn(runner.run(async { _ = stopped.await }));
+        Running { stop, task }
+    };
+    let client = Client::new(place.store.clone());
+    let only = async || client.schedules().await.unwrap().remove(0);
+    let new_year = "0 0 1 1 *";
+    let (one, two) = (run(new_year), run(new_year));
+    while client.schedules().await.unwrap().is_empty() {
+        sleep(Duration::from_millis(10)).await;
+    }
+    let next = only().await.next.unwrap();
+    assert_eq!(next % 86_400_000, 0, "a midnight");
+
+    // Both of them see it, and one starts it.
+    let due = "UPDATE {t}_schedule SET next_at = now() + interval '0.6 seconds'";
+    for count in 1..=5 {
+        place.run(due).await;
+        let before = only().await.next;
+        client.set_mode(Mode::Open, "look again").await.unwrap();
+        let started = async {
+            while only().await.next == before {
+                sleep(Duration::from_millis(10)).await;
+            }
+        };
+        timeout(Duration::from_secs(4), started).await.unwrap();
+        let schedule = only().await;
+        assert_eq!((schedule.next, schedule.skipped), (Some(next), 0));
+        let all = "SELECT count(*) FROM {t}_execution";
+        assert_eq!(place.ask::<i64>(all).await, count);
+        let id = schedule.last.unwrap();
+        let ended = client.wait(&workflow, &id).await;
+        assert_eq!(ended, Ok(Outcome::Ended(End::Completed(26))));
+        assert!(!only().await.is_running);
+    }
+
+    // One whose execution before has not ended.
+    let last = only().await.last.unwrap();
+    place.run("UPDATE {t}_execution SET ended_at = NULL").await;
+    assert!(only().await.is_running);
+    place
+        .run("UPDATE {t}_schedule SET next_at = now() - interval '1 second'")
+        .await;
+    client.set_mode(Mode::Open, "look again").await.unwrap();
+    while only().await.skipped == 0 {
+        sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(only().await.last, Some(last));
+    place.run("UPDATE {t}_execution SET ended_at = now()").await;
+
+    // Somebody holds it.
+    let kim = client.by(Caller::new("kim"));
+    kim.hold_schedule("s", "why").await.unwrap();
+    place
+        .run("UPDATE {t}_schedule SET next_at = now() - interval '1 second'")
+        .await;
+    client.set_mode(Mode::Open, "look again").await.unwrap();
+    sleep(Duration::from_millis(300)).await;
+    let schedule = only().await;
+    assert!(schedule.is_held && schedule.next.unwrap() < next);
+    assert_eq!(schedule.by.unwrap().subject, "kim");
+    assert_eq!(schedule.reason.as_deref(), Some("why"));
+    kim.release_schedule("s").await.unwrap();
+    let released = async {
+        while only().await.next != Some(next) {
+            sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(Duration::from_secs(2), released).await.unwrap();
+    let count = "SELECT count(*) FROM {t}_execution";
+    assert_eq!(place.ask::<i64>(count).await, 5);
+
+    // Another rule waits until nobody has this one.
+    let deleted = kim.delete_schedule("s").await;
+    assert!(matches!(deleted, Err(ActError::NotApplicable(_))));
+    one.ends().await;
+    let three = run("0 0 2 1 *");
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(only().await.cron, new_year);
+    two.ends().await;
+    let taken = async {
+        while only().await.cron == new_year {
+            client.set_mode(Mode::Open, "look again").await.unwrap();
+            sleep(Duration::from_millis(50)).await;
+        }
+    };
+    timeout(Duration::from_secs(2), taken).await.unwrap();
+    assert!(only().await.has_runner);
+    three.ends().await;
+    assert!(!only().await.has_runner);
+    kim.delete_schedule("s").await.unwrap();
+    let gone = kim.delete_schedule("s").await;
+    assert_eq!(gone, Err(ActError::Store(StoreError::NotFound)));
+    drop((client, kim));
+    ends(place).await;
+}
+
+/// When it is held, whatever was about to start is there, and nothing comes
+/// after it.
+#[cfg(feature = "schedule")]
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn sch_007_nothing_starts_after_it_is_held() {
+    use crate::cron::Schedule;
+    let place = Arc::new(place(6).await);
+    let workflow = Start::new("w").build();
+    let mut running = Vec::new();
+    for _ in 0..3 {
+        let (stop, stopped) = oneshot::channel();
+        let schedule = Schedule::cron("s", "0 0 1 1 *", "UTC");
+        let flows = Flows::new().with(workflow.clone());
+        let flows = flows.schedule(schedule, &workflow, |_| 1);
+        let runner = Runner::new(&Client::new(place.store.clone()), place.clone(), flows);
+        let task = tokio::spawn(runner.run(async { _ = stopped.await }));
+        running.push(Running { stop, task });
+    }
+    let client = Client::new(place.store.clone());
+    while client.schedules().await.unwrap().is_empty() {
+        sleep(Duration::from_millis(10)).await;
+    }
+    let count = "SELECT count(*) FROM {t}_execution";
+    let mut started = 0;
+    for round in 0..60u64 {
+        let due = "UPDATE {t}_schedule SET next_at = date_trunc('milliseconds', clock_timestamp())";
+        place.run(due).await;
+        let since = Instant::now();
+        let hold = async {
+            // To sleep is not exact enough.
+            while since.elapsed() < Duration::from_micros(round * 100) {
+                tokio::task::yield_now().await;
+            }
+            client.hold_schedule("s", "why").await.unwrap();
+        };
+        tokio::join!(place.store.tell_all(), hold);
+        let before = place.ask::<i64>(count).await;
+        sleep(Duration::from_millis(10)).await;
+        assert_eq!(place.ask::<i64>(count).await, before);
+        started = before;
+        client.release_schedule("s").await.unwrap();
+    }
+    assert!(started > 0, "it was never close");
+    for running in running {
+        running.ends().await;
+    }
+    drop(client);
+    ends(place).await;
+}
+
+#[cfg(feature = "schedule")]
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn sch_007_a_start_that_comes_too_late() {
+    let place = Arc::new(place(4).await);
+    crate::runner::times::a_start_that_comes_too_late(&place.store).await;
     ends(place).await;
 }

@@ -113,6 +113,9 @@ pub fn ranvier::Failure::from(ranvier::Disconnected) -> Self
 #[non_exhaustive] pub enum ranvier::KeyError
 pub ranvier::KeyError::Erased
 pub ranvier::KeyError::Unavailable
+#[non_exhaustive] pub enum ranvier::Missed
+pub ranvier::Missed::Last
+pub ranvier::Missed::Skip
 #[non_exhaustive] pub enum ranvier::Mode
 pub ranvier::Mode::Draining
 pub ranvier::Mode::Open
@@ -121,6 +124,9 @@ pub ranvier::Mode::Stopped
 pub ranvier::Outcome::Ended(ranvier::End<O>)
 pub ranvier::Outcome::Held(alloc::vec::Vec<ranvier::Held>)
 pub ranvier::Outcome::Paused
+#[non_exhaustive] pub enum ranvier::Overlap
+pub ranvier::Overlap::Skip
+pub ranvier::Overlap::Start
 #[non_exhaustive] pub enum ranvier::ReplaceError
 pub ranvier::ReplaceError::Store(ranvier::StoreError)
 pub ranvier::ReplaceError::Unfit(alloc::vec::Vec<ranvier::Unfit>)
@@ -249,6 +255,11 @@ impl<S: ranvier::Store> ranvier::Client<S>
 pub async fn ranvier::Client<S>::check<A>(&self, &ranvier::Flows<A>) -> core::result::Result<ranvier::Misfits, ranvier::StoreError>
 pub async fn ranvier::Client<S>::prefer<A, I, O>(&self, &ranvier::Workflow<A, I, O>) -> core::result::Result<(), ranvier::ActError>
 impl<S: ranvier::Store> ranvier::Client<S>
+pub async fn ranvier::Client<S>::delete_schedule(&self, &str) -> core::result::Result<(), ranvier::ActError>
+pub async fn ranvier::Client<S>::hold_schedule(&self, &str, &str) -> core::result::Result<(), ranvier::ActError>
+pub async fn ranvier::Client<S>::release_schedule(&self, &str) -> core::result::Result<(), ranvier::ActError>
+pub async fn ranvier::Client<S>::schedules(&self) -> core::result::Result<alloc::vec::Vec<ranvier::Scheduled>, ranvier::StoreError>
+impl<S: ranvier::Store> ranvier::Client<S>
 pub async fn ranvier::Client<S>::mode(&self) -> core::result::Result<ranvier::Setting, ranvier::StoreError>
 pub async fn ranvier::Client<S>::require_encryption(&self) -> core::result::Result<(), ranvier::ActError>
 pub async fn ranvier::Client<S>::set_mode(&self, ranvier::Mode, &str) -> core::result::Result<(), ranvier::ActError>
@@ -326,6 +337,8 @@ pub fn ranvier::Flows<A>::new() -> Self
 pub fn ranvier::Flows<A>::on_trouble<O: ranvier::Data>(self, ranvier::Workflow<A, ranvier::Trouble, O>) -> Self
 pub fn ranvier::Flows<A>::with<I: ranvier::Data, O: ranvier::Data>(self, ranvier::Workflow<A, I, O>) -> Self
 pub fn ranvier::Flows<A>::with_stream<I: ranvier::Data, T: core::marker::Send + 'static, O: ranvier::Data>(self, ranvier::StreamWorkflow<A, I, T, O>) -> Self
+impl<A> ranvier::Flows<A>
+pub fn ranvier::Flows<A>::schedule<I: ranvier::Data, O>(self, ranvier::Schedule, &ranvier::Workflow<A, I, O>, impl core::ops::function::Fn(ranvier::Tick) -> I + core::marker::Send + core::marker::Sync + 'static) -> Self
 impl<A> core::clone::Clone for ranvier::Flows<A>
 pub fn ranvier::Flows<A>::clone(&self) -> Self
 impl<A> core::default::Default for ranvier::Flows<A>
@@ -443,6 +456,26 @@ impl<T, O> core::marker::Unpin for ranvier::Running<T, O>
 impl<T, O> futures_core::stream::Stream for ranvier::Running<T, O>
 pub type ranvier::Running<T, O>::Item = T
 pub fn ranvier::Running<T, O>::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<T>>
+pub struct ranvier::Schedule
+impl ranvier::Schedule
+pub fn ranvier::Schedule::cron(&str, &str, &str) -> Self
+pub fn ranvier::Schedule::missed(self, ranvier::Missed) -> Self
+pub fn ranvier::Schedule::overlap(self, ranvier::Overlap) -> Self
+pub fn ranvier::Schedule::tenant(self, impl core::convert::Into<alloc::string::String>) -> Self
+#[non_exhaustive] pub struct ranvier::Scheduled
+pub ranvier::Scheduled::by: core::option::Option<ranvier::Actor>
+pub ranvier::Scheduled::cron: alloc::string::String
+pub ranvier::Scheduled::has_runner: bool
+pub ranvier::Scheduled::is_held: bool
+pub ranvier::Scheduled::is_running: bool
+pub ranvier::Scheduled::last: core::option::Option<alloc::string::String>
+pub ranvier::Scheduled::name: alloc::string::String
+pub ranvier::Scheduled::next: core::option::Option<i64>
+pub ranvier::Scheduled::reason: core::option::Option<alloc::string::String>
+pub ranvier::Scheduled::skipped: u64
+pub ranvier::Scheduled::tenant: core::option::Option<alloc::string::String>
+pub ranvier::Scheduled::workflow: alloc::string::String
+pub ranvier::Scheduled::zone: alloc::string::String
 #[non_exhaustive] pub struct ranvier::Setting
 pub ranvier::Setting::at: core::option::Option<i64>
 pub ranvier::Setting::by: core::option::Option<ranvier::Actor>
@@ -474,6 +507,9 @@ pub ranvier::Summary::state: alloc::string::String
 pub ranvier::Summary::step: core::option::Option<alloc::string::String>
 pub ranvier::Summary::tenant: core::option::Option<alloc::string::String>
 pub ranvier::Summary::workflow: alloc::string::String
+#[non_exhaustive] pub struct ranvier::Tick
+pub ranvier::Tick::at: std::time::SystemTime
+pub ranvier::Tick::local: alloc::string::String
 #[non_exhaustive] pub struct ranvier::Trouble
 pub ranvier::Trouble::execution: alloc::string::String
 pub ranvier::Trouble::reason: core::option::Option<alloc::string::String>

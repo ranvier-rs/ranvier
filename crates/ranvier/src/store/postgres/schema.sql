@@ -51,7 +51,20 @@ CREATE TABLE IF NOT EXISTS {runner} (
   id uuid PRIMARY KEY,
   name text NOT NULL,
   seen_at timestamptz NOT NULL,
-  plans text[] NOT NULL
+  plans text[] NOT NULL,
+  schedules text[] NOT NULL
+);
+CREATE TABLE IF NOT EXISTS {schedule} (
+  name text PRIMARY KEY,
+  workflow text NOT NULL,
+  rule json NOT NULL,
+  fingerprint text NOT NULL,
+  next_at timestamptz,
+  held boolean NOT NULL DEFAULT false,
+  held_by json,
+  held_reason text,
+  last text,
+  skipped bigint NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS {format} (
   one boolean PRIMARY KEY DEFAULT true CHECK (one),

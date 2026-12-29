@@ -167,4 +167,5 @@ execution then. So keep them for longer than somebody may repeat a start.
 
 If the effect of a step is SQL, use `step_tx` instead of `step`. The function gets a transaction, and Ranvier
 commits it together with the journal: the effect is there exactly once, whenever the process dies. Do not send `COMMIT` or `ROLLBACK` in it. `undo_tx` is
-the same for an undo, and `repeat_tx` divides a long job into many short transactions.
+the same for an undo, and `repeat_tx` divides a long job into many short transactions. The
+[nightly job](/guides/schedules/) has both.

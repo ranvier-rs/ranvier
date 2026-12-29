@@ -221,6 +221,13 @@ again at once: charge a card twice, for example. So before you start any process
 UPDATE app_format SET mode = 'stopped', mode_reason = 'restored', mode_at = now();
 ```
 
+The [schedules](/guides/schedules/) went back as well. Whatever should have come since the backup would start as soon
+as the store is open, also if it was done already. Hold them all:
+
+```sql
+UPDATE app_schedule SET held = true, held_reason = 'restored';
+```
+
 Then start your program. It runs nothing. These are the executions that may have gone on after the backup:
 
 ```sql
@@ -234,4 +241,6 @@ before, so a system that takes them does nothing twice. These executions can go 
 If a step has happened that the journal does not know, and to do it again would be wrong, cancel the execution with
 `client.cancel(id)`. It undoes what is in the journal; undo that one step by hand.
 
-Then open the store with `client.set_mode(Mode::Open, "compared with the bank")`.
+Then open the store with `client.set_mode(Mode::Open, "compared with the bank")`, and let the schedules go one by
+one with `client.release_schedule(name)`. They go on with their next time. What was missed and is not done yet, you
+start by hand.
