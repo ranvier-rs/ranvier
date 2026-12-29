@@ -1,6 +1,6 @@
 //! The rules of `docs/spec`, one after another.
 
-use super::adopt::adopt;
+use super::adopt::{Adoption, Written, adopt};
 use super::decide::{Answered, Said};
 use super::next::{Answer, next};
 use super::plan::{
@@ -257,7 +257,7 @@ impl Run {
     fn late(&mut self, step: &str, undo: bool, attempt: u32, answered: Answered) -> &mut Self {
         let records = self
             .state
-            .late(&self.plan, step, undo, attempt, answered, NOW);
+            .late(Some(&self.plan), step, undo, attempt, answered, NOW);
         self.write(records);
         self
     }
@@ -307,7 +307,9 @@ impl Run {
 
     fn adopt(&self, nodes: impl IntoIterator<Item = Node>) -> Result<String, String> {
         let plan = plan("w", nodes);
-        let state = adopt(&self.plan, &plan, &self.state)?;
+        let nothing = Adoption::default();
+        let state = adopt(&self.plan, &plan, &self.state, &[], &mut Written(&nothing));
+        let state = state.map_err(|misfit| misfit.step)?;
         Ok(Self {
             plan,
             state,
@@ -326,6 +328,7 @@ fn jrn_004_records_are_read_with_their_own_definition() {
     let new = plan("w", [made("reserve").into(), once("pay").into()]);
     run.records.push(Record::Adopted {
         plan: new.fingerprint(),
+        with: Adoption::default(),
     });
     let plans = [run.plan.clone(), new.clone()].map(Arc::new);
     let find = |name: &str| {

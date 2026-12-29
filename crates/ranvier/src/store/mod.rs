@@ -24,6 +24,7 @@ use crate::machine::plan::Plan;
 use crate::machine::record::{End, Record, Started, Time};
 use crate::machine::state::{Folded, State};
 use crate::machine::view::Phase;
+use crate::mode::{Mode, Setting};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -132,12 +133,22 @@ pub struct Change {
     pub(crate) calls: Call,
     /// The definition, for the first write, which expects revision 0. Its first
     /// record is the start.
-    pub(crate) birth: Option<Arc<Plan>>,
+    pub(crate) birth: Option<Birth>,
     /// What happens with the executions its steps wait for.
     pub(crate) beside: Vec<Beside>,
     /// The parent, if this is the end: it may go on. It gets a new revision, so
     /// that a write that was decided without the end does nothing.
     pub(crate) wakes: Option<String>,
+}
+
+/// What the first write of an execution brings.
+#[derive(Clone, Debug)]
+pub(crate) struct Birth {
+    pub(crate) plan: Arc<Plan>,
+    /// A step has started it, so that it is a part of what is there already and
+    /// does not depend on the mode of the store. While the step runs, its own
+    /// execution has not ended: a store without one that has not ended is empty.
+    pub(crate) belongs: bool,
 }
 
 /// What a write does to an execution that a step waits for. A store that locks
@@ -163,12 +174,21 @@ pub struct Loaded {
     pub(crate) unread: Option<String>,
 }
 
+/// An execution with a definition that no runner has.
+pub struct Stranger<H> {
+    pub(crate) loaded: Loaded,
+    pub(crate) hold: H,
+    /// Whether the definition of the one who asked was offered later.
+    pub(crate) is_later: bool,
+}
+
 /// The answer to a sign of life.
 #[derive(Clone, Debug)]
 pub struct Beat {
     pub(crate) now: Time,
     /// The executions that belong to the runner, and their revisions.
     pub(crate) owned: Vec<(String, u64)>,
+    pub(crate) mode: Mode,
 }
 
 /// What a store hears.
@@ -180,8 +200,8 @@ pub enum Changed {
         revision: u64,
         calls: Call,
     },
-    /// It did not hear until now, so there may be anything.
-    #[cfg_attr(not(feature = "postgres"), allow(dead_code))]
+    /// It did not hear until now, or the mode has changed: there may be
+    /// anything.
     Anything,
 }
 
@@ -201,6 +221,9 @@ pub enum Appended<H> {
     },
     /// The step ended the transaction it was lent. What it did may be there.
     Escaped,
+    /// It was the start of an execution, and the store takes no new ones. There
+    /// may be one with this id.
+    NotAccepting,
 }
 
 /// Reads the journal with the definitions it was written with.
@@ -214,7 +237,7 @@ pub(crate) async fn read<S: Store>(
     }
     let mut plans = HashMap::new();
     for record in &loaded.records {
-        if let Record::Started(Started { plan, .. }) | Record::Adopted { plan } = record
+        if let Record::Started(Started { plan, .. }) | Record::Adopted { plan, .. } = record
             && let Some(found) = store.plan(hold.as_deref_mut(), plan).await?
         {
             plans.insert(plan.clone(), found);
@@ -226,7 +249,7 @@ pub(crate) async fn read<S: Store>(
         .collect();
     State::fold(|plan| plans.get(plan).cloned(), &loaded.records, &attempts).map_err(|unfit| {
         match unfit.step.as_str() {
-            "" => StoreError::Corrupt(unfit.why.to_string()),
+            "" => StoreError::Corrupt(unfit.why),
             step => StoreError::Corrupt(format!("{step}: {}", unfit.why)),
         }
     })
@@ -237,6 +260,8 @@ pub(crate) async fn read<S: Store>(
 pub struct Ends(pub(crate) HashMap<String, End>);
 
 pub(crate) const VALUE_LIMIT: usize = 1 << 20;
+/// How many ids are read at once.
+const PAGE: usize = 1_000;
 
 pub(crate) mod backend {
     use super::*;
@@ -253,7 +278,9 @@ pub(crate) mod backend {
         /// left there.
         type Lent: Send + 'static;
 
-        /// Writes a change, in `hold` if there is one, and commits.
+        /// Writes a change, in `hold` if there is one, and commits. Only the
+        /// start of an execution that no step has started depends on the mode of
+        /// the store.
         fn append(
             &self,
             hold: Option<Self::Hold>,
@@ -319,13 +346,59 @@ pub(crate) mod backend {
         /// An execution this runner can go on with and that belongs to nobody,
         /// or to a runner without a sign of life for `dead_after`. It belongs
         /// to nobody else while the hold lives, and to the runner with its
-        /// first write. None of `except`.
+        /// first write. None of `except`, and none at all from a store that is
+        /// stopped.
         fn claim(
             &self,
             runner: Uuid,
             dead_after: Duration,
             except: &[String],
         ) -> impl Future<Output = Result<Option<(Loaded, Self::Hold)>>> + Send;
+
+        /// The same for an execution whose definition no living runner has, and
+        /// this one has another definition of that workflow. A definition that
+        /// was offered later can take it over. If this one was not, that is so
+        /// only once nobody has cared for the execution for `ignored_for`.
+        fn claim_stranger(
+            &self,
+            runner: Uuid,
+            dead_after: Duration,
+            ignored_for: Duration,
+            except: &[String],
+        ) -> impl Future<Output = Result<Option<Stranger<Self::Hold>>>> + Send;
+
+        /// Offers a definition now, even if it is known: from here on it is the
+        /// latest of its workflow.
+        fn prefer(&self, plan: &Arc<Plan>) -> impl Future<Output = Result<()>> + Send;
+
+        /// Whether the first definition was offered later than the second one, or
+        /// never yet.
+        fn is_later(
+            &self,
+            fingerprint: &str,
+            than: &str,
+        ) -> impl Future<Output = Result<bool>> + Send;
+
+        /// The ids of some executions that have not ended, in their order after
+        /// this one, and nothing if there are no more.
+        fn unfinished(
+            &self,
+            workflow: Option<&str>,
+            after: &str,
+        ) -> impl Future<Output = Result<Vec<String>>> + Send;
+
+        /// What the store takes.
+        fn mode(&self) -> impl Future<Output = Result<Setting>> + Send;
+
+        /// Changes it. When this returns, every start that was decided before
+        /// is in the store. False if one of them did not end in time; then
+        /// nothing has changed.
+        fn set_mode(
+            &self,
+            mode: Mode,
+            by: &Actor,
+            reason: &str,
+        ) -> impl Future<Output = Result<bool>> + Send;
 
         /// Hears of changes. It may miss some: whoever waits looks again from
         /// time to time.

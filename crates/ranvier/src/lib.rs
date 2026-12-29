@@ -5,31 +5,38 @@
 pub use ranvier_http as http;
 
 mod caller;
+mod check;
 mod client;
 mod flow;
 mod json;
 mod machine;
+mod mode;
 mod operate;
 mod runner;
 mod signal;
 mod step;
 mod store;
 mod stream;
+pub mod tooling;
+mod upgrade;
 
 pub use caller::{Actor, Caller};
+pub use check::{Misfits, Unfit};
 pub use client::{Client, End, Held, Outcome, StartError};
 pub use flow::{
     Choice, Choosing, Flow, Lane, Lanes, Optional, Refusal, StreamWorkflow, Workflow, node,
 };
 pub use machine::plan::Retry;
 pub use machine::record::Cause;
+pub use mode::{Mode, Setting};
 pub use operate::{
     ActError, Acted, Action, Awaited, Decision, Explanation, Offer, Proposal, Summary,
 };
-pub use runner::{Flows, Local, Runner};
+pub use runner::{Flows, Handle, Local, ReplaceError, Runner};
 pub use signal::{Answer, Signal, SignalError};
 pub use step::{Cx, Data, Failure, Round, Stop};
 pub use store::{MemoryStore, Store, StoreError};
 #[cfg(feature = "postgres")]
 pub use store::{PgStore, Tx};
 pub use stream::{Disconnected, Items, Running};
+pub use upgrade::Upgrade;

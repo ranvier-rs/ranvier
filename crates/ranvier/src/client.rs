@@ -11,11 +11,12 @@ use crate::operate::ActError;
 use crate::operate::Acted;
 #[cfg(test)]
 use crate::operate::{Action, Decision};
+use crate::runner::is_in_a_step;
 use crate::step::Data;
 #[cfg(feature = "postgres")]
 use crate::store::PgStore;
 use crate::store::{
-    Appended, Call, Change, Changed, Head, Loaded, Positions, Store, StoreError, read,
+    Appended, Birth, Call, Change, Changed, Head, Loaded, Positions, Store, StoreError, read,
 };
 use serde_json::Value;
 use std::fmt;
@@ -56,6 +57,13 @@ pub enum StartError {
     InputDiffers,
     /// The id is used for something else.
     IdTaken,
+    /// The store takes no new executions at the moment, see
+    /// [`set_mode`](Client::set_mode).
+    NotAccepting,
+    /// The runner has another definition of this workflow by now, see
+    /// [`Handle::replace_stream`](crate::Handle::replace_stream). Only
+    /// [`Local::open`](crate::Local::open) says this.
+    Replaced,
     /// The runner has stopped. Only a [`Local`](crate::Local) says this.
     NotRunning,
     /// The store did not answer. The execution may have started: the same call
@@ -72,6 +80,8 @@ impl fmt::Display for StartError {
             Self::AlreadyStarted => "the stream was opened before",
             Self::InputDiffers => "there is an execution with this id and another input",
             Self::IdTaken => "the id is used for something else",
+            Self::NotAccepting => "no new executions are taken at the moment",
+            Self::Replaced => "the runner has another definition of this workflow",
             Self::NotRunning => "the runner has stopped",
             Self::Store(error) => return error.fmt(f),
         })
@@ -143,7 +153,7 @@ pub struct Held {
 pub(crate) struct Prepared {
     pub(crate) id: String,
     pub(crate) started: Started,
-    pub(crate) plan: Arc<Plan>,
+    pub(crate) birth: Birth,
 }
 
 impl Prepared {
@@ -165,7 +175,7 @@ impl Prepared {
             },
             records: vec![Record::Started(self.started.clone())],
             calls: Call::Runners,
-            birth: Some(self.plan.clone()),
+            birth: Some(self.birth.clone()),
             beside: Vec::new(),
             wakes: None,
         }
@@ -214,6 +224,7 @@ impl<S: Store> Client<S> {
         match self.store.append(None, &new.change()).await? {
             Appended::Written => Ok(()),
             Appended::Changed(_) => self.is_same(&new).await,
+            Appended::NotAccepting => self.turned_away(&new).await,
             Appended::RolledBack { .. } | Appended::Escaped => {
                 Err(StartError::Store(StoreError::Unavailable))
             }
@@ -248,13 +259,24 @@ impl<S: Store> Client<S> {
         Ok(Prepared {
             id: id.to_owned(),
             started,
-            plan: plan.clone(),
+            birth: Birth {
+                plan: plan.clone(),
+                belongs: is_in_a_step(),
+            },
         })
     }
 
     /// Whether the execution that is there is the one that was to be started.
     pub(crate) async fn is_same(&self, new: &Prepared) -> Result<(), StartError> {
         self.compare(new, self.store.load(None, &new.id).await?)
+    }
+
+    /// The store takes nothing new. What is there already may be started again.
+    pub(crate) async fn turned_away(&self, new: &Prepared) -> Result<(), StartError> {
+        match self.store.load(None, &new.id).await? {
+            None => Err(StartError::NotAccepting),
+            found => self.compare(new, found),
+        }
     }
 
     fn compare(&self, new: &Prepared, found: Option<Loaded>) -> Result<(), StartError> {
@@ -267,7 +289,7 @@ impl<S: Store> Client<S> {
                 "it has no start".into(),
             )));
         };
-        if found.workflow != new.plan.name || started.caller.tenant != self.caller.tenant {
+        if found.workflow != new.birth.plan.name || started.caller.tenant != self.caller.tenant {
             return Err(StartError::IdTaken);
         }
         // The keys of a map may have another order in every process.
@@ -448,7 +470,9 @@ impl<S: Store> Client<S> {
         match self.store.append(None, &change).await? {
             Appended::Written => Ok(true),
             Appended::Changed(_) => Ok(false),
-            Appended::RolledBack { .. } | Appended::Escaped => Err(StoreError::Unavailable),
+            Appended::RolledBack { .. } | Appended::Escaped | Appended::NotAccepting => {
+                Err(StoreError::Unavailable)
+            }
         }
     }
 
@@ -490,7 +514,8 @@ impl Client<PgStore> {
     /// # Errors
     ///
     /// See [`StartError`]. After [`StartError::Store`] the transaction may be
-    /// of no use any more.
+    /// of no use any more. If its isolation level is above READ COMMITTED, that
+    /// is also the case when the mode of the store was changed since it began.
     pub async fn start_in<A, I: Data, O: Data>(
         &self,
         tx: &mut sqlx::PgConnection,
@@ -499,10 +524,14 @@ impl Client<PgStore> {
         input: &I,
     ) -> Result<(), StartError> {
         let new = self.prepare(&workflow.plan, id, input)?;
-        if self.store.append_in(tx, &new.change()).await? {
-            return Ok(());
+        let is_accepted = match self.store.append_in(tx, &new.change()).await? {
+            Appended::Written => return Ok(()),
+            appended => !matches!(appended, Appended::NotAccepting),
+        };
+        match self.store.load_in(tx, id).await? {
+            None if !is_accepted => Err(StartError::NotAccepting),
+            found => self.compare(&new, found),
         }
-        self.compare(&new, self.store.load_in(tx, id).await?)
     }
 
     /// Tells the runners of an execution that [`start_in`](Self::start_in) has

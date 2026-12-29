@@ -80,6 +80,9 @@ pub enum ActError {
     /// Not by this caller: whoever proposes something does not approve it, and
     /// neither does an automated tool.
     Forbidden,
+    /// Something else is in the way for the moment. Nothing was changed, and the
+    /// same call may work later.
+    Busy,
     /// The store did not answer, or there is no such execution.
     Store(StoreError),
 }
@@ -90,6 +93,7 @@ impl fmt::Display for ActError {
             Self::Stale { revision } => write!(f, "the execution has the revision {revision} now"),
             Self::NotApplicable(why) => f.write_str(why),
             Self::Forbidden => f.write_str("another person has to do this"),
+            Self::Busy => f.write_str("something else is in the way for the moment"),
             Self::Store(error) => error.fmt(f),
         }
     }
@@ -448,7 +452,7 @@ impl<S: Store> Client<S> {
                 let revision = self.find(&change.id).await?.revision;
                 Err(ActError::Stale { revision })
             }
-            Appended::RolledBack { .. } | Appended::Escaped => {
+            Appended::RolledBack { .. } | Appended::Escaped | Appended::NotAccepting => {
                 Err(ActError::Store(StoreError::Unavailable))
             }
         }

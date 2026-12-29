@@ -93,6 +93,12 @@ impl Names {
         filled
     }
 
+    /// The lock that every start shares, and that a new mode has alone.
+    pub(super) fn lock(&self) -> i64 {
+        let hash: [u8; 32] = Sha256::digest(self.table("format")).into();
+        i64::from_be_bytes(hash[..8].try_into().expect("8 bytes"))
+    }
+
     /// The channel of the notifications.
     pub(super) fn channel(&self) -> String {
         let name = self.table("execution");

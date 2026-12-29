@@ -2,16 +2,19 @@
 //! another one goes on. Written for any store.
 
 use super::{Flows, Runner};
+use crate::caller::Actor;
 use crate::client::{Client, End, Held, Outcome};
 use crate::flow::{Choice, Flow, Workflow, node};
 use crate::machine::plan::{Plan, Retry};
+use crate::mode::{Mode, Setting};
 use crate::operate::{Decision, Offer};
 use crate::signal::{Answer, Signal, SignalError};
 use crate::step::{Cx, Failure};
 use crate::store::backend::Backend;
 use crate::store::{
-    Appended, Beat, Change, Changes, Loaded, MemoryStore, Result, Store, StoreError, Work,
+    Appended, Beat, Change, Changes, Loaded, MemoryStore, Result, Store, StoreError, Stranger, Work,
 };
+use crate::upgrade::Upgrade;
 use std::future::pending;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
@@ -185,6 +188,32 @@ impl<S: Store> Backend for Fated<S> {
     ) -> Result<Option<(Loaded, S::Hold)>> {
         self.store.claim(runner, dead, except).await
     }
+    async fn claim_stranger(
+        &self,
+        runner: Uuid,
+        dead: Duration,
+        ignored: Duration,
+        except: &[String],
+    ) -> Result<Option<Stranger<S::Hold>>> {
+        self.store
+            .claim_stranger(runner, dead, ignored, except)
+            .await
+    }
+    async fn prefer(&self, plan: &Arc<Plan>) -> Result<()> {
+        self.store.prefer(plan).await
+    }
+    async fn is_later(&self, fingerprint: &str, than: &str) -> Result<bool> {
+        self.store.is_later(fingerprint, than).await
+    }
+    async fn unfinished(&self, workflow: Option<&str>, after: &str) -> Result<Vec<String>> {
+        self.store.unfinished(workflow, after).await
+    }
+    async fn mode(&self) -> Result<Setting> {
+        self.store.mode().await
+    }
+    async fn set_mode(&self, mode: Mode, by: &Actor, reason: &str) -> Result<bool> {
+        self.store.set_mode(mode, by, reason).await
+    }
     fn changes(&self) -> Changes {
         self.store.changes()
     }
@@ -210,6 +239,8 @@ pub(crate) struct World {
     count: AtomicI64,
     /// The first step gives a list of three.
     lists: bool,
+    /// The first step gives a text in the version that asks a person.
+    texts: bool,
     /// The effects of SQL are in a table.
     #[cfg(feature = "postgres")]
     pub(crate) table: Option<crate::store::EffectTable>,
@@ -313,6 +344,8 @@ pub(crate) struct Case {
     repeats: bool,
     /// What one of its steps starts.
     child: Option<Whole>,
+    /// The next version, which every runner after the first one has.
+    later: Option<Whole>,
 }
 
 pub(crate) fn case(workflow: Whole, succeeds: usize, repeats: bool) -> Case {
@@ -321,6 +354,7 @@ pub(crate) fn case(workflow: Whole, succeeds: usize, repeats: bool) -> Case {
         succeeds,
         repeats,
         child: None,
+        later: None,
     }
 }
 
@@ -328,6 +362,13 @@ impl Case {
     pub(crate) fn with(self, child: Whole) -> Self {
         Self {
             child: Some(child),
+            ..self
+        }
+    }
+
+    pub(crate) fn then(self, later: Whole) -> Self {
+        Self {
+            later: Some(later),
             ..self
         }
     }
@@ -387,6 +428,42 @@ fn of_a_list(refuses_at: Option<u32>) -> Whole {
         .step("y", y)
         .undo(undo_y)
         .build()
+}
+
+/// A workflow, and its next version with another type, a step less, and a step
+/// more. Both have the same effects.
+fn two_versions(name: &'static str, last: fn(Cx<App>, u32) -> Doing<u32>) -> (Whole, Whole) {
+    let nothing = |_, value| -> Doing<u32> { Box::pin(async move { Ok(value) }) };
+    let one = Begun::new(name)
+        .step("a", does("a"))
+        .undo(undoes("a"))
+        .step("b", does("b"))
+        .undo(undoes("b"))
+        .step("gone", nothing)
+        .step("c", does("c"))
+        .undo(undoes("c"))
+        .step("d", last)
+        .build();
+    let two = Begun::new(name)
+        .version("2")
+        .step("a", |cx, value| -> Doing<String> {
+            Box::pin(async move { Ok(does("a")(cx, value).await?.to_string()) })
+        })
+        .undo(|cx, value, text: String| undoes("a")(cx, value, text.parse().unwrap()))
+        .step("b", |cx, text: String| does("b")(cx, text.parse().unwrap()))
+        .undo(|cx, _, value| undoes("b")(cx, 0, value))
+        .step("new", nothing)
+        .step("c", does("c"))
+        .undo(undoes("c"))
+        .step("d", last)
+        .upgrade(
+            Upgrade::from("1")
+                .value("a", |value: u32| Ok(value.to_string()))
+                .removed("gone")
+                .inserted("new", |value: u32| Ok(value)),
+        )
+        .build();
+    (one, two)
 }
 
 pub(crate) fn cases() -> Vec<Case> {
@@ -520,7 +597,11 @@ pub(crate) fn cases() -> Vec<Case> {
         .child("c", &fails)
         .step("d", does("d"))
         .build();
+    let (one, two) = two_versions("versions", |cx, value| does("d")(cx, value));
+    let (one_refused, two_refused) = two_versions("versions-refused", refuses);
     vec![
+        case(one, 4, false).then(two),
+        case(one_refused, 0, false).then(two_refused),
         case(line, 3, false),
         case(repeats, 0, true),
         case(refused, 0, false),
@@ -565,6 +646,7 @@ async fn play<S: Store>(
     let mut asked = 0;
     let mut moments = None;
     let last = (usize::MAX, Fault::DieBefore);
+    let mut offered = workflow;
     for &(at, fault) in fates.iter().chain([&last]) {
         let fate = Fate::new(at, fault);
         let fated = Fated {
@@ -575,7 +657,8 @@ async fn play<S: Store>(
             world: world.clone(),
             fate: fate.clone(),
         };
-        let mut flows = Flows::new().with(workflow.clone());
+        let mut flows = Flows::new().with(offered.clone());
+        offered = case.later.as_ref().unwrap_or(offered);
         if let Some(child) = &case.child {
             flows = flows.with(child.clone());
         }
@@ -654,6 +737,7 @@ async fn settle<S: Store>(
         let offers = client.explain(id).await.unwrap().offers;
         let again = |offer: &&Offer| offer.step == step && offer.decision == "run_again";
         let Some(undo) = offers.iter().find(again).map(|offer| offer.undo) else {
+            assert!(!reason.contains("definition"), "{id} at {step}: {reason}");
             continue;
         };
         // The step that is done instead does what the first one was to do.
@@ -667,6 +751,7 @@ async fn settle<S: Store>(
         // The list is not in the effect.
         let value = |value: u32| match (step.as_str(), world.lists) {
             ("a", true) => (0..3).collect::<Vec<u32>>().into(),
+            ("a", _) if world.texts => value.to_string().into(),
             _ => value.into(),
         };
         let said = effect.map_or(Decision::RunAgain, |effect| {
@@ -739,6 +824,7 @@ pub(crate) async fn one_fault<S: Store>(
     let play = async |id: &str, fates: &[_]| {
         let mut world = world();
         world.lists = name.contains("list");
+        world.texts = name.starts_with("versions");
         play(store, Arc::new(world), case, id, fates).await
     };
     let calm = play(&format!("{name}-calm"), &[]).await;
@@ -771,6 +857,7 @@ pub(crate) async fn two_faults<S: Store>(
     let play = async |id: &str, fates: &[_]| {
         let mut world = world();
         world.lists = name.contains("list");
+        world.texts = name.starts_with("versions");
         play(store, Arc::new(world), case, id, fates).await
     };
     let calm = play(&format!("{name}-calm2"), &[]).await;

@@ -9,16 +9,17 @@ pub use lent::Tx;
 
 use super::backend::Backend;
 use super::{
-    Appended, Beat, Beside, Call, Change, Changed, Changes, Ends, Head, Loaded, Result, StoreError,
-    VALUE_LIMIT,
+    Appended, Beat, Beside, Birth, Call, Change, Changed, Changes, Ends, Head, Loaded, PAGE,
+    Result, StoreError, Stranger, VALUE_LIMIT,
 };
+use crate::caller::Actor;
 use crate::machine::plan::Plan;
 use crate::machine::record::{Record, Request, Row as Written, Time};
-use crate::machine::view::Phase;
+use crate::mode::{Mode, Setting};
 use lent::{Hold, Lent};
 use names::Names;
+use serde::Serialize;
 use serde::de::{DeserializeOwned, IntoDeserializer, value::Error as Unknown};
-use serde::{Deserialize, Serialize};
 use sqlx::postgres::{PgArguments, PgListener, PgPoolOptions, PgRow};
 use sqlx::query::Query;
 use sqlx::{AssertSqlSafe, PgConnection, PgPool, Postgres, Row, SqlSafeStr, SqlStr};
@@ -53,6 +54,7 @@ struct Shared {
     /// For the listener and the sign of life.
     own: PgPool,
     channel: String,
+    lock: i64,
     changes: broadcast::Sender<Changed>,
     listener: Mutex<Option<AbortHandle>>,
     /// Definitions never change, and never go away.
@@ -135,12 +137,19 @@ fn is_conflict(code: &str) -> bool {
 struct Sql {
     create: SqlStr,
     append: SqlStr,
+    accept: SqlStr,
+    accept_now: SqlStr,
+    mode: SqlStr,
+    set_mode: SqlStr,
     lock: SqlStr,
     request: SqlStr,
     is_written: SqlStr,
     load: SqlStr,
     ends: SqlStr,
     offer: SqlStr,
+    prefer: SqlStr,
+    is_later: SqlStr,
+    unfinished: SqlStr,
     plan: SqlStr,
     register: SqlStr,
     clear: SqlStr,
@@ -148,6 +157,7 @@ struct Sql {
     leave: SqlStr,
     claim: SqlStr,
     take_over: SqlStr,
+    stranger: SqlStr,
 }
 
 /// Whoever wrote does not wait longer to tell others of it.
@@ -171,14 +181,16 @@ impl Sql {
                 unnest($4::text[], $5::text[]) WITH ORDINALITY AS new (kind, body, seq)
             )";
         let create = format!(
-            "WITH changed AS (
+            "WITH store AS (SELECT $18 OR mode = 'open' AS accepts FROM {{format}}),
+            changed AS (
               INSERT INTO {{execution}} (id, workflow, state, step, reason, stands, wake_at, runner,
                 plan, position, caller, tenant, parent, started_at, updated_at, revision)
               SELECT $1, $13, $6, $7, $8, $9, to_timestamp($10::float8 / 1000), $11,
                 $12, $14::json, $15::json, $16, $17, clock_timestamp(), clock_timestamp(), $2 + 1
+              FROM store WHERE accepts
               ON CONFLICT DO NOTHING RETURNING id
             ){records}
-            SELECT FROM changed"
+            SELECT accepts, EXISTS (SELECT FROM changed) FROM store"
         );
         let append = format!(
             "WITH changed AS (
@@ -209,6 +221,18 @@ impl Sql {
         Self {
             create: sql(&create),
             append: sql(&append),
+            // One statement before the mode is read: whoever had the lock may
+            // have changed it. A transaction that sees the past does so still,
+            // and has to be told.
+            accept: sql(
+                "SELECT pg_catalog.current_setting('transaction_isolation'),
+                  pg_catalog.pg_advisory_xact_lock_shared($1)::text",
+            ),
+            accept_now: sql("SELECT FROM {format} FOR SHARE"),
+            mode: sql("SELECT mode, mode_by::text, mode_reason,
+                (extract(epoch FROM mode_at) * 1000)::int8 FROM {format}"),
+            set_mode: sql("UPDATE {format} SET mode = $1, mode_by = $2::json, mode_reason = $3,
+                mode_at = clock_timestamp()"),
             lock: sql(
                 "SELECT revision FROM {execution} WHERE id = $1 AND ended_at IS NULL FOR UPDATE",
             ),
@@ -233,6 +257,19 @@ impl Sql {
                   AS new (fingerprint, workflow, version, plan)
                 ON CONFLICT DO NOTHING",
             ),
+            prefer: sql(
+                "INSERT INTO {plan} (fingerprint, workflow, version, plan, first_at, offered_at)
+                VALUES ($1, $2, $3, $4::json, clock_timestamp(), clock_timestamp())
+                ON CONFLICT (fingerprint) DO UPDATE SET offered_at = excluded.offered_at",
+            ),
+            is_later: sql(
+                "SELECT coalesce((SELECT offered_at FROM {plan} WHERE fingerprint = $1)
+                  > (SELECT offered_at FROM {plan} WHERE fingerprint = $2), true)",
+            ),
+            unfinished: sql(
+                "SELECT id FROM {execution} WHERE ended_at IS NULL AND id > $1
+                  AND ($2::text IS NULL OR workflow = $2) ORDER BY id LIMIT $3",
+            ),
             plan: sql("SELECT plan::text FROM {plan} WHERE fingerprint = $1"),
             register: sql(
                 "INSERT INTO {runner} (id, name, seen_at, plans) VALUES ($1, $2, clock_timestamp(), $3)
@@ -243,8 +280,8 @@ impl Sql {
                 "WITH seen AS (
                   UPDATE {runner} SET seen_at = clock_timestamp() WHERE id = $1 RETURNING id
                 )
-                SELECT {milliseconds}, coalesce(own.ids, '{}'), coalesce(own.revisions, '{}')
-                FROM seen, (
+                SELECT {milliseconds}, coalesce(own.ids, '{}'), coalesce(own.revisions, '{}'), mode
+                FROM seen, {format}, (
                   SELECT array_agg(id ORDER BY id) AS ids, array_agg(revision ORDER BY id) AS revisions
                   FROM {execution} WHERE runner = $1
                 ) AS own",
@@ -253,6 +290,7 @@ impl Sql {
             claim: sql(
                 "SELECT id FROM {execution}
                 WHERE runner IS NULL AND ended_at IS NULL AND wake_at <= clock_timestamp()
+                  AND (SELECT mode FROM {format}) <> 'stopped'
                   AND plan = ANY ((SELECT plans FROM {runner} WHERE id = $1)::text[])
                   AND id <> ALL ($2)
                 ORDER BY wake_at LIMIT 1 FOR UPDATE SKIP LOCKED",
@@ -260,10 +298,36 @@ impl Sql {
             take_over: sql(
                 "SELECT e.id FROM {execution} AS e
                 WHERE e.runner IS NOT NULL AND e.ended_at IS NULL
+                  AND (SELECT mode FROM {format}) <> 'stopped'
                   AND e.plan = ANY ((SELECT plans FROM {runner} WHERE id = $1)::text[])
                   AND e.id <> ALL ($2)
                   AND NOT EXISTS (SELECT FROM {runner} AS r WHERE r.id = e.runner
                     AND r.seen_at > clock_timestamp() - $3 * interval '1 millisecond')
+                LIMIT 1 FOR UPDATE OF e SKIP LOCKED",
+            ),
+            // The first part is small: there are few definitions.
+            stranger: sql(
+                "WITH living AS (
+                  SELECT id, plans FROM {runner}
+                  WHERE seen_at > clock_timestamp() - $3 * interval '1 millisecond'
+                ), own AS (
+                  SELECT p.workflow, max(p.offered_at) AS offered_at FROM {plan} AS p
+                  WHERE p.fingerprint = ANY ((SELECT plans FROM {runner} WHERE id = $1)::text[])
+                  GROUP BY p.workflow
+                ), strange AS (
+                  SELECT p.fingerprint, own.offered_at > p.offered_at AS is_later
+                  FROM {plan} AS p JOIN own USING (workflow)
+                  WHERE NOT EXISTS (SELECT FROM living WHERE p.fingerprint = ANY (living.plans))
+                )
+                SELECT e.id, s.is_later FROM {execution} AS e
+                JOIN strange AS s ON s.fingerprint = e.plan
+                WHERE e.ended_at IS NULL AND e.id <> ALL ($2)
+                  AND (SELECT mode FROM {format}) <> 'stopped'
+                  AND (e.runner IS NULL AND e.wake_at <= clock_timestamp()
+                    OR e.runner IS NOT NULL
+                      AND NOT EXISTS (SELECT FROM living WHERE living.id = e.runner))
+                  AND (s.is_later OR greatest(e.wake_at, e.updated_at)
+                    <= clock_timestamp() - $4 * interval '1 millisecond')
                 LIMIT 1 FOR UPDATE OF e SKIP LOCKED",
             ),
         }
@@ -314,6 +378,7 @@ impl PgStore {
                 sql: Sql::new(&names),
                 own,
                 channel: names.channel(),
+                lock: names.lock(),
                 changes: broadcast::channel(1024).0,
                 listener: Mutex::default(),
                 plans: Mutex::default(),
@@ -413,17 +478,31 @@ impl PgStore {
     }
 
     /// The first write of an execution, in a transaction of the application.
-    /// False if there is one with this id.
-    pub(crate) async fn append_in(&self, tx: &mut PgConnection, change: &Change) -> Result<bool> {
-        if let Some(plan) = &change.birth {
+    /// It is `Changed` if there is one with this id.
+    pub(crate) async fn append_in(
+        &self,
+        tx: &mut PgConnection,
+        change: &Change,
+    ) -> Result<Appended<Hold>> {
+        if let Some(Birth { plan, .. }) = &change.birth {
             // Not with the pool of the application: whoever holds its last
             // connection may be waiting for this.
             let own = &self.shared.own;
             self.offer(own, std::slice::from_ref(plan)).await?;
         }
         let write = self.query(change, None).map_err(StoreError::from)?;
-        let written = in_time(self.limit, write.fetch_optional(tx)).await?;
-        Ok(written.is_some())
+        let sql = &self.shared.sql;
+        let write = async {
+            let accept = sqlx::query_as(sql.accept.clone()).bind(self.shared.lock);
+            let (level, _): (String, String) = accept.fetch_one(&mut *tx).await?;
+            if level != "read committed" {
+                let now = sqlx::query(sql.accept_now.clone());
+                now.execute(&mut *tx).await?;
+            }
+            write.fetch_one(&mut *tx).await
+        };
+        let row = in_time(self.limit, write).await?;
+        Ok(born(&row)?)
     }
 
     pub(crate) async fn load_in(&self, tx: &mut PgConnection, id: &str) -> Result<Option<Loaded>> {
@@ -441,8 +520,15 @@ impl PgStore {
     ) -> Result<(Appended<Hold>, Vec<(String, u64)>), Error> {
         let loan = hold.as_ref().and_then(|hold| hold.loan.clone());
         let query = self.query(change, loan.as_ref().map(|loan| loan.began))?;
+        // Its statement reads the mode after this one has the lock.
+        let waits = if change.birth.is_some() {
+            let lock = self.shared.lock;
+            format!("; SELECT pg_catalog.pg_advisory_xact_lock_shared({lock})")
+        } else {
+            String::new()
+        };
         let begin = async || {
-            let begin = AssertSqlSafe(lent::begin(self.limit));
+            let begin = AssertSqlSafe(lent::begin(self.limit) + &waits);
             let tx = self.pool.begin_with(begin).await?;
             Ok::<_, Error>(Hold { tx, loan: None })
         };
@@ -454,7 +540,7 @@ impl PgStore {
                 begin().await?
             }
             Some(hold) => hold,
-            None if !change.beside.is_empty() => begin().await?,
+            None if change.birth.is_some() || !change.beside.is_empty() => begin().await?,
             None => {
                 let written = query.fetch_optional(&self.pool).await?;
                 return Ok(match written {
@@ -482,17 +568,29 @@ impl PgStore {
             }
             let row = query.fetch_optional(&mut *hold.tx).await?;
             Ok::<_, Error>(match row {
+                Some(row) if change.birth.is_some() => match born(&row)? {
+                    Appended::Written => Ok(told),
+                    other => Err(other),
+                },
                 Some(row) => {
                     told.extend(woken(change, &row)?);
-                    Some(told)
+                    Ok(told)
                 }
-                None => None,
+                None => Err(Appended::Changed(None)),
             })
         };
         let written = written.await;
-        if let Ok(Some(told)) = written {
-            hold.tx.commit().await?;
-            return Ok((Appended::Written, told));
+        match written {
+            Ok(Ok(told)) => {
+                hold.tx.commit().await?;
+                return Ok((Appended::Written, told));
+            }
+            // The children go with the parent that did not begin.
+            Ok(Err(other)) if change.birth.is_some() => {
+                hold.tx.rollback().await?;
+                return Ok((other, Vec::new()));
+            }
+            _ => {}
         }
         // It did nothing, or it failed: that can be because of what the step did
         // to its transaction.
@@ -501,7 +599,7 @@ impl PgStore {
         {
             return Ok((Appended::Escaped, Vec::new()));
         }
-        written?;
+        _ = written?;
         if is_apart {
             let back = sqlx::raw_sql("ROLLBACK TO SAVEPOINT beside");
             back.execute(&mut *hold.tx).await?;
@@ -518,9 +616,10 @@ impl PgStore {
         let sql = &self.shared.sql;
         match beside {
             Beside::Start(child) => {
-                let started = self.query(child, None)?.fetch_optional(tx).await?;
-                let taken = || Error::Corrupt("a child is there already".to_owned());
-                started.ok_or_else(taken)?;
+                let row = self.query(child, None)?.fetch_one(tx).await?;
+                if !matches!(born(&row)?, Appended::Written) {
+                    return Err(Error::Corrupt("a child is there already".to_owned()));
+                }
                 Ok(Some((child.id.clone(), child.expect + 1)))
             }
             Beside::Cancel { id, by } => {
@@ -583,12 +682,13 @@ impl PgStore {
             .bind(&head.plan);
         let positions = serde_json::to_string(&head.positions)?;
         Ok(match (birth, change.records.first()) {
-            (Some(plan), Some(Record::Started(started))) => query
-                .bind(&plan.name)
+            (Some(birth), Some(Record::Started(started))) => query
+                .bind(&birth.plan.name)
                 .bind(positions)
                 .bind(serde_json::to_string(&started.caller)?)
                 .bind(started.caller.tenant.as_deref().map(column))
-                .bind(&started.parent),
+                .bind(&started.parent)
+                .bind(birth.belongs),
             (Some(_), _) => return Err(Error::Corrupt("it has no start".to_owned())),
             (None, _) => {
                 let is_late = |record: &Record| matches!(record, Record::Late { .. });
@@ -671,6 +771,42 @@ impl PgStore {
         let loaded = self.look(Some(&mut hold), &id).await?;
         Ok(loaded.map(|loaded| (loaded, hold)))
     }
+
+    async fn find_stranger(
+        &self,
+        runner: Uuid,
+        (dead_after, ignored_for): (Duration, Duration),
+        except: &[String],
+    ) -> Result<Option<Stranger<Hold>>, Error> {
+        let milliseconds = |time: Duration| i64::try_from(time.as_millis()).unwrap_or(i64::MAX);
+        let begin = AssertSqlSafe(lent::begin(self.limit));
+        let mut tx = self.pool.begin_with(begin).await?;
+        let found = sqlx::query_as::<_, (String, bool)>(self.shared.sql.stranger.clone())
+            .bind(runner)
+            .bind(except)
+            .bind(milliseconds(dead_after))
+            .bind(milliseconds(ignored_for));
+        let Some((id, is_later)) = found.fetch_optional(&mut *tx).await? else {
+            tx.rollback().await?;
+            return Ok(None);
+        };
+        let mut hold = Hold { tx, loan: None };
+        let loaded = self.look(Some(&mut hold), &id).await?;
+        Ok(loaded.map(|loaded| Stranger {
+            loaded,
+            hold,
+            is_later,
+        }))
+    }
+}
+
+/// What became of the first write of an execution.
+fn born(row: &PgRow) -> Result<Appended<Hold>, Error> {
+    Ok(match (row.try_get(0)?, row.try_get(1)?) {
+        (false, _) => Appended::NotAccepting,
+        (true, false) => Appended::Changed(None),
+        (true, true) => Appended::Written,
+    })
 }
 
 /// The parent that changed with this write, and its revision.
@@ -705,7 +841,7 @@ fn loaded(id: &str, row: &PgRow) -> Result<Loaded, Error> {
         revision: u64::try_from(row.try_get::<i64, _>(0)?).unwrap_or(0),
         workflow: row.try_get(1)?,
         head: Head {
-            phase: phase(row.try_get(2)?)?,
+            phase: unword(row.try_get(2)?)?,
             step: row.try_get(3)?,
             reason: row.try_get(4)?,
             stands: row.try_get(5)?,
@@ -735,9 +871,9 @@ fn word(value: &impl Serialize) -> Result<String, Error> {
     Ok(text.trim_matches('"').to_owned())
 }
 
-fn phase(text: &str) -> Result<Phase, Error> {
-    let phase: Result<_, Unknown> = Phase::deserialize(text.into_deserializer());
-    phase.map_err(|_| Error::Corrupt(format!("the state {text:?}")))
+fn unword<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
+    let value: Result<_, Unknown> = T::deserialize(text.into_deserializer());
+    value.map_err(|_| Error::Corrupt(format!("the word {text:?}")))
 }
 
 async fn in_time<T, E: Into<Error>>(
@@ -759,8 +895,9 @@ impl Backend for PgStore {
             Beside::Start(child) => child.birth.clone(),
             Beside::Cancel { .. } => None,
         });
-        let births: Vec<_> = births.chain(change.birth.clone()).collect();
-        self.offer(&self.pool, &births).await?;
+        let births = births.chain(change.birth.clone());
+        let plans: Vec<_> = births.map(|birth| birth.plan).collect();
+        self.offer(&self.pool, &plans).await?;
         match in_time(self.limit, self.write(hold, change)).await {
             Ok((Appended::Written, others)) => {
                 let others = others
@@ -876,16 +1013,17 @@ impl Backend for PgStore {
 
     async fn beat(&self, runner: Uuid) -> Result<Option<Beat>> {
         let query = sqlx::query_as(self.shared.sql.beat.clone()).bind(runner);
-        let seen: Option<(i64, Vec<String>, Vec<i64>)> =
+        let seen: Option<(i64, Vec<String>, Vec<i64>, String)> =
             in_time(self.limit, query.fetch_optional(&self.shared.own)).await?;
-        Ok(seen.map(|(now, ids, revisions)| {
-            let revisions = revisions
-                .into_iter()
-                .map(|it| u64::try_from(it).unwrap_or(0));
-            Beat {
-                now: Time(now),
-                owned: ids.into_iter().zip(revisions).collect(),
-            }
+        let Some((now, ids, revisions, mode)) = seen else {
+            return Ok(None);
+        };
+        let revisions = revisions.into_iter();
+        let revisions = revisions.map(|it| u64::try_from(it).unwrap_or(0));
+        Ok(Some(Beat {
+            now: Time(now),
+            owned: ids.into_iter().zip(revisions).collect(),
+            mode: unword(&mode)?,
         }))
     }
 
@@ -902,6 +1040,86 @@ impl Backend for PgStore {
         except: &[String],
     ) -> Result<Option<(Loaded, Hold)>> {
         Ok(in_time(self.limit, self.find(runner, dead_after, except)).await?)
+    }
+
+    async fn claim_stranger(
+        &self,
+        runner: Uuid,
+        dead_after: Duration,
+        ignored_for: Duration,
+        except: &[String],
+    ) -> Result<Option<Stranger<Hold>>> {
+        let find = self.find_stranger(runner, (dead_after, ignored_for), except);
+        Ok(in_time(self.limit, find).await?)
+    }
+
+    async fn prefer(&self, plan: &Arc<Plan>) -> Result<()> {
+        let prefer = sqlx::query(self.shared.sql.prefer.clone())
+            .bind(plan.fingerprint())
+            .bind(&plan.name)
+            .bind(&plan.version)
+            .bind(serde_json::to_string(&**plan).map_err(Error::from)?);
+        in_time(self.limit, prefer.execute(&self.pool)).await?;
+        Ok(())
+    }
+
+    async fn is_later(&self, fingerprint: &str, than: &str) -> Result<bool> {
+        let query = sqlx::query_scalar(self.shared.sql.is_later.clone());
+        let query = query.bind(fingerprint).bind(than);
+        Ok(in_time(self.limit, query.fetch_one(&self.pool)).await?)
+    }
+
+    async fn unfinished(&self, workflow: Option<&str>, after: &str) -> Result<Vec<String>> {
+        let query = sqlx::query_scalar(self.shared.sql.unfinished.clone());
+        let query = query.bind(after).bind(workflow).bind(PAGE as i64);
+        Ok(in_time(self.limit, query.fetch_all(&self.pool)).await?)
+    }
+
+    async fn mode(&self) -> Result<Setting> {
+        type Row = (String, Option<String>, Option<String>, Option<i64>);
+        let query = sqlx::query_as(self.shared.sql.mode.clone());
+        let (mode, by, reason, at): Row = in_time(self.limit, query.fetch_one(&self.pool)).await?;
+        Ok(Setting {
+            mode: unword(&mode)?,
+            by: by.map(|by| json(&by)).transpose()?,
+            reason,
+            at,
+        })
+    }
+
+    async fn set_mode(&self, mode: Mode, by: &Actor, reason: &str) -> Result<bool> {
+        let (limit, lock) = (self.limit.as_millis() * 4 / 5, self.shared.lock);
+        // Starts wait for this one as long as it waits for them.
+        let begin = format!(
+            "{}; SET LOCAL lock_timeout = {}; SELECT pg_catalog.pg_advisory_xact_lock({lock})",
+            lent::begin(self.limit),
+            limit.clamp(1, i32::MAX as u128)
+        );
+        let (word, by) = (
+            word(&mode)?,
+            serde_json::to_string(by).map_err(Error::from)?,
+        );
+        let set = async {
+            let mut tx = self.pool.begin_with(AssertSqlSafe(begin)).await?;
+            let set = sqlx::query(self.shared.sql.set_mode.clone());
+            let set = set.bind(word).bind(by).bind(column(reason));
+            set.execute(&mut *tx).await?;
+            tx.commit().await?;
+            let call = sqlx::query("SELECT pg_catalog.pg_notify($1, 'mode')");
+            let call = call.bind(&self.shared.channel).execute(&self.pool);
+            if let Err(error) = call.await {
+                tracing::debug!(?error, "other processes were not told of the mode");
+            }
+            Ok::<_, Error>(())
+        };
+        match in_time(self.limit.saturating_mul(2), set).await {
+            Ok(()) => {
+                _ = self.shared.changes.send(Changed::Anything);
+                Ok(true)
+            }
+            Err(error) if error.code().is_some_and(|code| code == "55P03") => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 
     fn changes(&self) -> Changes {
@@ -944,9 +1162,8 @@ async fn listen(own: PgPool, channel: String, changes: broadcast::Sender<Changed
             _ = changes.send(Changed::Anything);
             loop {
                 let heard = listener.recv().await?;
-                if let Some(changed) = heard_of(heard.payload()) {
-                    _ = changes.send(changed);
-                }
+                let changed = heard_of(heard.payload());
+                _ = changes.send(changed.unwrap_or(Changed::Anything));
             }
         };
         let heard: std::result::Result<(), sqlx::Error> = heard.await;

@@ -1,6 +1,6 @@
 //! A journal folded into where the execution stands.
 
-use super::adopt::adopt;
+use super::adopt::{Adoption, Misfit, Written, adopt, follow};
 use super::plan::{Kind, LanePlan, Node, Plan, Step, UndoKind};
 use super::record::{Decision, End, Failed, Record, Request, Started, Then, Time};
 use crate::caller::Actor;
@@ -155,7 +155,7 @@ pub(crate) struct Folded {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Unfit {
     pub(crate) step: String,
-    pub(crate) why: &'static str,
+    pub(crate) why: String,
 }
 
 impl Sub {
@@ -181,7 +181,7 @@ impl Sub {
     }
 
     /// The name of a lane in an address.
-    fn name(&self, node: &Node, lane: usize) -> String {
+    pub(crate) fn name(&self, node: &Node, lane: usize) -> String {
         match node {
             Node::Each(_) => lane.to_string(),
             _ => self.plan(node, lane).0.name.clone(),
@@ -306,7 +306,7 @@ impl Lane {
                 Node::Choose(_) => sub.lanes[0].output().clone(),
                 _ => Json::list(
                     sub.parts(node)
-                        .map(|(_, lane, optional)| lane.result(optional)),
+                        .map(|(_, lane, optional)| lane.result(lane.output(), optional)),
                 ),
             };
             self.done.push(Done::Lanes { output, sub });
@@ -314,15 +314,16 @@ impl Lane {
         }
     }
 
-    /// What the lane hands on; for an optional one that is a `Result`.
-    fn result(&self, optional: bool) -> Json {
+    /// What the lane hands on if it has come to this value; for an optional one
+    /// that is a `Result`.
+    pub(crate) fn result(&self, output: &Json, optional: bool) -> Json {
         match &self.failed {
-            _ if !optional => self.output().clone(),
+            _ if !optional => output.clone(),
             Some(failed) => {
                 let refusal = serde_json::json!({ "step": failed.step, "reason": failed.reason });
                 Json::of(&refusal).expect("two strings").tagged("Err")
             }
-            _ => self.output().tagged("Ok"),
+            _ => output.tagged("Ok"),
         }
     }
 
@@ -376,13 +377,22 @@ impl State {
         records: impl IntoIterator<Item = &'a Record>,
         positions: &BTreeMap<String, u32>,
     ) -> Result<Folded, Unfit> {
-        let unfit = |step: &str, why| Unfit {
+        let unfit = |step: &str, why: &str| Unfit {
             step: step.to_owned(),
-            why,
+            why: why.to_owned(),
         };
         let find = |fingerprint: &str| {
             plan(fingerprint).ok_or_else(|| unfit("", "its definition is not known"))
         };
+        let records: Vec<_> = records.into_iter().collect();
+        // Positions have the addresses of today.
+        let mut later: Vec<&Adoption> = Vec::new();
+        for record in &records {
+            if let Record::Adopted { with, .. } = record {
+                later.push(with);
+            }
+        }
+        let mut later = later.into_iter();
         let mut records = records.into_iter();
         let Some(Record::Started(started)) = records.next() else {
             return Err(unfit("", "it does not begin with a start"));
@@ -390,15 +400,15 @@ impl State {
         let mut plan = find(&started.plan)?;
         let mut state = Self::new(&plan, started.input.clone());
         for record in records {
-            if let Record::Adopted { plan: fingerprint } = record {
-                let later = find(fingerprint)?;
-                state = adopt(&plan, &later, &state).map_err(|step| {
-                    unfit(
-                        &step,
-                        "it does not fit into the definition that took it over",
-                    )
+            if let Record::Adopted { plan: name, with } = record {
+                let new = find(name)?;
+                let adopted = adopt(&plan, &new, &state, &with.names, &mut Written(with));
+                state = adopted.map_err(|Misfit { step, why }| {
+                    let why = format!("it was taken over by a definition it does not fit: {why}");
+                    Unfit { step, why }
                 })?;
-                plan = later;
+                plan = new;
+                later.next();
                 continue;
             }
             state.apply(&plan, record)?;
@@ -408,7 +418,10 @@ impl State {
                 how: Kind::Rounds,
                 ..
             } = record
-                && positions.get(step) == Some(attempt)
+                && let now = later
+                    .clone()
+                    .try_fold(step.clone(), |step, with| follow(&with.names, &step).ok())
+                && now.is_some_and(|now| positions.get(&now) == Some(attempt))
             {
                 state.progress(&plan, step)?;
             }
@@ -510,9 +523,9 @@ impl State {
     /// Takes the next record. What a record means does not depend on what the
     /// definition says about its step, only on names and on the shape.
     pub(crate) fn apply(&mut self, plan: &Plan, record: &Record) -> Result<(), Unfit> {
-        let unfit = |step: &str, why| Unfit {
+        let unfit = |step: &str, why: &str| Unfit {
             step: step.to_owned(),
-            why,
+            why: why.to_owned(),
         };
         if self.ended.is_some() {
             return match record {
@@ -704,9 +717,9 @@ impl State {
     }
 
     fn chose(&mut self, plan: &Plan, address: &str, arm: &str) -> Result<(), Unfit> {
-        let unfit = |why| Unfit {
+        let unfit = |why: &str| Unfit {
             step: address.to_owned(),
-            why,
+            why: why.to_owned(),
         };
         let (path, name) = self
             .find(plan, address)
@@ -744,9 +757,9 @@ impl State {
 
     /// The lane that is at the step with this address.
     fn path_to(&self, plan: &Plan, address: &str) -> Result<Path, Unfit> {
-        let unfit = |why| Unfit {
+        let unfit = |why: &str| Unfit {
             step: address.to_owned(),
-            why,
+            why: why.to_owned(),
         };
         let (path, name) = self
             .find(plan, address)
@@ -777,7 +790,7 @@ impl State {
         if !now.open && now.held != Some(Held::Lost) {
             return Err(Unfit {
                 step: address.to_owned(),
-                why: "no attempt has begun",
+                why: "no attempt has begun".to_owned(),
             });
         }
         now.open = false;
@@ -851,7 +864,7 @@ impl State {
                         _ => {
                             return Err(Unfit {
                                 step: address.to_owned(),
-                                why: "no such lane",
+                                why: "no such lane".to_owned(),
                             });
                         }
                     },
@@ -870,9 +883,9 @@ impl State {
         address: &str,
         change: impl FnOnce(&mut Undo),
     ) -> Result<(), Unfit> {
-        let unfit = |why| Unfit {
+        let unfit = |why: &str| Unfit {
             step: address.to_owned(),
-            why,
+            why: why.to_owned(),
         };
         let (path, name) = self
             .find(plan, address)

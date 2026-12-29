@@ -292,7 +292,7 @@ async fn run_003_a_dead_runner_loses_its_executions_after_30_seconds() {
 }
 
 /// A runner that can lose its connection.
-fn cut_off<S: Store>(store: &S, log: &Log, workflow: &Whole) -> (Arc<Fate>, Running) {
+pub(super) fn cut_off<S: Store>(store: &S, log: &Log, workflow: &Whole) -> (Arc<Fate>, Running) {
     let fate = Fate::calm();
     let fated = Fated {
         store: store.clone(),

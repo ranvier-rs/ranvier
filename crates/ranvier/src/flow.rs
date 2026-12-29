@@ -14,6 +14,7 @@ use crate::signal::{Answer, Signal};
 use crate::step::{Cx, Data, Failure};
 use crate::store::Work;
 use crate::stream::Items;
+use crate::upgrade::{self, Known, Upgrade};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::marker::PhantomData;
@@ -98,6 +99,7 @@ impl<A> Code<A> {
 pub struct Workflow<A, I, O> {
     pub(crate) plan: Arc<Plan>,
     pub(crate) code: Arc<[Code<A>]>,
+    upgrades: Arc<[Upgrade]>,
     types: PhantomData<fn(I) -> O>,
 }
 
@@ -106,6 +108,7 @@ impl<A, I, O> Clone for Workflow<A, I, O> {
         Self {
             plan: self.plan.clone(),
             code: self.code.clone(),
+            upgrades: self.upgrades.clone(),
             types: PhantomData,
         }
     }
@@ -123,6 +126,34 @@ impl<A, I, O> Workflow<A, I, O> {
     pub fn optional(self) -> Optional<Self> {
         Optional(self)
     }
+
+    pub(crate) fn known(&self) -> Known<A> {
+        Known {
+            plan: self.plan.clone(),
+            code: self.code.clone(),
+            upgrades: self.upgrades.clone(),
+        }
+    }
+
+    /// As a part of another one.
+    fn lane(self) -> (Plan, Arc<[Code<A>]>) {
+        assert!(
+            self.upgrades.is_empty(),
+            "{:?} is a lane: its upgrades belong to the workflow around it",
+            self.plan.name
+        );
+        (Arc::unwrap_or_clone(self.plan), self.code)
+    }
+}
+
+impl<A, I, T, O> StreamWorkflow<A, I, T, O> {
+    pub(crate) fn known(&self) -> Known<A> {
+        Known {
+            plan: self.plan.clone(),
+            code: self.code.clone(),
+            upgrades: self.upgrades.clone(),
+        }
+    }
 }
 
 /// A workflow with a step that hands out items of the type `T`, see
@@ -130,6 +161,7 @@ impl<A, I, O> Workflow<A, I, O> {
 pub struct StreamWorkflow<A, I, T, O> {
     pub(crate) plan: Arc<Plan>,
     pub(crate) code: Arc<[Code<A>]>,
+    upgrades: Arc<[Upgrade]>,
     types: PhantomData<fn(I) -> (T, O)>,
 }
 
@@ -138,6 +170,7 @@ impl<A, I, T, O> Clone for StreamWorkflow<A, I, T, O> {
         Self {
             plan: self.plan.clone(),
             code: self.code.clone(),
+            upgrades: self.upgrades.clone(),
             types: PhantomData,
         }
     }
@@ -189,13 +222,9 @@ pub trait Lane<A, I>: sealed::Lane<A> {
 
 impl<A, I, O> sealed::Lane<A> for Workflow<A, I, O> {
     fn part(self) -> (LanePlan, Arc<[Code<A>]>) {
-        (
-            LanePlan {
-                plan: Arc::unwrap_or_clone(self.plan),
-                optional: false,
-            },
-            self.code,
-        )
+        let (plan, code) = self.lane();
+        let optional = false;
+        (LanePlan { plan, optional }, code)
     }
 }
 impl<A, I, O: Data> Lane<A, I> for Workflow<A, I, O> {
@@ -290,8 +319,9 @@ impl<A, I: Data, O: Data> Choice<A, I, O> {
         let (mut tests, mut plans, mut arms) = (Vec::new(), Vec::new(), Vec::new());
         for Arm { test, then } in self.arms {
             tests.extend(test);
-            plans.push(Arc::unwrap_or_clone(then.plan));
-            arms.push(then.code);
+            let (plan, code) = then.lane();
+            plans.push(plan);
+            arms.push(code);
         }
         let pick = move |value: &Json| {
             let pick = || {
@@ -404,6 +434,7 @@ pub mod node {
 pub struct Flow<A, I, O, P, K, T = node::Silent> {
     plan: Plan,
     code: Vec<Code<A>>,
+    upgrades: Vec<Upgrade>,
     types: PhantomData<(fn(I, P) -> O, K, T)>,
 }
 
@@ -423,6 +454,7 @@ impl<A: Send + Sync + 'static, I: Data> Flow<A, I, I, I, node::Start> {
                 nodes: Vec::new(),
             },
             code: Vec::new(),
+            upgrades: Vec::new(),
             types: PhantomData,
         }
     }
@@ -492,6 +524,7 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K, T> Flow<A, I, O, P,
         Flow {
             plan: self.plan,
             code: self.code,
+            upgrades: self.upgrades,
             types: PhantomData,
         }
     }
@@ -510,15 +543,28 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K, T> Flow<A, I, O, P,
     }
 
     /// A sign for changes that the definition does not show, such as another
-    /// type of a value. An execution goes on only with the version it began
-    /// with.
+    /// type of a value. It is `1` if nothing is said. An execution goes on with
+    /// another version only if there is an [`upgrade`](Self::upgrade) from its
+    /// own.
     #[must_use]
     pub fn version(mut self, version: &'static str) -> Self {
-        self.plan.version = Some(version.to_owned());
+        self.plan.version = upgrade::version(version);
         self
     }
 
-    fn finish(self) -> (Arc<Plan>, Arc<[Code<A>]>) {
+    /// How executions of an older version go on with this one. Give them from
+    /// the oldest on: an execution takes the one from its version and all that
+    /// follow. Without one, it waits for a runner with its own version.
+    ///
+    /// Once no execution of a version is left that has not ended, its upgrade
+    /// can go: [`Client::check`](crate::Client::check) says so.
+    #[must_use]
+    pub fn upgrade(mut self, upgrade: Upgrade) -> Self {
+        self.upgrades.push(upgrade);
+        self
+    }
+
+    fn finish(self) -> Known<A> {
         let mut names = std::collections::BTreeSet::new();
         for node in &self.plan.nodes {
             let instead = match node {
@@ -533,7 +579,12 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K, T> Flow<A, I, O, P,
                 );
             }
         }
-        (Arc::new(self.plan), self.code.into())
+        upgrade::check(&self.plan, &self.upgrades);
+        Known {
+            plan: Arc::new(self.plan),
+            code: self.code.into(),
+            upgrades: self.upgrades.into(),
+        }
     }
 
     /// A step with an effect outside of the database. Unless it is
@@ -820,12 +871,14 @@ impl<A: Send + Sync + 'static, I: Data, O: Data, P: Data, K> Flow<A, I, O, P, K>
     ///
     /// # Panics
     ///
-    /// If two steps have the same name.
+    /// If two steps have the same name, or an [`upgrade`](Self::upgrade) speaks
+    /// of a step that the definition does not have.
     pub fn build(self) -> Workflow<A, I, O> {
-        let (plan, code) = self.finish();
+        let known = self.finish();
         Workflow {
-            plan,
-            code,
+            plan: known.plan,
+            code: known.code,
+            upgrades: known.upgrades,
             types: PhantomData,
         }
     }
@@ -887,12 +940,14 @@ where
     ///
     /// # Panics
     ///
-    /// If two steps have the same name.
+    /// If two steps have the same name, or an [`upgrade`](Self::upgrade) speaks
+    /// of a step that the definition does not have.
     pub fn build(self) -> StreamWorkflow<A, I, T, O> {
-        let (plan, code) = self.finish();
+        let known = self.finish();
         StreamWorkflow {
-            plan,
-            code,
+            plan: known.plan,
+            code: known.code,
+            upgrades: known.upgrades,
             types: PhantomData,
         }
     }

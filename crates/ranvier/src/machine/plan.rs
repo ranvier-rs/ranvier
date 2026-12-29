@@ -214,6 +214,9 @@ impl Retry {
     }
 }
 
+/// The version of a definition that says nothing about it.
+pub(crate) const FIRST_VERSION: &str = "1";
+
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
@@ -228,18 +231,12 @@ impl Plan {
 
     /// Its steps, those of the lanes too.
     pub(crate) fn steps(&self) -> Vec<&Step> {
-        fn of(node: &Node) -> Vec<&Step> {
-            match node {
-                Node::Step(step) => vec![step],
-                Node::All(all) => {
-                    let lanes = all.lanes.iter();
-                    lanes.flat_map(|lane| lane.plan.steps()).collect()
-                }
-                Node::Each(each) => each.lane.plan.steps(),
-                Node::Choose(choose) => choose.arms.iter().flat_map(Plan::steps).collect(),
-            }
-        }
-        self.nodes.iter().flat_map(of).collect()
+        self.nodes.iter().flat_map(Node::steps).collect()
+    }
+
+    /// A definition that names none has version 1.
+    pub(crate) fn version(&self) -> &str {
+        self.version.as_deref().unwrap_or(FIRST_VERSION)
     }
 
     /// The step that hands out items.
@@ -254,6 +251,18 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 impl Node {
+    pub(crate) fn steps(&self) -> Vec<&Step> {
+        match self {
+            Self::Step(step) => vec![step],
+            Self::All(all) => {
+                let lanes = all.lanes.iter();
+                lanes.flat_map(|lane| lane.plan.steps()).collect()
+            }
+            Self::Each(each) => each.lane.plan.steps(),
+            Self::Choose(choose) => choose.arms.iter().flat_map(Plan::steps).collect(),
+        }
+    }
+
     pub(crate) fn name(&self) -> &str {
         match self {
             Self::Step(step) => &step.name,

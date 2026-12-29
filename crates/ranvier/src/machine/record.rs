@@ -1,6 +1,7 @@
 //! What is written to the journal. The names and fields here are the format of
 //! the store: a change is a new format.
 
+use super::adopt::Adoption;
 use super::plan::{Kind, UndoKind};
 use crate::caller::{Actor, Caller};
 use crate::json::Json;
@@ -116,6 +117,8 @@ pub(crate) enum Record {
     /// From here on the definition is the one with this fingerprint.
     Adopted {
         plan: String,
+        #[serde(default, skip_serializing_if = "Adoption::is_empty")]
+        with: Adoption,
     },
     /// What a person would do about a step that waits for one, if another
     /// person agrees. It changes nothing.

@@ -1,0 +1,89 @@
+//! Whether a store takes new executions, for all processes at once.
+
+use crate::caller::Actor;
+use crate::client::Client;
+use crate::flow::cut;
+use crate::operate::ActError;
+use crate::store::{Store, StoreError};
+use serde::{Deserialize, Serialize};
+
+/// What a store takes. It belongs to the store and not to a process: those that
+/// only start executions hear of it as well, and so does an older version of the
+/// application that runs still.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Mode {
+    /// Everything.
+    #[default]
+    Open,
+    /// No new executions. Those that are there go on to their end, with the
+    /// executions their steps start. When none is left that has not ended, the
+    /// store is empty and stays so.
+    Draining,
+    /// No new executions, and no step and no undo of the others begins. Answers
+    /// of steps that are under way, requests, signals and decisions are written.
+    Stopped,
+}
+
+/// The [`Mode`] of a store, and how it came to it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct Setting {
+    /// What the store takes now.
+    pub mode: Mode,
+    /// Who set it. Nobody if it was never set, or not by this library.
+    pub by: Option<Actor>,
+    /// Why.
+    pub reason: Option<String>,
+    /// When, in milliseconds since 1970.
+    pub at: Option<i64>,
+}
+
+impl<S: Store> Client<S> {
+    /// What the store takes, and who has said so.
+    ///
+    /// # Errors
+    ///
+    /// If the store cannot be reached.
+    pub async fn mode(&self) -> Result<Setting, StoreError> {
+        self.store.mode().await
+    }
+
+    /// Lets the store take nothing new, or stops it, or opens it again.
+    ///
+    /// When this returns, no execution begins any more that the mode does not
+    /// allow, in no process, and not in a transaction either that was open
+    /// before. Runners hear of [`Stopped`](Mode::Stopped) within five seconds.
+    ///
+    /// # Errors
+    ///
+    /// [`ActError::Forbidden`] for a caller of a tenant and an automated tool:
+    /// it concerns everybody. [`ActError::Busy`] if a transaction that has
+    /// started an execution stays open, see
+    #[cfg_attr(feature = "postgres", doc = "[`start_in`](Self::start_in).")]
+    #[cfg_attr(not(feature = "postgres"), doc = "`start_in`.")]
+    /// [`ActError::NotApplicable`] without a reason.
+    pub async fn set_mode(&self, mode: Mode, reason: &str) -> Result<(), ActError> {
+        self.concerns_all()?;
+        let reason = cut(reason.trim().to_owned());
+        if reason.is_empty() {
+            let why = "a new mode needs a reason".to_owned();
+            return Err(ActError::NotApplicable(why));
+        }
+        let by = self.caller.actor();
+        if !self.store.set_mode(mode, &by, &reason).await? {
+            return Err(ActError::Busy);
+        }
+        tracing::info!(?mode, by = by.subject, reason, "the store has another mode");
+        Ok(())
+    }
+
+    /// Only for somebody who may decide for all tenants.
+    pub(crate) fn concerns_all(&self) -> Result<(), ActError> {
+        if self.caller.agent || self.caller.tenant.is_some() {
+            return Err(ActError::Forbidden);
+        }
+        Ok(())
+    }
+}

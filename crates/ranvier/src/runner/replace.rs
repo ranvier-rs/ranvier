@@ -1,0 +1,213 @@
+//! Other definitions while a runner runs, and executions that began with
+//! others.
+
+use super::{Flows, READ_AGAIN, Read, Shared, locked};
+use crate::check::{Unfit, look};
+use crate::flow::{StreamWorkflow, Workflow};
+use crate::machine::adopt::Misfit;
+use crate::machine::record::Record;
+use crate::store::{Loaded, Result, Store, StoreError, Stranger, read};
+use crate::upgrade::{Known, TakenOver, take_over};
+use std::fmt;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+/// How long an execution whose definition nobody has is left alone, before a
+/// runner whose own one is not later says so in its row. A process that starts
+/// again is back by then.
+const IGNORED_FOR: Duration = READ_AGAIN;
+
+/// Changes a runner while it runs. It is cheap to clone.
+pub struct Handle<S, A> {
+    pub(super) shared: Arc<Shared<S, A>>,
+}
+
+impl<S, A> Clone for Handle<S, A> {
+    fn clone(&self) -> Self {
+        Self {
+            shared: self.shared.clone(),
+        }
+    }
+}
+
+impl<S, A> fmt::Debug for Handle<S, A> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Handle")
+    }
+}
+
+/// Why a definition was not replaced. The runner goes on with the one it has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ReplaceError {
+    /// The runner has no workflow with this name.
+    Unknown,
+    /// These executions could not go on with it.
+    Unfit(Vec<Unfit>),
+    /// The store did not answer.
+    Store(StoreError),
+}
+
+impl fmt::Display for ReplaceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unknown => f.write_str("the runner has no workflow with this name"),
+            Self::Unfit(all) => {
+                write!(f, "{} executions could not go on with it", all.len())?;
+                all.first().map_or(Ok(()), |unfit| write!(f, ": {unfit}"))
+            }
+            Self::Store(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for ReplaceError {}
+
+impl From<StoreError> for ReplaceError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+impl<S: Store, A: Send + Sync + 'static> Handle<S, A> {
+    /// How many executions run at the same time from now on. If there are more,
+    /// they go on.
+    pub fn concurrency(&self, limit: usize) {
+        self.shared.set_concurrency(limit);
+    }
+
+    /// Goes on with this definition instead of the one with the same name, in
+    /// this runner only.
+    ///
+    /// Other retries and time limits, or other code for the same steps, hold for
+    /// every attempt that begins from now on, also in executions that run. The
+    /// time of an attempt that is planned already does not change.
+    ///
+    /// With other steps this is the same as a deployment. If an execution that
+    /// has not ended cannot go on with the new definition, nothing changes.
+    /// Otherwise the attempts that are under way end with the old one, and the
+    /// executions go on with the new one once no runner has the old one any
+    /// more.
+    ///
+    /// # Errors
+    ///
+    /// See [`ReplaceError`].
+    ///
+    /// # Panics
+    ///
+    /// As [`Runner::new`](super::Runner::new).
+    pub async fn replace<I, O>(&self, workflow: &Workflow<A, I, O>) -> Result<(), ReplaceError> {
+        self.exchange(workflow.known()).await
+    }
+
+    /// The same for a workflow with a step that hands out items. A stream that
+    /// has begun ends with the old definition.
+    ///
+    /// # Errors
+    ///
+    /// See [`ReplaceError`].
+    pub async fn replace_stream<I, T, O>(
+        &self,
+        workflow: &StreamWorkflow<A, I, T, O>,
+    ) -> Result<(), ReplaceError> {
+        self.exchange(workflow.known()).await
+    }
+
+    async fn exchange(&self, new: Known<A>) -> Result<(), ReplaceError> {
+        let shared = &self.shared;
+        super::check_store(&shared.store, &new.plan);
+        let _one = shared.replacing.lock().await;
+        let old = shared.named(&new.plan.name).ok_or(ReplaceError::Unknown)?;
+        let is_same = old.plan.fingerprint() == new.plan.fingerprint();
+        if !is_same {
+            let flows = Flows::new().with_known(new.clone());
+            let name = Some(&*new.plan.name);
+            let misfits = look(&shared.store, &flows, name, None).await?;
+            if !misfits.unfit.is_empty() {
+                return Err(ReplaceError::Unfit(misfits.unfit));
+            }
+            // The one before has to be there, or it would be the later one.
+            if !shared.is_registered.load(Ordering::SeqCst) {
+                shared.register().await?;
+            }
+            shared.store.prefer(&new.plan).await?;
+        }
+        let before = locked(&shared.flows).exchange(&old.plan, new);
+        shared.exchanges.fetch_add(1, Ordering::SeqCst);
+        if !is_same && let Err(error) = shared.register().await {
+            // The row may have the new one.
+            *locked(&shared.flows) = before;
+            shared.exchanges.fetch_add(1, Ordering::SeqCst);
+            shared.is_registered.store(false, Ordering::SeqCst);
+            return Err(error.into());
+        }
+        let longest = locked(&shared.flows).longest_effect();
+        let grace = *locked(&shared.grace);
+        if grace < longest {
+            super::warn_of(grace, longest);
+        }
+        shared.strangers.notify_one();
+        Ok(())
+    }
+}
+
+/// An execution that is to go on here with another definition.
+pub(super) struct Foreign<S: Store> {
+    pub(super) loaded: Loaded,
+    pub(super) hold: Option<S::Hold>,
+    pub(super) is_later: bool,
+}
+
+impl<S: Store> From<Stranger<S::Hold>> for Foreign<S> {
+    fn from(stranger: Stranger<S::Hold>) -> Self {
+        Self {
+            loaded: stranger.loaded,
+            hold: Some(stranger.hold),
+            is_later: stranger.is_later,
+        }
+    }
+}
+
+impl<S: Store, A> Shared<S, A> {
+    pub(super) async fn stranger(&self, except: &[String]) -> Result<Option<Foreign<S>>> {
+        let store = &self.store;
+        let found = store.claim_stranger(self.id, super::DEAD_AFTER, IGNORED_FOR, except);
+        Ok(found.await?.map(Foreign::from))
+    }
+
+    /// The execution with the definition of this runner, and what is to be
+    /// written first. An error with a [`Misfit`] is for its row.
+    pub(super) async fn read_foreign(
+        &self,
+        foreign: &mut Foreign<S>,
+    ) -> Result<Result<(Read<A>, Record), Misfit>> {
+        let Foreign {
+            loaded,
+            hold,
+            is_later,
+        } = foreign;
+        let mut folded = read(&self.store, hold.as_mut(), loaded).await?;
+        let Some(known) = self.named(&loaded.workflow) else {
+            return Err(StoreError::Corrupt("the row has another workflow".into()));
+        };
+        if !*is_later {
+            let why = "no runner has its definition, and the one of this build is not newer";
+            return Ok(Err(Misfit::new("", why)));
+        }
+        let limit = self.store.value_limit();
+        let taken = match take_over(&known, &folded, &loaded.head.positions, limit) {
+            Ok(taken) => taken,
+            Err(misfit) => return Ok(Err(misfit)),
+        };
+        let TakenOver {
+            state,
+            positions,
+            record,
+        } = taken;
+        (folded.plan, folded.state) = (known.plan, state);
+        loaded.head.positions = positions;
+        let ends = self.ends(hold.as_mut(), &folded).await?;
+        Ok(Ok(((folded, ends, known.code), record)))
+    }
+}

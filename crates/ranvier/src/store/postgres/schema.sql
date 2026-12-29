@@ -49,6 +49,10 @@ CREATE TABLE IF NOT EXISTS {runner} (
 );
 CREATE TABLE IF NOT EXISTS {format} (
   one boolean PRIMARY KEY DEFAULT true CHECK (one),
-  version integer NOT NULL
+  version integer NOT NULL,
+  mode text NOT NULL DEFAULT 'open' CHECK (mode IN ('open', 'draining', 'stopped')),
+  mode_by json,
+  mode_reason text,
+  mode_at timestamptz
 );
 INSERT INTO {format} (version) VALUES (1) ON CONFLICT DO NOTHING;

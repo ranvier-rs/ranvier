@@ -9,6 +9,7 @@ use crate::machine::plan::Retry;
 use crate::runner::deaths::{self, App, Begun, Case, Doing, Effect, World, does, undoes};
 use crate::runner::{Flows, Runner};
 use crate::step::{Cx, Failure, Round};
+use crate::upgrade::Upgrade;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio::sync::{Semaphore, SemaphorePermit, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
@@ -181,6 +182,22 @@ fn refuses_tx(_: Cx<App>, _: Tx, _: u32) -> Doing<u32> {
     Box::pin(async { Err(Failure::refused("no")) })
 }
 
+/// The same, but it tells in another way how far it has come.
+#[allow(clippy::type_complexity)]
+fn listed_rounds(
+    step: &'static str,
+) -> impl Fn(Cx<App>, Tx, u32, Option<Vec<u32>>) -> Doing<Round<Vec<u32>, u32>> {
+    move |cx, tx, value, position| {
+        let round = rounds(step)(cx, tx, value, position.map(|list| list[0]));
+        Box::pin(async move {
+            Ok(match round.await? {
+                Round::More(round) => Round::More(vec![round]),
+                Round::Done(value) => Round::Done(value),
+            })
+        })
+    }
+}
+
 /// Three rounds with an effect, and one more that ends.
 fn rounds(step: &'static str) -> impl Fn(Cx<App>, Tx, u32, Option<u32>) -> Doing<Round<u32, u32>> {
     move |cx, mut tx, value, round| {
@@ -241,7 +258,21 @@ fn cases() -> Vec<Case> {
     };
     let starts = parent("sql-starts").step_tx("d", does_tx("d")).build();
     let takes_back = parent("sql-takes-back").step_tx("d", refuses_tx).build();
+    let version = |name, last: fn(Cx<App>, Tx, u32) -> Doing<u32>| {
+        let begun = || {
+            Begun::new(name)
+                .step_tx("a", does_tx("a"))
+                .undo_tx(undoes_tx("a"))
+        };
+        let one = begun().repeat_tx("c", rounds("c")).step_tx("d", last);
+        let two = begun().version("2").repeat_tx("c", listed_rounds("c"));
+        let upgrade = Upgrade::from("1").position("c", |round: u32| Ok(vec![round]));
+        let two = two.step_tx("d", last).upgrade(upgrade);
+        (one.build(), two.build())
+    };
+    let (one, two) = version("sql-versions", |cx, tx, value| does_tx("d")(cx, tx, value));
     vec![
+        deaths::case(one, 5, true).then(two),
         deaths::case(line, 6, false),
         deaths::case(refused, 0, false),
         deaths::case(only, 0, true),
@@ -1193,9 +1224,12 @@ async fn pgs_016_a_transaction_that_comes_too_late() {
         sleep(Duration::from_millis(10)).await;
     }
     let owner: Uuid = place.ask("SELECT runner FROM {t}_execution").await;
-    // It is taken for dead, until its next sign of life.
-    place.store.leave(owner).await.unwrap();
+    // It is taken for dead, until its next sign of life, which may be at once.
     let second = run(&place.store, &place, &workflow);
+    while TRIES.load(Ordering::SeqCst) == 1 {
+        place.store.leave(owner).await.unwrap();
+        sleep(Duration::from_millis(10)).await;
+    }
     let ended = timeout(Duration::from_secs(10), client.wait(&workflow, "e")).await;
     assert_eq!(ended, Ok(Ok(DONE)));
     GOES_ON.add_permits(1);
@@ -1487,5 +1521,348 @@ async fn pgs_011_whoever_waits_goes_on_at_once() {
     here.ends().await;
     there.ends().await;
     drop(elsewhere);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn mod_001_a_start_in_a_transaction_is_refused() {
+    let place = Arc::new(place(4).await);
+    let workflow = Start::new("w").build();
+    let client = Client::new(place.store.clone());
+    client.start(&workflow, "e", &1).await.unwrap();
+    // Another process, which has no runner.
+    let store = PgStore::open(place.pool.clone(), &place.prefix);
+    let other = Client::new(store.await.unwrap());
+    client.set_mode(Mode::Draining, "why").await.unwrap();
+    let mode = other.mode().await.unwrap();
+    assert_eq!(
+        (mode.mode, mode.reason.as_deref()),
+        (Mode::Draining, Some("why"))
+    );
+    assert_eq!(mode.by.unwrap().subject, "ranvier:system");
+    let refused = Err(StartError::NotAccepting);
+    assert_eq!(other.start(&workflow, "f", &1).await, refused);
+    assert_eq!(other.start(&workflow, "e", &1).await, Ok(()));
+    let mut tx = place.pool.begin().await.unwrap();
+    assert_eq!(other.start_in(&mut tx, &workflow, "f", &1).await, refused);
+    // The transaction can still be used.
+    assert_eq!(other.start_in(&mut tx, &workflow, "e", &1).await, Ok(()));
+    let differs = other.start_in(&mut tx, &workflow, "e", &2).await;
+    assert_eq!(differs, Err(StartError::InputDiffers));
+    tx.commit().await.unwrap();
+    assert_eq!(
+        place.ask::<i64>("SELECT count(*) FROM {t}_execution").await,
+        1
+    );
+    // As it is done before an application is started on a restored database.
+    place.run("UPDATE {t}_format SET mode = 'stopped'").await;
+    assert_eq!(other.start(&workflow, "f", &1).await, refused);
+    let running = run(&place.store, &place, &workflow);
+    sleep(Duration::from_millis(500)).await;
+    let state = "SELECT state FROM {t}_execution";
+    assert_eq!(place.ask::<String>(state).await, "ready");
+    client.set_mode(Mode::Open, "it is clean").await.unwrap();
+    let ended = timeout(Duration::from_secs(2), client.wait(&workflow, "e")).await;
+    assert_eq!(ended, Ok(Ok(Outcome::Ended(End::Completed(1)))), "at once");
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    drop((client, other));
+    ends(place).await;
+}
+
+/// When a new mode is there, what was decided before is there as well.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn mod_003_nothing_begins_after_the_mode_was_set() {
+    let place = Arc::new(place(12).await);
+    let workflow = Start::new("w").build();
+    let client = Client::new(place.store.clone());
+    let count = async || -> i64 { place.ask("SELECT count(*) FROM {t}_execution").await };
+
+    // Starts that never cease, alone and in transactions of the application.
+    let mut starts = JoinSet::new();
+    for one in 0..8 {
+        let (client, workflow, pool) = (client.clone(), workflow.clone(), place.pool.clone());
+        starts.spawn(async move {
+            for index in 0.. {
+                let id = format!("{one}-{index}");
+                let started = if one % 2 == 0 {
+                    client.start(&workflow, &id, &1).await
+                } else {
+                    let mut tx = pool.begin().await.unwrap();
+                    let started = client.start_in(&mut tx, &workflow, &id, &1).await;
+                    sleep(Duration::from_millis(3)).await;
+                    tx.commit().await.unwrap();
+                    started
+                };
+                match started {
+                    Ok(()) => {}
+                    Err(StartError::NotAccepting) => return index,
+                    Err(error) => panic!("{error:?}"),
+                }
+            }
+            unreachable!()
+        });
+    }
+    sleep(Duration::from_millis(300)).await;
+    let since = Instant::now();
+    client.set_mode(Mode::Draining, "why").await.unwrap();
+    assert!(
+        since.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        since.elapsed()
+    );
+    let there = count().await;
+    let begun: i64 = starts.join_all().await.into_iter().sum();
+    assert_eq!((count().await, begun), (there, there));
+    assert!(there > 20, "only {there}");
+    client.set_mode(Mode::Open, "why").await.unwrap();
+
+    // A transaction that has started one and stays open: it is waited for.
+    let mut tx = place.pool.begin().await.unwrap();
+    client
+        .start_in(&mut tx, &workflow, "open", &1)
+        .await
+        .unwrap();
+    let hasty = Client::new(place.store.clone().timeout(Duration::from_millis(500)));
+    let busy = hasty.set_mode(Mode::Draining, "why").await;
+    assert_eq!(busy, Err(crate::ActError::Busy));
+    assert_eq!(client.mode().await.unwrap().mode, Mode::Open);
+    client.start(&workflow, "after", &1).await.unwrap();
+    let set = tokio::spawn({
+        let client = client.clone();
+        async move { client.set_mode(Mode::Draining, "why").await }
+    });
+    sleep(Duration::from_millis(200)).await;
+    assert!(!set.is_finished());
+    tx.commit().await.unwrap();
+    set.await.unwrap().unwrap();
+    assert_eq!(count().await, there + 2);
+    client.set_mode(Mode::Open, "why").await.unwrap();
+
+    // One that sees the past.
+    for level in ["REPEATABLE READ", "SERIALIZABLE"] {
+        let begin = format!("BEGIN ISOLATION LEVEL {level}; SELECT 1");
+        let begin = async || {
+            let begin = place.pool.begin_with(AssertSqlSafe(begin.clone())).await;
+            let mut tx = begin.unwrap();
+            // Its view of the world begins with its first statement.
+            sqlx::query("SELECT 1").execute(&mut *tx).await.unwrap();
+            tx
+        };
+        let mut tx = begin().await;
+        client
+            .start_in(&mut tx, &workflow, level.get(..1).unwrap(), &1)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let mut tx = begin().await;
+        client.set_mode(Mode::Draining, "why").await.unwrap();
+        let late = client.start_in(&mut tx, &workflow, "late", &1).await;
+        assert_eq!(late, Err(StartError::Store(StoreError::Unavailable)));
+        tx.rollback().await.unwrap();
+        client.set_mode(Mode::Open, "why").await.unwrap();
+    }
+    assert_eq!(count().await, there + 4);
+
+    // One that has read the mode, and waits for the end of a row with its id.
+    let mut tx = place.pool.begin().await.unwrap();
+    let gone = "DELETE FROM {t}_record WHERE execution = 'after';
+        DELETE FROM {t}_execution WHERE id = 'after'";
+    let gone = sqlx::raw_sql(AssertSqlSafe(gone.replace("{t}", &place.prefix)));
+    gone.execute(&mut *tx).await.unwrap();
+    let start = tokio::spawn({
+        let (client, workflow) = (client.clone(), workflow.clone());
+        async move { client.start(&workflow, "after", &1).await }
+    });
+    sleep(Duration::from_millis(200)).await;
+    let set = tokio::spawn({
+        let client = client.clone();
+        async move { client.set_mode(Mode::Draining, "why").await }
+    });
+    sleep(Duration::from_millis(200)).await;
+    assert!(!start.is_finished() && !set.is_finished());
+    tx.commit().await.unwrap();
+    set.await.unwrap().unwrap();
+    assert_eq!(count().await, there + 4, "it is there when the mode is");
+    start.await.unwrap().unwrap();
+    drop((client, hasty));
+    ends(place).await;
+}
+
+/// One round is committed and the next one takes its time.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn upg_005_a_repeated_transaction_that_is_gone() {
+    async fn rounds(
+        _: Cx<Arc<Place>>,
+        _: Tx,
+        value: u32,
+        round: Option<u32>,
+    ) -> Result<Round<u32, u32>, Failure> {
+        if round.is_none() {
+            return Ok(Round::More(value));
+        }
+        sleep(Duration::from_secs(1)).await;
+        Ok(Round::Done(value))
+    }
+    async fn add(_: Cx<Arc<Place>>, value: u32) -> Result<u32, Failure> {
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(6).await);
+    let one = Start::new("w").repeat_tx("a", rounds).build();
+    let two = Start::new("w").version("2").step("b", add);
+    let two = two.upgrade(Upgrade::from("1").removed("a")).build();
+    let client = Client::new(place.store.clone());
+    client.start(&one, "e", &1).await.unwrap();
+    let running = run(&place.store, &place, &one);
+    let has_begun = async || -> bool {
+        let position = "SELECT position::text LIKE '%\"a\"%' FROM {t}_execution";
+        place.ask(position).await
+    };
+    while !has_begun().await {
+        sleep(Duration::from_millis(20)).await;
+    }
+    let misfits = client.check(&Flows::new().with(two)).await.unwrap();
+    let why = "it is done in part, and the new definition is without it";
+    assert_eq!(misfits.unfit[0].to_string(), format!("w e at a: {why}"));
+    running.ends().await;
+    drop(client);
+    ends(place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn upg_001_who_takes_over_in_postgres() {
+    async fn add(_: Cx<Arc<Place>>, value: u32) -> Result<u32, Failure> {
+        Ok(value + 1)
+    }
+    let place = Arc::new(place(6).await);
+    let one = Start::new("w").build();
+    let two = Start::new("w").step("b", add).build();
+    let other = Start::new("other").build();
+    let client = Client::new(place.store.clone());
+    let store = &place.store;
+    let (dead, ignored) = (Duration::from_secs(30), Duration::from_secs(60));
+    let ask = async |runner| {
+        let stranger = store.claim_stranger(runner, dead, ignored, &[]).await;
+        stranger.unwrap().map(|found| found.is_later)
+    };
+    let [old, new, strange] = [(); 3].map(|()| Uuid::new_v4());
+    store
+        .register(old, "old", std::slice::from_ref(&one.plan))
+        .await
+        .unwrap();
+    client.start(&one, "e", &1).await.unwrap();
+    store
+        .register(new, "new", std::slice::from_ref(&two.plan))
+        .await
+        .unwrap();
+    let others = [other.plan.clone()];
+    store.register(strange, "strange", &others).await.unwrap();
+    assert_eq!(ask(new).await, None, "the old one lives");
+    let dies =
+        format!("UPDATE {{t}}_runner SET seen_at = now() - interval '31 s' WHERE id = '{old}'");
+    place.run(&dies).await;
+    assert_eq!(ask(strange).await, None);
+    assert_eq!(ask(new).await, Some(true));
+    place
+        .run("UPDATE {t}_execution SET wake_at = now() + interval '1 h'")
+        .await;
+    assert_eq!(ask(new).await, None, "there is nothing to do yet");
+    // It belongs to a dead runner, or to a living one.
+    let owned = |by| format!("UPDATE {{t}}_execution SET runner = '{by}'");
+    place.run(&owned(old)).await;
+    assert_eq!(ask(new).await, Some(true));
+    place.run(&owned(strange)).await;
+    assert_eq!(ask(new).await, None);
+    let free = "UPDATE {t}_execution SET runner = NULL, wake_at = now()";
+    place.run(free).await;
+    let except = ["e".to_owned()];
+    let none = store.claim_stranger(new, dead, ignored, &except).await;
+    assert!(none.unwrap().is_none());
+
+    // One that is not later says so after a minute.
+    assert!(
+        !store
+            .is_later(&one.plan.fingerprint(), &two.plan.fingerprint())
+            .await
+            .unwrap()
+    );
+    store.prefer(&one.plan).await.unwrap();
+    assert!(
+        store
+            .is_later(&one.plan.fingerprint(), &two.plan.fingerprint())
+            .await
+            .unwrap()
+    );
+    assert_eq!(ask(new).await, None);
+    let long_ago = "UPDATE {t}_execution SET updated_at = now() - interval '61 s'";
+    place.run(long_ago).await;
+    assert_eq!(ask(new).await, None, "it was to go on only now");
+    place
+        .run("UPDATE {t}_execution SET wake_at = now() - interval '61 s'")
+        .await;
+    assert_eq!(ask(new).await, Some(false));
+    client.set_mode(Mode::Stopped, "why").await.unwrap();
+    assert_eq!(ask(new).await, None);
+    client.set_mode(Mode::Open, "why").await.unwrap();
+
+    assert_eq!(store.unfinished(None, "").await.unwrap(), ["e"]);
+    assert_eq!(store.unfinished(Some("w"), "").await.unwrap(), ["e"]);
+    assert!(
+        store
+            .unfinished(Some("other"), "")
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(store.unfinished(None, "e").await.unwrap().is_empty());
+
+    // And all of it together.
+    store.prefer(&two.plan).await.unwrap();
+    store.leave(new).await.unwrap();
+    let running = run(store, &place, &two);
+    let ended = timeout(Duration::from_secs(5), client.wait(&two, "e")).await;
+    assert_eq!(ended, Ok(Ok(DONE)));
+    assert!(store.unfinished(None, "").await.unwrap().is_empty());
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    drop(client);
+    ends(place).await;
+}
+
+/// The policies are not in the database. A process that has read a definition
+/// there, before its runner began, has it without them.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn rpl_001_the_policies_of_the_runner_count_in_postgres() {
+    async fn fails_once(cx: Cx<Arc<Place>>, value: u32) -> Result<u32, Failure> {
+        match cx.attempt() {
+            1 => Err(Failure::temporary("busy")),
+            _ => Ok(value + 1),
+        }
+    }
+    let place = Arc::new(place(6).await);
+    let workflow = Start::new("w")
+        .step("a", fails_once)
+        .retry(Retry::attempts(2))
+        .build();
+    Client::new(place.store.clone())
+        .start(&workflow, "e", &1)
+        .await
+        .unwrap();
+    let store = PgStore::open(place.pool.clone(), &place.prefix)
+        .await
+        .unwrap();
+    let client = Client::new(store.clone());
+    client.explain("e").await.unwrap();
+    let running = run(&store, &place, &workflow);
+    let ended = timeout(Duration::from_secs(5), client.wait(&workflow, "e")).await;
+    assert_eq!(ended, Ok(Ok(DONE)));
+    running.stop.send(()).unwrap();
+    running.task.await.unwrap().unwrap();
+    drop((client, store));
     ends(place).await;
 }

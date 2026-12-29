@@ -46,7 +46,10 @@ pub trait ranvier::node::Undoes
 impl ranvier::node::Undoes for ranvier::node::Child
 impl ranvier::node::Undoes for ranvier::node::Sql
 impl ranvier::node::Undoes for ranvier::node::Step
+pub mod ranvier::tooling
+pub async fn ranvier::tooling::run<S: ranvier::Store, A, E: core::error::Error>(impl core::iter::traits::collect::IntoIterator<Item = alloc::string::String>, &ranvier::Flows<A>, impl core::ops::async_function::AsyncFnOnce() -> core::result::Result<S, E>) -> core::option::Option<std::process::ExitCode>
 #[non_exhaustive] pub enum ranvier::ActError
+pub ranvier::ActError::Busy
 pub ranvier::ActError::Forbidden
 pub ranvier::ActError::NotApplicable(alloc::string::String)
 #[non_exhaustive] pub ranvier::ActError::Stale
@@ -100,10 +103,23 @@ pub fn ranvier::Failure::temporary(impl core::convert::Into<alloc::string::Strin
 pub fn ranvier::Failure::unknown(impl core::convert::Into<alloc::string::String>) -> Self
 impl core::convert::From<ranvier::Disconnected> for ranvier::Failure
 pub fn ranvier::Failure::from(ranvier::Disconnected) -> Self
+#[non_exhaustive] pub enum ranvier::Mode
+pub ranvier::Mode::Draining
+pub ranvier::Mode::Open
+pub ranvier::Mode::Stopped
 #[non_exhaustive] pub enum ranvier::Outcome<O>
 pub ranvier::Outcome::Ended(ranvier::End<O>)
 pub ranvier::Outcome::Held(alloc::vec::Vec<ranvier::Held>)
 pub ranvier::Outcome::Paused
+#[non_exhaustive] pub enum ranvier::ReplaceError
+pub ranvier::ReplaceError::Store(ranvier::StoreError)
+pub ranvier::ReplaceError::Unfit(alloc::vec::Vec<ranvier::Unfit>)
+pub ranvier::ReplaceError::Unknown
+impl core::convert::From<ranvier::StoreError> for ranvier::ReplaceError
+pub fn ranvier::ReplaceError::from(ranvier::StoreError) -> Self
+impl core::error::Error for ranvier::ReplaceError
+impl core::fmt::Display for ranvier::ReplaceError
+pub fn ranvier::ReplaceError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum ranvier::Round<P, O>
 pub ranvier::Round::Done(O)
 pub ranvier::Round::More(P)
@@ -127,7 +143,9 @@ pub ranvier::StartError::BadId
 pub ranvier::StartError::BadInput
 pub ranvier::StartError::IdTaken
 pub ranvier::StartError::InputDiffers
+pub ranvier::StartError::NotAccepting
 pub ranvier::StartError::NotRunning
+pub ranvier::StartError::Replaced
 pub ranvier::StartError::Store(ranvier::StoreError)
 pub ranvier::StartError::TooLarge
 impl core::convert::From<ranvier::StoreError> for ranvier::StartError
@@ -150,6 +168,8 @@ pub ranvier::StoreError::Prefix(alloc::string::String)
 pub ranvier::StoreError::Unavailable
 impl core::convert::From<ranvier::StoreError> for ranvier::ActError
 pub fn ranvier::ActError::from(ranvier::StoreError) -> Self
+impl core::convert::From<ranvier::StoreError> for ranvier::ReplaceError
+pub fn ranvier::ReplaceError::from(ranvier::StoreError) -> Self
 impl core::convert::From<ranvier::StoreError> for ranvier::SignalError
 pub fn ranvier::SignalError::from(ranvier::StoreError) -> Self
 impl core::convert::From<ranvier::StoreError> for ranvier::StartError
@@ -206,6 +226,12 @@ pub async fn ranvier::Client<S>::resume(&self, &str) -> core::result::Result<(),
 pub async fn ranvier::Client<S>::start<A, I: ranvier::Data, O: ranvier::Data>(&self, &ranvier::Workflow<A, I, O>, &str, &I) -> core::result::Result<(), ranvier::StartError>
 pub async fn ranvier::Client<S>::wait<A, I: ranvier::Data, O: ranvier::Data>(&self, &ranvier::Workflow<A, I, O>, &str) -> core::result::Result<ranvier::Outcome<O>, ranvier::StoreError>
 impl<S: ranvier::Store> ranvier::Client<S>
+pub async fn ranvier::Client<S>::check<A>(&self, &ranvier::Flows<A>) -> core::result::Result<ranvier::Misfits, ranvier::StoreError>
+pub async fn ranvier::Client<S>::prefer<A, I, O>(&self, &ranvier::Workflow<A, I, O>) -> core::result::Result<(), ranvier::ActError>
+impl<S: ranvier::Store> ranvier::Client<S>
+pub async fn ranvier::Client<S>::mode(&self) -> core::result::Result<ranvier::Setting, ranvier::StoreError>
+pub async fn ranvier::Client<S>::set_mode(&self, ranvier::Mode, &str) -> core::result::Result<(), ranvier::ActError>
+impl<S: ranvier::Store> ranvier::Client<S>
 pub async fn ranvier::Client<S>::signal<T: ranvier::Data>(&self, &str, &ranvier::Signal<T>, &T) -> core::result::Result<(), ranvier::SignalError>
 pub async fn ranvier::Client<S>::signal_within<T: ranvier::Data>(&self, &str, &str, &ranvier::Signal<T>, &T) -> core::result::Result<(), ranvier::SignalError>
 pub struct ranvier::Cx<A>
@@ -251,6 +277,7 @@ pub fn ranvier::Flow<A, I, O, P, K, T>::step<N, F, Fut>(self, &'static str, F) -
 pub fn ranvier::Flow<A, I, O, P, K, T>::timeout(self, core::time::Duration) -> Self where K: ranvier::node::Limited
 pub fn ranvier::Flow<A, I, O, P, K, T>::undo<F, Fut>(self, F) -> Self where K: ranvier::node::Undoes, F: core::ops::function::Fn(ranvier::Cx<A>, P, O) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), ranvier::Failure>> + core::marker::Send + 'static
 pub fn ranvier::Flow<A, I, O, P, K, T>::undo_repeatable<F, Fut>(self, F) -> Self where K: ranvier::node::Undoes, F: core::ops::function::Fn(ranvier::Cx<A>, P, O) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::result::Result<(), ranvier::Failure>> + core::marker::Send + 'static
+pub fn ranvier::Flow<A, I, O, P, K, T>::upgrade(self, ranvier::Upgrade) -> Self
 pub fn ranvier::Flow<A, I, O, P, K, T>::version(self, &'static str) -> Self
 pub fn ranvier::Flow<A, I, O, P, K, T>::wait_for<S: ranvier::Data>(self, &ranvier::Signal<S>, core::time::Duration) -> ranvier::Flow<A, I, (O, core::option::Option<ranvier::Answer<S>>), O, ranvier::node::Wait, T>
 impl<A: core::marker::Send + core::marker::Sync + 'static, I: ranvier::Data, O: ranvier::Data, P: ranvier::Data, K, T> ranvier::Flow<A, I, O, P, K, T>
@@ -276,6 +303,15 @@ impl<A> core::default::Default for ranvier::Flows<A>
 pub fn ranvier::Flows<A>::default() -> Self
 impl<A> core::fmt::Debug for ranvier::Flows<A>
 pub fn ranvier::Flows<A>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier::Handle<S, A>
+impl<S: ranvier::Store, A: core::marker::Send + core::marker::Sync + 'static> ranvier::Handle<S, A>
+pub fn ranvier::Handle<S, A>::concurrency(&self, usize)
+pub async fn ranvier::Handle<S, A>::replace<I, O>(&self, &ranvier::Workflow<A, I, O>) -> core::result::Result<(), ranvier::ReplaceError>
+pub async fn ranvier::Handle<S, A>::replace_stream<I, T, O>(&self, &ranvier::StreamWorkflow<A, I, T, O>) -> core::result::Result<(), ranvier::ReplaceError>
+impl<S, A> core::clone::Clone for ranvier::Handle<S, A>
+pub fn ranvier::Handle<S, A>::clone(&self) -> Self
+impl<S, A> core::fmt::Debug for ranvier::Handle<S, A>
+pub fn ranvier::Handle<S, A>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct ranvier::Held
 pub ranvier::Held::reason: alloc::string::String
 pub ranvier::Held::step: alloc::string::String
@@ -301,6 +337,9 @@ impl core::default::Default for ranvier::MemoryStore
 pub fn ranvier::MemoryStore::default() -> Self
 impl core::fmt::Debug for ranvier::MemoryStore
 pub fn ranvier::MemoryStore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub struct ranvier::Misfits
+pub ranvier::Misfits::fit: usize
+pub ranvier::Misfits::unfit: alloc::vec::Vec<ranvier::Unfit>
 #[non_exhaustive] pub struct ranvier::Offer
 pub ranvier::Offer::decision: &'static str
 pub ranvier::Offer::idempotency_key: core::option::Option<alloc::string::String>
@@ -336,6 +375,7 @@ pub struct ranvier::Runner<S: ranvier::Store, A>
 impl<S: ranvier::Store, A: core::marker::Send + core::marker::Sync + 'static> ranvier::Runner<S, A>
 pub fn ranvier::Runner<S, A>::concurrency(self, usize) -> Self
 pub fn ranvier::Runner<S, A>::grace(self, core::time::Duration) -> Self
+pub fn ranvier::Runner<S, A>::handle(&self) -> ranvier::Handle<S, A>
 pub fn ranvier::Runner<S, A>::local(&self) -> ranvier::Local<S, A>
 pub fn ranvier::Runner<S, A>::new(&ranvier::Client<S>, A, ranvier::Flows<A>) -> Self
 pub async fn ranvier::Runner<S, A>::run(self, impl core::future::future::Future<Output = ()> + core::marker::Send) -> core::result::Result<(), ranvier::StoreError>
@@ -351,6 +391,11 @@ impl<T, O> core::marker::Unpin for ranvier::Running<T, O>
 impl<T, O> futures_core::stream::Stream for ranvier::Running<T, O>
 pub type ranvier::Running<T, O>::Item = T
 pub fn ranvier::Running<T, O>::poll_next(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::option::Option<T>>
+#[non_exhaustive] pub struct ranvier::Setting
+pub ranvier::Setting::at: core::option::Option<i64>
+pub ranvier::Setting::by: core::option::Option<ranvier::Actor>
+pub ranvier::Setting::mode: ranvier::Mode
+pub ranvier::Setting::reason: core::option::Option<alloc::string::String>
 pub struct ranvier::Signal<T>
 impl<T> ranvier::Signal<T>
 pub const fn ranvier::Signal<T>::allow(self, fn(&ranvier::Caller, &T) -> bool) -> Self
@@ -384,6 +429,24 @@ impl core::ops::deref::DerefMut for ranvier::Tx
 pub fn ranvier::Tx::deref_mut(&mut self) -> &mut sqlx_postgres::connection::PgConnection
 impl core::ops::drop::Drop for ranvier::Tx
 pub fn ranvier::Tx::drop(&mut self)
+#[non_exhaustive] pub struct ranvier::Unfit
+pub ranvier::Unfit::execution: alloc::string::String
+pub ranvier::Unfit::reason: alloc::string::String
+pub ranvier::Unfit::step: core::option::Option<alloc::string::String>
+pub ranvier::Unfit::workflow: alloc::string::String
+impl core::fmt::Display for ranvier::Unfit
+pub fn ranvier::Unfit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier::Upgrade
+impl ranvier::Upgrade
+pub fn ranvier::Upgrade::from(&str) -> Self
+pub fn ranvier::Upgrade::input<P: ranvier::Data, N: ranvier::Data>(self, impl core::ops::function::Fn(P) -> core::result::Result<N, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn ranvier::Upgrade::inserted<P: ranvier::Data, N: ranvier::Data>(self, &str, impl core::ops::function::Fn(P) -> core::result::Result<N, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn ranvier::Upgrade::position<P: ranvier::Data, N: ranvier::Data>(self, &str, impl core::ops::function::Fn(P) -> core::result::Result<N, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn ranvier::Upgrade::removed(self, &str) -> Self
+pub fn ranvier::Upgrade::renamed(self, &str, &str) -> Self
+pub fn ranvier::Upgrade::value<P: ranvier::Data, N: ranvier::Data>(self, &str, impl core::ops::function::Fn(P) -> core::result::Result<N, alloc::string::String> + core::marker::Send + core::marker::Sync + 'static) -> Self
+impl core::fmt::Debug for ranvier::Upgrade
+pub fn ranvier::Upgrade::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ranvier::Workflow<A, I, O>
 impl<A, I, O> ranvier::Workflow<A, I, O>
 pub fn ranvier::Workflow<A, I, O>::optional(self) -> ranvier::Optional<Self>

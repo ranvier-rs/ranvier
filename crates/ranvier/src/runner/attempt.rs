@@ -49,6 +49,16 @@ impl<S: Store> Said<S> {
     }
 }
 
+tokio::task_local! {
+    static IN_A_STEP: ();
+}
+
+/// Whether the code of a step is what calls. Tasks that it has spawned are not
+/// known.
+pub(crate) fn is_in_a_step() -> bool {
+    IN_A_STEP.try_with(|()| ()).is_ok()
+}
+
 /// Runs a step. `needs_sql` is whether it gets a transaction.
 pub(super) async fn attempt<S: Store, A: Send + Sync + 'static>(
     shared: &Shared<S, A>,
@@ -119,7 +129,7 @@ async fn run<A>(
 ) -> Given {
     let accident = |cause, why: &str| Given::Answer(Answered::Accident(cause, why.to_owned()));
     let outflow = cx.of_attempt().outflow.clone();
-    let step = caught(async move { ready(cx, work).await });
+    let step = IN_A_STEP.scope((), caught(async move { ready(cx, work).await }));
     let done = match outflow {
         Some(outflow) => outflow.within(step).await,
         None => tokio::time::timeout(limit, step)

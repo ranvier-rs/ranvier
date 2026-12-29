@@ -5,30 +5,42 @@ mod attempt;
 pub(crate) mod deaths;
 mod drive;
 #[cfg(test)]
+mod modes;
+mod replace;
+#[cfg(test)]
 mod streams;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod upgrades;
 #[cfg(test)]
 mod waits;
 
 use crate::caller::Caller;
 use crate::client::{Client, Outcome, Prepared, StartError};
 use crate::flow::{Code, StreamWorkflow, Workflow};
+use crate::machine::adopt::Misfit;
 use crate::machine::plan::{Kind, Node, Plan, Step, UndoKind};
 use crate::machine::record::Time;
 use crate::machine::state::Folded;
 use crate::machine::view::Phase;
+use crate::mode::Mode;
 use crate::step::Data;
 use crate::store::{Call, Change, Changed, Ends, Head, Loaded, Result, Store, StoreError, read};
 use crate::stream::{self, Outlet, Running};
+use crate::upgrade::Known;
+pub(crate) use attempt::is_in_a_step;
 use drive::Drive;
+use replace::Foreign;
+pub use replace::{Handle, ReplaceError};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::fmt;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -50,8 +62,6 @@ const READ_AGAIN: Duration = Duration::from_secs(60);
 /// A journal that was read, the ends of the executions it waits for, and the
 /// code to go on with.
 type Read<A> = (Folded, Ends, Arc<[Code<A>]>);
-/// A definition and its code.
-type Known<A> = (Arc<Plan>, Arc<[Code<A>]>);
 
 /// The definitions an application has. The runner and the checks before a
 /// deployment take the same value, so that neither can know less than the other.
@@ -76,7 +86,7 @@ impl<A> Default for Flows<A> {
 impl<A> fmt::Debug for Flows<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_list()
-            .entries(self.all.values().map(|(plan, _)| &plan.name))
+            .entries(self.all.values().map(|known| &known.plan.name))
             .finish()
     }
 }
@@ -96,7 +106,7 @@ impl<A> Flows<A> {
     /// If there is one with the same name.
     #[must_use]
     pub fn with<I: Data, O: Data>(self, workflow: Workflow<A, I, O>) -> Self {
-        self.with_plan(workflow.plan, workflow.code)
+        self.with_known(workflow.known())
     }
 
     /// Adds a workflow with a step that hands out items. Every runner of an
@@ -112,17 +122,36 @@ impl<A> Flows<A> {
         self,
         workflow: StreamWorkflow<A, I, T, O>,
     ) -> Self {
-        self.with_plan(workflow.plan, workflow.code)
+        self.with_known(workflow.known())
     }
 
-    fn with_plan(mut self, plan: Arc<Plan>, code: Arc<[Code<A>]>) -> Self {
-        let name = &plan.name;
+    fn with_known(mut self, known: Known<A>) -> Self {
+        let name = &known.plan.name;
         assert!(
-            self.all.values().all(|(plan, _)| plan.name != *name),
+            self.named(name).is_none(),
             "two workflows have the name {name:?}"
         );
-        self.all.insert(plan.fingerprint(), (plan, code));
+        self.all.insert(known.plan.fingerprint(), known);
         self
+    }
+
+    pub(crate) fn named(&self, name: &str) -> Option<&Known<A>> {
+        self.all.values().find(|known| known.plan.name == name)
+    }
+
+    /// In the order of their names.
+    pub(crate) fn plans(&self) -> Vec<Arc<Plan>> {
+        let mut plans: Vec<_> = self.all.values().map(|known| known.plan.clone()).collect();
+        plans.sort_by(|one, other| one.name.cmp(&other.name));
+        plans
+    }
+
+    /// Puts one in the place of another. What there was before is given back.
+    fn exchange(&mut self, old: &Plan, new: Known<A>) -> Self {
+        let before = self.clone();
+        self.all.remove(&old.fingerprint());
+        self.all.insert(new.plan.fingerprint(), new);
+        before
     }
 
     /// The longest time limit of an attempt that must not be repeated.
@@ -134,7 +163,7 @@ impl<A> Flows<A> {
             let main = is_once.then_some(step.policy.timeout);
             main.max(instead.map(|instead| instead.policy.timeout))
         };
-        let plans = self.all.values().map(|(plan, _)| plan);
+        let plans = self.all.values().map(|known| &known.plan);
         let longest = plans.flat_map(|plan| plan.steps()).filter_map(of).max();
         longest.unwrap_or_default()
     }
@@ -143,7 +172,6 @@ impl<A> Flows<A> {
 /// Runs executions. Many processes can run the same ones on one store.
 pub struct Runner<S: Store, A> {
     shared: Arc<Shared<S, A>>,
-    concurrency: usize,
     locals: mpsc::Receiver<Start>,
 }
 
@@ -156,9 +184,19 @@ impl<S: Store, A> fmt::Debug for Runner<S, A> {
 /// An execution that is to begin here.
 struct Start {
     new: Prepared,
-    /// Whether it began here.
-    tell: oneshot::Sender<bool>,
+    tell: oneshot::Sender<Told>,
     outlet: Option<Outlet>,
+}
+
+/// What became of a start in this process.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Told {
+    /// It began here.
+    Begins,
+    /// It is there already, or the store did not take it.
+    Not,
+    /// The store takes nothing new.
+    NotAccepting,
 }
 
 /// What all parts of a runner know.
@@ -166,7 +204,14 @@ struct Shared<S, A> {
     id: Uuid,
     store: S,
     app: Arc<A>,
-    flows: Flows<A>,
+    flows: Mutex<Flows<A>>,
+    /// How often one of them was exchanged.
+    exchanges: AtomicUsize,
+    /// One replaces a definition at a time.
+    replacing: tokio::sync::Mutex<()>,
+    /// Whether the store knows which definitions this runner has.
+    is_registered: AtomicBool,
+    concurrency: AtomicUsize,
     grace: Mutex<Duration>,
     clock: Mutex<Clock>,
     /// The executions that are driven here, and the highest revision that was
@@ -175,6 +220,11 @@ struct Shared<S, A> {
     /// When the process began to end.
     stop: watch::Sender<Option<Instant>>,
     starts: mpsc::Sender<Start>,
+    /// The store may have another mode.
+    beat_now: Notify,
+    /// There may be executions to take over from another definition, or more
+    /// room for all.
+    strangers: Notify,
 }
 
 #[derive(Clone, Copy)]
@@ -184,15 +234,49 @@ struct Clock {
     at: Instant,
     /// When the last sign of life was sent that the store confirmed.
     confirmed: Option<Instant>,
+    /// What the store took then.
+    mode: Mode,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// A step that is a transaction needs a store that has them.
+fn check_store<S: Store>(store: &S, plan: &Plan) {
+    assert!(
+        store.lends() || !plan.steps().iter().any(|step| step.needs_sql()),
+        "{:?} has a step that is a transaction, which this store does not have",
+        plan.name
+    );
+}
+
+fn warn_of(limit: Duration, longest: Duration) {
+    tracing::warn!(
+        ?limit,
+        ?longest,
+        "steps that take longer than the grace will wait for a person"
+    );
+}
+
+impl<S, A> Shared<S, A> {
+    fn set_concurrency(&self, limit: usize) {
+        self.concurrency.store(limit.max(1), Ordering::SeqCst);
+        self.strangers.notify_one();
+    }
+}
+
 impl<S: Store, A> Shared<S, A> {
     fn flow(&self, fingerprint: &str) -> Option<Known<A>> {
-        self.flows.all.get(fingerprint).cloned()
+        locked(&self.flows).all.get(fingerprint).cloned()
+    }
+
+    fn named(&self, workflow: &str) -> Option<Known<A>> {
+        locked(&self.flows).named(workflow).cloned()
+    }
+
+    fn has_room(&self, drives: usize) -> bool {
+        drives < self.concurrency.load(Ordering::SeqCst)
     }
 
     fn now(&self) -> Time {
@@ -207,8 +291,12 @@ impl<S: Store, A> Shared<S, A> {
 
     /// Whether an effect may begin now.
     fn may_begin(&self) -> bool {
-        let confirmed = locked(&self.clock).confirmed;
-        !self.stops() && confirmed.is_some_and(|confirmed| confirmed.elapsed() < BEGINS_UNTIL)
+        let Clock {
+            confirmed, mode, ..
+        } = *locked(&self.clock);
+        !self.stops()
+            && mode != Mode::Stopped
+            && confirmed.is_some_and(|confirmed| confirmed.elapsed() < BEGINS_UNTIL)
     }
 
     fn stops(&self) -> bool {
@@ -262,11 +350,13 @@ impl<S: Store, A> Shared<S, A> {
     }
 
     async fn read(&self, mut hold: Option<&mut S::Hold>, loaded: &Loaded) -> Result<Read<A>> {
-        let folded = read(&self.store, hold.as_deref_mut(), loaded).await?;
+        let mut folded = read(&self.store, hold.as_deref_mut(), loaded).await?;
         let flow = self.flow(&folded.plan.fingerprint());
         let flow = flow.ok_or_else(|| StoreError::Corrupt("the row has another plan".into()))?;
+        // That of the store may be without retries and time limits.
+        folded.plan = flow.plan;
         let ends = self.ends(hold, &folded).await?;
-        Ok((folded, ends, flow.1))
+        Ok((folded, ends, flow.code))
     }
 
     /// The ends of the executions that this one waits for.
@@ -278,15 +368,14 @@ impl<S: Store, A> Shared<S, A> {
         self.store.ends(hold, &awaited).await
     }
 
-    /// Marks an execution whose journal cannot be read, so that it is not
-    /// claimed again at once and people see it.
+    /// Marks an execution that cannot go on here, so that it is not claimed
+    /// again at once and people see it.
     async fn set_aside(
         &self,
         loaded: Loaded,
         hold: Option<S::Hold>,
-        why: &StoreError,
+        Misfit { step, why }: Misfit,
     ) -> Option<Time> {
-        tracing::error!(execution = loaded.id, %why, "an execution cannot go on");
         let wake_at = Some(self.now().after(READ_AGAIN));
         let change = Change {
             id: loaded.id,
@@ -295,7 +384,10 @@ impl<S: Store, A> Shared<S, A> {
             records: Vec::new(),
             head: Head {
                 phase: Phase::Held,
-                reason: Some(why.to_string()),
+                step: Some(step)
+                    .filter(|step| !step.is_empty())
+                    .or(loaded.head.step),
+                reason: Some(why),
                 stands: true,
                 wake_at,
                 owner: None,
@@ -311,10 +403,23 @@ impl<S: Store, A> Shared<S, A> {
         wake_at
     }
 
+    /// The same for one whose journal cannot be read.
+    async fn unread(&self, loaded: Loaded, hold: Option<S::Hold>, why: StoreError) -> Option<Time> {
+        if why == StoreError::Unavailable {
+            return None;
+        }
+        tracing::error!(execution = loaded.id, %why, "an execution cannot go on");
+        let why = Misfit::new("", why.to_string());
+        self.set_aside(loaded, hold, why).await
+    }
+
     /// One sign of life. The executions that belong to this runner although it
-    /// does not drive them.
-    async fn beat(&self) -> Result<Vec<String>> {
+    /// does not drive them, and whether the store has another mode.
+    async fn beat(&self) -> Result<(Vec<String>, bool)> {
         let sent = Instant::now();
+        if !self.is_registered.load(Ordering::SeqCst) {
+            self.register().await?;
+        }
         let beat = match self.store.beat(self.id).await? {
             Some(beat) => beat,
             None => {
@@ -325,28 +430,28 @@ impl<S: Store, A> Shared<S, A> {
                     .ok_or(StoreError::Unavailable)?
             }
         };
-        *locked(&self.clock) = Clock {
+        let clock = Clock {
             store: beat.now,
             at: Instant::now(),
             confirmed: Some(sent),
+            mode: beat.mode,
         };
+        let before = std::mem::replace(&mut *locked(&self.clock), clock);
         let forgotten = beat
             .owned
             .into_iter()
             .filter(|(id, revision)| !self.heard(id, *revision));
-        Ok(forgotten.map(|(id, _)| id).collect())
+        let forgotten = forgotten.map(|(id, _)| id).collect();
+        Ok((forgotten, before.mode != beat.mode))
     }
 
     async fn register(&self) -> Result<()> {
         let host = std::env::var("HOSTNAME").or_else(|_| std::env::var("COMPUTERNAME"));
         let name = format!("{}/{}", host.unwrap_or_default(), std::process::id());
-        let plans: Vec<_> = self
-            .flows
-            .all
-            .values()
-            .map(|(plan, _)| plan.clone())
-            .collect();
-        self.store.register(self.id, &name, &plans).await
+        let plans = locked(&self.flows).plans();
+        self.store.register(self.id, &name, &plans).await?;
+        self.is_registered.store(true, Ordering::SeqCst);
+        Ok(())
     }
 }
 
@@ -371,12 +476,8 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
     /// If a workflow has a step that is a transaction, and the store is not a
     /// database.
     pub fn new(client: &Client<S>, app: A, flows: Flows<A>) -> Self {
-        for (plan, _) in flows.all.values() {
-            assert!(
-                client.store.lends() || !plan.steps().iter().any(|step| step.needs_sql()),
-                "{:?} has a step that is a transaction, which this store does not have",
-                plan.name
-            );
+        for known in flows.all.values() {
+            check_store(&client.store, &known.plan);
         }
         let (starts, locals) = mpsc::channel(1024);
         let shared = Shared {
@@ -384,19 +485,25 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
             store: client.store.clone(),
             app: Arc::new(app),
             grace: Mutex::new(flows.longest_effect()),
-            flows,
+            flows: Mutex::new(flows),
+            exchanges: AtomicUsize::new(0),
+            replacing: tokio::sync::Mutex::default(),
+            is_registered: AtomicBool::new(false),
+            concurrency: AtomicUsize::new(100),
             clock: Mutex::new(Clock {
                 store: Time(0),
                 at: Instant::now(),
                 confirmed: None,
+                mode: Mode::Open,
             }),
             drives: Mutex::default(),
             stop: watch::Sender::new(None),
             starts,
+            beat_now: Notify::new(),
+            strangers: Notify::new(),
         };
         Self {
             shared: Arc::new(shared),
-            concurrency: 100,
             locals,
         }
     }
@@ -404,10 +511,8 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
     /// How many executions run at the same time, 100 if not set.
     #[must_use]
     pub fn concurrency(self, limit: usize) -> Self {
-        Self {
-            concurrency: limit.max(1),
-            ..self
-        }
+        self.shared.set_concurrency(limit);
+        self
     }
 
     /// How long the end of the process waits for steps that are under way. If
@@ -415,13 +520,9 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
     /// repeated: a step that is cut off waits for a person.
     #[must_use]
     pub fn grace(self, limit: Duration) -> Self {
-        let longest = self.shared.flows.longest_effect();
+        let longest = locked(&self.shared.flows).longest_effect();
         if limit < longest {
-            tracing::warn!(
-                ?limit,
-                ?longest,
-                "steps that take longer than the grace will wait for a person"
-            );
+            warn_of(limit, longest);
         }
         *locked(&self.shared.grace) = limit;
         self
@@ -431,6 +532,13 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
     pub fn local(&self) -> Local<S, A> {
         Local {
             client: Client::new(self.shared.store.clone()),
+            shared: self.shared.clone(),
+        }
+    }
+
+    /// Changes this runner while it runs.
+    pub fn handle(&self) -> Handle<S, A> {
+        Handle {
             shared: self.shared.clone(),
         }
     }
@@ -445,8 +553,7 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
     pub async fn run(mut self, stop: impl Future<Output = ()> + Send) -> Result<()> {
         let shared = self.shared.clone();
         let mut changes = shared.store.changes();
-        shared.register().await?;
-        let mut forgotten = shared.beat().await?;
+        let (mut forgotten, _) = shared.beat().await?;
 
         let (tell, mut found) = mpsc::unbounded_channel();
         let mut beats = JoinSet::new();
@@ -456,6 +563,8 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         let mut wakes = BinaryHeap::<Reverse<Time>>::new();
         let mut stop = std::pin::pin!(stop);
         let mut looks = true;
+        // Strangers are rare, and to look for them costs more.
+        let mut strangers_at = Instant::now();
         loop {
             for id in forgotten.drain(..) {
                 self.take_back(&mut drives, id).await;
@@ -463,11 +572,15 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
             // What is offered although it is driven here still: an old attempt
             // is waited for, and the execution belongs to nobody.
             let mut except = Vec::new();
-            while std::mem::take(&mut looks)
-                && drives.len() < self.concurrency
-                && shared.may_begin()
+            while std::mem::take(&mut looks) && shared.has_room(drives.len()) && shared.may_begin()
             {
                 looks = self.claim(&mut drives, &mut except).await;
+                if !looks && strangers_at <= Instant::now() {
+                    looks = self.claim_stranger(&mut drives, &mut except).await;
+                    if !looks {
+                        strangers_at = Instant::now() + BEAT;
+                    }
+                }
             }
             let now = shared.now();
             while wakes.peek().is_some_and(|Reverse(time)| *time <= now) {
@@ -484,7 +597,7 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
                     }
                     looks = true;
                 }
-                Some(start) = self.locals.recv(), if drives.len() < self.concurrency => {
+                Some(start) = self.locals.recv(), if shared.has_room(drives.len()) => {
                     self.begin(&mut drives, start);
                 }
                 changed = changes.recv() => {
@@ -492,11 +605,17 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
                         Ok(Changed::One { id, revision, calls }) => {
                             !shared.heard(&id, revision) && calls == Call::Runners
                         }
-                        Ok(Changed::Anything) | Err(RecvError::Lagged(_)) => true,
+                        Ok(Changed::Anything) => {
+                            shared.beat_now.notify_one();
+                            strangers_at = Instant::now();
+                            true
+                        }
+                        Err(RecvError::Lagged(_)) => true,
                         Err(RecvError::Closed) => false,
                     };
                 }
-                Some(ids) = found.recv() => forgotten = ids,
+                () = shared.strangers.notified() => (strangers_at, looks) = (Instant::now(), true),
+                Some(ids) = found.recv() => (forgotten, looks) = (ids, true),
                 () = tokio::time::sleep(pause) => looks = true,
             }
         }
@@ -532,7 +651,7 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
 
     fn begin(&self, drives: &mut JoinSet<Option<Time>>, start: Start) {
         let Some((listed, hears)) = self.list(&start.new.id, 0) else {
-            _ = start.tell.send(false);
+            _ = start.tell.send(Told::Not);
             return;
         };
         if start.outlet.as_ref().is_some_and(Outlet::is_closed) {
@@ -566,6 +685,28 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         }
     }
 
+    /// Takes the next execution that began with another definition.
+    async fn claim_stranger(
+        &self,
+        drives: &mut JoinSet<Option<Time>>,
+        except: &mut Vec<String>,
+    ) -> bool {
+        match self.shared.stranger(except).await {
+            Ok(Some(stranger)) => {
+                let id = stranger.loaded.id.clone();
+                if !self.adopt(drives, stranger) {
+                    except.push(id);
+                }
+                true
+            }
+            Ok(None) => false,
+            Err(error) => {
+                tracing::warn!(%error, "cannot look for executions of other definitions");
+                false
+            }
+        }
+    }
+
     /// An execution of this runner that it does not drive: a drive ended
     /// without giving it back.
     async fn take_back(&self, drives: &mut JoinSet<Option<Time>>, id: String) {
@@ -575,7 +716,44 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         if loaded.head.owner != Some(self.shared.id) {
             return;
         }
-        self.go_on(drives, loaded, None);
+        if self.shared.flow(&loaded.head.plan).is_some() {
+            self.go_on(drives, loaded, None);
+        } else {
+            let foreign = Foreign {
+                loaded,
+                hold: None,
+                is_later: true,
+            };
+            self.adopt(drives, foreign);
+        }
+    }
+
+    /// Goes on with an execution that has another definition. False if it is
+    /// driven already.
+    fn adopt(&self, drives: &mut JoinSet<Option<Time>>, mut foreign: Foreign<S>) -> bool {
+        let Some((listed, hears)) = self.list(&foreign.loaded.id, foreign.loaded.revision) else {
+            return false;
+        };
+        let shared = self.shared.clone();
+        drives.spawn(async move {
+            let read = shared.read_foreign(&mut foreign).await;
+            let Foreign { loaded, hold, .. } = foreign;
+            let wake_at = match read {
+                Ok(Ok((read, record))) => {
+                    let drive = Drive::claimed(&shared, loaded, read, hold, hears);
+                    drive.after(record).run().await
+                }
+                Ok(Err(misfit)) => {
+                    let Misfit { step, why } = &misfit;
+                    tracing::warn!(execution = loaded.id, step, why, "an execution waits");
+                    shared.set_aside(loaded, hold, misfit).await
+                }
+                Err(error) => shared.unread(loaded, hold, error).await,
+            };
+            drop(listed);
+            wake_at
+        });
+        true
     }
 
     /// Drives an execution that is in the store. False if it is driven already.
@@ -585,6 +763,10 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
         loaded: Loaded,
         mut hold: Option<S::Hold>,
     ) -> bool {
+        // The definition may have been replaced since the store was asked.
+        if self.shared.flow(&loaded.head.plan).is_none() {
+            return false;
+        }
         let Some((listed, hears)) = self.list(&loaded.id, loaded.revision) else {
             return false;
         };
@@ -596,8 +778,7 @@ impl<S: Store, A: Send + Sync + 'static> Runner<S, A> {
                         .run()
                         .await
                 }
-                Err(StoreError::Unavailable) => None,
-                Err(error) => shared.set_aside(loaded, hold, &error).await,
+                Err(error) => shared.unread(loaded, hold, error).await,
             };
             drop(listed);
             wake_at
@@ -611,9 +792,14 @@ async fn beats_of<S: Store, A: Send + Sync + 'static>(
     tell: mpsc::UnboundedSender<Vec<String>>,
 ) {
     loop {
-        tokio::time::sleep(BEAT).await;
+        tokio::select! {
+            () = tokio::time::sleep(BEAT) => {}
+            () = shared.beat_now.notified() => {}
+        }
         match shared.beat().await {
-            Ok(forgotten) if !forgotten.is_empty() => _ = tell.send(forgotten),
+            Ok((forgotten, is_new)) if is_new || !forgotten.is_empty() => {
+                _ = tell.send(forgotten);
+            }
             Ok(_) => {}
             Err(error) => tracing::warn!(%error, "a sign of life was not confirmed"),
         }
@@ -676,9 +862,16 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         input: &I,
     ) -> Result<Outcome<O>, StartError> {
         let new = self.client.prepare(&workflow.plan, id, input)?;
-        if !self.begin(&new, None).await? {
-            // There is one already, or it is just beginning here.
+        if self.is_replaced(&workflow.plan) {
             self.client.write_start(new).await?;
+            self.shared.strangers.notify_one();
+            return Ok(self.client.wait(workflow, id).await?);
+        }
+        match self.begin(&new, None).await? {
+            Told::Begins => {}
+            // There is one already, or it is just beginning here.
+            Told::Not => self.client.write_start(new).await?,
+            Told::NotAccepting => self.client.turned_away(&new).await?,
         }
         Ok(self.client.wait(workflow, id).await?)
     }
@@ -702,27 +895,41 @@ impl<S: Store, A: Send + Sync + 'static> Local<S, A> {
         input: &I,
     ) -> Result<Running<T, O>, StartError> {
         let new = self.client.prepare(&workflow.plan, id, input)?;
+        if self.is_replaced(&workflow.plan) {
+            return Err(StartError::Replaced);
+        }
         let nodes = &workflow.plan.nodes;
         let stream = workflow.plan.stream().map(|node| &nodes[node]);
         let Some(Node::Step(Step { policy, .. })) = stream else {
             unreachable!("its definition has a stream")
         };
         let (outlet, inlet) = stream::channel(policy.buffer);
-        if !self.begin(&new, Some(outlet)).await? {
-            self.client.is_same(&new).await?;
-            return Err(StartError::AlreadyStarted);
+        match self.begin(&new, Some(outlet)).await? {
+            Told::Begins => {}
+            told => {
+                if told == Told::NotAccepting {
+                    self.client.turned_away(&new).await?;
+                } else {
+                    self.client.is_same(&new).await?;
+                }
+                return Err(StartError::AlreadyStarted);
+            }
         }
         let name = workflow.plan.name.clone();
         Ok(Running::new(inlet, self.client.clone(), name, new.id))
     }
 
-    /// Lets the runner of this process begin it. False if it is there already.
-    async fn begin(&self, new: &Prepared, outlet: Option<Outlet>) -> Result<bool, StartError> {
-        assert!(
-            self.shared.flow(&new.started.plan).is_some(),
-            "the runner does not have the workflow {:?}",
-            new.plan.name
-        );
+    /// Whether the runner has another definition by now.
+    fn is_replaced(&self, plan: &Plan) -> bool {
+        let known = self.shared.named(&plan.name);
+        let known = known.unwrap_or_else(|| {
+            panic!("the runner does not have the workflow {:?}", plan.name);
+        });
+        known.plan.fingerprint() != plan.fingerprint()
+    }
+
+    /// Lets the runner of this process begin it.
+    async fn begin(&self, new: &Prepared, outlet: Option<Outlet>) -> Result<Told, StartError> {
         let (tell, told) = oneshot::channel();
         let start = Start {
             new: new.clone(),

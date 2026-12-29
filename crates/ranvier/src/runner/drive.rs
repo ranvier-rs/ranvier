@@ -1,7 +1,7 @@
 //! One execution, as long as this runner has something to do with it.
 
 use super::attempt::{Key, Said, Word, attempt};
-use super::{BEAT, Ends, READ_AGAIN, Read, Shared};
+use super::{BEAT, Ends, READ_AGAIN, Read, Shared, Told};
 use crate::caller::Actor;
 use crate::client::Prepared;
 use crate::flow::{Code, Does, Ready};
@@ -14,12 +14,14 @@ use crate::machine::state::{At, Done, Folded, Lane, State};
 use crate::machine::view::{Due, Phase};
 use crate::step::{Attempt, Cx, Stop};
 use crate::store::{
-    Appended, Beside, Call, Change, Head, Loaded, Position, Positions, Result, Store, StoreError,
-    read,
+    Appended, Beside, Birth, Call, Change, Head, Loaded, Position, Positions, Result, Store,
+    StoreError, read,
 };
 use crate::stream::{Mark, Outflow, Outlet};
+use crate::upgrade::Known;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{Id, JoinError, JoinSet};
@@ -46,6 +48,15 @@ pub(super) struct Drive<S: Store, A> {
     /// The first write takes the execution over: from this moment on the
     /// attempts of the runner before are lost.
     takes_over: Option<TakesOver<S>>,
+    /// The first record, if it was taken over from another definition.
+    adopted: Option<Record>,
+    /// How often the runner had exchanged a definition when this one was looked
+    /// up, and whether the runner had it still.
+    exchanges: usize,
+    is_known: bool,
+    /// Another runner has taken it over with another version. What the attempts
+    /// here give is not what the steps of that one give.
+    is_foreign: bool,
     /// The highest revision anybody has heard of.
     heard: watch::Receiver<u64>,
     attempts: JoinSet<Said<S>>,
@@ -77,7 +88,7 @@ struct Open {
 
 enum TakesOver<S: Store> {
     /// An execution that is not in the store yet, and whom to tell.
-    New(Arc<Plan>, oneshot::Sender<bool>),
+    New(Birth, oneshot::Sender<Told>),
     /// One that belonged to nobody, or to a runner without a sign of life.
     Claimed(Option<S::Hold>, Option<Uuid>),
 }
@@ -123,10 +134,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         shared: &Arc<Shared<S, A>>,
         new: Prepared,
         heard: watch::Receiver<u64>,
-        tell: oneshot::Sender<bool>,
+        tell: oneshot::Sender<Told>,
         outlet: Option<Outlet>,
     ) -> Option<Self> {
-        let (plan, code) = shared.flow(&new.started.plan)?;
+        let Known { plan, code, .. } = shared.flow(&new.started.plan)?;
         let (marker, marked) = mpsc::unbounded_channel();
         Some(Self {
             id: new.id,
@@ -138,7 +149,11 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             ends: Ends::default(),
             positions: Positions::new(),
             owner: Some(shared.id),
-            takes_over: Some(TakesOver::New(new.plan, tell)),
+            takes_over: Some(TakesOver::New(new.birth, tell)),
+            adopted: None,
+            exchanges: 0,
+            is_known: true,
+            is_foreign: false,
             heard,
             attempts: JoinSet::new(),
             open: HashMap::new(),
@@ -173,6 +188,10 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             positions: loaded.head.positions,
             owner: Some(shared.id),
             takes_over: Some(TakesOver::Claimed(hold, loaded.head.owner)),
+            adopted: None,
+            exchanges: 0,
+            is_known: true,
+            is_foreign: false,
             heard,
             attempts: JoinSet::new(),
             open: HashMap::new(),
@@ -186,6 +205,34 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         }
     }
 
+    /// With this record in its first write.
+    pub(super) fn after(self, adopted: Record) -> Self {
+        Self {
+            adopted: Some(adopted),
+            ..self
+        }
+    }
+
+    /// Goes on with what the runner has now for this definition.
+    fn look_at_the_code(&mut self) {
+        let exchanges = self.shared.exchanges.load(Ordering::SeqCst);
+        if exchanges == self.exchanges {
+            return;
+        }
+        self.exchanges = exchanges;
+        let known = self.shared.flow(&self.plan.fingerprint());
+        self.is_known = known.is_some();
+        if let Some(known) = known {
+            (self.plan, self.code) = (known.plan, known.code);
+        }
+    }
+
+    /// Nothing more begins with a definition that was replaced, except that a
+    /// stream goes on to its end: its consumer is here.
+    fn is_replaced(&self, state: &State) -> bool {
+        !self.is_known && !(self.has_consumer() && state.needs_consumer(&self.plan))
+    }
+
     fn is_mine(&self) -> bool {
         self.owner == Some(self.shared.id)
     }
@@ -194,6 +241,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
     /// that is known.
     pub(super) async fn run(mut self) -> Option<Time> {
         loop {
+            self.look_at_the_code();
             self.forget_what_is_undone();
             self.forget_late_marks();
             let decided = self.decide();
@@ -208,7 +256,12 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 let (leaves, wake_at) = (decided.leaves, decided.head.wake_at);
                 let has_more = decided.has_more;
                 match self.write(decided).await {
-                    Written::Yes if leaves => return wake_at,
+                    Written::Yes if leaves => {
+                        if !self.is_known {
+                            self.shared.strangers.notify_one();
+                        }
+                        return wake_at;
+                    }
                     Written::Yes => {}
                     Written::Changed => continue,
                     Written::Never => return None,
@@ -237,6 +290,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         if let Some(TakesOver::New(..)) = self.takes_over {
             records.push(Record::Started(self.started.clone()));
         }
+        records.extend(self.adopted.clone());
         let write = |state: &mut State, records: &mut Vec<Record>, record: Record| {
             state
                 .apply(plan, &record)
@@ -255,7 +309,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         }
         let answers = self.for_one_write();
         for Said { key, word, .. } in answers.iter().map(|&index| &self.answers[index]) {
-            let at = is_open(&state, plan, key);
+            let at = is_open(&state, plan, key).filter(|_| !self.is_foreign);
             // Who has gone first is the cause of the end.
             if at.is_some()
                 && self.streams(key)
@@ -271,6 +325,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 }
                 (Word::Answer(answered), None) => {
                     let answered = answered.clone();
+                    let plan = (!self.is_foreign).then_some(plan);
                     state.late(plan, &key.step, key.undo, key.attempt, answered, now)
                 }
                 (Word::More(value), Some(at)) => {
@@ -315,7 +370,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             crowded_out.clear();
             for answer in todo {
                 let begins = |time: Option<Time>| {
-                    time.is_none_or(|time| time <= now) && self.shared.may_begin()
+                    let may_begin = !self.is_replaced(&state) && self.shared.may_begin();
+                    may_begin && time.is_none_or(|time| time <= now)
                 };
                 if let Answer::Wait { at, .. } | Answer::StopChild { at } = &answer
                     && let Some(answered) = self.arrived(&state, at, now)
@@ -521,7 +577,11 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             restarts: None,
         };
         let (id, plan) = (id.to_owned(), plan.clone());
-        Prepared { id, started, plan }.change()
+        let birth = Birth {
+            plan,
+            belongs: true,
+        };
+        Prepared { id, started, birth }.change()
     }
 
     /// Every `each` around a place, and how many attempts it lets go on.
@@ -761,7 +821,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         let with = answers.find(|&index| self.answers[index].work.is_some());
         let (hold, birth) = match (&mut self.takes_over, with) {
             (Some(TakesOver::Claimed(hold, _)), _) => (hold.take(), None),
-            (Some(TakesOver::New(plan, _)), _) => (None, Some(plan.clone())),
+            (Some(TakesOver::New(birth, _)), _) => (None, Some(birth.clone())),
             (None, Some(index)) => (self.answers[index].work.take(), None),
             (None, None) => (None, None),
         };
@@ -799,7 +859,8 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             }
         };
         if !is_written {
-            let took_part = !matches!(appended, Ok(Appended::Changed(_)));
+            let is_refused = matches!(appended, Ok(Appended::NotAccepting));
+            let took_part = !is_refused && !matches!(appended, Ok(Appended::Changed(_)));
             if let Some(index) = with {
                 self.not_committed(index, appended);
             }
@@ -812,7 +873,11 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 .takes_over
                 .take_if(|takes| matches!(takes, TakesOver::New(..)))
             {
-                _ = tell.send(false);
+                _ = tell.send(if is_refused {
+                    Told::NotAccepting
+                } else {
+                    Told::Not
+                });
                 return Written::Never;
             }
             return if self.refresh().await {
@@ -826,8 +891,9 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
         self.state = decided.state;
         self.positions = change.head.positions;
         self.owner = change.head.owner;
+        self.adopted = None;
         if let Some(TakesOver::New(_, tell)) = self.takes_over.take() {
-            _ = tell.send(true);
+            _ = tell.send(Told::Begins);
         }
         for mark in self.marks.drain(..decided.marks) {
             _ = mark.written.send(());
@@ -860,7 +926,7 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
                 });
             }
             Ok(Appended::Escaped) => said.word = Word::Escaped,
-            Ok(Appended::Written) | Err(_) => said.word = Word::Lost,
+            Ok(Appended::Written | Appended::NotAccepting) | Err(_) => said.word = Word::Lost,
         }
     }
 
@@ -978,7 +1044,11 @@ impl<S: Store, A: Send + Sync + 'static> Drive<S, A> {
             return false;
         };
         self.revision = loaded.revision;
-        self.plan = folded.plan;
+        // What the store has is without retries and time limits.
+        if folded.plan.fingerprint() != self.plan.fingerprint() {
+            self.is_foreign |= folded.plan.version() != self.plan.version();
+            self.plan = folded.plan;
+        }
         self.state = folded.state;
         self.ends = ends;
         self.positions = loaded.head.positions;

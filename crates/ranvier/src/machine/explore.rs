@@ -12,7 +12,7 @@
 
 mod plans;
 
-use super::adopt::adopt;
+use super::adopt::{Adoption, Written, adopt};
 use super::decide::{Answered, Said};
 use super::next::{Answer, next};
 use super::plan::{Kind, Node, Plan, UndoKind};
@@ -325,14 +325,14 @@ fn moves(plan: &Plan, stand: &Stand) -> Vec<Move> {
                             late(label),
                             Some(at),
                             false,
-                            state.late(plan, &step, false, 0, answered, NOW),
+                            state.late(Some(plan), &step, false, 0, answered, NOW),
                         );
                     }
                     let (inner, lane) = state.lane(plan, &at.path);
                     if lane.now.instead {
                         let lane = step.rfind('/').map_or("", |end| &step[..=end]);
                         let refused = format!("{lane}{}", inner.nodes[at.node].name());
-                        let late = state.late(plan, &refused, false, 0, value(), NOW);
+                        let late = state.late(Some(plan), &refused, false, 0, value(), NOW);
                         assert!(matches!(late[..], [Record::Late { .. }]), "{late:?}");
                     }
                 }
@@ -988,10 +988,17 @@ fn explore(plan: &Plan, later: Option<&Plan>) -> Result<usize, Broken> {
         if let Some(later) = later
             && !changed
             && stand.state.ended.is_none()
-            && let Ok(state) = adopt(plan, later, &stand.state)
+            && let Ok(state) = adopt(
+                plan,
+                later,
+                &stand.state,
+                &[],
+                &mut Written(&Adoption::default()),
+            )
         {
             let records = vec![Record::Adopted {
                 plan: later.fingerprint(),
+                with: Adoption::default(),
             }];
             let step = Move {
                 label: "new definition",

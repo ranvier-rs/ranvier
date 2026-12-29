@@ -321,10 +321,11 @@ impl State {
     }
 
     /// An answer from a runner that was taken for dead. It is as good as any
-    /// if nobody has decided without it; otherwise it is only noted.
+    /// if nobody has decided without it; otherwise it is only noted. So is one
+    /// that came from another version of the definition: there is no plan then.
     pub(crate) fn late(
         &self,
-        plan: &Plan,
+        plan: Option<&Plan>,
         step: &str,
         undo: bool,
         attempt: u32,
@@ -339,6 +340,7 @@ impl State {
         };
         if self.ended.is_none()
             && answer != "interrupted"
+            && let Some(plan) = plan
             && let Some(at) = self.at(plan, step)
         {
             let lane = self.lane(plan, &at.path).1;
