@@ -201,9 +201,16 @@ async fn htt_008_a_client_that_says_nothing_over_tls() {
     let server = server.tls(Tls::files(certificate, key).unwrap());
     let address = server.address();
     tokio::spawn(server.run(std::future::pending()));
-    let stream = TcpStream::connect(address).await.unwrap();
-    let elapsed = ends_after(stream).await;
-    assert!(elapsed < Duration::from_secs(40), "{elapsed:?}");
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(31)).await;
+    // The news of the end may take a moment, in which a clock that stands still
+    // would go on to the next thing the server has to do.
+    tokio::time::resume();
+    let mut rest = Vec::new();
+    let end = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut rest));
+    _ = end.await.expect("the server ends it");
 }
 
 #[cfg(feature = "http2")]
