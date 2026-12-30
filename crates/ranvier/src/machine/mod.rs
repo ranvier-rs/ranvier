@@ -20,6 +20,6 @@ pub(crate) mod view;
 pub(crate) mod wait;
 
 #[cfg(test)]
-mod explore;
+pub(crate) mod explore;
 #[cfg(test)]
 mod rules;

@@ -49,6 +49,8 @@ pub fn ranvier_http::Body::take(&mut ranvier_http::Request, &alloc::rcs::arc::Ar
 impl<T: core::convert::Into<bytes::bytes::Bytes>> core::convert::From<T> for ranvier_http::Body
 pub fn ranvier_http::Body::from(T) -> Self
 pub struct ranvier_http::BodyError(_)
+impl core::convert::From<ranvier_http::BodyError> for ranvier_http::Problem
+pub fn ranvier_http::Problem::from(ranvier_http::BodyError) -> Self
 impl core::error::Error for ranvier_http::BodyError
 pub fn ranvier_http::BodyError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Display for ranvier_http::BodyError
@@ -155,6 +157,18 @@ pub fn ranvier_http::Extension<T>::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Extension<T>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Extension<T>::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Extension<T>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+#[non_exhaustive] pub struct ranvier_http::File
+pub ranvier_http::File::content: bytes::bytes::Bytes
+pub ranvier_http::File::media_type: core::option::Option<alloc::string::String>
+pub ranvier_http::File::name: core::option::Option<alloc::string::String>
+impl ranvier_http::File
+pub fn ranvier_http::File::new(impl core::convert::Into<bytes::bytes::Bytes>) -> Self
+impl schemars::JsonSchema for ranvier_http::File
+pub fn ranvier_http::File::inline_schema() -> bool
+pub fn ranvier_http::File::json_schema(&mut schemars::generate::SchemaGenerator) -> schemars::schema::Schema
+pub fn ranvier_http::File::schema_name() -> alloc::borrow::Cow<'static, str>
+impl<'de> serde_core::de::Deserialize<'de> for ranvier_http::File
+pub fn ranvier_http::File::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 #[non_exhaustive] pub struct ranvier_http::Header
 pub ranvier_http::Header::description: alloc::string::String
 pub ranvier_http::Header::name: http::header::name::HeaderName
@@ -209,6 +223,12 @@ pub fn ranvier_http::Json<T>::take(&mut ranvier_http::Request, &alloc::rcs::arc:
 impl<T: serde_core::ser::Serialize + schemars::JsonSchema> ranvier_http::Reply for ranvier_http::Json<T>
 pub fn ranvier_http::Json<T>::describe(&mut ranvier_http::Contract)
 pub fn ranvier_http::Json<T>::into_response(self) -> ranvier_http::Response
+pub struct ranvier_http::Multipart<T>(pub T)
+impl<S: core::marker::Send + core::marker::Sync, T> ranvier_http::FromRequest<S> for ranvier_http::Multipart<T> where T: serde_core::de::DeserializeOwned + schemars::JsonSchema + core::marker::Send + 'static
+pub fn ranvier_http::Multipart<T>::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::Multipart<T>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::Multipart<T>::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::Multipart<T>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 pub struct ranvier_http::Next
 impl ranvier_http::Next
 pub fn ranvier_http::Next::contract(&self) -> core::option::Option<&ranvier_http::Contract>
@@ -242,6 +262,25 @@ pub fn ranvier_http::PageQuery<MAX>::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::PageQuery<MAX>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::PageQuery<MAX>::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::PageQuery<MAX>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+pub struct ranvier_http::Part<'a>
+impl ranvier_http::Part<'_>
+pub async fn ranvier_http::Part<'_>::chunk(&mut self) -> core::result::Result<core::option::Option<bytes::bytes::Bytes>, ranvier_http::BodyError>
+pub fn ranvier_http::Part<'_>::file_name(&self) -> core::option::Option<&str>
+pub fn ranvier_http::Part<'_>::media_type(&self) -> core::option::Option<&str>
+pub fn ranvier_http::Part<'_>::name(&self) -> &str
+pub async fn ranvier_http::Part<'_>::read(&mut self, usize) -> core::result::Result<bytes::bytes::Bytes, ranvier_http::BodyError>
+impl core::fmt::Debug for ranvier_http::Part<'_>
+pub fn ranvier_http::Part<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier_http::Parts<T>
+impl<T> ranvier_http::Parts<T>
+pub async fn ranvier_http::Parts<T>::next(&mut self) -> core::result::Result<core::option::Option<ranvier_http::Part<'_>>, ranvier_http::BodyError>
+impl<S: core::marker::Send + core::marker::Sync, T: schemars::JsonSchema + 'static> ranvier_http::FromRequest<S> for ranvier_http::Parts<T>
+pub fn ranvier_http::Parts<T>::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::Parts<T>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::Parts<T>::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::Parts<T>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+impl<T> core::fmt::Debug for ranvier_http::Parts<T>
+pub fn ranvier_http::Parts<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ranvier_http::Path<T>(pub T)
 impl<S: core::marker::Send + core::marker::Sync, T> ranvier_http::FromRequest<S> for ranvier_http::Path<T> where T: serde_core::de::DeserializeOwned + schemars::JsonSchema + core::marker::Send + 'static
 pub fn ranvier_http::Path<T>::describe(&mut ranvier_http::Contract)
@@ -255,6 +294,8 @@ pub fn ranvier_http::Problem::kind(self, impl core::convert::Into<alloc::string:
 pub fn ranvier_http::Problem::new(u16, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn ranvier_http::Problem::status(&self) -> u16
 pub fn ranvier_http::Problem::with(self, &str, impl core::convert::Into<serde_json::value::Value>) -> Self
+impl core::convert::From<ranvier_http::BodyError> for ranvier_http::Problem
+pub fn ranvier_http::Problem::from(ranvier_http::BodyError) -> Self
 impl ranvier_http::Reply for ranvier_http::Problem
 pub fn ranvier_http::Problem::describe(&mut ranvier_http::Contract)
 pub fn ranvier_http::Problem::into_response(self) -> ranvier_http::Response
@@ -403,6 +444,11 @@ pub fn ranvier_http::Valid<ranvier_http::Json<T>>::describe(&mut ranvier_http::C
 pub async fn ranvier_http::Valid<ranvier_http::Json<T>>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Valid<ranvier_http::Json<T>>::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Valid<ranvier_http::Json<T>>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+impl<S: core::marker::Send + core::marker::Sync, T> ranvier_http::FromRequest<S> for ranvier_http::Valid<ranvier_http::Multipart<T>> where T: serde_core::de::DeserializeOwned + schemars::JsonSchema + validator::traits::Validate + core::marker::Send + 'static
+pub fn ranvier_http::Valid<ranvier_http::Multipart<T>>::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::Valid<ranvier_http::Multipart<T>>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::Valid<ranvier_http::Multipart<T>>::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::Valid<ranvier_http::Multipart<T>>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 impl<S: core::marker::Send + core::marker::Sync, T> ranvier_http::FromRequest<S> for ranvier_http::Valid<ranvier_http::Path<T>> where T: serde_core::de::DeserializeOwned + schemars::JsonSchema + validator::traits::Validate + core::marker::Send + 'static
 pub fn ranvier_http::Valid<ranvier_http::Path<T>>::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Valid<ranvier_http::Path<T>>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
@@ -432,6 +478,11 @@ pub fn ranvier_http::Extension<T>::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Extension<T>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Extension<T>::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Extension<T>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+impl<S: core::marker::Send + core::marker::Sync, T: schemars::JsonSchema + 'static> ranvier_http::FromRequest<S> for ranvier_http::Parts<T>
+pub fn ranvier_http::Parts<T>::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::Parts<T>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::Parts<T>::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::Parts<T>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 impl<S: core::marker::Send + core::marker::Sync, T: serde_core::de::DeserializeOwned + core::marker::Send + 'static> ranvier_http::FromRequest<S> for ranvier_http::Untyped<T>
 pub fn ranvier_http::Untyped<T>::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Untyped<T>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
@@ -442,6 +493,11 @@ pub fn ranvier_http::Json<T>::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Json<T>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Json<T>::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Json<T>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+impl<S: core::marker::Send + core::marker::Sync, T> ranvier_http::FromRequest<S> for ranvier_http::Multipart<T> where T: serde_core::de::DeserializeOwned + schemars::JsonSchema + core::marker::Send + 'static
+pub fn ranvier_http::Multipart<T>::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::Multipart<T>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::Multipart<T>::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::Multipart<T>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 impl<S: core::marker::Send + core::marker::Sync, T> ranvier_http::FromRequest<S> for ranvier_http::Path<T> where T: serde_core::de::DeserializeOwned + schemars::JsonSchema + core::marker::Send + 'static
 pub fn ranvier_http::Path<T>::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Path<T>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
@@ -457,6 +513,11 @@ pub fn ranvier_http::Valid<ranvier_http::Json<T>>::describe(&mut ranvier_http::C
 pub async fn ranvier_http::Valid<ranvier_http::Json<T>>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Valid<ranvier_http::Json<T>>::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Valid<ranvier_http::Json<T>>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+impl<S: core::marker::Send + core::marker::Sync, T> ranvier_http::FromRequest<S> for ranvier_http::Valid<ranvier_http::Multipart<T>> where T: serde_core::de::DeserializeOwned + schemars::JsonSchema + validator::traits::Validate + core::marker::Send + 'static
+pub fn ranvier_http::Valid<ranvier_http::Multipart<T>>::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::Valid<ranvier_http::Multipart<T>>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::Valid<ranvier_http::Multipart<T>>::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::Valid<ranvier_http::Multipart<T>>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 impl<S: core::marker::Send + core::marker::Sync, T> ranvier_http::FromRequest<S> for ranvier_http::Valid<ranvier_http::Path<T>> where T: serde_core::de::DeserializeOwned + schemars::JsonSchema + validator::traits::Validate + core::marker::Send + 'static
 pub fn ranvier_http::Valid<ranvier_http::Path<T>>::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Valid<ranvier_http::Path<T>>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>

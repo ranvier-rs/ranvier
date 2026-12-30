@@ -40,6 +40,7 @@ mod contract;
 mod cookies;
 mod endpoint;
 mod extract;
+mod form;
 mod health;
 mod idempotency;
 mod params;
@@ -64,6 +65,7 @@ pub use contract::{Answer, Content, Contract, Header, SecurityScheme, TypeSchema
 pub use cookies::{Cookie, Cookies};
 pub use endpoint::Endpoint;
 pub use extract::{Extension, FromRequest, PageQuery, Path, Query, State};
+pub use form::{File, Multipart, Part, Parts};
 pub use health::{Check, CheckError, Health};
 pub use idempotency::{Anybody, Claim, Claimed, Idempotency, IdempotencyMemory, IdempotencyStore};
 pub use policy::{Answered, Inner, Next, Policy};

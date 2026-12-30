@@ -7,7 +7,8 @@
 //! ```
 
 use ranvier_http::{
-    Created, Json, NoContent, Page, PageQuery, Path, Problem, Query, Route, Routes, Server, Valid,
+    Created, File, Json, Multipart, NoContent, Page, PageQuery, Path, Problem, Query, Route,
+    Routes, Server, Valid,
 };
 use ranvier_openapi::OpenApi;
 use schemars::JsonSchema;
@@ -49,6 +50,33 @@ struct Search {
     /// Can be there several times.
     #[serde(default)]
     id: Vec<u32>,
+}
+
+/// A picture of somebody, in a form.
+#[derive(Deserialize, JsonSchema)]
+struct Picture {
+    file: File,
+    /// Where the face is.
+    face: Option<Square>,
+    #[serde(default)]
+    names: Vec<String>,
+    more: Option<File>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Square {
+    left: u32,
+    top: u32,
+}
+
+/// What came of it.
+#[derive(Serialize, JsonSchema)]
+struct Seen {
+    file: Option<String>,
+    bytes: usize,
+    face: Option<u32>,
+    names: Vec<String>,
+    more: bool,
 }
 
 /// What happened to an account.
@@ -110,6 +138,16 @@ async fn remove(Path(_): Path<u32>) -> NoContent {
     NoContent
 }
 
+async fn show_face(Path(_): Path<u32>, Multipart(it): Multipart<Picture>) -> Json<Seen> {
+    Json(Seen {
+        file: it.file.name,
+        bytes: it.file.content.len(),
+        face: it.face.map(|face| face.left + face.top),
+        names: it.names,
+        more: it.more.is_some(),
+    })
+}
+
 async fn events(Path(_): Path<u32>) -> Json<Vec<Event>> {
     let by = "setup".to_owned();
     let (from, to) = (Role::Member, Role::Admin);
@@ -138,6 +176,7 @@ fn routes() -> Routes<()> {
             show,
         )
         .delete(Route::new("/{id}").id("removePerson"), remove)
+        .put(Route::new("/{id}/picture").id("putPicture"), show_face)
         .get("/{id}/events", events);
     Routes::new().nest("/people", people).get("/units", units)
 }

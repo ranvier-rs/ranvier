@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import * as checks from "./made/checks.ts";
-import { addPerson, getPeopleByIdEvents, getUnits, listPeople, removePerson, showPerson } from "./made/client.ts";
+import { addPerson, getPeopleByIdEvents, getUnits, listPeople, putPicture, removePerson, showPerson } from "./made/client.ts";
 import type { components, operations } from "./made/types.ts";
 
 declare global {
@@ -36,6 +36,12 @@ const nobody = await showPerson(7);
 if (nobody.status !== 404) throw new Error();
 assert.equal(nobody.data.detail, "there is nobody with this number");
 
+// A form, which the client writes: an object in it is JSON.
+const file = new File(["a face"], "바다 \"1\".png", { type: "image/png" });
+const seen = await putPicture(1, { file, face: { left: 2, top: 3 }, names: ["Ann", "Bob"] });
+if (seen.status !== 200) throw new Error();
+assert.deepEqual(seen.data, { file: "바다 %221%22.png", bytes: 6, face: 5, names: ["Ann", "Bob"], more: false });
+
 const events = await getPeopleByIdEvents(1);
 if (events.status !== 200) throw new Error();
 checks.GetPeopleByIdEventsResponse.parse(events.data);
@@ -47,6 +53,8 @@ if (units.status !== 200) throw new Error();
 assert.equal(units.data.below[0]?.name, "Sales");
 assert.equal((await removePerson(1)).status, 204);
 
+// @ts-expect-error a file is missing
+void (() => putPicture(1, { names: [] }));
 // @ts-expect-error a role that there is not
 void (() => listPeople({ role: "owner" }));
 // @ts-expect-error a number

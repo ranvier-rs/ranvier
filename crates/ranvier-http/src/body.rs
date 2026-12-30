@@ -28,15 +28,17 @@ enum Inner {
 
 /// Why a body was not read. As a [`Reply`] it is the answer to the client.
 #[derive(Debug)]
-pub struct BodyError(Why);
+pub struct BodyError(pub(crate) Why);
 
 #[derive(Debug)]
-enum Why {
+pub(crate) enum Why {
     TooLarge,
     /// The client went away, or did not follow the protocol.
     Broken(BoxError),
     /// Nothing came for a long time.
     Slow,
+    /// It is not a form as the RFC has it.
+    NoForm(&'static str),
 }
 
 impl Why {
@@ -60,6 +62,7 @@ impl fmt::Display for BodyError {
             Why::TooLarge => "the body is too large",
             Why::Broken(_) => "the body did not arrive",
             Why::Slow => "the body took too long",
+            Why::NoForm(why) => why,
         })
     }
 }
@@ -81,17 +84,24 @@ impl Reply for BodyError {
     }
 
     fn into_response(self) -> Response {
-        let status = match self.0 {
+        Problem::from(self).into_response()
+    }
+}
+
+/// For a handler that reads a body or [`Parts`](crate::Parts) with `?`.
+impl From<BodyError> for Problem {
+    fn from(error: BodyError) -> Self {
+        let status = match error.0 {
             Why::TooLarge => 413,
-            Why::Broken(_) => 400,
+            Why::Broken(_) | Why::NoForm(_) => 400,
             Why::Slow => 408,
         };
-        Problem::new(status, self.to_string()).into_response()
+        Self::new(status, error.to_string())
     }
 }
 
 /// How long a client may take for the next part of a body, as for the headers.
-const NEXT_PART: Duration = Duration::from_secs(30);
+pub(crate) const NEXT_PART: Duration = Duration::from_secs(30);
 
 impl Body {
     /// A body without a byte.

@@ -39,3 +39,5 @@
 | HTT-035 | `recommended` is around everything, also around what has no route and what is refused. Compression, CORS, request ids, traces, files and compressed requests can be put around it, and each does what it does alone. |
 | HTT-036 | A client that takes nothing of its answer for 30 seconds is cut off, and what makes the answer is dropped. One that takes it slowly gets all of it. |
 | HTT-037 | A server has no more connections at the same time than it is told to. The next ones wait. |
+| HTT-038 | A form with files is read into its type by the names of its parts. A file has its content and what the client says of it, an object is read as JSON, and everything else like a query. A file that nobody has chosen is nothing. What does not fit is a 400 that names the part, and more than the limit of a body, 1000 parts or 16 KiB before the content of one is a 413. |
+| HTT-039 | The parts of a form can be taken while they arrive, and are the same however the network cuts them. No more is kept than what came last. What is not read of one is skipped, and a form that breaks off is an error, not an end. |

@@ -468,6 +468,174 @@ fn ins_015_the_document_is_current() {
     document().check_file(file).unwrap();
 }
 
+/// The document that each release had is in `openapi/before`. Copy it there with the release.
+#[test]
+fn ins_015_only_something_new_since_every_release() {
+    let now = document();
+    let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/openapi/before");
+    let mut releases = 0;
+    for file in std::fs::read_dir(directory).unwrap() {
+        let file = file.unwrap().path();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let before = serde_json::from_str(&text).unwrap();
+        let mut lost = Vec::new();
+        missing(&before, now.value(), "", &mut lost);
+        asked(&before, now.value(), &mut lost);
+        assert!(lost.is_empty(), "{}: {lost:#?}", file.display());
+        releases += 1;
+    }
+    assert!(releases > 0);
+}
+
+/// What of `before` is not in `now`, but for the texts for people.
+fn missing(before: &Value, now: &Value, at: &str, lost: &mut Vec<String>) {
+    match (before, now) {
+        (Value::Object(before), Value::Object(now)) => {
+            for (name, value) in before {
+                let at = format!("{at}/{name}");
+                let is_text = matches!(&**name, "description" | "summary") && value.is_string();
+                match now.get(name) {
+                    _ if is_text => {}
+                    Some(now) => missing(value, now, &at, lost),
+                    None => lost.push(at),
+                }
+            }
+        }
+        (Value::Array(before), Value::Array(now)) => {
+            for value in before {
+                let is_there = now.iter().any(|now| {
+                    let mut lost = Vec::new();
+                    missing(value, now, "", &mut lost);
+                    lost.is_empty()
+                });
+                if !is_there {
+                    lost.push(format!("{at}: {value}"));
+                }
+            }
+        }
+        (before, now) if before == now => {}
+        (before, now) => lost.push(format!("{at}: {before} is {now}")),
+    }
+}
+
+/// What a client has to send now and did not have to `before`.
+fn asked(before: &Value, now: &Value, lost: &mut Vec<String>) {
+    let paths = before["paths"].as_object().unwrap();
+    let operations = paths.iter().flat_map(|(path, item)| {
+        let methods = item.as_object().unwrap().iter();
+        methods.map(move |(method, operation)| (path, method, operation))
+    });
+    for (path, method, old) in operations {
+        let new = &now["paths"][path][method];
+        let required = |operation: &Value| {
+            let all = operation["parameters"].as_array().cloned();
+            let all = all.unwrap_or_default().into_iter();
+            all.filter(|it| it["required"] == true).count()
+        };
+        if required(new) > required(old) || new["security"] != old["security"] {
+            lost.push(format!("{method} {path} asks for more"));
+        }
+        for (kind, content) in old["requestBody"]["content"]
+            .as_object()
+            .into_iter()
+            .flatten()
+        {
+            let new = &new["requestBody"]["content"][kind]["schema"];
+            must_have(
+                before,
+                &content["schema"],
+                now,
+                new,
+                &format!("{method} {path}"),
+                lost,
+            );
+        }
+    }
+}
+
+/// The fields a body has to have, in every object in it.
+fn must_have(
+    before: &Value,
+    old: &Value,
+    now: &Value,
+    new: &Value,
+    at: &str,
+    lost: &mut Vec<String>,
+) {
+    let resolve = |document: &Value, schema: &Value| match schema["$ref"].as_str() {
+        Some(name) => document
+            .pointer(name.trim_start_matches('#'))
+            .unwrap()
+            .clone(),
+        None => schema.clone(),
+    };
+    let (old, new) = (resolve(before, old), resolve(now, new));
+    let count = |schema: &Value| schema["required"].as_array().map_or(0, Vec::len);
+    if count(&new) > count(&old) {
+        lost.push(format!("{at} has to have more: {}", new["required"]));
+    }
+    for (name, field) in old["properties"].as_object().into_iter().flatten() {
+        let at = format!("{at}/{name}");
+        must_have(before, field, now, &new["properties"][name], &at, lost);
+    }
+    for word in ["oneOf", "anyOf", "allOf"] {
+        let (old, new) = (old[word].as_array(), new[word].as_array());
+        for (old, new) in old.into_iter().flatten().zip(new.into_iter().flatten()) {
+            must_have(before, old, now, new, at, lost);
+        }
+    }
+}
+
+/// It finds what it is for.
+#[test]
+fn ins_015_what_is_not_only_new_is_found() {
+    let before = json!({"paths": {"/a": {"post": {
+        "parameters": [{"name": "x", "description": "old"}],
+        "security": [{"bearer": []}],
+        "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/s"}}}},
+    }}}, "s": {"properties": {"p": {"type": "string"}, "q": {"enum": ["a"]}}, "required": ["p"]}});
+    let found = |pointer: &str, value: Value| {
+        let mut now = before.clone();
+        *now.pointer_mut(pointer).unwrap() = value;
+        let mut lost = Vec::new();
+        missing(&before, &now, "", &mut lost);
+        asked(&before, &now, &mut lost);
+        !lost.is_empty()
+    };
+    let post = "/paths/~1a/post";
+    for (pointer, value) in [
+        ("/s/properties", json!({"p": {"type": "string"}})),
+        ("/s/properties/p/type", json!("integer")),
+        ("/s/properties/q/enum", json!(["b"])),
+        ("/s/required", json!(["p", "q"])),
+        ("/s/required", json!([])),
+        (&*format!("{post}/parameters"), json!([])),
+        (
+            &format!("{post}/parameters"),
+            json!([{"name": "x"}, {"name": "y", "required": true}]),
+        ),
+        (
+            &format!("{post}/security"),
+            json!([{"bearer": []}, {"other": []}]),
+        ),
+    ] {
+        assert!(found(pointer, value.clone()), "{pointer} {value}");
+    }
+    for (pointer, value) in [
+        ("/s/properties/q/enum", json!(["b", "a"])),
+        (
+            "/s/properties",
+            json!({"p": {"type": "string"}, "q": {"enum": ["a"]}, "r": {}}),
+        ),
+        (
+            &*format!("{post}/parameters"),
+            json!([{"name": "x", "description": "new"}, {"name": "y"}]),
+        ),
+    ] {
+        assert!(!found(pointer, value.clone()), "{pointer} {value}");
+    }
+}
+
 /// The words of the library are the ones that the document has.
 #[tokio::test(start_paused = true)]
 async fn ins_015_every_word_is_in_the_document() {

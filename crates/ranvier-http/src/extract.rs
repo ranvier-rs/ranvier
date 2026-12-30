@@ -300,7 +300,7 @@ macro_rules! copied {
 }
 copied!(HeaderMap headers Method method Uri uri);
 
-fn refuse(status: u16, detail: impl Into<String>) -> Response {
+pub(crate) fn refuse(status: u16, detail: impl Into<String>) -> Response {
     Problem::new(status, detail).into_response()
 }
 

@@ -1,6 +1,7 @@
 //! What a release needs besides a commit that passes the gate.
 
 use crate::{Result, docs, steps};
+use std::path::Path;
 use std::process::Command;
 
 /// Where a change of one place has to be noticed by a test.
@@ -50,6 +51,18 @@ fn ready() -> Result {
         .ok_or("Cargo.toml has no version")?
         .trim_matches('"');
     unready(version, &std::fs::read_to_string("CHANGELOG.md")?)?;
+    if steps::BEFORE.trim_start_matches('v') == version {
+        return Err(format!("{version} is released already").into());
+    }
+    // What this version writes, for all later ones to read.
+    for kept in [
+        format!("crates/ranvier/formats/{version}.jsonl"),
+        format!("crates/ranvier-inspector/openapi/before/{version}.json"),
+    ] {
+        if !Path::new(&kept).is_file() {
+            return Err(format!("{kept} is missing, see CONTRIBUTING.md").into());
+        }
+    }
     // The tag makes this image. The pages say which one to take.
     let image = format!("ghcr.io/ranvier-rs/studio:{version}");
     for page in ["guides/studio.md", "ko/guides/studio.md"] {

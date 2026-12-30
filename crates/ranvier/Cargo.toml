@@ -11,6 +11,8 @@ homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 readme = "../../README.md"
+# Journals of versions before, for a test.
+exclude = ["formats"]
 
 [package.metadata.docs.rs]
 all-features = true

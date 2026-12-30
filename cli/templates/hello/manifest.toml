@@ -6,8 +6,8 @@ edition = "2024"
 rust-version = "1.94"
 
 [dependencies]
-ranvier-http = { version = "0.60.0", features = ["validator"] }
-ranvier-openapi = "0.60.0"
+ranvier-http = { version = "0.61.0-dev", features = ["validator"] }
+ranvier-openapi = "0.61.0-dev"
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1.44", default-features = false, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }

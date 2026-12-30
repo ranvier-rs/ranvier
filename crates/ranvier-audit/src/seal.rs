@@ -223,3 +223,32 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     });
     bytes.collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 0.60 writes this. It proves something for years, so that every version has to come to
+    /// the same codes. They were made with the HMAC of Python.
+    #[test]
+    fn aud_010_a_file_of_a_version_before() {
+        let first = r#"{"number":2,"at":1767052800000009,"first_at":1767052800000001,"last_at":1767052800000002,"count":2,"digest":"2b39d2ca2cbca46bbba0a491a93d78b5502d830c5f477b2b8a66585a7a47ffe7","previous":"abababababababababababababababababababababababababababababababab","key":"2027","mac":"b68e416b92fec0c163ad840f5dfd44bb629761bd86cae121cb9b0d7c5ed82d2f"}"#;
+        let entries = r#"{"id":4,"at":1767052800000001,"what":"user.role.grant","target":"user/lee","subject":"kim","via":"web","agent":true,"tenant":"t","reason":"on \"call\"","outcome":"done","request":"r-1","detail":"{\"role\":\"한\"}","seal":2}
+{"id":6,"at":1767052800000002,"what":"login","target":null,"subject":"lee","via":null,"agent":false,"tenant":null,"reason":null,"outcome":null,"request":null,"detail":null,"seal":2}"#;
+        let keys = Keys::new("2028", [8; 32]).with("2027", [7; 32]);
+        let file = format!("{first}\n{entries}\n");
+        let seal = keys.check_file(file.as_bytes()).unwrap();
+        assert_eq!((seal.number, seal.count), (2, 2));
+        let archived = "cc06592c93c4f7e04bf95845cafeb70229023993da0eb91acd602488713e6ed3";
+        assert_eq!(keys.archive(&seal).unwrap(), archived);
+        // What is written now is the same, letter by letter.
+        let entries: Vec<Recorded> = entries
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let mut before = seal.clone();
+        (before.number, before.mac) = (1, "ab".repeat(32));
+        let again = Keys::new("2027", [7; 32]).seal(Some(&before), 1_767_052_800_000_009, &entries);
+        assert_eq!(String::from_utf8(again.file(&entries)).unwrap(), file);
+    }
+}

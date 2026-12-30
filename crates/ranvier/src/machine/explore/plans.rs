@@ -115,6 +115,21 @@ fn pick(arms: &[&[Node]]) -> Node {
     })
 }
 
+/// Two versions, of which the second has another name for the first step, one more, and one
+/// less.
+pub(super) fn with_other_names() -> [Plan; 2] {
+    let undone = || step(Once).undo(UndoKind::Once).node();
+    let signal = || step(Signal).node();
+    let old = plan("w", &[undone(), step(Once).node(), signal()]);
+    let mut new = plan("w", &[undone(), undone(), signal(), step(Once).node()]);
+    for (node, name) in new.nodes.iter_mut().zip(["first", "new", "n2", "last"]) {
+        if let Node::Step(step) = node {
+            step.name = name.to_owned();
+        }
+    }
+    [old, new]
+}
+
 const UNDO: [Option<UndoKind>; 3] = [None, Some(UndoKind::Once), Some(UndoKind::Repeatable)];
 
 pub(super) fn all() -> Vec<(Plan, With)> {

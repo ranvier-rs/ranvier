@@ -28,7 +28,7 @@ export default defineConfig({
         },
         {
           label: "HTTP",
-          items: ["guides/http", "guides/signing-in", "guides/twice", "guides/running"],
+          items: ["guides/http", "guides/uploads", "guides/signing-in", "guides/twice", "guides/running"],
         },
         {
           label: "Operating",

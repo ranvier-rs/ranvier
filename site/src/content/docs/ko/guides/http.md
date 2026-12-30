@@ -1,5 +1,5 @@
 ---
-translates: fed6cead743881fa619c305e346105bd95097250
+translates: e32bf7c56580882025579ed0e5b727686169d0d8
 title: HTTP API
 description: 경로, 읽는 것과 답하는 것, 그 둘레에서 하는 일, 그리고 거기에서 나오는 계약
 ---
@@ -52,6 +52,7 @@ fn nowhere() -> Problem {
 |---|---|
 | `State<T>` | 애플리케이션의 자원. `Arc<T>`로 받는다 |
 | `Json<T>` | 본문. 2 MiB까지. 요청이 JSON이라고 말해야 한다 |
+| `Multipart<T>`, `Parts<T>` | [파일이 있는 폼](/ko/guides/uploads/). 전부, 또는 오는 대로 |
 | `Path<T>` | 경로의 매개변수. 이름을 가진 struct, 순서대로의 tuple, 하나면 값 그대로 |
 | `Query<T>` | query를 struct로. 여러 번 있는 이름은 목록이 된다 |
 | `PageQuery<MAX>` | 목록의 한 부분을 위한 `?limit=`와 `?after=` |
@@ -75,7 +76,7 @@ fn nowhere() -> Problem {
 
 ## 규칙을 따르는 값
 
-feature `validator`를 켜면, `Json`이나 `Path`나 `Query`를 감싼 `Valid`가 같은 이름의 crate로 그 타입에 적은 규칙도 봅니다.
+feature `validator`를 켜면, `Json`, `Multipart`, `Path`, `Query`를 감싼 `Valid`가 같은 이름의 crate로 그 타입에 적은 규칙도 봅니다.
 
 ```rust title="examples/hello/src/main.rs" items="Book"
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, Validate)]

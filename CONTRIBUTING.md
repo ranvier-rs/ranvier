@@ -6,7 +6,7 @@ changes that were agreed on in an issue are merged.
 ## Checking a change
 
 You need [rustup](https://rustup.rs) (it installs the toolchain in `rust-toolchain.toml`) and, for the gate,
-the oldest supported toolchain (`rust-version` in `Cargo.toml`), `cargo install cargo-deny --version 0.22.3 --locked`,
+the oldest supported toolchain (`rust-version` in `Cargo.toml`), `cargo install cargo-deny@0.22.3 cargo-semver-checks@0.52.0 --locked`,
 [Node](https://nodejs.org) (`site/.node-version`)
 and a PostgreSQL that may be written to:
 
@@ -53,7 +53,19 @@ says which ones are out of date. That stops a release, not a commit.
 ## A release
 
 All crates have the same version. One commit sets it (in `Cargo.toml`, `cargo xtask templates --write` does the rest),
-gives the changes under `[Unreleased]` their number and date, and passes `cargo xtask release-check`. Then, from that commit:
+gives the changes under `[Unreleased]` their number and date, keeps what this version writes, and passes `cargo xtask release-check`.
+
+What is kept is a journal and the document of the operations API. Every later version is tested with them, so they are
+written once, by the code that is released:
+
+```sh
+RANVIER_WRITE_FORMAT=0.61.0 cargo test -p ranvier --lib journals_of_versions
+cp crates/ranvier-inspector/openapi/v1.json crates/ranvier-inspector/openapi/before/0.61.0.json
+```
+
+The first commit after a release gives `BEFORE` in `xtask/src/steps.rs` its tag: the gate compares the public API with it.
+
+Then, from that commit:
 
 ```sh
 cargo publish --workspace --locked

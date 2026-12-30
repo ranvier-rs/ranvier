@@ -1,5 +1,5 @@
 use crate::contract::{Answer, Content, Contract, TypeSchema};
-use crate::{FromRequest, Json, Path, Problem, Query, Reply, Request, Response};
+use crate::{FromRequest, Json, Multipart, Path, Problem, Query, Reply, Request, Response};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::sync::Arc;
 use validator::{Validate, ValidationErrors, ValidationErrorsKind};
 
-/// A [`Json`], [`Path`] or [`Query`] whose value also follows the rules of its type,
+/// A [`Json`], [`Multipart`], [`Path`] or [`Query`] whose value also follows the rules of its type,
 /// those of the crate `validator`.
 ///
 /// If it does not, the answer is a 422 that names every field and every rule. The
@@ -90,7 +90,7 @@ macro_rules! checked {
         }
     )*};
 }
-checked!(Json Path Query);
+checked!(Json Multipart Path Query);
 
 fn refuse<T: JsonSchema>(errors: &ValidationErrors) -> Response {
     let schema = TypeSchema::read::<T>().schema;

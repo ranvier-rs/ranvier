@@ -18,7 +18,7 @@
 | INS-012 | A schedule can be held, with a reason, and released. It can be deleted if no runner has it. |
 | INS-013 | The runners are those that are alive in all processes. The definitions they have, and the one an execution goes on with, are there as JSON. |
 | INS-014 | An operator of all tenants can ask which executions the runners of this process cannot go on with. |
-| INS-015 | `/` says which versions of the API there are and who the server takes the client for. The OpenAPI document of a version is a file, and the routes are as it says. |
+| INS-015 | `/` says which versions of the API there are and who the server takes the client for. The OpenAPI document of a version is a file, and the routes are as it says. Within a version it is only added to: what an earlier release of the library has promised or asked for stays. |
 | INS-016 | If the store cannot be read, the answer does not say why. The log does. |
 | INS-017 | If it is audited, every request of a credential that wants to change something is written down before it is done, also if whoever asks may not or may not act for whom it names, and once more with the status of the answer, and whether it is only proposed. An entry about an execution names its tenant. If the first cannot be written, nothing is changed and it is a 503. The value of an action is not written. |
 | INS-018 | `/metrics` has what the application gives it, for every credential without a tenant. |

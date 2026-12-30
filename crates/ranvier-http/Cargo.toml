@@ -18,10 +18,12 @@ http-body = { workspace = true }
 http-body-util = { workspace = true }
 cookie = { workspace = true }
 form_urlencoded = { workspace = true }
+httparse = { workspace = true }
 hyper = { workspace = true }
 hyper-util = { workspace = true, features = ["http1", "server-auto"] }
 ipnet = { workspace = true }
 matchit = { workspace = true }
+memchr = { workspace = true }
 percent-encoding = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
@@ -38,7 +40,10 @@ validator = { workspace = true, optional = true }
 
 [dev-dependencies]
 flate2 = "1"
+futures-util = { version = "0.3.34", default-features = false }
 hyper = { workspace = true, features = ["client", "http2"] }
+# Reads the same forms, to compare.
+multer = "3.1.0"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 tower = { version = "0.5", features = ["limit", "util"] }
 tower-http = { workspace = true, features = ["compression-gzip", "cors", "decompression-gzip", "fs", "limit", "request-id", "trace", "util"] }

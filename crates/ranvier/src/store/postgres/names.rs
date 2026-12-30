@@ -147,6 +147,21 @@ fn part(text: &str) -> Result<(String, &str), String> {
 mod tests {
     use super::*;
 
+    /// Nobody changes the tables that exist: a version that needs others has another format.
+    #[test]
+    fn jrn_008_the_tables_of_format_1() {
+        use sha2::{Digest, Sha256};
+        let hash = Sha256::digest(include_str!("schema.sql"));
+        let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+        assert_eq!(
+            (super::super::FORMAT, &*hash),
+            (
+                1,
+                "e3e5aa943ad9af4097e56c61002f9fe3e1602eb4ac5b7b754ad9f01e5544038c"
+            )
+        );
+    }
+
     #[test]
     fn pgs_001_the_names_of_the_tables() {
         fn table(prefix: &str) -> Result<String, String> {

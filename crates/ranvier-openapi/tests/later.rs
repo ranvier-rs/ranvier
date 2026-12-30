@@ -1,18 +1,17 @@
-//! What 0.61 will bring has to be possible with the public API of 0.60, and to be in the
+//! What 0.61 will bring still has to be possible with the public API of 0.60, and to be in the
 //! documents: then it only adds to it. This is a sketch of each, and an application that uses them
 //! all. A limit of requests is in `ranvier-http`, in `tests/limit.rs`.
 #![allow(clippy::unwrap_used)]
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use ranvier_http::{
-    Answer, Body, BodyLimit, Content, Contract, FromRequest, Header, Json, NoContent, Problem,
-    Reply, Request, Response, Routes, SecurityScheme, Server, State, Stopping, TypeSchema,
+    Answer, Body, BodyLimit, Contract, File, FromRequest, Header, Json, NoContent, Parts, Problem,
+    Reply, Request, Response, Routes, SecurityScheme, Server, State, Stopping,
 };
 use ranvier_http::{http, http::header};
 use ranvier_openapi::OpenApi;
 use schemars::JsonSchema;
 use serde::Serialize;
-use std::marker::PhantomData;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_tungstenite::WebSocketStream;
@@ -25,33 +24,6 @@ fn text(request: &Request, name: header::HeaderName) -> &str {
     value
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
-}
-
-/// A form with files. `T` is only for the document.
-struct Multipart<T>(multer::Multipart<'static>, PhantomData<fn() -> T>);
-
-impl<S: Send + Sync, T: JsonSchema + 'static> FromRequest<S> for Multipart<T> {
-    fn describe(contract: &mut Contract) {
-        let form = TypeSchema::read::<T>();
-        contract.reads(Content::new("multipart/form-data", Some(form)));
-        contract.refuses(413, "the form is too large");
-        contract.refuses(415, "it is not a form");
-    }
-
-    async fn from_request(request: &mut Request, _: &Arc<S>) -> Result<Self, Response> {
-        let boundary = multer::parse_boundary(text(request, header::CONTENT_TYPE))
-            .map_err(|_| Problem::new(415, "it is not a form").into_response())?;
-        let limit = request.extensions().get::<BodyLimit>();
-        let limit = limit.map_or(1 << 20, |limit| limit.0 as u64);
-        let limits = multer::SizeLimit::new().whole_stream(limit);
-        let body = std::mem::take(request.body_mut());
-        let form = multer::Multipart::with_constraints(
-            http_body_util::BodyDataStream::new(body),
-            boundary,
-            multer::Constraints::new().size_limit(limits),
-        );
-        Ok(Self(form, PhantomData))
-    }
 }
 
 /// A connection of its own, for a WebSocket.
@@ -243,11 +215,10 @@ impl Reads<User> for App {
 }
 
 #[derive(JsonSchema)]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "it is only for the contract")]
 struct Photo {
     title: String,
-    #[schemars(extend("format" = "binary"))]
-    file: String,
+    file: File,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -258,12 +229,11 @@ struct Uploaded {
 
 async fn upload(
     Bearer(user): Bearer<User>,
-    Multipart(mut form, _): Multipart<Photo>,
+    mut form: Parts<Photo>,
 ) -> Result<Json<Uploaded>, Problem> {
-    let too_large = |error: multer::Error| Problem::new(413, error.to_string());
     let mut bytes = Vec::new();
-    while let Some(part) = form.next_field().await.map_err(too_large)? {
-        bytes.push(part.bytes().await.map_err(too_large)?.len());
+    while let Some(mut part) = form.next().await? {
+        bytes.push(part.read(1000).await?.len());
     }
     Ok(Json(Uploaded { by: user.0, bytes }))
 }
@@ -332,7 +302,7 @@ fn all_of_it_is_in_the_document() {
     assert_eq!(photo["properties"]["file"]["format"], "binary");
     assert_eq!(photos["security"][0]["bearer"], serde_json::json!([]));
     assert!(photos["responses"]["401"]["headers"]["www-authenticate"].is_object());
-    assert_eq!(statuses(photos), "200 401 413 415 default");
+    assert_eq!(statuses(photos), "200 400 401 408 413 415 default");
     let name = &paths["/name"];
     assert_eq!(statuses(&name["get"]), "200 304");
     assert!(name["get"]["responses"]["200"]["headers"]["etag"].is_object());

@@ -383,6 +383,22 @@ mod tests {
         times
     }
 
+    /// It is in stores. With another one the times of a schedule would be taken for new.
+    #[test]
+    fn jrn_008_the_fingerprint_of_a_schedule() {
+        let plain = Schedule::cron("s", "0 3 * * *", "Asia/Seoul");
+        let full = plain.clone().overlap(Overlap::Start);
+        let full = full.missed(Missed::Skip).tenant("t");
+        assert_eq!(
+            fingerprint(&plain, "w"),
+            "1b1a37f709a65490cb71c56987bbaba4e6a460f841f1235396ee93f5ab0f9eec"
+        );
+        assert_eq!(
+            fingerprint(&full, "w"),
+            "e303e030933553e00a225e5aa10fb0d978c5d43e3ef7a659e0bc84bc6280852e"
+        );
+    }
+
     #[test]
     fn sch_004_where_the_clocks_change() {
         // They go from 2:00 to 3:00 on 14 March 2027, and back on 7 November.

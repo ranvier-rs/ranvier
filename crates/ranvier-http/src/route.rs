@@ -544,7 +544,8 @@ impl<S: Send + Sync + 'static> Routes<S> {
     ///
     /// If a policy and the handler both take the body of the request, or a
     /// [`Path`](crate::Path) asks for a parameter that the path does not have, or the
-    /// type in a [`Query`](crate::Query) is not an object.
+    /// type in a [`Query`](crate::Query) or a [`Multipart`](crate::Multipart) is not an
+    /// object.
     pub fn contracts(&self) -> Vec<Contract> {
         self.entries
             .iter()
@@ -573,6 +574,14 @@ impl<S: Send + Sync + 'static> Routes<S> {
         assert!(
             is_named,
             "{} reads a query without the names in it",
+            Named(&contract)
+        );
+        let form = contract.body.as_ref();
+        let form = form.filter(|body| body.media_type == "multipart/form-data");
+        let is_named = form.and_then(|form| form.schema.as_ref());
+        assert!(
+            is_named.is_none_or(has_names),
+            "{} reads a form without the names in it",
             Named(&contract)
         );
         contract

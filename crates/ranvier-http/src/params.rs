@@ -1,13 +1,23 @@
-//! Reads what is in a path or a query: names with texts, which become what the
+//! Reads what is in a path, a query or a form: names with texts, which become what the
 //! type asks for.
 
+use crate::File;
 use serde::de::value::{SeqDeserializer, StrDeserializer};
 use serde::de::{self, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserializer, forward_to_deserialize_any};
 use std::borrow::Cow;
 use std::fmt;
 
-type Pair<'a> = (Cow<'a, str>, Cow<'a, str>);
+type Text<'a> = (Cow<'a, str>, Cow<'a, str>);
+type Pair<'a> = (Cow<'a, str>, Value<'a>);
+
+/// What has a name.
+pub(crate) enum Value<'a> {
+    Param(Cow<'a, str>),
+    /// Of a form, where an object is written as JSON.
+    Field(String),
+    File(File),
+}
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct ParamError(String);
@@ -32,14 +42,28 @@ impl ParamError {
     }
 }
 
-pub(crate) fn read_path<T: de::DeserializeOwned>(pairs: Vec<Pair<'_>>) -> Result<T, ParamError> {
+pub(crate) fn read_path<T: de::DeserializeOwned>(pairs: Vec<Text<'_>>) -> Result<T, ParamError> {
+    read_params(pairs.into_iter())
+}
+
+/// The type is an object, as for a query.
+pub(crate) fn read_form<T: de::DeserializeOwned>(pairs: Vec<Pair<'_>>) -> Result<T, ParamError> {
     T::deserialize(Params(pairs))
+}
+
+fn read_params<'a, T: de::DeserializeOwned>(
+    pairs: impl Iterator<Item = Text<'a>>,
+) -> Result<T, ParamError> {
+    read_form(
+        pairs
+            .map(|(name, text)| (name, Value::Param(text)))
+            .collect(),
+    )
 }
 
 /// The type is an object: [`Routes::contracts`](crate::Routes::contracts) sees to it.
 pub(crate) fn read_query<T: de::DeserializeOwned>(query: &str) -> Result<T, ParamError> {
-    let pairs = form_urlencoded::parse(query.as_bytes());
-    T::deserialize(Params(pairs.collect()))
+    read_params(form_urlencoded::parse(query.as_bytes()))
 }
 
 struct Params<'a>(Vec<Pair<'a>>);
@@ -211,16 +235,37 @@ impl<'de> Deserializer<'de> for Params<'_> {
     }
 }
 
+type Json<'a> = serde_json::Deserializer<serde_json::de::IoRead<&'a [u8]>>;
+
 /// All values with the same name. There is at least one.
 #[derive(Clone, Copy)]
 struct Values<'b, 'a>(&'b [Pair<'a>]);
 
 impl<'b> Values<'b, '_> {
-    fn text(self) -> Result<&'b str, ParamError> {
+    fn one(self) -> Result<&'b Value<'b>, ParamError> {
         match self.0 {
-            [(_, text)] => Ok(text),
+            [(_, value)] => Ok(value),
             _ => Err(de::Error::custom("it is there more than once")),
         }
+    }
+
+    fn text(self) -> Result<&'b str, ParamError> {
+        match self.one()? {
+            Value::Param(text) => Ok(text),
+            Value::Field(text) => Ok(text),
+            Value::File(_) => Err(de::Error::custom("it is a file, or not UTF-8")),
+        }
+    }
+
+    /// An object in a form. Nobody can borrow from it: the text does not live as long.
+    fn json<T>(
+        text: &str,
+        read: impl FnOnce(&mut Json<'_>) -> serde_json::Result<T>,
+    ) -> Result<T, ParamError> {
+        let mut json = serde_json::Deserializer::from_reader(text.as_bytes());
+        let value = read(&mut json).map_err(de::Error::custom)?;
+        json.end().map_err(de::Error::custom)?;
+        Ok(value)
     }
 }
 
@@ -290,7 +335,8 @@ impl<'de> Deserializer<'de> for Values<'_, '_> {
     fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ParamError> {
         match self.0 {
             // A form sends a field that nobody has filled in like this.
-            [(_, text)] if text.is_empty() => visitor.visit_none(),
+            [(_, Value::Param(text))] if text.is_empty() => visitor.visit_none(),
+            [(_, Value::Field(text))] if text.is_empty() => visitor.visit_none(),
             _ => visitor.visit_some(self),
         }
     }
@@ -310,10 +356,38 @@ impl<'de> Deserializer<'de> for Values<'_, '_> {
 
     fn deserialize_newtype_struct<V: Visitor<'de>>(
         self,
-        _: &'static str,
+        name: &'static str,
         visitor: V,
     ) -> Result<V::Value, ParamError> {
-        visitor.visit_newtype_struct(self)
+        if name != File::TYPE {
+            return visitor.visit_newtype_struct(self);
+        }
+        match self.one()? {
+            Value::File(file) => file.clone().give(visitor),
+            Value::Field(text) => File::new(text.clone()).give(visitor),
+            Value::Param(_) => self.deserialize_any(visitor),
+        }
+    }
+
+    fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, ParamError> {
+        match self.0 {
+            [(_, Value::Field(text))] => Self::json(text, |json| json.deserialize_map(visitor)),
+            _ => self.deserialize_any(visitor),
+        }
+    }
+
+    fn deserialize_struct<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        fields: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, ParamError> {
+        match self.0 {
+            [(_, Value::Field(text))] => {
+                Self::json(text, |json| json.deserialize_struct(name, fields, visitor))
+            }
+            _ => self.deserialize_any(visitor),
+        }
     }
 
     fn deserialize_enum<V: Visitor<'de>>(
@@ -326,6 +400,6 @@ impl<'de> Deserializer<'de> for Values<'_, '_> {
     }
 
     forward_to_deserialize_any! {
-        char str string bytes byte_buf unit unit_struct tuple_struct map struct identifier
+        char str string bytes byte_buf unit unit_struct tuple_struct identifier
     }
 }

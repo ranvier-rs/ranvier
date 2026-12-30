@@ -11,6 +11,8 @@
 //! everything it writes, one place after the other, and another one goes on.
 
 #[cfg(test)]
+mod formats;
+#[cfg(test)]
 #[cfg_attr(not(feature = "encrypt"), allow(dead_code))]
 mod plain;
 #[cfg(test)]

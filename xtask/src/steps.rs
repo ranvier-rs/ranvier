@@ -19,6 +19,10 @@ const SHOP: &str = "examples/reference/web";
 /// Something that has not ended after so many seconds never will, and says where it stands.
 const LONGEST: &str = "1500";
 
+/// The tag of the last release. What was written for it still compiles: until 1.0 a new
+/// minor version may break that, but this repository does it on purpose or not at all.
+pub(crate) const BEFORE: &str = "v0.60.0";
+
 /// One thing to run, and its output if it fails.
 pub(crate) struct Step {
     name: String,
@@ -231,7 +235,18 @@ pub(crate) fn gate() -> Result {
     )];
     // It fails if a link leads nowhere.
     let site = vec![npm("site", "run build")];
-    run(vec![latest, other, database, site])
+    let libraries = PUBLISHED
+        .iter()
+        .filter(|package| **package != "ranvier-cli");
+    let libraries: String = libraries.map(|package| format!(" -p {package}")).collect();
+    let compatible = vec![cargo(
+        "semver",
+        &format!(
+            "semver-checks --baseline-rev {BEFORE} --release-type minor --all-features{libraries}"
+        ),
+        &[],
+    )];
+    run(vec![latest, other, database, site, compatible])
 }
 
 /// Compiles each published crate as its users do: by itself, without

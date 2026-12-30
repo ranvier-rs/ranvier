@@ -11,6 +11,7 @@
 //! runner and of the stores.
 
 mod plans;
+pub(crate) mod written;
 
 use super::adopt::{Adoption, Written, adopt};
 use super::decide::{Answered, Said};

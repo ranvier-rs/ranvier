@@ -52,6 +52,7 @@ the function is not called.
 |---|---|
 | `State<T>` | The resources of your application, as an `Arc<T>`. |
 | `Json<T>` | The body, up to 2 MiB. The request has to say that it is JSON. |
+| `Multipart<T>`, `Parts<T>` | [A form with files](/guides/uploads/): all of it, or while it arrives. |
 | `Path<T>` | The parameters of the path: a struct with their names, a tuple in their order, or the value itself if there is one. |
 | `Query<T>` | The query, as a struct. A name that is there several times fills a list. |
 | `PageQuery<MAX>` | `?limit=` and `?after=`, for a part of a list. |
@@ -75,7 +76,7 @@ Your own types can be arguments and answers too: implement `FromRequest` and `Re
 
 ## Values that follow rules
 
-With the feature `validator`, `Valid` around `Json`, `Path` or `Query` also looks at the rules that the type has
+With the feature `validator`, `Valid` around `Json`, `Multipart`, `Path` or `Query` also looks at the rules that the type has
 for the crate of that name:
 
 ```rust title="examples/hello/src/main.rs" items="Book"

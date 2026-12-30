@@ -10,6 +10,8 @@ repository.workspace = true
 homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
+# The documents of releases before, for a test.
+exclude = ["openapi/before"]
 
 [dependencies]
 bytes = { workspace = true }

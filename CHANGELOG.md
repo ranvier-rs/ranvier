@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+0.61 only adds to 0.60: an application compiles as it is, and goes on with the executions in its journal.
+
+### Added
+
+- **Forms with files:** `Multipart<T>` reads one into a type, and `Parts<T>` gives large files while they arrive. Both are in
+  the contract, and generated clients can send them. [Forms and files](site/src/content/docs/guides/uploads.md) says how.
+- A `BodyError` becomes a `Problem` with `?`.
+
 ---
 
 ## [0.60.0] — 2026-12-30

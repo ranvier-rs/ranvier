@@ -13,3 +13,4 @@
 | AUD-007 | Entries are found by target, person, tenant, request and what they are, the last one first. The check says how many are not sealed, and since when, and up to which seal the entries are in files. |
 | AUD-008 | No debug text has a key in it. A key that has a name keeps it. |
 | AUD-009 | What is asked of the operations API is in the log twice: before it is done, and with what came of it. An entry about an execution has its tenant. Operators find the entries there, and ask for the check. |
+| AUD-010 | The seals and the files of every earlier version can be checked, with the same keys. |
