@@ -1,5 +1,7 @@
 //! What an application should have around all of its routes.
 
+#[cfg(feature = "websocket")]
+use crate::policy::Way;
 use crate::policy::{Inner, Next, Policy, Rest, call};
 use crate::{Contract, Problem, Reply, Request, Response};
 use http::header::{
@@ -19,7 +21,7 @@ use tower_layer::Layer;
 /// Every application that knows people by a cookie needs this. Browsers say where a request
 /// comes from (`sec-fetch-site`, `origin`); what does not say it is no browser, and has no
 /// cookies of anybody else. `GET`, `HEAD` and `OPTIONS` go through: they must not change
-/// anything.
+/// anything. Only a `WebSocket` asks this too, and then the innermost of these counts.
 ///
 /// ```
 /// use ranvier_http::{NoContent, OwnSite, Routes};
@@ -38,7 +40,7 @@ pub struct OwnSite {
 
 type Refuse = fn(ProtectionError) -> Response;
 
-const ELSEWHERE: &str = "the request comes from another site";
+pub(crate) const ELSEWHERE: &str = "the request comes from another site";
 
 fn refuse(_: ProtectionError) -> Response {
     Problem::new(403, ELSEWHERE).into_response()
@@ -61,6 +63,23 @@ impl OwnSite {
             Ok(layer) => Self::with(layer),
             Err(error) => panic!("{origin:?} is no site: {error}"),
         }
+    }
+
+    /// Whether the page that opens a WebSocket is one of them. That begins with a `GET`, which
+    /// would go through.
+    #[cfg(feature = "websocket")]
+    pub(crate) async fn knows(&self, request: &Request) -> bool {
+        let mut asked = Request::new(crate::Body::empty());
+        *asked.method_mut() = Method::POST;
+        *asked.uri_mut() = request.uri().clone();
+        *asked.headers_mut() = request.headers().clone();
+        let yes = Way {
+            links: Vec::new(),
+            end: Box::new(|_| Box::pin(std::future::ready(Response::default()))),
+            contract: None,
+        };
+        asked.extensions_mut().insert(Rest(Next::new(yes.into())));
+        call(self.service.clone(), asked).await.status() != http::StatusCode::FORBIDDEN
     }
 
     fn with(layer: CsrfLayer<Refuse>) -> Self {
@@ -88,8 +107,38 @@ impl<S: Send + Sync + 'static> Policy<S> for OwnSite {
     }
 
     async fn around(&self, mut request: Request, _: &Arc<S>, next: Next) -> Response {
+        #[cfg(feature = "websocket")]
+        if crate::socket::is_asked(&request) {
+            let is_own = self.knows(&request).await;
+            request.extensions_mut().insert(Site(is_own));
+        }
         request.extensions_mut().insert(Rest(next));
         call(self.service.clone(), request).await
+    }
+}
+
+/// Whether the page that opens a WebSocket may, as the innermost policy says that has an
+/// opinion.
+#[cfg(feature = "websocket")]
+#[derive(Clone, Copy)]
+pub(crate) struct Site(pub(crate) bool);
+
+/// Lets pages of every site open the [`WebSocket`](crate::WebSocket)s of these routes, also
+/// if there is an [`OwnSite`] around them. For other requests it changes nothing.
+///
+/// It is for what everybody may see, or if the first message says who it is: the cookies that
+/// come along are those of whoever looks at the page.
+#[cfg(feature = "websocket")]
+#[derive(Clone, Copy, Debug)]
+pub struct AnySite;
+
+#[cfg(feature = "websocket")]
+impl<S: Send + Sync + 'static> Policy<S> for AnySite {
+    fn describe(&self, _: &mut Contract) {}
+
+    async fn around(&self, mut request: Request, _: &Arc<S>, next: Next) -> Response {
+        request.extensions_mut().insert(Site(true));
+        next.run(request).await
     }
 }
 

@@ -1,0 +1,23 @@
+[package]
+name = "example-room"
+description = "A room where everybody hears what the others say, over WebSockets"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ranvier-http = { workspace = true, features = ["websocket"] }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[dev-dependencies]
+futures-util = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+tokio-tungstenite = { workspace = true }
+
+[lints]
+workspace = true

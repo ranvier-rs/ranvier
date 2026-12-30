@@ -2,7 +2,7 @@
 
 export type Place = { parts: string[]; query: URLSearchParams };
 
-function read(): Place {
+export function read(): Place {
   const [path = "", search = ""] = location.hash.replace(/^#\/?/, "").split("?", 2);
   const decoded = (part: string) => {
     try {

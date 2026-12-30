@@ -50,7 +50,7 @@ pub(crate) struct Rule {
 }
 
 /// A schedule as it is stored.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Entry {
     pub(crate) name: String,
     pub(crate) workflow: String,

@@ -1,12 +1,18 @@
+#[cfg(feature = "bearer")]
+mod bearer;
 mod borrowed;
+mod etag;
 mod form;
 mod hostile;
 mod life;
 mod once;
+mod rate;
 mod routes;
 mod safe;
 #[cfg(feature = "tls")]
 mod secure;
+#[cfg(feature = "websocket")]
+mod socket;
 mod types;
 #[cfg(feature = "validator")]
 mod valid;

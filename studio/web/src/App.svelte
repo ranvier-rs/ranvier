@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ask, Live, type Operator, Problem, session, type Service, type Page } from "./api.svelte.ts";
   import { go, place, to } from "./place.svelte.ts";
+  import { come_back } from "./provider.ts";
   import Trouble from "./parts/Trouble.svelte";
   import Audit from "./screens/Audit.svelte";
   import Execution from "./screens/Execution.svelte";
@@ -13,11 +14,18 @@
 
   let is_known = $state(false);
   let problem = $state.raw<Problem>();
+  /** Why somebody who has come back from the provider is not logged in. */
+  let turned_away = $state.raw<Problem>();
   const services = new Live<Page<Service>>();
 
   async function begin() {
     try {
-      session.operator = await ask<Operator>("session");
+      await come_back();
+    } catch (error) {
+      turned_away = Problem.of(error);
+    }
+    try {
+      session.operator ??= await ask<Operator>("session");
     } catch (error) {
       const why = Problem.of(error);
       if (why.status !== 401) problem = why;
@@ -67,7 +75,7 @@
 {#if !is_known}
   <p class="hidden" role="status">Loading</p>
 {:else if !session.operator}
-  <main><Trouble {problem} /><Login /></main>
+  <main><Trouble problem={problem ?? turned_away} /><Login /></main>
 {:else}
   <a class="hidden skip" href="#main" onclick={(event) => {
     event.preventDefault();

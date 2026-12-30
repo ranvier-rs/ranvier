@@ -26,7 +26,7 @@ pub enum Mode {
 }
 
 /// The [`Mode`] of a store, and how it came to it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Setting {
     /// What the store takes now.

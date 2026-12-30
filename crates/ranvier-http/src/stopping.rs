@@ -43,6 +43,15 @@ impl Stopping {
     pub fn has_begun(&self) -> bool {
         self.0.as_ref().is_some_and(|ends| *ends.borrow())
     }
+
+    /// Waits until the server has returned, also if it did not want to wait any more.
+    #[cfg(feature = "websocket")]
+    pub(crate) async fn is_over(&self) {
+        let Some(mut ends) = self.0.clone() else {
+            return std::future::pending().await;
+        };
+        while ends.changed().await.is_ok() {}
+    }
 }
 
 impl fmt::Debug for Stopping {

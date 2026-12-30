@@ -57,6 +57,7 @@ fn ready() -> Result {
     // What this version writes, for all later ones to read.
     for kept in [
         format!("crates/ranvier/formats/{version}.jsonl"),
+        format!("crates/ranvier/formats/shelf-{version}.jsonl"),
         format!("crates/ranvier-inspector/openapi/before/{version}.json"),
     ] {
         if !Path::new(&kept).is_file() {

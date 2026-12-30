@@ -1,6 +1,7 @@
 use crate::body::BoxError;
 use crate::contract::{Answer, Contract, TypeSchema};
 use crate::endpoint::{Endpoint, caught};
+use crate::etag::Known;
 use crate::policy::{AnyPolicy, Call, Inner, Link, Require, Way, call, layered};
 use crate::{FromRequest, Policy, Reply, Request, Response};
 use bytes::Bytes;
@@ -60,14 +61,16 @@ macro_rules! handler {
             fn describe(contract: &mut Contract) {
                 $(argument::<S, $arg>(contract);)*
                 R::describe(contract);
+                Known::describe(contract);
             }
 
             async fn call(self, mut request: Request, state: Arc<S>) -> Response {
+                let known = Known::of(&request);
                 $(let $arg = match $arg::take(&mut request, &state).await {
                     Ok(value) => value,
                     Err(response) => return response,
                 };)*
-                self($($arg),*).await.into_response()
+                known.or(self($($arg),*).await.into_response())
             }
         }
     };

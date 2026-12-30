@@ -1,7 +1,7 @@
 ---
-translates: 25a44f194683182c59983c201dc1a17e048885b1
+translates: 28a12d6e25785a95cfb5a2afef992831630bf133
 title: 브라우저에서
-description: 사람들이 이름과 비밀번호로 로그인하는 Studio로 여러 서비스의 실행을 돌봅니다
+description: 비밀번호나 조직의 계정으로 로그인하는 Studio로 여러 서비스의 실행을 돌봅니다
 ---
 
 Studio는 모든 서비스의 실행을 한곳에 보여 주고, 거기에서 정하게 합니다. 로그인한 사람의 이름으로 서비스마다의
@@ -53,6 +53,44 @@ docker run -v ./studio:/etc/ranvier-studio:ro -p 8080:8080 ghcr.io/ranvier-rs/st
   아무도 들어오지 못합니다. 주소가 많은 사람은 이것으로 누군가를 못 들어오게 할 수 있습니다. 할 수 있다면 여러분의 네트워크에서만 닿게
   하세요. [터미널](/ko/guides/terminal/)은 Studio 없이도 됩니다.
 - 파일을 바꾸면 다시 띄웁니다.
+
+## 조직의 계정으로
+
+사람들이 Keycloak, Entra ID, Okta, Google 같은 OpenID provider의 계정 하나로 모든 것에 로그인한다면, Studio에도 그것으로
+들어오게 하세요. 그러면 떠난 사람은 여기에서도 나가게 되고, 거기의 2단계 인증이 여기에서도 통합니다.
+
+```json
+{
+  "provider": {
+    "title": "Example Corp",
+    "issuer": "https://id.example.com/realms/staff",
+    "client_id": "ranvier-studio",
+    "client_secret_file": "provider.secret",
+    "studio_url": "https://studio.example.com",
+    "name_claim": "email",
+    "people": [
+      { "claim": "groups", "value": "operations", "roles": ["operator"], "all_tenants": true },
+      { "claim": "groups", "value": "acme-support", "roles": ["operator"], "tenant": "acme" }
+    ]
+  }
+}
+```
+
+provider에는 Studio를 code flow를 쓰는 웹 애플리케이션으로 등록합니다. 사람을 돌려보낼 주소는 하나이고, `studio_url`의 끝에 `/`를
+붙인 것입니다: `https://studio.example.com/`.
+
+- **누가 들어오는지는 `people`이 정합니다.** 그 사람에게 맞는 첫 항목이 통하고, 맞는 것이 없는 사람은 들어오지 못합니다. claim은 그 글이거나, 그
+  글이 든 목록입니다. 그룹이 없는 provider라면 다른 claim을 쓰세요. 한 사람은 `"claim": "email"`로, Google이라면 여러분의 domain을 적은
+  `"claim": "hd"`로 정합니다.
+- **`name_claim`은 저널에 남는 이름입니다.** 스스로 바꿀 수 없는 것을 고르세요. 이름을 바꾼 사람은 둘째 사람이 되어, 자기가 제안한 것을
+  승인할 수 있습니다.
+- **이메일 주소는 provider가 확인한 것만 통합니다.** provider는 claim `email_verified`로 그렇게 말합니다. Entra ID는 이것을 말하지 않으니
+  거기에서는 `preferred_username`을 쓰세요. 여러분의 provider에서 아무도 남의 주소를 가질 수 없다는 것을 안다면 `"trust_email": true`라고 적습니다.
+- Studio는 *id token*의 claim만 읽습니다. 그룹이 거기에 없으면 provider가 넣게 하거나, 필요한 scope를 적으세요: `"scopes": ["groups"]`.
+  Studio가 누군가를 들이지 않으면, 어떤 claim이 있었는지 log에 남습니다.
+- **provider가 막은 사람도 길게는 12시간 동안 남아 있습니다.** session이 끝날 때까지입니다. 더 빨라야 하면 Studio를 다시 띄우세요. Studio에서
+  로그아웃해도 provider에서는 로그아웃되지 않습니다.
+- `operators`는 함께 두어도 되고 없애도 됩니다. 비밀번호가 있는 사람은 provider가 멈추었을 때 들어올 길입니다.
 
 ## 서비스가 Studio에 주는 것
 

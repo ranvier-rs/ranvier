@@ -20,7 +20,7 @@ async function person(browser: Browser, name: string): Promise<Page> {
   await page.goto("/");
   await page.getByLabel("Name").fill(name);
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Services" })).toBeVisible();
   return page;
 }
@@ -45,10 +45,10 @@ test("STU-001 a wrong password, and logging out", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Name").fill("kim");
   await page.getByLabel("Password").fill("not this one");
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("the name or the password is wrong");
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(row(page, "books")).toContainText("3");
   await expect(row(page, "gone")).toContainText("Cannot be used");
   await page.reload();
@@ -57,6 +57,38 @@ test("STU-001 a wrong password, and logging out", async ({ page }) => {
   await expect(page.getByLabel("Password")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Password")).toBeVisible();
+});
+
+test("STU-011 with the account of the organisation", async ({ page }) => {
+  const enter = async (who: string) => {
+    await page.getByRole("button", { name: "Log in with Example Corp" }).click();
+    await expect(page.getByRole("heading", { name: "Who are you?" })).toBeVisible();
+    await page.getByRole("link", { name: who }).click();
+  };
+  await page.goto("/#/books/executions/order-3");
+  await enter("pat@example.com");
+  await expect(page.getByRole("alert")).toHaveText("Studio does not let you in; its log says why");
+  await enter("sam@example.com");
+  // Where they wanted to go, and the code is nowhere any more.
+  await expect(page.getByRole("heading", { name: "order-3" })).toBeVisible();
+  await expect(page.getByText("sam@example.com")).toBeVisible();
+  expect(new URL(page.url()).search).toBe("");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "order-3" })).toBeVisible();
+
+  // A link that somebody else has made does nothing to them.
+  await page.goto("/?code=x&state=y");
+  await expect(page.getByRole("heading", { name: "Services" })).toBeVisible();
+  await page.getByRole("button", { name: "Log out" }).click();
+  await page.goto("/?error=access_denied&state=y");
+  await expect(page.getByRole("alert")).toHaveText("You have not been logged in: access denied");
+  await page.goto("/?error=call+this+number:+5&state=y");
+  await expect(page.getByRole("alert")).toHaveText("You have not been logged in");
+
+  // The provider would send them to another address than this one.
+  await page.goto("http://localhost:8190/");
+  const link = page.getByRole("link", { name: "http://127.0.0.1:8190/" });
+  await expect(link).toBeVisible();
 });
 
 test("STU-010 what one has proposed another one approves", async ({ browser }) => {
@@ -144,7 +176,8 @@ test("STU-010 the other pages", async ({ browser }) => {
   await kim.getByRole("button", { name: "Take everything…" }).click();
   await kim.getByRole("dialog").getByLabel("Why").fill("we are there");
   await kim.getByRole("dialog").getByRole("button", { name: "Take everything" }).click();
-  await expect(kim.getByText("It takes everything.")).toBeVisible();
+  // The dialog says the same without the name of the mode.
+  await expect(kim.getByText("open It takes everything.")).toBeVisible();
 });
 
 test("STU-010 who only looks has nothing to click on", async ({ browser }) => {

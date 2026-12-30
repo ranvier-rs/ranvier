@@ -5,6 +5,28 @@ pub ranvier_http::Claimed::New
 pub ranvier_http::Claimed::Taken
 pub ranvier_http::Claimed::Taken::answer: core::option::Option<alloc::vec::Vec<u8>>
 pub ranvier_http::Claimed::Taken::fingerprint: alloc::string::String
+pub enum ranvier_http::Message
+pub ranvier_http::Message::Binary(bytes::bytes::Bytes)
+pub ranvier_http::Message::Text(alloc::string::String)
+impl core::convert::From<&str> for ranvier_http::Message
+pub fn ranvier_http::Message::from(&str) -> Self
+impl core::convert::From<alloc::string::String> for ranvier_http::Message
+pub fn ranvier_http::Message::from(alloc::string::String) -> Self
+impl core::convert::From<alloc::vec::Vec<u8>> for ranvier_http::Message
+pub fn ranvier_http::Message::from(alloc::vec::Vec<u8>) -> Self
+impl core::convert::From<bytes::bytes::Bytes> for ranvier_http::Message
+pub fn ranvier_http::Message::from(bytes::bytes::Bytes) -> Self
+#[non_exhaustive] pub enum ranvier_http::TokenError
+pub ranvier_http::TokenError::Expired
+pub ranvier_http::TokenError::Invalid
+pub ranvier_http::TokenError::Missing
+pub ranvier_http::TokenError::Unknown
+impl core::error::Error for ranvier_http::TokenError
+impl core::fmt::Display for ranvier_http::TokenError
+pub fn ranvier_http::TokenError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl ranvier_http::Reply for ranvier_http::TokenError
+pub fn ranvier_http::TokenError::describe(&mut ranvier_http::Contract)
+pub fn ranvier_http::TokenError::into_response(self) -> ranvier_http::Response
 #[non_exhaustive] pub struct ranvier_http::Answer
 pub ranvier_http::Answer::contents: alloc::vec::Vec<ranvier_http::Content>
 pub ranvier_http::Answer::description: alloc::string::String
@@ -20,12 +42,22 @@ pub fn ranvier_http::Answered::fmt(&self, &mut core::fmt::Formatter<'_>) -> core
 impl core::future::future::Future for ranvier_http::Answered
 pub type ranvier_http::Answered::Output = core::result::Result<http::response::Response<ranvier_http::Body>, never>
 pub fn ranvier_http::Answered::poll(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<Self::Output>
+pub struct ranvier_http::AnySite
+impl<S: core::marker::Send + core::marker::Sync + 'static> ranvier_http::Policy<S> for ranvier_http::AnySite
+pub async fn ranvier_http::AnySite::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
+pub fn ranvier_http::AnySite::describe(&self, &mut ranvier_http::Contract)
 pub struct ranvier_http::Anybody
 impl<S: core::marker::Send + core::marker::Sync> ranvier_http::FromRequest<S> for ranvier_http::Anybody
 pub fn ranvier_http::Anybody::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Anybody::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Anybody::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Anybody::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+pub struct ranvier_http::Bearer<C>(pub C)
+impl<S, C> ranvier_http::FromRequest<S> for ranvier_http::Bearer<C> where S: core::convert::AsRef<ranvier_http::Tokens> + core::marker::Send + core::marker::Sync, C: serde_core::de::DeserializeOwned + core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub fn ranvier_http::Bearer<C>::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::Bearer<C>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::Bearer<C>::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::Bearer<C>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 pub struct ranvier_http::Body(_)
 impl ranvier_http::Body
 pub fn ranvier_http::Body::empty() -> Self
@@ -128,6 +160,10 @@ pub fn ranvier_http::Created<T>::new(T) -> Self
 impl<T: serde_core::ser::Serialize + schemars::JsonSchema> ranvier_http::Reply for ranvier_http::Created<T>
 pub fn ranvier_http::Created<T>::describe(&mut ranvier_http::Contract)
 pub fn ranvier_http::Created<T>::into_response(self) -> ranvier_http::Response
+pub struct ranvier_http::ETag(_)
+impl ranvier_http::ETag
+pub fn ranvier_http::ETag::of(impl core::fmt::Display) -> Self
+pub fn ranvier_http::ETag::of_value(&impl serde_core::ser::Serialize) -> Self
 pub struct ranvier_http::Endpoint
 impl ranvier_http::Endpoint
 pub async fn ranvier_http::Endpoint::ask(&self, ranvier_http::Request) -> ranvier_http::Response
@@ -169,6 +205,10 @@ pub fn ranvier_http::File::json_schema(&mut schemars::generate::SchemaGenerator)
 pub fn ranvier_http::File::schema_name() -> alloc::borrow::Cow<'static, str>
 impl<'de> serde_core::de::Deserialize<'de> for ranvier_http::File
 pub fn ranvier_http::File::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+pub struct ranvier_http::Gone
+impl core::error::Error for ranvier_http::Gone
+impl core::fmt::Display for ranvier_http::Gone
+pub fn ranvier_http::Gone::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct ranvier_http::Header
 pub ranvier_http::Header::description: alloc::string::String
 pub ranvier_http::Header::name: http::header::name::HeaderName
@@ -207,6 +247,16 @@ pub fn ranvier_http::IdempotencyMemory::new() -> Self
 impl ranvier_http::IdempotencyStore for ranvier_http::IdempotencyMemory
 pub async fn ranvier_http::IdempotencyMemory::begin(&self, &ranvier_http::Claim, core::time::Duration) -> core::result::Result<ranvier_http::Claimed, ranvier_http::CheckError>
 pub async fn ranvier_http::IdempotencyMemory::finish(&self, &ranvier_http::Claim, core::option::Option<(&[u8], core::time::Duration)>) -> core::result::Result<(), ranvier_http::CheckError>
+pub struct ranvier_http::IfMatch
+impl ranvier_http::IfMatch
+pub fn ranvier_http::IfMatch::changed() -> ranvier_http::Problem
+pub fn ranvier_http::IfMatch::is(&self, &ranvier_http::ETag) -> core::result::Result<(), ranvier_http::Problem>
+pub fn ranvier_http::IfMatch::version<T: core::str::traits::FromStr>(&self) -> core::result::Result<T, ranvier_http::Problem>
+impl<S: core::marker::Send + core::marker::Sync> ranvier_http::FromRequest<S> for ranvier_http::IfMatch
+pub fn ranvier_http::IfMatch::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::IfMatch::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::IfMatch::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::IfMatch::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 pub struct ranvier_http::Inner(_)
 impl<B> tower_service::Service<http::request::Request<B>> for ranvier_http::Inner where B: http_body::Body<Data = bytes::bytes::Bytes, Errorcore::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>> + core::marker::Send + 'static
 pub type ranvier_http::Inner::Error = never
@@ -305,6 +355,18 @@ pub fn ranvier_http::Query<T>::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Query<T>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Query<T>::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Query<T>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+pub struct ranvier_http::RateLimit<K>
+impl ranvier_http::RateLimit<ranvier_http::Anybody>
+pub fn ranvier_http::RateLimit<ranvier_http::Anybody>::of_all(u32, core::time::Duration) -> Self
+impl ranvier_http::RateLimit<ranvier_http::ClientIp>
+pub fn ranvier_http::RateLimit<ranvier_http::ClientIp>::by_address(u32, core::time::Duration) -> Self
+impl<K> ranvier_http::RateLimit<K>
+pub fn ranvier_http::RateLimit<K>::by<H: core::hash::Hash>(impl core::ops::function::Fn(&K) -> H + core::marker::Send + core::marker::Sync + 'static, u32, core::time::Duration) -> Self
+impl<K> core::fmt::Debug for ranvier_http::RateLimit<K>
+pub fn ranvier_http::RateLimit<K>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S: core::marker::Send + core::marker::Sync + 'static, K: ranvier_http::FromRequest<S>> ranvier_http::Policy<S> for ranvier_http::RateLimit<K>
+pub async fn ranvier_http::RateLimit<K>::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
+pub fn ranvier_http::RateLimit<K>::describe(&self, &mut ranvier_http::Contract)
 pub struct ranvier_http::Redirect<const CODE: u16>(_)
 impl ranvier_http::Redirect
 pub fn ranvier_http::Redirect::to(impl core::convert::Into<alloc::string::String>) -> Self
@@ -384,6 +446,16 @@ pub fn ranvier_http::Server::tls(self, ranvier_http::Tls) -> Self
 pub fn ranvier_http::Server::trust_proxies<P: core::convert::AsRef<str>>(self, impl core::iter::traits::collect::IntoIterator<Item = P>) -> core::io::error::Result<Self>
 impl core::fmt::Debug for ranvier_http::Server
 pub fn ranvier_http::Server::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier_http::Socket
+impl ranvier_http::Socket
+pub fn ranvier_http::Socket::close(self, u16, &str)
+pub fn ranvier_http::Socket::protocol(&self) -> core::option::Option<&str>
+pub async fn ranvier_http::Socket::receive(&mut self) -> core::option::Option<ranvier_http::Message>
+pub async fn ranvier_http::Socket::send(&mut self, impl core::convert::Into<ranvier_http::Message>) -> core::result::Result<(), ranvier_http::Gone>
+impl core::fmt::Debug for ranvier_http::Socket
+pub fn ranvier_http::Socket::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for ranvier_http::Socket
+pub fn ranvier_http::Socket::drop(&mut self)
 pub struct ranvier_http::Sse<T>
 impl<T: serde_core::ser::Serialize + schemars::JsonSchema> ranvier_http::Sse<T>
 pub fn ranvier_http::Sse<T>::new<F, R>(F) -> Self where F: core::ops::function::FnOnce(ranvier_http::Events<T>) -> R, R: core::future::future::Future<Output = ()> + core::marker::Send + 'static
@@ -414,6 +486,12 @@ pub fn ranvier_http::Stopping::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Stopping::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Stopping::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Stopping::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+pub struct ranvier_http::Switched(_)
+impl core::fmt::Debug for ranvier_http::Switched
+pub fn ranvier_http::Switched::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl ranvier_http::Reply for ranvier_http::Switched
+pub fn ranvier_http::Switched::describe(&mut ranvier_http::Contract)
+pub fn ranvier_http::Switched::into_response(self) -> ranvier_http::Response
 pub struct ranvier_http::TimeLimit(pub core::time::Duration)
 impl<S: core::marker::Send + core::marker::Sync + 'static> ranvier_http::Policy<S> for ranvier_http::TimeLimit
 pub async fn ranvier_http::TimeLimit::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
@@ -423,6 +501,12 @@ impl ranvier_http::Tls
 pub fn ranvier_http::Tls::files(impl core::convert::Into<std::path::PathBuf>, impl core::convert::Into<std::path::PathBuf>) -> core::io::error::Result<Self>
 impl core::fmt::Debug for ranvier_http::Tls
 pub fn ranvier_http::Tls::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier_http::Tokens(_)
+impl ranvier_http::Tokens
+pub fn ranvier_http::Tokens::new<R>(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, impl core::ops::function::Fn() -> R + core::marker::Send + core::marker::Sync + 'static) -> Self where R: core::future::future::Future<Output = core::result::Result<alloc::string::String, ranvier_http::CheckError>> + core::marker::Send + 'static
+pub async fn ranvier_http::Tokens::read<C: serde_core::de::DeserializeOwned>(&self, &str) -> core::result::Result<C, ranvier_http::TokenError>
+impl core::fmt::Debug for ranvier_http::Tokens
+pub fn ranvier_http::Tokens::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 #[non_exhaustive] pub struct ranvier_http::TypeSchema
 pub ranvier_http::TypeSchema::name: core::option::Option<alloc::string::String>
 pub ranvier_http::TypeSchema::schema: serde_json::value::Value
@@ -459,6 +543,17 @@ pub fn ranvier_http::Valid<ranvier_http::Query<T>>::describe(&mut ranvier_http::
 pub async fn ranvier_http::Valid<ranvier_http::Query<T>>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Valid<ranvier_http::Query<T>>::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Valid<ranvier_http::Query<T>>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+pub struct ranvier_http::WebSocket
+impl ranvier_http::WebSocket
+pub fn ranvier_http::WebSocket::protocols(self, &[&str]) -> Self
+pub fn ranvier_http::WebSocket::run<F, R>(self, F) -> ranvier_http::Switched where F: core::ops::function::FnOnce(ranvier_http::Socket) -> R + core::marker::Send + 'static, R: core::future::future::Future<Output = ()> + core::marker::Send + 'static
+impl core::fmt::Debug for ranvier_http::WebSocket
+pub fn ranvier_http::WebSocket::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<S: core::marker::Send + core::marker::Sync> ranvier_http::FromRequest<S> for ranvier_http::WebSocket
+pub fn ranvier_http::WebSocket::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::WebSocket::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::WebSocket::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::WebSocket::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 pub trait ranvier_http::Check: core::marker::Send + core::marker::Sync + 'static
 pub fn ranvier_http::Check::ready(&self) -> impl core::future::future::Future<Output = core::result::Result<(), ranvier_http::CheckError>> + core::marker::Send
 impl<F, R> ranvier_http::Check for F where F: core::ops::function::Fn() -> R + core::marker::Send + core::marker::Sync + 'static, R: core::future::future::Future<Output = core::result::Result<(), ranvier_http::CheckError>> + core::marker::Send
@@ -468,6 +563,11 @@ pub fn ranvier_http::FromRequest::describe(&mut ranvier_http::Contract)
 pub fn ranvier_http::FromRequest::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send
 pub fn ranvier_http::FromRequest::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::FromRequest::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+impl<S, C> ranvier_http::FromRequest<S> for ranvier_http::Bearer<C> where S: core::convert::AsRef<ranvier_http::Tokens> + core::marker::Send + core::marker::Sync, C: serde_core::de::DeserializeOwned + core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub fn ranvier_http::Bearer<C>::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::Bearer<C>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::Bearer<C>::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::Bearer<C>::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 impl<S: core::marker::Send + core::marker::Sync + 'static> ranvier_http::FromRequest<S> for ranvier_http::State<S>
 pub fn ranvier_http::State<S>::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::State<S>::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
@@ -573,11 +673,21 @@ pub fn ranvier_http::Cookies::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Cookies::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Cookies::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Cookies::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+impl<S: core::marker::Send + core::marker::Sync> ranvier_http::FromRequest<S> for ranvier_http::IfMatch
+pub fn ranvier_http::IfMatch::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::IfMatch::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::IfMatch::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::IfMatch::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 impl<S: core::marker::Send + core::marker::Sync> ranvier_http::FromRequest<S> for ranvier_http::Stopping
 pub fn ranvier_http::Stopping::describe(&mut ranvier_http::Contract)
 pub async fn ranvier_http::Stopping::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
 pub fn ranvier_http::Stopping::keep(&self) -> core::option::Option<Self>
 pub fn ranvier_http::Stopping::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
+impl<S: core::marker::Send + core::marker::Sync> ranvier_http::FromRequest<S> for ranvier_http::WebSocket
+pub fn ranvier_http::WebSocket::describe(&mut ranvier_http::Contract)
+pub async fn ranvier_http::WebSocket::from_request(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> core::result::Result<Self, ranvier_http::Response>
+pub fn ranvier_http::WebSocket::keep(&self) -> core::option::Option<Self>
+pub fn ranvier_http::WebSocket::take(&mut ranvier_http::Request, &alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = core::result::Result<Self, ranvier_http::Response>> + core::marker::Send where S: core::marker::Send + core::marker::Sync
 pub trait ranvier_http::Handler<S, Args>: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
 pub fn ranvier_http::Handler::call(self, ranvier_http::Request, alloc::rcs::arc::Arc<S>) -> impl core::future::future::Future<Output = ranvier_http::Response> + core::marker::Send + 'static
 pub fn ranvier_http::Handler::describe(&mut ranvier_http::Contract)
@@ -620,6 +730,12 @@ pub fn ranvier_http::Policy::describe(&self, &mut ranvier_http::Contract)
 impl<S, K, M> ranvier_http::Policy<S> for ranvier_http::Idempotency<K, M> where S: core::marker::Send + core::marker::Sync + 'static, K: ranvier_http::FromRequest<S>, M: ranvier_http::IdempotencyStore
 pub async fn ranvier_http::Idempotency<K, M>::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
 pub fn ranvier_http::Idempotency<K, M>::describe(&self, &mut ranvier_http::Contract)
+impl<S: core::marker::Send + core::marker::Sync + 'static, K: ranvier_http::FromRequest<S>> ranvier_http::Policy<S> for ranvier_http::RateLimit<K>
+pub async fn ranvier_http::RateLimit<K>::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
+pub fn ranvier_http::RateLimit<K>::describe(&self, &mut ranvier_http::Contract)
+impl<S: core::marker::Send + core::marker::Sync + 'static> ranvier_http::Policy<S> for ranvier_http::AnySite
+pub async fn ranvier_http::AnySite::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
+pub fn ranvier_http::AnySite::describe(&self, &mut ranvier_http::Contract)
 impl<S: core::marker::Send + core::marker::Sync + 'static> ranvier_http::Policy<S> for ranvier_http::BodyLimit
 pub async fn ranvier_http::BodyLimit::around(&self, ranvier_http::Request, &alloc::rcs::arc::Arc<S>, ranvier_http::Next) -> ranvier_http::Response
 pub fn ranvier_http::BodyLimit::describe(&self, &mut ranvier_http::Contract)
@@ -653,12 +769,21 @@ pub fn ranvier_http::Problem::into_response(self) -> ranvier_http::Response
 impl ranvier_http::Reply for ranvier_http::Response
 pub fn ranvier_http::Response::describe(&mut ranvier_http::Contract)
 pub fn ranvier_http::Response::into_response(self) -> ranvier_http::Response
+impl ranvier_http::Reply for ranvier_http::Switched
+pub fn ranvier_http::Switched::describe(&mut ranvier_http::Contract)
+pub fn ranvier_http::Switched::into_response(self) -> ranvier_http::Response
+impl ranvier_http::Reply for ranvier_http::TokenError
+pub fn ranvier_http::TokenError::describe(&mut ranvier_http::Contract)
+pub fn ranvier_http::TokenError::into_response(self) -> ranvier_http::Response
 impl<R: ranvier_http::Reply> ranvier_http::Reply for (http::header::map::HeaderMap, R)
 pub fn (http::header::map::HeaderMap, R)::describe(&mut ranvier_http::Contract)
 pub fn (http::header::map::HeaderMap, R)::into_response(self) -> ranvier_http::Response
 impl<R: ranvier_http::Reply> ranvier_http::Reply for (ranvier_http::Cookie, R)
 pub fn (ranvier_http::Cookie, R)::describe(&mut ranvier_http::Contract)
 pub fn (ranvier_http::Cookie, R)::into_response(self) -> ranvier_http::Response
+impl<R: ranvier_http::Reply> ranvier_http::Reply for (ranvier_http::ETag, R)
+pub fn (ranvier_http::ETag, R)::describe(&mut ranvier_http::Contract)
+pub fn (ranvier_http::ETag, R)::into_response(self) -> ranvier_http::Response
 impl<T: core::convert::Into<ranvier_http::Body>> ranvier_http::Reply for ranvier_http::Html<T>
 pub fn ranvier_http::Html<T>::describe(&mut ranvier_http::Contract)
 pub fn ranvier_http::Html<T>::into_response(self) -> ranvier_http::Response

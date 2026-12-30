@@ -162,7 +162,7 @@ impl Content {
         Self::new("application/json", Some(schema))
     }
 
-    fn problem() -> Self {
+    pub(crate) fn problem() -> Self {
         let schema = TypeSchema::written::<Problem>();
         Self::new("application/problem+json", Some(schema))
     }

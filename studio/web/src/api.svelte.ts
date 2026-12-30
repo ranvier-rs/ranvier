@@ -6,6 +6,8 @@ import type { components as Studio } from "./made/studio.ts";
 export type Schemas = Inspector["schemas"];
 export type Operator = Studio["schemas"]["Operator"];
 export type Service = Studio["schemas"]["Service"];
+export type Ways = Studio["schemas"]["Ways"];
+export type Elsewhere = Studio["schemas"]["Elsewhere"];
 export type Page<T> = { items: T[]; next?: string | null };
 
 /** Why there is no answer, or a no. */

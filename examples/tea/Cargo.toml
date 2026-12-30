@@ -1,0 +1,20 @@
+[package]
+name = "example-tea"
+description = "Executions in a file with SQLite, for a program without a database server"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ranvier = { workspace = true }
+sqlx = { workspace = true, features = ["sqlite-bundled"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+
+[dev-dependencies]
+ranvier = { workspace = true, features = ["testing"] }
+uuid = { workspace = true }
+
+[lints]
+workspace = true

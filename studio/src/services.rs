@@ -1,8 +1,8 @@
 //! The Inspectors of the services, asked in the name of whoever is logged in.
 
 use crate::Studio;
-use crate::login::Person;
-use crate::settings::{Operator, Service};
+use crate::login::{Person, Who};
+use crate::settings::Service;
 use ranvier_http::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use ranvier_http::{Body, Json, Page, Path, Problem, Reply, Response, State};
 use reqwest::{Client, RequestBuilder, Url, redirect};
@@ -96,16 +96,16 @@ impl Services {
 }
 
 impl Known {
-    fn ask(&self, method: Method, url: Url, operator: &Operator) -> RequestBuilder {
+    fn ask(&self, method: Method, url: Url, who: &Who) -> RequestBuilder {
         let asked = self.http.request(method, url);
-        let headers = operator.headers().into_iter();
+        let headers = who.headers().into_iter();
         headers.fold(asked, |asked, (name, value)| asked.header(name, value))
     }
 
-    async fn greet(&self, operator: &Operator) -> Result<You, String> {
-        let asked = self.ask(Method::GET, self.url.clone(), operator);
+    async fn greet(&self, who: &Who) -> Result<You, String> {
+        let asked = self.ask(Method::GET, self.url.clone(), who);
         let asked = asked.timeout(GREETING).send().await;
-        let mut answer = asked.map_err(|error| last(&error))?;
+        let answer = asked.map_err(|error| last(&error))?;
         match answer.status() {
             StatusCode::OK => {}
             StatusCode::UNAUTHORIZED => return Err(STRANGER.to_owned()),
@@ -114,13 +114,7 @@ impl Known {
             }
             status => return Err(format!("there is no Inspector: it answers with {status}")),
         }
-        let mut body = Vec::new();
-        while let Some(part) = answer.chunk().await.map_err(|error| last(&error))? {
-            body.extend_from_slice(&part);
-            if body.len() > LARGEST_GREETING {
-                break;
-            }
-        }
+        let body = whole(answer, LARGEST_GREETING).await?;
         let about = serde_json::from_slice::<About>(&body).ok();
         let about = about.filter(|about| about.name == "ranvier-inspector");
         let about = about.ok_or("there is something else than an Inspector of this time")?;
@@ -138,8 +132,20 @@ impl Known {
 
 const STRANGER: &str = "it does not know the token of Studio";
 
+/// What it has answered, and no more than there can be.
+pub(crate) async fn whole(mut answer: reqwest::Response, most: usize) -> Result<Vec<u8>, String> {
+    let mut body = Vec::new();
+    while let Some(part) = answer.chunk().await.map_err(|error| last(&error))? {
+        body.extend_from_slice(&part);
+        if body.len() > most {
+            return Err("its answer is too long".to_owned());
+        }
+    }
+    Ok(body)
+}
+
 /// What it was in the end, without the address.
-fn last(error: &reqwest::Error) -> String {
+pub(crate) fn last(error: &reqwest::Error) -> String {
     if error.is_timeout() {
         return "it does not answer in time".to_owned();
     }
@@ -150,16 +156,13 @@ fn last(error: &reqwest::Error) -> String {
     format!("it cannot be reached: {last}")
 }
 
-pub(crate) async fn list(
-    Person(operator): Person,
-    State(studio): State<Studio>,
-) -> Json<Page<Seen>> {
+pub(crate) async fn list(Person(who): Person, State(studio): State<Studio>) -> Json<Page<Seen>> {
     let mut greetings = JoinSet::new();
     for at in 0..studio.services.0.len() {
-        let (studio, operator) = (studio.clone(), operator.clone());
+        let (studio, who) = (studio.clone(), who.clone());
         greetings.spawn(async move {
             let service = &studio.services.0[at];
-            let greeting = service.greet(&operator).await;
+            let greeting = service.greet(&who).await;
             let (you, trouble) = match greeting {
                 Ok(you) => (Some(you), None),
                 Err(trouble) => (None, Some(trouble)),
@@ -183,7 +186,7 @@ pub(crate) async fn list(
 
 /// Hands on what the operations API of a service is asked, and its answer as it is.
 pub(crate) async fn hand_on(
-    Person(operator): Person,
+    Person(who): Person,
     State(studio): State<Studio>,
     Path((name, _)): Path<(String, String)>,
     method: Method,
@@ -197,7 +200,7 @@ pub(crate) async fn hand_on(
     let url = below(&known.url, &uri).ok_or_else(|| refuse(404, "there is no such path"))?;
 
     let body = body.read(LARGEST).await.map_err(Reply::into_response)?;
-    let mut asked = known.ask(method.clone(), url, &operator).timeout(LONGEST);
+    let mut asked = known.ask(method.clone(), url, &who).timeout(LONGEST);
     if let Some(kind) = headers.get(header::CONTENT_TYPE) {
         asked = asked.header(header::CONTENT_TYPE, kind);
     }
@@ -221,7 +224,7 @@ pub(crate) async fn hand_on(
     }
     if method != Method::GET {
         let path = uri.path();
-        tracing::info!(name = operator.name, %method, path, %status, "handed on");
+        tracing::info!(name = who.name, %method, path, %status, "handed on");
     }
     let kept = [header::CONTENT_TYPE, header::RETRY_AFTER];
     let kept: Vec<(_, HeaderValue)> = kept

@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import * as checks from "./made/checks.ts";
-import { addPerson, getPeopleByIdEvents, getUnits, listPeople, putPicture, removePerson, showPerson } from "./made/client.ts";
+import { addPerson, getPeopleByIdEvents, getUnits, listPeople, putPicture, changeNote, removePerson, showNote, showPerson } from "./made/client.ts";
 import type { components, operations } from "./made/types.ts";
 
 declare global {
@@ -53,8 +53,28 @@ if (units.status !== 200) throw new Error();
 assert.equal(units.data.below[0]?.name, "Sales");
 assert.equal((await removePerson(1)).status, 204);
 
+// Two change a note, and the second has not seen what the first one wrote.
+const note = await showNote();
+if (note.status !== 200) throw new Error();
+const etag = note.headers.get("etag")!;
+assert.equal((await showNote({ "if-none-match": etag })).status, 304);
+const written = await changeNote({ text: "milk" }, { "if-match": etag });
+assert.equal(written.status, 204);
+assert.equal((await changeNote({ text: "tea" }, { "if-match": etag })).status, 412);
+const later = await changeNote({ text: "milk, tea" }, { "if-match": written.headers.get("etag")! });
+assert.equal(later.status, 204);
+
+// A WebSocket is not for `fetch`, so its function is refused and a frontend opens it itself.
+const socket = new WebSocket(`${globalThis.server.replace("http:", "ws:")}/talk`);
+socket.onopen = () => socket.send("바다");
+const heard = await new Promise((resolve) => (socket.onmessage = (event) => resolve(event.data)));
+assert.equal(heard, "바다");
+socket.close();
+
 // @ts-expect-error a file is missing
 void (() => putPicture(1, { names: [] }));
+// @ts-expect-error nobody says what they have seen
+void (() => changeNote({ text: "tea" }));
 // @ts-expect-error a role that there is not
 void (() => listPeople({ role: "owner" }));
 // @ts-expect-error a number

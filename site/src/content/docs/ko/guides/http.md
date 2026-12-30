@@ -1,5 +1,5 @@
 ---
-translates: e32bf7c56580882025579ed0e5b727686169d0d8
+translates: d29eace23f2be6d893e398c10740f09ff536c6e9
 title: HTTP API
 description: 경로, 읽는 것과 답하는 것, 그 둘레에서 하는 일, 그리고 거기에서 나오는 계약
 ---
@@ -196,7 +196,7 @@ fn routes() -> Routes<Shelf> {
 ```
 
 `require::<User>()`는 이미 있는 policy입니다. 요청에서 `User`를 꺼낼 수 있을 때만 handler를 부릅니다. 그런 `User`와, 브라우저를 위한
-애플리케이션에 필요한 policy는 [누가 묻는지](/ko/guides/signing-in/)에 있습니다. `TimeLimit`은
+애플리케이션에 필요한 policy는 [누가 묻는지](/ko/guides/signing-in/)에 있습니다. [얼마나 자주](/ko/guides/signing-in/#얼마나-자주) 요청할 수 있는지의 한도도 거기 있습니다. `TimeLimit`은
 [너무 오래 걸리는 handler를 위한 것](/ko/guides/running/#시간의-한도)입니다.
 
 압축 같은 [tower](https://docs.rs/tower-http)의 layer는 그대로 쓸 수 있습니다. layer는 경로를 모르고, 스스로 답한 것은 계약에

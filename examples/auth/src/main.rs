@@ -19,9 +19,9 @@ use ranvier::{
     SignalError, StartError, StoreError, Workflow,
 };
 use ranvier_http::{
-    Contract, Cookie, Cookies, FromRequest, Json, NoContent, OwnSite, Path, Problem, Reply,
-    Request, Response, Route, Routes, SafeHeaders, SecurityScheme, Server, State, Status, http,
-    terminated,
+    Contract, Cookie, Cookies, FromRequest, Json, NoContent, OwnSite, Path, Problem, RateLimit,
+    Reply, Request, Response, Route, Routes, SafeHeaders, SecurityScheme, Server, State, Status,
+    http, terminated,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,7 @@ use std::time::{Duration, Instant};
 /// Browsers make sure that only this host has set one with such a name.
 const SESSION: &str = "__Host-session";
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const MINUTE: Duration = Duration::from_secs(60);
 
 /// Somebody the application knows. Whoever takes one as an argument is not called for
 /// anybody else.
@@ -283,10 +284,15 @@ fn routes() -> Routes<App> {
         .get("/me", me)
         .put(ask_one, ask)
         .get(one, standing)
-        .require::<User>();
+        .require::<User>()
+        .policy(RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE));
     let manager = Routes::new().put(decide_one, decide).require::<Manager>();
-    Routes::new()
+    // Nobody can try many keys.
+    let sign_in = Routes::new()
         .post("/session", sign_in)
+        .policy(RateLimit::by_address(10, MINUTE));
+    Routes::new()
+        .nest("/", sign_in)
         .delete("/session", sign_out)
         .nest("/", own)
         .nest("/manager", manager)

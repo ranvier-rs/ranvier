@@ -98,10 +98,15 @@ fn routes() -> Routes<App> {
         .get("/me", me)
         .put(ask_one, ask)
         .get(one, standing)
-        .require::<User>();
+        .require::<User>()
+        .policy(RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE));
     let manager = Routes::new().put(decide_one, decide).require::<Manager>();
-    Routes::new()
+    // Nobody can try many keys.
+    let sign_in = Routes::new()
         .post("/session", sign_in)
+        .policy(RateLimit::by_address(10, MINUTE));
+    Routes::new()
+        .nest("/", sign_in)
         .delete("/session", sign_out)
         .nest("/", own)
         .nest("/manager", manager)
@@ -188,7 +193,7 @@ should stay signed in when it starts anew, keep them in your database, and there
 
 The example has no passwords. If yours has, store them with a slow hash such as Argon2, from a crate that is made for
 it. If another service signs people in, take the crate for its protocol, such as OpenID Connect, and give out a session
-of your own at the end.
+of your own at the end. If programs come with its tokens, [Tokens of another service](/guides/tokens/) is for them.
 
 ## What browsers need
 
@@ -207,6 +212,25 @@ Both go on the outermost group, so that they are around everything.
 `ClientIp` is an argument too: the address that has connected. Behind a proxy that is the proxy, so tell the server
 which ones are yours: `Server::bind(address, endpoint)?.trust_proxies(["10.0.0.0/8"])?`. It then takes the last address in `x-forwarded-for` that is none of them. Anybody can write into that header what they
 like, so without `trust_proxies` it is not looked at. Name only addresses at which nobody else can be.
+
+## How often
+
+`RateLimit` is a policy that lets so many requests through, and answers the next one with a 429 that says in `retry-after` when to
+try again. The routes above have two:
+
+- `RateLimit::by_address(10, MINUTE)` around the one that signs in, so that nobody tries many keys. It goes by `ClientIp`: behind
+  a proxy that you do not trust, everybody has the same address, and one of them locks out all.
+- `RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE)` around what a user can ask for, against programs that run wild.
+
+With 300 for a minute, 300 can come at once, and then one every fifth of a second. `RateLimit::of_all` counts everybody together,
+for what is expensive whoever wants it.
+
+Each process counts for itself and begins anew when it starts, so three of them let up to three times as many through. That is
+enough for these two. Against a flood that fills your line, only what is in front of you helps, and what somebody has paid
+for belongs into your database.
+
+Many people can share one address, in an office or behind a mobile network. Do not make that limit tight, and do not make it
+the only one that protects a password: count what was tried for each name as well.
 
 ## Large bodies
 

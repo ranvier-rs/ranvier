@@ -466,6 +466,6 @@ pub(crate) async fn what_is_deleted<S: Store>(
 #[tokio::test(start_paused = true)]
 async fn ops_009_what_ended_long_ago_is_deleted() {
     let store = MemoryStore::new();
-    let count = async || store.count();
+    let count = async || store.count().await;
     what_is_deleted(&store, 5, count).await;
 }

@@ -77,6 +77,17 @@ async fn a_photo_is_what_it_is() {
     assert_eq!(answer.status(), 422);
 }
 
+#[test]
+fn nothing_is_written_over_after_a_restart() {
+    let (place, album) = Place::new("restart");
+    assert_eq!(last_id(&album.directory).unwrap(), 0);
+    for file in ["9.png", "10.video", "11.half", "readme.txt"] {
+        std::fs::write(album.directory.join(file), "").unwrap();
+    }
+    assert_eq!(last_id(&album.directory).unwrap(), 11);
+    drop(place);
+}
+
 #[tokio::test]
 async fn half_a_video_is_not_kept() {
     let (place, album) = Place::new("videos");

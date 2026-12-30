@@ -7,9 +7,12 @@
 //! cargo run -p ranvier-studio -- --config made/studio.json
 //! ```
 //!
-//! It writes the files of Studio into the folder `made`: open <http://localhost:8190> and log
+//! It writes the files of Studio into the folder `made`: open <http://127.0.0.1:8190> and log
 //! in as `kim`, `lee` or `ann` with the password `look at the shop`. In `books` they approve in
-//! Studio, and `shop` takes that only from people themselves.
+//! Studio, and `shop` takes that only from people themselves. Or log in with "Example Corp",
+//! which believes whoever comes.
+
+mod provider;
 
 use ranvier::{Caller, Client, Cx, Failure, Flow, Flows, MemoryStore, Runner, Schedule, Workflow};
 use ranvier_http::{Server, terminated};
@@ -128,11 +131,13 @@ impl Auditor for Entries {
 
 const BOOKS: ([u8; 4], u16) = ([127, 0, 0, 1], 9190);
 const SHOP: ([u8; 4], u16) = ([127, 0, 0, 1], 9191);
+const PROVIDER: ([u8; 4], u16) = ([127, 0, 0, 1], 9192);
 
 /// What Studio is started with, for these services.
 fn write(folder: &Path, token: &str) -> Result<(), AnyError> {
     std::fs::create_dir_all(folder)?;
     std::fs::write(folder.join("token"), token)?;
+    std::fs::write(folder.join("secret"), provider::SECRET)?;
     // Studio makes the hash itself, as a person would let it.
     let mut hash = Command::new(env!("CARGO"));
     let hash = hash.args(["run", "--quiet", "-p", "ranvier-studio", "--", "hash"]);
@@ -155,6 +160,15 @@ fn write(folder: &Path, token: &str) -> Result<(), AnyError> {
             {"name": "lee", "password": hash, "roles": ["operator"], "all_tenants": true},
             {"name": "ann", "password": hash, "tenant": "red"},
         ],
+        "provider": {
+            "title": "Example Corp",
+            "issuer": format!("http://127.0.0.1:{}", PROVIDER.1),
+            "client_id": provider::CLIENT,
+            "client_secret_file": "secret",
+            "studio_url": "http://127.0.0.1:8190",
+            "name_claim": "email",
+            "people": [{"claim": "groups", "value": "shop", "roles": ["operator"], "tenant": "red"}],
+        },
     });
     std::fs::write(folder.join("studio.json"), format!("{settings:#}"))?;
     Ok(())
@@ -206,10 +220,29 @@ async fn main() -> Result<(), AnyError> {
     write(Path::new(&folder), token)?;
     let books = service(BOOKS, token, true).await?;
     let shop = service(SHOP, token, false).await?;
+    let people = [
+        (
+            "sam@example.com",
+            json!({"email": "sam@example.com", "email_verified": true, "groups": ["all", "shop"]}),
+        ),
+        (
+            "pat@example.com",
+            json!({"email": "pat@example.com", "email_verified": true, "groups": ["all"]}),
+        ),
+    ];
+    let provider = provider::Provider::new("http://127.0.0.1:8190/", &people)?;
+    _ = provider
+        .issuer
+        .set(format!("http://127.0.0.1:{}", PROVIDER.1));
+    let provider = Server::bind(PROVIDER, provider::routes(provider))?;
     #[expect(clippy::print_stdout, reason = "whoever has started it waits for this")]
     {
         println!("http://{} http://{}", books.address(), shop.address());
     }
-    tokio::try_join!(books.run(terminated()), shop.run(terminated()))?;
+    tokio::try_join!(
+        books.run(terminated()),
+        shop.run(terminated()),
+        provider.run(terminated())
+    )?;
     Ok(())
 }

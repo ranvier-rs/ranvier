@@ -44,7 +44,7 @@ examples: a block names a file and its items, and `cargo xtask docs --write` put
 ```
 ````
 
-To work on the pages of Studio, start its [example](studio/examples/service.rs) and Studio itself as it says there, and
+To work on the pages of Studio, start its [example](studio/examples/service/main.rs) and Studio itself as it says there, and
 then `npm run dev` in `studio/web`.
 
 A Korean page (`ko/`) names in its head the Git hash of the English text it was made from. `cargo xtask docs`
@@ -59,23 +59,21 @@ What is kept is a journal and the document of the operations API. Every later ve
 written once, by the code that is released:
 
 ```sh
-RANVIER_WRITE_FORMAT=0.61.0 cargo test -p ranvier --lib journals_of_versions
+RANVIER_WRITE_FORMAT=0.61.0 cargo test -p ranvier --lib of_versions_before
 cp crates/ranvier-inspector/openapi/v1.json crates/ranvier-inspector/openapi/before/0.61.0.json
 ```
 
 The first commit after a release gives `BEFORE` in `xtask/src/steps.rs` its tag: the gate compares the public API with it.
 
-Then, from that commit:
+Then `main` moves to that commit, and the workflow [Crates](.github/workflows/crates.yml) publishes it:
 
 ```sh
-cargo publish --workspace --locked
+gh workflow run crates.yml --ref main
 ```
 
-It uploads one crate after the other, those that others need first. If it stops in the middle, what is there stays there, and
-the same command refuses to go on. Leave out what is there, and nothing else has to be done again:
-
-```sh
-cargo publish --workspace --locked --exclude ranvier-http --exclude ranvier
-```
+It waits until an owner has agreed to it on GitHub, in the environment `release`. crates.io trusts this workflow, so nobody
+needs a token. It uploads one crate after the other, those that others need first. If it stops in the middle, what is there
+stays there: start it again, and it goes on with the rest. A crate with a new name has to be published by hand once, before
+crates.io can be told to trust the workflow with it.
 
 The tag comes last, when all of them are there: `v` and the version. It makes the image of Studio.

@@ -1,7 +1,7 @@
 //! What every store has to do: the rules of `docs/spec/store.md`, for any store.
 //! None of this waits: who is dead or late depends on the time that is given.
 
-use super::plain::PlainStore;
+use super::rival::{Flaw, Rival, rival};
 use crate::caller::{Actor, Caller};
 use crate::client::Client;
 use crate::flow::{Flow, node};
@@ -13,8 +13,10 @@ use crate::machine::view::Phase;
 use crate::mode::Mode;
 use crate::schedule::{Advance, Missed, Overlap, Rule};
 use crate::step::{Cx, Failure};
+use crate::store::backend::Backend;
 use crate::store::{
-    Appended, Beside, Call, Change, Changed, Loaded, MemoryStore, Position, Store, StoreError,
+    Appended, Beside, Call, Change, Changed, Loaded, MemoryStore, Position, Shelf, ShelfStore,
+    ShelfTransaction, Store, StoreError,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -783,8 +785,7 @@ pub(crate) async fn what_is_deleted<S: Store>(store: &S) {
     assert_eq!(load(store, "a").await.records.len(), 1, "it is a new one");
 }
 
-pub(crate) async fn schedules<S: Store>(store: &S) {
-    let plan = plan("w", "1");
+fn schedule() -> Advance {
     let rule = Rule {
         cron: "0 3 * * *".into(),
         zone: "UTC".into(),
@@ -792,16 +793,26 @@ pub(crate) async fn schedules<S: Store>(store: &S) {
         missed: Missed::Last,
         tenant: Some("red".into()),
     };
-    let first = Advance {
+    Advance {
         name: "s".into(),
         workflow: "w".into(),
-        rule: rule.clone(),
+        rule,
         fingerprint: "one".into(),
         before: None,
         next: Time(1_000),
         last: None,
         skips: false,
-    };
+    }
+}
+
+pub(crate) async fn one_schedule<S: Store>(store: &S) {
+    assert_eq!(store.set_schedule(&schedule()).await, Ok(true));
+}
+
+pub(crate) async fn schedules<S: Store>(store: &S) {
+    let plan = plan("w", "1");
+    let first = schedule();
+    let rule = first.rule.clone();
     let only = async |dead_after| {
         let mut all = store.schedules(dead_after).await.unwrap();
         assert_eq!(all.len(), 1);
@@ -876,7 +887,7 @@ pub(crate) async fn schedules<S: Store>(store: &S) {
 macro_rules! in_memory {
     ($test:ident) => {
         $test(&MemoryStore::new()).await;
-        $test(&PlainStore::new()).await;
+        $test(&rival()).await;
     };
 }
 
@@ -933,4 +944,112 @@ async fn sto_010_what_is_deleted() {
 #[tokio::test(start_paused = true)]
 async fn sto_011_schedules() {
     in_memory!(schedules);
+}
+
+/// Each process has a store of its own on the same shelf.
+#[tokio::test(start_paused = true)]
+async fn sto_013_several_processes_with_one_shelf() {
+    let shelf = Rival::default();
+    let one = ShelfStore::on(shelf.clone());
+    let other = ShelfStore::on(shelf.clone());
+    let plan = plan("w", "1");
+    writes(&one, &birth("e", &plan)).await;
+    let mut claims = Vec::new();
+    for store in [&one, &other] {
+        let runner = Uuid::new_v4();
+        let plans = std::slice::from_ref(&plan);
+        store.register(runner, "one", plans, &[]).await.unwrap();
+        let (loaded, hold) = store.claim(runner, HOUR, &[]).await.unwrap().unwrap();
+        let mut change = Change::of(loaded, vec![succeeded("a")], Call::Nobody);
+        change.head.owner = Some(runner);
+        claims.push((store, hold, change));
+    }
+    // Both were about to go on with it.
+    let mut written = Vec::new();
+    for (store, hold, change) in claims {
+        written.push(store.append(Some(hold), &change).await.unwrap());
+    }
+    assert!(matches!(
+        written[..],
+        [Appended::Written, Appended::Changed(Some(_))]
+    ));
+    assert_eq!(load(&other, "e").await.records.len(), 2);
+    assert_eq!(one.runners(HOUR).await.unwrap().len(), 2);
+
+    // Another version has written in another way.
+    let mut texts = shelf.begin(true).await.unwrap();
+    texts.put("format", Some("2")).await.unwrap();
+    texts.commit().await.unwrap();
+    let new = ShelfStore::on(shelf.clone());
+    let unknown = StoreError::Format { found: 2 };
+    assert_eq!(new.load(None, "e").await.unwrap_err(), unknown);
+    let start = new.append(None, &birth("f", &plan)).await;
+    assert_eq!(start.err(), Some(unknown));
+    let mut texts = shelf.begin(false).await.unwrap();
+    assert_eq!(texts.get("execution/f").await.unwrap(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn sto_013_a_shelf_that_does_not_answer() {
+    for flaw in [Flaw::Busy, Flaw::Gone, Flaw::Silent] {
+        let store = ShelfStore::on(Rival::with(flaw));
+        let start = store.append(None, &birth("e", &plan("w", "1"))).await;
+        assert_eq!(start.err(), Some(StoreError::Unavailable), "{flaw:?}");
+        assert!(store.load(None, "e").await.unwrap().is_none());
+    }
+}
+
+/// One of them has a clock that is wrong. Who is dead is the same all the same.
+#[tokio::test(start_paused = true)]
+async fn sto_013_processes_with_other_clocks() {
+    const AFTER: Duration = Duration::from_secs(30);
+    for wrong in [-600_000, 0, 600_000] {
+        let shelf = Rival::default();
+        let one = ShelfStore::on(shelf.clone()).ahead(0);
+        let other = ShelfStore::on(shelf).ahead(wrong);
+        let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
+        let plan = plan("w", "1");
+        let plans = std::slice::from_ref(&plan);
+        one.register(first, "one", plans, &[]).await.unwrap();
+        other.register(second, "other", plans, &[]).await.unwrap();
+        writes(&one, &birth("e", &plan)).await;
+        let (loaded, hold) = one.claim(first, AFTER, &[]).await.unwrap().unwrap();
+        let mut change = Change::of(loaded, vec![succeeded("a")], Call::Nobody);
+        change.head.owner = Some(first);
+        let written = one.append(Some(hold), &change).await.unwrap();
+        assert!(matches!(written, Appended::Written));
+        for _ in 0..5 {
+            assert!(claimed(&other, second, AFTER).await.is_empty(), "{wrong}");
+            assert_eq!(other.runners(AFTER).await.unwrap().len(), 2, "{wrong}");
+            tokio::time::sleep(AFTER * 2 / 3).await;
+            one.beat(first).await.unwrap().unwrap();
+            other.beat(second).await.unwrap().unwrap();
+        }
+        assert!(claimed(&other, second, AFTER).await.is_empty(), "{wrong}");
+        tokio::time::sleep(AFTER - Duration::from_secs(1)).await;
+        assert!(claimed(&other, second, AFTER).await.is_empty(), "{wrong}");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(claimed(&other, second, AFTER).await, ["e"], "{wrong}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn sto_013_two_who_delete_at_the_same_time() {
+    let shelf = Rival::default();
+    let one = ShelfStore::on(shelf.clone());
+    let other = ShelfStore::on(shelf);
+    let plan = plan("w", "1");
+    for root in 0..20 {
+        let (root, part) = (format!("e{root:02}"), format!("e{root:02}-1"));
+        writes(&one, &birth(&root, &plan)).await;
+        writes(&one, &child(&part, &root, &plan)).await;
+        writes(&one, &end(&one, &part).await).await;
+        writes(&one, &end(&one, &root).await).await;
+    }
+    writes(&one, &birth("open", &plan)).await;
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let purge = async |store: ShelfStore<Rival>| Client::new(store).purge("w", DEAD).await.unwrap();
+    let (a, b) = tokio::join!(purge(one.clone()), purge(other));
+    assert_eq!(a + b, 40, "{a} and {b}");
+    assert_eq!(one.count().await, 1);
 }

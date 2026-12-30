@@ -1,7 +1,7 @@
 //! The rules of `docs/spec/testing.md`, and what a store that is not one of the
 //! library's does with the rules of the others.
 
-use super::plain::PlainStore;
+use super::rival::{Flaw, Rival, rival};
 use super::{Crashes, Fault, to_the_end};
 use crate::client::{Client, End, Outcome};
 use crate::flow::{Flow, Workflow, node};
@@ -13,9 +13,10 @@ use crate::runner::deaths::{World, cases, one_fault};
 use crate::runner::secrets::{a_store_that_wants_keys, a_whole_execution, ring};
 use crate::runner::{Flows, Runner, alerts, owners, times};
 use crate::step::{Cx, Failure};
-use crate::store::{MemoryStore, Store};
+use crate::store::{MemoryStore, ShelfStore, Store};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::time::Instant;
 
 /// What the bank has, by the key of each payment.
 type Bank = Arc<Mutex<Vec<String>>>;
@@ -219,22 +220,58 @@ fn tst_001_a_crash_that_is_not_used() {
 async fn run_001_another_store_and_a_fault_at_every_moment() {
     let mut plays = 0;
     for case in cases() {
-        plays += one_fault(&PlainStore::new(), World::default, &case).await;
+        plays += one_fault(&rival(), World::default, &case).await;
     }
     assert!(plays > 200, "only {plays}");
 }
 
 #[tokio::test(start_paused = true)]
 async fn sto_012_the_other_rules_in_another_store() {
-    let store = PlainStore::new().codec(ring("one"));
+    let store = rival().codec(ring("one"));
     let written = a_whole_execution(&store).await;
     assert!(!written.contains("secret"), "{written}");
-    let plain = PlainStore::new();
+    let plain = rival();
     let coded = plain.clone().codec(ring("one"));
     a_store_that_wants_keys(&plain, &coded).await;
-    alerts::a_failure_and_what_waits(&PlainStore::new()).await;
-    alerts::what_was_before(&PlainStore::new()).await;
-    times::a_start_that_comes_too_late(&PlainStore::new()).await;
-    let store = PlainStore::new();
-    owners::what_is_deleted(&store, 5, async || store.count()).await;
+    alerts::a_failure_and_what_waits(&rival()).await;
+    alerts::what_was_before(&rival()).await;
+    times::a_start_that_comes_too_late(&rival()).await;
+    let store = rival();
+    owners::what_is_deleted(&store, 5, async || store.count().await).await;
+}
+
+/// It says that it failed, and has written it. Nobody pays twice.
+#[tokio::test(start_paused = true)]
+async fn sto_013_a_commit_of_which_nobody_knows() {
+    let workflow = Begun::new("w").step("a", pay).step("b", wait).build();
+    for before in 0..3 {
+        let store = ShelfStore::with_clock(Rival::with(Flaw::Unsure), Some(Instant::now()));
+        let client = Client::new(store);
+        for id in 0..before {
+            _ = client.start(&workflow, &format!("x{id}"), &1).await;
+        }
+        let bank = Bank::default();
+        // A runner ends if it cannot begin, and somebody starts the program again.
+        let (its, whole, account) = (client.clone(), workflow.clone(), bank.clone());
+        tokio::spawn(async move {
+            loop {
+                let flows = Flows::new().with(whole.clone());
+                let runner = Runner::new(&its, account.clone(), flows);
+                _ = runner.run(std::future::pending()).await;
+            }
+        });
+        while client.start(&workflow, "e", &1).await.is_err() {}
+        let decide = |offer: &Offer| {
+            let key = offer.idempotency_key.as_ref().unwrap();
+            match bank.lock().unwrap().contains(key) {
+                true => Decision::Happened(2.into()),
+                false => Decision::RunAgain,
+            }
+        };
+        let end = to_the_end(&client, &workflow, "e", decide).await.unwrap();
+        assert_eq!(end, End::Completed(2), "{before}");
+        let paid = bank.lock().unwrap().clone();
+        let once: std::collections::BTreeSet<_> = paid.iter().collect();
+        assert_eq!(once.len(), paid.len(), "{before}: {paid:?}");
+    }
 }

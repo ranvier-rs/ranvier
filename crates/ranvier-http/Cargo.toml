@@ -18,10 +18,12 @@ http-body = { workspace = true }
 http-body-util = { workspace = true }
 cookie = { workspace = true }
 form_urlencoded = { workspace = true }
+futures-util = { workspace = true, optional = true }
 httparse = { workspace = true }
 hyper = { workspace = true }
 hyper-util = { workspace = true, features = ["http1", "server-auto"] }
 ipnet = { workspace = true }
+jsonwebtoken = { workspace = true, optional = true }
 matchit = { workspace = true }
 memchr = { workspace = true }
 percent-encoding = { workspace = true }
@@ -31,6 +33,7 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true, features = ["net", "signal"] }
 tokio-rustls = { workspace = true, optional = true }
+tokio-tungstenite = { workspace = true, optional = true }
 tower-http = { workspace = true, features = ["csrf"] }
 tower-layer = { workspace = true }
 tower-service = { workspace = true }
@@ -40,7 +43,7 @@ validator = { workspace = true, optional = true }
 
 [dev-dependencies]
 flate2 = "1"
-futures-util = { version = "0.3.34", default-features = false }
+futures-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http2"] }
 # Reads the same forms, to compare.
 multer = "3.1.0"
@@ -55,12 +58,16 @@ validator = { workspace = true, features = ["derive"] }
 all-features = true
 
 [features]
+# `Bearer`: the tokens of an issuer, such as one of OpenID Connect.
+bearer = ["dep:jsonwebtoken"]
 # HTTP/2, over TLS and to clients that begin with it.
 http2 = ["hyper-util/http2"]
 # HTTPS without a proxy in front.
 tls = ["dep:tokio-rustls"]
 # `Valid`: a value that breaks a rule of its type is a 422.
 validator = ["dep:validator"]
+# `WebSocket`: a connection on which both sides say something whenever they want to.
+websocket = ["dep:futures-util", "dep:tokio-tungstenite", "tokio/io-util"]
 
 [lints]
 workspace = true

@@ -21,7 +21,7 @@ fn bind(routes: Routes<()>) -> Server {
 }
 
 /// A connection in memory: what one side does the other sees before any time goes by.
-fn connected(endpoint: &Endpoint) -> DuplexStream {
+pub(super) fn connected(endpoint: &Endpoint) -> DuplexStream {
     let (client, server) = tokio::io::duplex(1 << 16);
     let peer = Arc::new(Peer {
         address: [127, 0, 0, 1].into(),

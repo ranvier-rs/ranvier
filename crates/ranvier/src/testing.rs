@@ -9,17 +9,23 @@
 //!
 //! **Death.** [`Crashes`] lets the process of a runner die before and after
 //! everything it writes, one place after the other, and another one goes on.
+//!
+//! **Another database.** [`check_shelf`] says whether your [`Shelf`](crate::Shelf) can keep
+//! journals.
 
 #[cfg(test)]
 mod formats;
 #[cfg(test)]
 #[cfg_attr(not(feature = "encrypt"), allow(dead_code))]
-mod plain;
+mod rival;
+mod shelf;
 #[cfg(test)]
 pub(crate) mod stores;
 #[cfg(test)]
 #[cfg(all(feature = "encrypt", feature = "schedule"))]
 pub(crate) mod tests;
+
+pub use shelf::check_shelf;
 
 use crate::alive::Sign;
 use crate::caller::{Actor, Caller};

@@ -17,4 +17,4 @@
 | JRN-005 | A journal that cannot have come from its definition is refused, with the step that does not fit. |
 | JRN-006 | An execution is ready, running, waiting, paused, held or over, and says at which step. If a step waits for a person, it is held and says why. |
 | JRN-007 | No log and no reason that the library writes quotes a value, also if it cannot be read or written: they say where it is. What a step gives as its reason is written as it is. |
-| JRN-008 | As long as the format of the store is the same, a version reads what every earlier one has written, and does next what that one would have done. The tables are the same as well. |
+| JRN-008 | As long as the format of the store is the same, a version reads what every earlier one has written, and does next what that one would have done. The tables are the same as well, and the names and texts in a shelf. |

@@ -15,7 +15,7 @@ use ranvier_http::{
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio::fs;
@@ -141,11 +141,22 @@ fn routes() -> Routes<Album> {
     Routes::new().nest("/", photos).nest("/", videos)
 }
 
+/// The numbers go on after those that are there already.
+fn last_id(directory: &Path) -> std::io::Result<u32> {
+    let mut last = 0;
+    for file in std::fs::read_dir(directory)? {
+        let path = file?.path();
+        let id = path.file_stem().and_then(|it| it.to_str()?.parse().ok());
+        last = last.max(id.unwrap_or_default());
+    }
+    Ok(last)
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let directory = PathBuf::from("album");
     fs::create_dir_all(&directory).await?;
-    let last = AtomicU32::new(0);
+    let last = AtomicU32::new(last_id(&directory)?);
     let endpoint = routes().with_state(Arc::new(Album { directory, last }));
     let server = Server::bind(([127, 0, 0, 1], 3000), endpoint)?;
     Ok(server.run(terminated()).await?)

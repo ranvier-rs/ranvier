@@ -121,11 +121,12 @@ impl Browser {
         });
         let services: Vec<_> = services.collect();
         let settings = json!({"services": services, "operators": operators()});
-        let settings = folder.read(&settings).unwrap();
-        let studio = Studio {
-            login: Login::new(settings.operators),
-            services: Services::new(settings.services).unwrap(),
-        };
+        Self::with(folder, &settings)
+    }
+
+    fn with(folder: Folder, settings: &Value) -> Self {
+        let mut settings = folder.read(settings).unwrap();
+        let studio = Arc::new(Studio::new(&mut settings).unwrap());
         Self {
             http: reqwest::Client::new(),
             studio: serve(routes(studio, &folder.0, true)),
@@ -153,14 +154,19 @@ impl Browser {
             request = request.json(body);
         }
         let answer = request.send().await.unwrap();
-        let headers = answer.headers().iter();
-        let headers = headers.map(|(name, value)| {
-            let value = value.to_str().unwrap().to_owned();
-            (name.to_string(), value)
-        });
+        let mut headers = HashMap::<String, String>::new();
+        for (name, value) in answer.headers() {
+            // One that is there twice has a line for each.
+            let all = headers.entry(name.to_string()).or_default();
+            *all += value.to_str().unwrap();
+            all.push('\n');
+        }
+        for all in headers.values_mut() {
+            all.pop();
+        }
         Said {
             status: answer.status().as_u16(),
-            headers: headers.collect(),
+            headers,
             text: answer.text().await.unwrap(),
         }
     }
@@ -180,6 +186,318 @@ impl Browser {
             self.cookie = cookie.split(';').next().map(ToOwned::to_owned);
         }
         said
+    }
+}
+
+#[path = "../examples/service/provider.rs"]
+mod provider;
+
+const STUDIO: &str = "https://studio.example.com/";
+
+/// Studio with a provider that knows Sam, and an application that Sam may look after.
+struct Elsewhere {
+    browser: Browser,
+    provider: Arc<provider::Provider>,
+    settings: Value,
+}
+
+impl Elsewhere {
+    async fn new() -> Self {
+        let sam =
+            json!({"email": "sam@example.com", "email_verified": true, "groups": ["all", "shop"]});
+        let provider = provider::Provider::new(STUDIO, &[("sam", sam)]).unwrap();
+        let address = serve(provider::routes(provider.clone()));
+        let issuer = format!("http://{address}/");
+        provider.issuer.set(issuer.clone()).unwrap();
+        let shop = format!("http://{}", service(false).await.1);
+        let settings = json!({
+            "services": [{"name": "shop", "url": shop, "token_file": "token"}],
+            "provider": {
+                "title": "Example Corp", "issuer": issuer, "studio_url": STUDIO,
+                "client_id": provider::CLIENT, "client_secret_file": "secret",
+                "scopes": ["groups"], "name_claim": "email",
+                "people": [
+                    {"claim": "groups", "value": "boss", "all_tenants": true},
+                    {"claim": "groups", "value": "shop", "roles": ["operator"], "tenant": "red"},
+                    {"claim": "sub", "value": "sam", "all_tenants": true},
+                ],
+            },
+        });
+        Self::of(provider, settings)
+    }
+
+    fn of(provider: Arc<provider::Provider>, settings: Value) -> Self {
+        let folder = Folder::new();
+        std::fs::write(folder.0.join("secret"), provider::SECRET).unwrap();
+        *provider.twist.lock().unwrap() = Value::Null;
+        Self {
+            browser: Browser::with(folder, &settings),
+            provider,
+            settings,
+        }
+    }
+
+    /// Another Studio with the same provider.
+    fn again(&self, settings: &Value) -> Self {
+        Self::of(self.provider.clone(), settings.clone())
+    }
+
+    /// The question for the provider, and the cookie for coming back.
+    async fn begin(&self) -> (HashMap<String, String>, String) {
+        let said = self.browser.post("/api/logins", Value::Null).await;
+        assert_eq!(said.status, 200, "{}", said.text);
+        let url: reqwest::Url = said.json()["url"].as_str().unwrap().parse().unwrap();
+        assert_eq!(url.path(), "/authorize");
+        let cookie = &said.headers["set-cookie"];
+        for part in [
+            "HttpOnly",
+            "SameSite=Strict",
+            "Secure",
+            "Path=/",
+            "Max-Age=600",
+        ] {
+            assert!(cookie.contains(part), "{part}: {cookie}");
+        }
+        assert!(
+            cookie.starts_with("__Host-ranvier-studio-login="),
+            "{cookie}"
+        );
+        let cookie = cookie.split(';').next().unwrap().to_owned();
+        (url.query_pairs().into_owned().collect(), cookie)
+    }
+
+    /// Sam says at the provider who they are: the code and the state.
+    fn admit(&self, asked: HashMap<String, String>) -> Value {
+        let back: reqwest::Url = self.provider.admit(asked, "sam").parse().unwrap();
+        assert!(back.as_str().starts_with(STUDIO), "{back}");
+        let back: HashMap<_, _> = back.query_pairs().into_owned().collect();
+        json!(back)
+    }
+
+    async fn finish(&self, cookie: &str, back: &Value) -> Said {
+        let cookie = [("cookie", cookie)];
+        let path = "/api/logins/answer";
+        self.browser.send(Method::POST, path, &cookie, back).await
+    }
+
+    /// All of it, while the provider says this other than it should.
+    async fn log_in(&self, twist: Value) -> Said {
+        let (asked, cookie) = self.begin().await;
+        let back = self.admit(asked);
+        *self.provider.twist.lock().unwrap() = twist;
+        self.finish(&cookie, &back).await
+    }
+}
+
+#[tokio::test]
+async fn stu_011_with_the_provider() {
+    let mut there = Elsewhere::new().await;
+    let ways = there.browser.get("/api/logins").await.json();
+    let provider = json!({"title": "Example Corp", "studio_url": STUDIO});
+    assert_eq!(ways, json!({"passwords": false, "provider": provider}));
+
+    let (asked, cookie) = there.begin().await;
+    for (name, value) in [
+        ("response_type", "code"),
+        ("client_id", "studio"),
+        ("redirect_uri", STUDIO),
+        ("scope", "openid profile email groups"),
+        ("code_challenge_method", "S256"),
+    ] {
+        assert_eq!(asked[name], value);
+    }
+    // Whoever sees the address of the provider's page cannot finish it.
+    let secret = cookie.split('=').nth(1).unwrap();
+    assert!(secret.len() >= 43 && !asked.values().any(|it| it.contains(secret)));
+    assert_ne!(asked["state"], asked["nonce"]);
+    assert_eq!(there.browser.get("/api/session").await.status, 401);
+
+    let back = there.admit(asked);
+    let said = there.finish(&cookie, &back).await;
+    let sam = json!({"name": "sam@example.com", "roles": ["operator"], "tenant": "red"});
+    assert_eq!((said.status, said.json()), (200, sam.clone()));
+    let mut cookies = said.headers["set-cookie"].lines();
+    let gone = cookies.next().unwrap();
+    assert!(
+        gone.contains("-login=;") && gone.contains("Max-Age=0"),
+        "{gone}"
+    );
+    let session = cookies.next().unwrap();
+    assert!(session.starts_with("__Host-ranvier-studio="), "{session}");
+    there.browser.cookie = session.split(';').next().map(ToOwned::to_owned);
+    assert_eq!(there.browser.get("/api/session").await.json(), sam);
+    let services = there.browser.get("/api/services").await.json();
+    let you = &services["items"][0]["you"];
+    assert_eq!(
+        (&you["subject"], &you["tenant"]),
+        (&sam["name"], &sam["tenant"])
+    );
+
+    // Nobody gets in with the same code again.
+    assert_eq!(there.finish(&cookie, &back).await.status, 502);
+    let settings = there.browser.log_in("sam@example.com", PASSWORD).await;
+    assert_eq!(settings.status, 401);
+
+    // One that wants the secret in the form.
+    let there = Elsewhere::new().await;
+    let post = json!({"token_endpoint_auth_methods_supported": ["client_secret_post"]});
+    *there.provider.twist.lock().unwrap() = json!({"about": post});
+    let said = there.log_in(json!({"about": post})).await;
+    assert_eq!(said.status, 200, "{}", said.text);
+}
+
+/// The cookie and the state of a login that was begun then.
+fn login_begun(at: i64) -> (String, String) {
+    let way = crate::provider::Way::begun(at);
+    (
+        format!("__Host-ranvier-studio-login={}", way.0),
+        way.state(),
+    )
+}
+
+#[tokio::test]
+async fn stu_012_only_what_this_browser_has_begun() {
+    let there = Elsewhere::new().await;
+    let (asked, cookie) = there.begin().await;
+    // It is not asked each time where its pages are.
+    *there.provider.twist.lock().unwrap() = json!({"about": {"issuer": "http://other"}});
+    let (next, other) = there.begin().await;
+    for name in ["state", "nonce", "code_challenge"] {
+        assert_ne!(asked[name], next[name], "{name}");
+    }
+    let back = there.admit(asked);
+    // Somebody else's code, which a link has brought here.
+    for cookie in ["", "__Host-ranvier-studio-login=", &other] {
+        let said = there.finish(cookie, &back).await;
+        assert_eq!(said.status, 400, "{cookie}: {}", said.text);
+        assert!(!said.headers.contains_key("set-cookie"));
+    }
+    // Somebody has kept the cookie for longer than a browser does.
+    for (ago, expected) in [(601, 400), (590, 502)] {
+        let way = login_begun(now() - ago);
+        let old = json!({"code": back["code"], "state": way.1});
+        assert_eq!(there.finish(&way.0, &old).await.status, expected);
+    }
+    let mut wrong = back.clone();
+    wrong["state"] = json!("x");
+    assert_eq!(there.finish(&cookie, &wrong).await.status, 400);
+    // Whoever has only the code of somebody else, with a login of their own.
+    let (asked, mine) = there.begin().await;
+    let mixed = json!({"code": back["code"], "state": asked["state"]});
+    assert_eq!(there.finish(&mine, &mixed).await.status, 502);
+
+    let password = Browser::new(&[("shop", service(false).await.1)]);
+    let ways = password.get("/api/logins").await.json();
+    assert_eq!(ways, json!({"passwords": true, "provider": null}));
+    assert_eq!(password.post("/api/logins", Value::Null).await.status, 404);
+    assert_eq!(password.post("/api/logins/answer", back).await.status, 404);
+    let cross = [("sec-fetch-site", "cross-site")];
+    let said = there
+        .browser
+        .send(Method::POST, "/api/logins", &cross, &Value::Null);
+    assert_eq!(said.await.status, 403);
+    for _ in 0..100 {
+        if there.browser.post("/api/logins", Value::Null).await.status == 429 {
+            return;
+        }
+    }
+    panic!("somebody can ask the provider as often as they like");
+}
+
+#[tokio::test]
+async fn stu_013_whom_the_provider_and_the_file_let_in() {
+    let there = Elsewhere::new().await;
+    for (claims, expected) in [
+        (json!({}), 200),
+        (json!({"groups": "shop"}), 200),
+        (json!({"azp": "studio", "aud": ["studio", "other"]}), 200),
+        (json!({"email_verified": "true"}), 200),
+        // Sam is somebody else's, or nobody's.
+        (json!({"nonce": "x"}), 502),
+        (json!({"nonce": null}), 502),
+        (json!({"azp": "other", "aud": ["studio", "other"]}), 502),
+        (json!({"aud": "other"}), 502),
+        (json!({"iss": "http://other"}), 502),
+        (json!({"exp": 1}), 502),
+        (json!({"email": null}), 403),
+        (json!({"email": ""}), 403),
+        (json!({"email": "x".repeat(257)}), 403),
+        (json!({"email": "ranvier:runner"}), 403),
+        (json!({"email_verified": false}), 403),
+        (json!({"email_verified": "false"}), 403),
+        // It has not said it.
+        (json!({"email_verified": null}), 403),
+        (json!({"groups": ["all"], "sub": "pat"}), 403),
+        (json!({"groups": null, "sub": "pat"}), 403),
+    ] {
+        let said = there.log_in(json!({"claims": claims})).await;
+        assert_eq!(said.status, expected, "{claims}: {}", said.text);
+        assert_eq!(expected == 200, said.headers.contains_key("set-cookie"));
+        assert!(
+            !said.text.contains("example.com") || expected == 200,
+            "{}",
+            said.text
+        );
+    }
+    // The first that fits counts.
+    let said = there
+        .log_in(json!({"claims": {"groups": ["shop", "boss"]}}))
+        .await;
+    assert_eq!(said.json()["tenant"], Value::Null);
+    assert_eq!(said.json()["roles"], json!([]));
+
+    // The file knows better, but not than what the provider says.
+    let first = there.settings.clone();
+    let mut settings = first.clone();
+    settings["provider"]["trust_email"] = json!(true);
+    let there = there.again(&settings);
+    for (said, expected) in [(json!({"email_verified": false}), 403), (json!({}), 200)] {
+        let mut twist = json!({"claims": said});
+        twist["without"] = json!("email_verified");
+        assert_eq!(there.log_in(twist).await.status, expected);
+    }
+
+    // Also if only what somebody may do depends on the address.
+    settings["provider"]["trust_email"] = json!(false);
+    settings["provider"]["name_claim"] = json!("sub");
+    let there = there.again(&settings);
+    let doubtful = json!({"claims": {"email_verified": false}});
+    assert_eq!(there.log_in(doubtful.clone()).await.status, 200);
+    settings["provider"]["people"][0]["claim"] = json!("email");
+    let there = there.again(&settings);
+    assert_eq!(there.log_in(doubtful).await.status, 403);
+
+    // Without HTTPS, which the file has to say.
+    settings["provider"]["unencrypted"] = json!(true);
+    settings["provider"]["studio_url"] = json!("http://localhost");
+    settings["without_https"] = json!(true);
+    let there = there.again(&settings);
+    let far = json!({"authorization_endpoint": "http://id.example.com/authorize"});
+    *there.provider.twist.lock().unwrap() = json!({"about": far});
+    let said = there.browser.post("/api/logins", Value::Null).await;
+    assert_eq!(said.status, 200, "{}", said.text);
+    let cookie = &said.headers["set-cookie"];
+    assert!(cookie.starts_with("ranvier-studio-login=") && !cookie.contains("Secure"));
+    settings = first;
+
+    // Somebody with a password has the name already.
+    settings["operators"] = json!([
+        {"name": "sam@example.com", "password": hashed(), "all_tenants": true}
+    ]);
+    let there = there.again(&settings);
+    assert_eq!(there.log_in(json!({})).await.status, 403);
+
+    for about in [
+        json!({"issuer": "http://other"}),
+        json!({"authorization_endpoint": "http://id.example.com/authorize"}),
+        json!({"authorization_endpoint": "javascript:alert(1)"}),
+        json!({"jwks_uri": null}),
+    ] {
+        let there = there.again(&settings);
+        *there.provider.twist.lock().unwrap() = json!({"about": about});
+        let said = there.browser.post("/api/logins", Value::Null).await;
+        assert_eq!(said.status, 502, "{about}");
+        assert!(!said.text.contains("id.example.com"), "{}", said.text);
     }
 }
 
@@ -284,6 +602,7 @@ fn stu_002_wrong_passwords_from_everywhere() {
 fn stu_002_a_hash() {
     assert!(hashed().starts_with("$argon2id$"));
     assert!(login::hash("too short").is_err());
+    assert!(login::hash(&"x".repeat(12)).is_ok() && login::hash(&"x".repeat(1024)).is_ok());
     assert!(login::hash(&"x".repeat(2000)).is_err());
     assert_ne!(login::hash(PASSWORD).unwrap(), hashed());
 }
@@ -337,26 +656,25 @@ async fn stu_003_a_session_ends() {
 
 #[tokio::test]
 async fn stu_003_only_who_works_goes_on() {
-    let operators = serde_json::from_value(operators()).unwrap();
-    let login = Login::new(operators);
     let hour = 3600;
-    for (name, since, seen, by_itself, expected) in [
-        ("lee", 1, 1, false, Some(false)),
-        ("lee", hour, 61, false, Some(true)),
+    let lee = json!({"name": "lee", "roles": [], "tenant": null});
+    for (since, seen, by_itself, expected) in [
+        (1, 1, false, Some(false)),
+        (hour, 61, false, Some(true)),
         // The page has asked, and nobody.
-        ("lee", hour, 61, true, Some(false)),
-        ("lee", 12 * hour, 1, false, None),
-        ("gone", 1, 1, false, None),
+        (hour, 61, true, Some(false)),
+        (12 * hour - 10, 1, false, Some(false)),
+        (12 * hour, 1, false, None),
     ] {
         let session = Session::new(None, Arc::new(Sessions::default()), None);
-        session.insert("name", name).await.unwrap();
+        session.insert("who", &lee).await.unwrap();
         session.insert("since", now() - since).await.unwrap();
         session.insert("seen", now() - seen).await.unwrap();
         session.save().await.unwrap();
         let session = Session::new(session.id(), sessions_of(&session).await, None);
-        let found = login::person(&session, &login, by_itself).await;
+        let found = login::person(&session, by_itself).await;
         let expected_here = found.is_ok().then(|| session.is_modified());
-        assert_eq!(expected_here, expected, "{name} {since} {seen}");
+        assert_eq!(expected_here, expected, "{since} {seen}");
     }
 }
 
@@ -365,7 +683,7 @@ async fn sessions_of(session: &Session) -> Arc<Sessions> {
     let sessions = Sessions::default();
     let mut record = record(10);
     record.id = session.id().unwrap();
-    for key in ["name", "since", "seen"] {
+    for key in ["who", "since", "seen"] {
         let value = session.get_value(key).await.unwrap().unwrap();
         record.data.insert(key.to_owned(), value);
     }
@@ -484,12 +802,15 @@ async fn stu_006_what_there_is_to_look_after() {
     };
     let stranger = async || ranvier_http::Problem::new(401, "who are you?");
     let stranger = Routes::new().get("/", stranger).with_state(Arc::new(()));
+    let endless = Routes::new().get("/", async || " ".repeat(70 << 10) + "{}");
+    let endless = endless.with_state(Arc::new(()));
     let gone = Server::bind(HERE, Routes::new().with_state(Arc::new(()))).unwrap();
     let services = [
         ("may", service(true).await.1),
         ("may-not", service(false).await.1),
         ("later", of("ranvier-inspector", json!(["v2", "v3"]))),
         ("other", of("something", json!(["v1"]))),
+        ("endless", serve(endless)),
         ("stranger", serve(stranger)),
         ("gone", gone.address()),
     ];
@@ -497,7 +818,7 @@ async fn stu_006_what_there_is_to_look_after() {
     let kim = Browser::of(&services, "김, kim").await;
     let page = kim.get("/api/services").await.json();
     let items = page["items"].as_array().unwrap();
-    assert_eq!(items.len(), 6);
+    assert_eq!(items.len(), 7);
     for (item, (name, address)) in items.iter().zip(services) {
         assert_eq!(item["name"], name);
         assert_eq!(item["url"], format!("http://{address}/"));
@@ -507,9 +828,10 @@ async fn stu_006_what_there_is_to_look_after() {
         "roles": ["operator"], "may_approve": true});
     assert_eq!(items[0]["you"], you);
     assert_eq!(items[1]["you"]["may_approve"], false);
-    for (item, why) in items[2..]
-        .iter()
-        .zip(["v2, v3", "something else", "token", "reached"])
+    for (item, why) in
+        items[2..]
+            .iter()
+            .zip(["v2, v3", "something else", "too long", "token", "reached"])
     {
         assert!(item["trouble"].as_str().unwrap().contains(why), "{item}");
     }
@@ -646,12 +968,60 @@ fn stu_008_what_is_wrong_with_the_file() {
             "{error}"
         );
     }
+    let provider = |name: &str, value: Value| {
+        let mut provider = json!({
+            "title": "Example Corp", "issuer": "https://id.example.com/realms/all",
+            "client_id": "studio", "studio_url": "https://studio.example.com",
+            "name_claim": "email",
+            "people": [{"claim": "groups", "value": "shop", "all_tenants": true}],
+        });
+        provider[name] = value;
+        json!({"services": good["services"], "provider": provider})
+    };
+    folder.read(&provider("scopes", json!(["groups"]))).unwrap();
+    for (name, value, why) in [
+        ("title", json!(""), "empty"),
+        ("client_id", json!(""), "empty"),
+        ("name_claim", json!(""), "empty"),
+        ("scopes", json!([""]), "empty"),
+        ("issuer", json!("secret"), "`issuer` is"),
+        ("issuer", json!("https://id?secret"), "`issuer` is"),
+        ("issuer", json!("http://id.example.com"), "unencrypted"),
+        (
+            "studio_url",
+            json!("https://studio/secret"),
+            "without a path",
+        ),
+        ("studio_url", json!("ftp://studio"), "without a path"),
+        ("studio_url", json!("http://studio"), "without_https"),
+        ("people", json!([]), "nobody gets in"),
+        ("people", json!([{"claim": "a", "value": "b"}]), "tenant"),
+        (
+            "people",
+            json!([{"claim": "a", "value": "b", "tenant": "c", "roles": ["d,e"]}]),
+            "comma",
+        ),
+        ("secret", json!("x"), "unknown field"),
+    ] {
+        let error = folder.read(&provider(name, value)).map(|_| ()).unwrap_err();
+        assert!(error.contains(why), "{why}: {error}");
+        assert!(name == "secret" || !error.contains("secret"), "{error}");
+    }
+    let mut far = provider("issuer", json!("http://id.example.com"));
+    far["provider"]["unencrypted"] = json!(true);
+    far["provider"]["client_secret_file"] = json!("gone");
+    let mut far = folder.read(&far).unwrap();
+    assert!(Studio::new(&mut far).err().unwrap().contains("gone"));
+    let mut near = provider("studio_url", json!("http://localhost:8080"));
+    near["without_https"] = json!(true);
+    folder.read(&near).unwrap();
+
     let near = folder
         .read(&with("/services", service("http://127.0.0.1:9090")))
         .unwrap();
     std::fs::write(folder.0.join("token"), " \n").unwrap();
     let error = Services::new(near.services).err().unwrap();
-    assert!(error.contains("no token"), "{error}");
+    assert!(error.contains("nothing in it"), "{error}");
     let gone = folder
         .read(&with("/services/0/token_file", json!("gone")))
         .unwrap();

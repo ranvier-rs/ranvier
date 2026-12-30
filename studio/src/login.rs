@@ -5,6 +5,7 @@ use crate::settings::Operator;
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use ranvier_http::http::{HeaderMap, HeaderValue, header};
 use ranvier_http::{
     ClientIp, Contract, Extension, FromRequest, Json, NoContent, Problem, Reply, Request, Response,
@@ -45,11 +46,11 @@ const SHORTEST_PASSWORD: usize = 12;
 /// The page asks again by itself with this header. That does not keep a session alive.
 const BY_ITSELF: &str = "studio-by-itself";
 
-const NAME: &str = "name";
+const WHO: &str = "who";
 const SINCE: &str = "since";
 const SEEN: &str = "seen";
 
-type Answer<T> = Result<T, Problem>;
+pub(crate) type Answer<T> = Result<T, Problem>;
 
 pub(crate) struct Login {
     operators: Vec<Arc<Operator>>,
@@ -86,7 +87,12 @@ impl Login {
         }
     }
 
-    fn of(&self, name: &str) -> Option<&Arc<Operator>> {
+    /// Nobody can have a password.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.operators.is_empty()
+    }
+
+    pub(crate) fn of(&self, name: &str) -> Option<&Arc<Operator>> {
         self.operators.iter().find(|it| it.name == name)
     }
 
@@ -162,9 +168,47 @@ pub(crate) fn network(ip: IpAddr) -> IpAddr {
     }
 }
 
+/// Somebody who has logged in. What they may do is decided by each service.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "Operator")]
+pub(crate) struct Who {
+    pub(crate) name: String,
+    pub(crate) roles: Vec<String>,
+    /// The only tenant whose executions they see. Nothing: all of them.
+    pub(crate) tenant: Option<String>,
+}
+
+impl Who {
+    /// The headers that say to an Inspector whom Studio acts for.
+    pub(crate) fn headers(&self) -> [(&'static str, String); 3] {
+        let encoded = |text: &str| utf8_percent_encode(text, NON_ALPHANUMERIC).to_string();
+        let roles: Vec<_> = self.roles.iter().map(|role| encoded(role)).collect();
+        let tenant = self.tenant.as_deref().map_or("*".to_owned(), encoded);
+        [
+            ("ranvier-for", encoded(&self.name)),
+            ("ranvier-for-tenant", tenant),
+            ("ranvier-for-roles", roles.join(",")),
+        ]
+    }
+
+    /// Begins their session.
+    pub(crate) async fn enter(&self, session: &Session) -> Answer<()> {
+        // Whoever knew the cookie from before does not know the new one. `flush` would keep it.
+        let begun = async {
+            session.clear().await;
+            session.cycle_id().await?;
+            let now = OffsetDateTime::now_utc().unix_timestamp();
+            session.insert(WHO, self).await?;
+            session.insert(SINCE, now).await?;
+            session.insert(SEEN, now).await
+        };
+        begun.await.map_err(broken)
+    }
+}
+
 /// Whoever is logged in.
 #[derive(Clone)]
-pub(crate) struct Person(pub(crate) Arc<Operator>);
+pub(crate) struct Person(pub(crate) Arc<Who>);
 
 impl FromRequest<Studio> for Person {
     fn describe(contract: &mut Contract) {
@@ -178,31 +222,30 @@ impl FromRequest<Studio> for Person {
     async fn from_request(request: &mut Request, studio: &Arc<Studio>) -> Result<Self, Response> {
         let is_by_itself = request.headers().contains_key(BY_ITSELF);
         let Extension(session): Extension<Session> = Extension::take(request, studio).await?;
-        let person = person(&session, &studio.login, is_by_itself).await;
+        let person = person(&session, is_by_itself).await;
         person.map_err(Reply::into_response)
     }
 }
 
-pub(crate) async fn person(session: &Session, login: &Login, is_by_itself: bool) -> Answer<Person> {
-    let name: Option<String> = session.get(NAME).await.map_err(broken)?;
-    let Some(name) = name else {
+pub(crate) async fn person(session: &Session, is_by_itself: bool) -> Answer<Person> {
+    let who: Option<Who> = session.get(WHO).await.map_err(broken)?;
+    let Some(who) = who else {
         return Err(nobody());
     };
     let since: Option<i64> = session.get(SINCE).await.map_err(broken)?;
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let is_over = |since: i64| now - since >= LONGEST.as_secs().cast_signed();
-    let known = login.of(&name).filter(|_| !since.is_none_or(is_over));
-    let Some(operator) = known else {
+    if since.is_none_or(is_over) {
         session.flush().await.map_err(broken)?;
         return Err(nobody());
-    };
+    }
     let seen: Option<i64> = session.get(SEEN).await.map_err(broken)?;
     let is_old = now - seen.unwrap_or_default() >= TOUCH.as_secs().cast_signed();
     if is_old && !is_by_itself {
         // What is written lives on for as long as a new one.
         session.insert(SEEN, now).await.map_err(broken)?;
     }
-    Ok(Person(operator.clone()))
+    Ok(Person(Arc::new(who)))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -212,17 +255,7 @@ pub(crate) struct Password {
     password: String,
 }
 
-/// Somebody who has logged in. What they may do is decided by each service.
-#[derive(Serialize, JsonSchema)]
-#[schemars(rename = "Operator")]
-pub(crate) struct Known {
-    name: String,
-    roles: Vec<String>,
-    /// The only tenant whose executions they see. Nothing: all of them.
-    tenant: Option<String>,
-}
-
-impl From<&Operator> for Known {
+impl From<&Operator> for Who {
     fn from(it: &Operator) -> Self {
         Self {
             name: it.name.clone(),
@@ -249,7 +282,7 @@ pub(crate) async fn log_in(
     ClientIp(ip): ClientIp,
     Extension(session): Extension<Session>,
     Json(Password { name, password }): Json<Password>,
-) -> Result<Json<Known>, Response> {
+) -> Result<Json<Who>, Response> {
     let refused = |problem: Problem| problem.into_response();
     if name.len().max(password.len()) > LONGEST_TEXT {
         return Err(refused(wrong()));
@@ -268,22 +301,14 @@ pub(crate) async fn log_in(
         return Err(refused(wrong()));
     };
     login.forget(&tried);
-    // Whoever knew the cookie from before does not know the new one. `flush` would keep it.
-    let begun = async {
-        session.clear().await;
-        session.cycle_id().await?;
-        let now = OffsetDateTime::now_utc().unix_timestamp();
-        session.insert(NAME, &operator.name).await?;
-        session.insert(SINCE, now).await?;
-        session.insert(SEEN, now).await
-    };
-    begun.await.map_err(|error| refused(broken(error)))?;
-    tracing::info!(%ip, name = operator.name, "logged in");
-    Ok(Json(Known::from(&*operator)))
+    let who = Who::from(&*operator);
+    who.enter(&session).await.map_err(refused)?;
+    tracing::info!(%ip, name = who.name, "logged in");
+    Ok(Json(who))
 }
 
-pub(crate) async fn who(Person(operator): Person) -> Json<Known> {
-    Json(Known::from(&*operator))
+pub(crate) async fn who(Person(who): Person) -> Json<Who> {
+    Json(who.as_ref().clone())
 }
 
 pub(crate) async fn log_out(Extension(session): Extension<Session>) -> Answer<NoContent> {

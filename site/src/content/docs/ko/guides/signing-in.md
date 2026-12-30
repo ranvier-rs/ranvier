@@ -1,5 +1,5 @@
 ---
-translates: 113489e6a5c7d697f8032a89ab3a626817cbec1a
+translates: 9ac431dec3af165793457c8a6b22fce685fc59cf
 title: 누가 묻는지
 description: 열쇠나 cookie로 사람을 알아보고, 몇 사람만 들여보내고, 브라우저를 조심합니다
 ---
@@ -98,10 +98,15 @@ fn routes() -> Routes<App> {
         .get("/me", me)
         .put(ask_one, ask)
         .get(one, standing)
-        .require::<User>();
+        .require::<User>()
+        .policy(RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE));
     let manager = Routes::new().put(decide_one, decide).require::<Manager>();
-    Routes::new()
+    // Nobody can try many keys.
+    let sign_in = Routes::new()
         .post("/session", sign_in)
+        .policy(RateLimit::by_address(10, MINUTE));
+    Routes::new()
+        .nest("/", sign_in)
         .delete("/session", sign_out)
         .nest("/", own)
         .nest("/manager", manager)
@@ -187,7 +192,8 @@ async fn sign_out(State(app): State<App>, cookies: Cookies) -> (Cookie, NoConten
 든 것의 hash만 두세요.
 
 예제에는 비밀번호가 없습니다. 여러분에게 있다면 그 일을 위해 만든 crate로 Argon2 같은 느린 hash를 만들어 저장하세요. 다른 서비스가
-사람을 로그인시킨다면 OpenID Connect 같은 그 protocol의 crate를 쓰고, 마지막에 여러분의 session을 내주세요.
+사람을 로그인시킨다면 OpenID Connect 같은 그 protocol의 crate를 쓰고, 마지막에 여러분의 session을 내주세요. 프로그램이 그 서비스의
+토큰을 들고 온다면 [다른 서비스의 토큰](/ko/guides/tokens/)을 보세요.
 
 ## 브라우저에 필요한 것
 
@@ -206,6 +212,24 @@ async fn sign_out(State(app): State<App>, cookies: Cookies) -> (Cookie, NoConten
 `ClientIp`도 인자입니다. 연결해 온 주소입니다. proxy 뒤에서는 proxy의 주소이므로, 어느 것이 여러분의 proxy인지 서버에 말하세요:
 `Server::bind(address, endpoint)?.trust_proxies(["10.0.0.0/8"])?`. 그러면 `x-forwarded-for`에서 proxy가 아닌 마지막 주소를 씁니다. 그
 header에는 누구나 아무것이나 쓸 수 있으므로, `trust_proxies`가 없으면 보지 않습니다. 다른 사람이 있을 수 없는 주소만 말하세요.
+
+## 얼마나 자주
+
+`RateLimit`은 정한 수만큼의 요청을 들이고, 그다음 요청에는 429로 답하는 policy입니다. 언제 다시 물어볼 만한지는 `retry-after`에
+있습니다. 위의 route에는 둘이 있습니다.
+
+- 로그인하는 route의 둘레에 `RateLimit::by_address(10, MINUTE)`. 열쇠를 많이 시험해 보지 못합니다. `ClientIp`를 보므로, 믿는다고
+  말하지 않은 proxy 뒤에서는 모두가 같은 주소이고 한 사람이 모두를 막게 됩니다.
+- 사용자가 요청하는 것들의 둘레에 `RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE)`. 폭주하는 프로그램을 막습니다.
+
+1분에 300이면 한꺼번에 300개가 올 수 있고, 그 뒤로는 0.2초마다 하나씩입니다. `RateLimit::of_all`은 모두를 합쳐서 셉니다. 누가 부르든
+비싼 일에 씁니다.
+
+프로세스마다 따로 세고 다시 뜨면 처음부터 셉니다. 셋이면 세 배까지 들어올 수 있습니다. 위의 두 경우에는 그것으로 충분합니다.
+회선을 채우는 공격은 앞단에 있는 것만이 막을 수 있고, 돈을 받고 파는 횟수는 여러분의 데이터베이스에서 세어야 합니다.
+
+사무실이나 이동통신망에서는 여러 사람이 주소 하나를 함께 씁니다. 이 한도를 너무 빠듯하게 두지 말고, 비밀번호를 지키는 것을
+이 한도 하나에 맡기지 마세요. 이름마다 시도한 횟수도 세세요.
 
 ## 큰 본문
 

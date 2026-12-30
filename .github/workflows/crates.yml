@@ -1,0 +1,46 @@
+name: Crates
+
+# Publishes the version that is on `main`, when somebody starts it. It has no token of its own:
+# crates.io trusts this file in this repository, in the environment `release`, whose owner has to
+# agree each time. If it stops in the middle, start it again: it leaves out what is there.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crates
+
+jobs:
+  publish:
+    if: github.repository == 'ranvier-rs/ranvier' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: What is not there yet
+        id: rest
+        run: |
+          version=$(cargo pkgid -p ranvier | sed 's/.*[#@]//')
+          case $version in *-*) echo "$version is not the version of a release"; exit 1;; esac
+          there=
+          for crate in ranvier ranvier-http ranvier-openapi ranvier-inspector ranvier-observe ranvier-audit ranvier-cli; do
+            known=$(curl --fail --silent --show-error --retry 3 "https://index.crates.io/ra/nv/$crate")
+            if grep -qF "\"vers\":\"$version\"" <<< "$known"; then there="$there --exclude $crate"; fi
+          done
+          echo "$version, there already:$there"
+          echo "there=$there" >> "$GITHUB_OUTPUT"
+      # Whatever builds here runs before there is a token.
+      - run: cargo package --workspace --locked ${{ steps.rest.outputs.there }}
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - run: cargo publish --workspace --locked --no-verify ${{ steps.rest.outputs.there }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

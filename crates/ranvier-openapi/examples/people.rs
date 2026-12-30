@@ -7,12 +7,13 @@
 //! ```
 
 use ranvier_http::{
-    Created, File, Json, Multipart, NoContent, Page, PageQuery, Path, Problem, Query, Route,
-    Routes, Server, Valid,
+    Created, ETag, File, IfMatch, Json, Multipart, NoContent, Page, PageQuery, Path, Problem,
+    Query, Route, Routes, Server, Switched, Valid, WebSocket,
 };
 use ranvier_openapi::OpenApi;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::sync::{Mutex, PoisonError};
 use validator::Validate;
 
 /// Somebody with an account.
@@ -163,6 +164,35 @@ async fn units() -> Json<Unit> {
     Json(Unit { name, below })
 }
 
+/// A note that several change.
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+struct Note {
+    text: String,
+}
+
+static NOTE: Mutex<(u32, String)> = Mutex::new((1, String::new()));
+
+async fn show_note() -> (ETag, Json<Note>) {
+    let (version, text) = NOTE.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    (ETag::of(version), Json(Note { text }))
+}
+
+async fn change_note(seen: IfMatch, Json(new): Json<Note>) -> Result<(ETag, NoContent), Problem> {
+    let mut note = NOTE.lock().unwrap_or_else(PoisonError::into_inner);
+    seen.is(&ETag::of(note.0))?;
+    *note = (note.0 + 1, new.text);
+    Ok((ETag::of(note.0), NoContent))
+}
+
+/// What is said is not in the document, but that there is one is.
+async fn talk(asked: WebSocket) -> Switched {
+    asked.run(async |mut socket| {
+        while let Some(message) = socket.receive().await {
+            _ = socket.send(message).await;
+        }
+    })
+}
+
 fn routes() -> Routes<()> {
     let nobody = "there is nobody with this number";
     let people = Routes::new()
@@ -178,7 +208,12 @@ fn routes() -> Routes<()> {
         .delete(Route::new("/{id}").id("removePerson"), remove)
         .put(Route::new("/{id}/picture").id("putPicture"), show_face)
         .get("/{id}/events", events);
-    Routes::new().nest("/people", people).get("/units", units)
+    Routes::new()
+        .nest("/people", people)
+        .get("/units", units)
+        .get(Route::new("/note").id("showNote"), show_note)
+        .put(Route::new("/note").id("changeNote"), change_note)
+        .get(Route::new("/talk").id("talk"), talk)
 }
 
 #[tokio::main(flavor = "current_thread")]

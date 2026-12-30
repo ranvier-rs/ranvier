@@ -34,11 +34,14 @@
 //! # }
 //! ```
 
+#[cfg(feature = "bearer")]
+mod bearer;
 mod body;
 mod client_ip;
 mod contract;
 mod cookies;
 mod endpoint;
+mod etag;
 mod extract;
 mod form;
 mod health;
@@ -46,10 +49,13 @@ mod idempotency;
 mod params;
 mod patient;
 mod policy;
+mod rate;
 mod reply;
 mod route;
 mod safe;
 mod server;
+#[cfg(feature = "websocket")]
+mod socket;
 mod sse;
 mod stopping;
 #[cfg(test)]
@@ -59,20 +65,28 @@ mod tls;
 #[cfg(feature = "validator")]
 mod valid;
 
+#[cfg(feature = "bearer")]
+pub use bearer::{Bearer, TokenError, Tokens};
 pub use body::{Body, BodyError};
 pub use client_ip::ClientIp;
 pub use contract::{Answer, Content, Contract, Header, SecurityScheme, TypeSchema};
 pub use cookies::{Cookie, Cookies};
 pub use endpoint::Endpoint;
+pub use etag::{ETag, IfMatch};
 pub use extract::{Extension, FromRequest, PageQuery, Path, Query, State};
 pub use form::{File, Multipart, Part, Parts};
 pub use health::{Check, CheckError, Health};
 pub use idempotency::{Anybody, Claim, Claimed, Idempotency, IdempotencyMemory, IdempotencyStore};
 pub use policy::{Answered, Inner, Next, Policy};
+pub use rate::RateLimit;
 pub use reply::{Created, Html, Json, NoContent, Page, Problem, Redirect, Reply, Status, Untyped};
 pub use route::{Handler, Route, Routes};
+#[cfg(feature = "websocket")]
+pub use safe::AnySite;
 pub use safe::{BodyLimit, OwnSite, SafeHeaders, TimeLimit};
 pub use server::Server;
+#[cfg(feature = "websocket")]
+pub use socket::{Gone, Message, Socket, Switched, WebSocket};
 pub use sse::{Event, Events, Sse};
 pub use stopping::{Stopping, terminated};
 #[cfg(feature = "tls")]

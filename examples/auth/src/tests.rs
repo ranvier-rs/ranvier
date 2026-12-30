@@ -1,6 +1,6 @@
 use super::*;
 use ranvier::{End, Outcome};
-use ranvier_http::{Body, Endpoint};
+use ranvier_http::{Body, ClientIp, Endpoint};
 use serde::de::DeserializeOwned;
 use tokio::sync::oneshot;
 
@@ -18,6 +18,8 @@ async fn ask(at: &Endpoint, what: &str, headers: &[(&str, &str)], body: &str) ->
     let (method, path) = what.split_once(' ').unwrap();
     let mut request = http::Request::builder().method(method).uri(path);
     request = request.header("content-type", "application/json");
+    // A server would say it.
+    request = request.extension(ClientIp([127, 0, 0, 1].into()));
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
@@ -112,4 +114,17 @@ fn the_document_says_who_may() {
     let refused = decide["responses"]["403"]["description"].as_str().unwrap();
     assert!(refused.contains("only for managers") && refused.contains("another site"));
     assert!(paths["/session"]["post"]["security"].is_null());
+}
+
+#[tokio::test]
+async fn nobody_tries_many_keys() {
+    let (_, app) = app();
+    for _ in 0..10 {
+        let wrong = ask(&app, "POST /session", &[], r#"{"key": "?"}"#).await;
+        assert_eq!(wrong.status(), 401);
+    }
+    let right = ask(&app, "POST /session", &[], r#"{"key": "key-of-lee"}"#).await;
+    assert_eq!(right.status(), 429);
+    assert_eq!(right.headers()["retry-after"], "6");
+    assert_eq!(ask(&app, "GET /me", LEE, "").await.status(), 200);
 }

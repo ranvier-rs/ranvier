@@ -199,7 +199,7 @@ fn routes() -> Routes<Shelf> {
 
 `require::<User>()` is a policy that is there already: it calls the handlers only if a `User` can be taken out of
 the request. [Who asks](/guides/signing-in/) shows such a `User`, and the policies that an application for browsers
-needs. `TimeLimit` is [for handlers that take too long](/guides/running/#a-limit-for-the-time).
+needs, and [how to limit](/guides/signing-in/#how-often) how often somebody can ask. `TimeLimit` is [for handlers that take too long](/guides/running/#a-limit-for-the-time).
 
 A layer of [tower](https://docs.rs/tower-http), such as one that compresses, can be used as it is. It does not know
 the routes, and what it answers itself is not in the contract.

@@ -15,6 +15,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Forms with files:** `Multipart<T>` reads one into a type, and `Parts<T>` gives large files while they arrive. Both are in
   the contract, and generated clients can send them. [Forms and files](site/src/content/docs/guides/uploads.md) says how.
+- **WebSockets,** with the feature `websocket`: a handler that takes a `WebSocket` opens one. Pages of other sites cannot, a client
+  that is gone is found, and the server says goodbye when it stops. [WebSockets](site/src/content/docs/guides/websockets.md)
+  says when to take one.
+- **A limit of requests:** `RateLimit` for each user, each address or all together, with a 429 and `retry-after` in the contract.
+- **Which state somebody has seen:** `(ETag::of(version), Json(order))` answers a 304 if the client has it already, and `IfMatch`
+  refuses a change of what somebody else has changed since, with a 412. [Changing the same
+  thing](site/src/content/docs/guides/versions.md) shows both.
+- **Tokens of another service,** with the feature `bearer`: `Bearer<Claims>` lets in whoever an issuer has signed in, such as one
+  of OpenID Connect. Its keys are read anew by themselves. [Tokens of another
+  service](site/src/content/docs/guides/tokens.md) says what is checked.
+- **Another database:** `ShelfStore` keeps journals in whatever you implement `Shelf` for, which are two small traits.
+  `testing::check_shelf` says whether yours does what it has to. [A database of your
+  choice](site/src/content/docs/guides/another-database.md) has SQLite in a file as the example.
+- **Studio with the account of your organisation:** people log in with an OpenID provider, and the file says which of them may do
+  what. [In a browser](site/src/content/docs/guides/studio.md) shows how.
 - A `BodyError` becomes a `Problem` with `?`.
 
 ---

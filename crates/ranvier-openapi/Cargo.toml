@@ -17,13 +17,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
-futures-util = { version = "0.3.34", default-features = false, features = ["sink"] }
-hyper = { workspace = true }
-hyper-util = { workspace = true }
-ranvier-http = { workspace = true, features = ["validator"] }
+ranvier-http = { workspace = true, features = ["bearer", "validator", "websocket"] }
 schemars = { workspace = true }
 tokio = { workspace = true, features = ["net"] }
-tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 validator = { workspace = true, features = ["derive"] }
 
 [lints]

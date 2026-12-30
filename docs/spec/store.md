@@ -1,7 +1,8 @@
 # What every store does
 
 These hold for every store, whatever it is made of. The tests are in `crates/ranvier/src/testing/stores.rs` and run with
-each store of the library, and with one that exists only for them.
+each store of the library, and with one that exists only for them: its transactions run at the same time and get into each
+other's way.
 
 | Rule | |
 |---|---|
@@ -17,3 +18,4 @@ each store of the library, and with one that exists only for them.
 | STO-010 | Whatever was started for the steps of an execution is deleted with it or not at all. |
 | STO-011 | A schedule changes only if it is as it was and nobody holds it, together with the start of its execution. |
 | STO-012 | The rules about secrets, trouble, schedules and deleting hold for a store that uses nothing but the functions every store has. |
+| STO-013 | A `ShelfStore` keeps journals in any database that keeps texts by their names and has transactions of which none can be committed after what it has read was changed. If one came into the way of another, it is done again. A database that does not answer within the limit is unavailable, and a commit of which nobody knows whether it happened does nothing twice. Whether a runner lives does not depend on whether the clocks agree. If several processes go on with the same execution, the first one that writes has it. What another version has written that this one does not know is an error, and nothing is written. |

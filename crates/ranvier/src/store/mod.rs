@@ -3,12 +3,14 @@
 mod memory;
 #[cfg(feature = "postgres")]
 mod postgres;
+mod shelf;
 
-pub use memory::MemoryStore;
+pub use memory::{MemoryShelf, MemoryStore, MemoryTransaction};
 #[cfg(all(test, feature = "postgres"))]
 pub(crate) use postgres::tests::EffectTable;
 #[cfg(feature = "postgres")]
 pub use postgres::{PgStore, Tx};
+pub use shelf::{Shelf, ShelfError, ShelfStore, ShelfTransaction};
 
 /// What a step gets whose effect is a transaction.
 #[cfg(feature = "postgres")]
@@ -113,7 +115,7 @@ pub(crate) struct Position {
 pub(crate) type Positions = BTreeMap<String, Position>;
 
 /// What changes in the row of an execution with every write.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Head {
     pub(crate) phase: Phase,
     pub(crate) step: Option<String>,

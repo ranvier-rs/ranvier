@@ -11,23 +11,28 @@ license.workspace = true
 [dependencies]
 argon2 = { workspace = true }
 async-trait = { workspace = true }
+base64 = { workspace = true }
 clap = { workspace = true }
 percent-encoding = { workspace = true }
-ranvier-http = { workspace = true, features = ["tls"] }
-reqwest = { workspace = true, features = ["rustls"] }
+ranvier-http = { workspace = true, features = ["bearer", "tls"] }
+reqwest = { workspace = true, features = ["form", "rustls"] }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 tower-http = { workspace = true, features = ["fs"] }
 tower-sessions = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["ansi", "fmt"] }
+uuid = { workspace = true }
 
 [dev-dependencies]
+jsonwebtoken = { workspace = true }
 ranvier = { workspace = true, features = ["http", "schedule"] }
 ranvier-inspector = { workspace = true }
 ranvier-openapi = { workspace = true }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 reqwest = { workspace = true, features = ["json"] }
 tokio = { workspace = true, features = ["test-util"] }
 

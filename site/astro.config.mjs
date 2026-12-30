@@ -19,7 +19,7 @@ export default defineConfig({
         {
           label: "Workflows",
           translations: { ko: "워크플로" },
-          items: ["guides/stopped", "guides/database", "guides/larger", "guides/streams", "guides/schedules", "guides/changing", "guides/testing"],
+          items: ["guides/stopped", "guides/database", "guides/another-database", "guides/larger", "guides/streams", "guides/schedules", "guides/changing", "guides/testing"],
         },
         {
           label: "People and secrets",
@@ -28,7 +28,7 @@ export default defineConfig({
         },
         {
           label: "HTTP",
-          items: ["guides/http", "guides/uploads", "guides/signing-in", "guides/twice", "guides/running"],
+          items: ["guides/http", "guides/uploads", "guides/websockets", "guides/signing-in", "guides/tokens", "guides/twice", "guides/versions", "guides/running"],
         },
         {
           label: "Operating",

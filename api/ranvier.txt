@@ -96,6 +96,7 @@ impl core::iter::traits::iterator::Iterator for ranvier::testing::Crashes
 pub type ranvier::testing::Crashes::Item = ranvier::testing::Crash
 pub fn ranvier::testing::Crashes::next(&mut self) -> core::option::Option<ranvier::testing::Crash>
 pub struct ranvier::testing::Crashing<S>
+pub async fn ranvier::testing::check_shelf<S: ranvier::Shelf>(&S)
 pub async fn ranvier::testing::to_the_end<S: ranvier::Store, A, I: ranvier::Data, O: ranvier::Data>(&ranvier::Client<S>, &ranvier::Workflow<A, I, O>, &str, impl core::ops::function::FnMut(&ranvier::Offer) -> ranvier::Decision) -> core::result::Result<ranvier::End<O>, ranvier::ActError>
 pub mod ranvier::tooling
 pub async fn ranvier::tooling::run<S: ranvier::Store, A, E: core::fmt::Display>(impl core::iter::traits::collect::IntoIterator<Item = alloc::string::String>, &ranvier::Flows<A>, impl core::ops::async_function::AsyncFnOnce() -> core::result::Result<S, E>) -> core::option::Option<std::process::ExitCode>
@@ -514,17 +515,18 @@ impl<S, A> core::fmt::Debug for ranvier::Local<S, A>
 pub fn ranvier::Local<S, A>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<S: core::clone::Clone, A> core::clone::Clone for ranvier::Local<S, A>
 pub fn ranvier::Local<S, A>::clone(&self) -> Self
-pub struct ranvier::MemoryStore
-impl ranvier::MemoryStore
-pub fn ranvier::MemoryStore::at(self, i64) -> Self
-pub fn ranvier::MemoryStore::codec(self, impl ranvier::Codec) -> Self
-pub fn ranvier::MemoryStore::new() -> Self
-pub fn ranvier::MemoryStore::skip(&self, core::time::Duration)
-pub fn ranvier::MemoryStore::tenant_required(self) -> Self
-impl core::default::Default for ranvier::MemoryStore
-pub fn ranvier::MemoryStore::default() -> Self
-impl core::fmt::Debug for ranvier::MemoryStore
-pub fn ranvier::MemoryStore::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier::MemoryShelf(_)
+impl ranvier::Shelf for ranvier::MemoryShelf
+pub type ranvier::MemoryShelf::Transaction = ranvier::MemoryTransaction
+pub async fn ranvier::MemoryShelf::begin(&self, bool) -> core::result::Result<ranvier::MemoryTransaction, ranvier::ShelfError>
+pub struct ranvier::MemoryTransaction
+impl core::ops::drop::Drop for ranvier::MemoryTransaction
+pub fn ranvier::MemoryTransaction::drop(&mut self)
+impl ranvier::ShelfTransaction for ranvier::MemoryTransaction
+pub async fn ranvier::MemoryTransaction::commit(self) -> core::result::Result<(), ranvier::ShelfError>
+pub async fn ranvier::MemoryTransaction::get(&mut self, &str) -> core::result::Result<core::option::Option<alloc::string::String>, ranvier::ShelfError>
+pub async fn ranvier::MemoryTransaction::put(&mut self, &str, core::option::Option<&str>) -> core::result::Result<(), ranvier::ShelfError>
+pub async fn ranvier::MemoryTransaction::range(&mut self, &str, &str, usize) -> core::result::Result<alloc::vec::Vec<(alloc::string::String, alloc::string::String)>, ranvier::ShelfError>
 #[non_exhaustive] pub struct ranvier::Misfits
 pub ranvier::Misfits::fit: usize
 pub ranvier::Misfits::unfit: alloc::vec::Vec<ranvier::Unfit>
@@ -633,6 +635,26 @@ pub ranvier::Setting::by: core::option::Option<ranvier::Actor>
 pub ranvier::Setting::mode: ranvier::Mode
 pub ranvier::Setting::reason: core::option::Option<alloc::string::String>
 pub ranvier::Setting::requires_encryption: bool
+pub struct ranvier::ShelfError(_)
+impl ranvier::ShelfError
+pub fn ranvier::ShelfError::conflict() -> Self
+pub fn ranvier::ShelfError::other(impl core::convert::Into<alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>) -> Self
+impl core::error::Error for ranvier::ShelfError
+pub fn ranvier::ShelfError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Display for ranvier::ShelfError
+pub fn ranvier::ShelfError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ranvier::ShelfStore<S>
+impl ranvier::ShelfStore<ranvier::MemoryShelf>
+pub fn ranvier::ShelfStore<ranvier::MemoryShelf>::new() -> Self
+impl<S: ranvier::Shelf> ranvier::ShelfStore<S>
+pub fn ranvier::ShelfStore<S>::at(self, i64) -> Self
+pub fn ranvier::ShelfStore<S>::codec(self, impl ranvier::Codec) -> Self
+pub fn ranvier::ShelfStore<S>::on(S) -> Self
+pub fn ranvier::ShelfStore<S>::skip(&self, core::time::Duration)
+pub fn ranvier::ShelfStore<S>::tenant_required(self) -> Self
+pub fn ranvier::ShelfStore<S>::timeout(self, core::time::Duration) -> Self
+impl<S> core::fmt::Debug for ranvier::ShelfStore<S>
+pub fn ranvier::ShelfStore<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ranvier::Signal<T>
 impl<T> ranvier::Signal<T>
 pub const fn ranvier::Signal<T>::allow(self, fn(&ranvier::Caller, &T) -> bool) -> Self
@@ -752,6 +774,23 @@ impl<A, I, L1: ranvier::Lane<A, I>, L2: ranvier::Lane<A, I>, L3: ranvier::Lane<A
 pub type (L1, L2, L3)::Out = (<L1 as ranvier::Lane<A, I>>::Out, <L2 as ranvier::Lane<A, I>>::Out, <L3 as ranvier::Lane<A, I>>::Out)
 impl<A, I, L1: ranvier::Lane<A, I>, L2: ranvier::Lane<A, I>> ranvier::Lanes<A, I> for (L1, L2)
 pub type (L1, L2)::Out = (<L1 as ranvier::Lane<A, I>>::Out, <L2 as ranvier::Lane<A, I>>::Out)
+pub trait ranvier::Shelf: core::clone::Clone + core::marker::Send + core::marker::Sync + 'static
+pub type ranvier::Shelf::Transaction: ranvier::ShelfTransaction
+pub fn ranvier::Shelf::begin(&self, bool) -> impl core::future::future::Future<Output = core::result::Result<Self::Transaction, ranvier::ShelfError>> + core::marker::Send
+impl ranvier::Shelf for ranvier::MemoryShelf
+pub type ranvier::MemoryShelf::Transaction = ranvier::MemoryTransaction
+pub async fn ranvier::MemoryShelf::begin(&self, bool) -> core::result::Result<ranvier::MemoryTransaction, ranvier::ShelfError>
+pub trait ranvier::ShelfTransaction: core::marker::Send + 'static
+pub fn ranvier::ShelfTransaction::commit(self) -> impl core::future::future::Future<Output = core::result::Result<(), ranvier::ShelfError>> + core::marker::Send
+pub fn ranvier::ShelfTransaction::get(&mut self, &str) -> impl core::future::future::Future<Output = core::result::Result<core::option::Option<alloc::string::String>, ranvier::ShelfError>> + core::marker::Send
+pub fn ranvier::ShelfTransaction::put(&mut self, &str, core::option::Option<&str>) -> impl core::future::future::Future<Output = core::result::Result<(), ranvier::ShelfError>> + core::marker::Send
+pub fn ranvier::ShelfTransaction::range(&mut self, &str, &str, usize) -> impl core::future::future::Future<Output = core::result::Result<alloc::vec::Vec<(alloc::string::String, alloc::string::String)>, ranvier::ShelfError>> + core::marker::Send
+impl ranvier::ShelfTransaction for ranvier::MemoryTransaction
+pub async fn ranvier::MemoryTransaction::commit(self) -> core::result::Result<(), ranvier::ShelfError>
+pub async fn ranvier::MemoryTransaction::get(&mut self, &str) -> core::result::Result<core::option::Option<alloc::string::String>, ranvier::ShelfError>
+pub async fn ranvier::MemoryTransaction::put(&mut self, &str, core::option::Option<&str>) -> core::result::Result<(), ranvier::ShelfError>
+pub async fn ranvier::MemoryTransaction::range(&mut self, &str, &str, usize) -> core::result::Result<alloc::vec::Vec<(alloc::string::String, alloc::string::String)>, ranvier::ShelfError>
 pub trait ranvier::Store: ranvier::store::backend::Backend
 impl<S: ranvier::store::backend::Backend> ranvier::Store for S
 pub type ranvier::KeyFuture<'a, T> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<T, ranvier::KeyError>> + core::marker::Send + 'a)>>
+pub type ranvier::MemoryStore = ranvier::ShelfStore<ranvier::MemoryShelf>

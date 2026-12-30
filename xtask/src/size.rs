@@ -13,8 +13,9 @@ use std::path::{Path, PathBuf};
 const LIMITS: [(&str, usize); 3] = [
     // One state machine holds the rules that were in every kind of step: 63 %.
     // Schedules, encryption and what operators do are in it too. 0.59 had them
-    // elsewhere or not at all.
-    ("crates/ranvier/src", 13_000),
+    // elsewhere or not at all. With 0.61 it keeps journals in any database that
+    // has transactions: 66 %.
+    ("crates/ranvier/src", 13_600),
     // With forms, uploads and WebSocket, and without the executor.
     ("crates/ranvier-http/src", 5_702),
     // No HTTP server of its own: 60 %.

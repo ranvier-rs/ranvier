@@ -132,7 +132,10 @@ pub use schedule::{Missed, Overlap, Scheduled};
 pub use service::{Service, ServiceError};
 pub use signal::{Answer, Signal, SignalError};
 pub use step::{Cx, Data, Failure, Round, Stop};
-pub use store::{MemoryStore, Store, StoreError};
+pub use store::{
+    MemoryShelf, MemoryStore, MemoryTransaction, Shelf, ShelfError, ShelfStore, ShelfTransaction,
+    Store, StoreError,
+};
 #[cfg(feature = "postgres")]
 pub use store::{PgStore, Tx};
 pub use stream::{Disconnected, Items, Running};
