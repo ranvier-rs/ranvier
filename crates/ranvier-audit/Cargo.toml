@@ -11,6 +11,9 @@ homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[package.metadata.docs.rs]
+all-features = true
+
 [features]
 default = []
 inspector = ["dep:ranvier-inspector"]

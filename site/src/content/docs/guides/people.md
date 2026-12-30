@@ -1,8 +1,6 @@
 ---
 title: Who may do what
 description: Say who starts, asks and decides, keep tenants apart, and act for people
-sidebar:
-  order: 7
 ---
 
 Ranvier does not log anybody in. Your application does ([over HTTP](/guides/signing-in/), for example), and says who it

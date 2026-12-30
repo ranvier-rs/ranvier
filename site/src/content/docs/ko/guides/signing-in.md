@@ -1,9 +1,7 @@
 ---
-translates: 15ec082b2df75fbfd3ce8e31cd853f60bb2e2e48
+translates: 113489e6a5c7d697f8032a89ab3a626817cbec1a
 title: 누가 묻는지
 description: 열쇠나 cookie로 사람을 알아보고, 몇 사람만 들여보내고, 브라우저를 조심합니다
-sidebar:
-  order: 10
 ---
 
 `ranvier-http`는 사용자가 무엇인지 모릅니다. 여러분이 handler의 인자로 한 번 말하면, 그때부터 사용자가 필요한 것은 사용자 없이

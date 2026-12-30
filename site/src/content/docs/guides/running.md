@@ -1,8 +1,6 @@
 ---
 title: Running and stopping
 description: Say whether the application is ready, and let nothing be lost when it stops
-sidebar:
-  order: 11
 ---
 
 An application is stopped each time a new version comes. Done in the wrong order, that cuts off requests, or lets

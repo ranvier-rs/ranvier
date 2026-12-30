@@ -46,6 +46,9 @@ tokio = { workspace = true, features = ["io-util", "rt-multi-thread", "test-util
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry"] }
 validator = { workspace = true, features = ["derive"] }
 
+[package.metadata.docs.rs]
+all-features = true
+
 [features]
 # HTTP/2, over TLS and to clients that begin with it.
 http2 = ["hyper-util/http2"]

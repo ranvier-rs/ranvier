@@ -1,9 +1,7 @@
 ---
-translates: e1b136a7464fe0f7827746fc45c6f1b4b7f7f70b
+translates: 4628c7ac9abf6071366dc81eb8bb0e1dcd166aff
 title: 운영 절차
 description: Ranvier를 쓰는 서비스에 문제가 생겼을 때 무엇을 보고 무엇을 할지, 차례대로
-sidebar:
-  order: 18
 ---
 
 밤에 불려 온 사람을 위한 글입니다. 여기 있는 것은 모두 [작은 가게](https://github.com/ranvier-rs/ranvier/tree/next/examples/reference)로

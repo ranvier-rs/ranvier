@@ -1,8 +1,6 @@
 ---
 title: In a browser
 description: Look after the executions of several services with Studio, where people log in with a name and a password
-sidebar:
-  order: 17
 ---
 
 Studio shows the executions of all your services in one place, and lets people decide about them there. It asks the

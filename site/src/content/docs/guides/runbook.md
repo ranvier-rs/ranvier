@@ -1,8 +1,6 @@
 ---
 title: Runbook
 description: What to look at and what to do when a service with Ranvier is in trouble, step by step
-sidebar:
-  order: 18
 ---
 
 For whoever is called at night. Each of these was done with the

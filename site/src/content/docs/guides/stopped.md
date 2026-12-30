@@ -1,8 +1,6 @@
 ---
 title: When an execution stops
 description: Find out how far an execution got, and decide what is to happen
-sidebar:
-  order: 1
 ---
 
 An execution stops and waits for a person if going on by itself could do harm: do something twice, or undo

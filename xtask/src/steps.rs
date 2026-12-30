@@ -20,12 +20,12 @@ const SHOP: &str = "examples/reference/web";
 const LONGEST: &str = "1500";
 
 /// One thing to run, and its output if it fails.
-struct Step {
+pub(crate) struct Step {
     name: String,
     run: Box<dyn FnOnce() -> Result + Send>,
 }
 
-fn step(name: impl Into<String>, run: impl FnOnce() -> Result + Send + 'static) -> Step {
+pub(crate) fn step(name: impl Into<String>, run: impl FnOnce() -> Result + Send + 'static) -> Step {
     Step {
         name: name.into(),
         run: Box::new(run),
@@ -35,7 +35,7 @@ fn step(name: impl Into<String>, run: impl FnOnce() -> Result + Send + 'static) 
 /// A cargo call whose output is shown only if it fails. Every group of calls
 /// has a target directory: other flags would build everything again in a
 /// shared one.
-fn cargo(target: &str, arguments: &str, environment: &[(&str, &str)]) -> Step {
+pub(crate) fn cargo(target: &str, arguments: &str, environment: &[(&str, &str)]) -> Step {
     let mut command = limited("cargo");
     // `cargo xtask` runs under a toolchain already; `+toolchain` has to win.
     command
@@ -95,7 +95,7 @@ fn capture(mut command: Command) -> Result {
 
 /// Runs the lanes side by side and the steps of a lane one after another.
 /// A failure does not stop the others: one run shows everything there is to fix.
-fn run(lanes: Vec<Vec<Step>>) -> Result {
+pub(crate) fn run(lanes: Vec<Vec<Step>>) -> Result {
     let started = Instant::now();
     let failed: Vec<String> = std::thread::scope(|scope| {
         let lanes: Vec<_> = lanes

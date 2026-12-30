@@ -1,9 +1,7 @@
 ---
-translates: 5b7a09623bde943ec658939fedfa19e89bddb865
+translates: fd75ce624e61100e338882994ed7087cef7eeb4b
 title: 누가 무엇을 했는지
 description: 데이터베이스의 감사 log와, 그 뒤로 아무도 고치지 않았다는 증명
-sidebar:
-  order: 15
 ---
 
 누가 무엇을 시작하고 정했는지는 실행을 두는 동안 저널에 있습니다. 어떤 것은 몇 년 뒤에, 여러분을 믿지 않는 사람에게 보여야 합니다. 누가

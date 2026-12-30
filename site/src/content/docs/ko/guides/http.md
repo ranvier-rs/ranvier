@@ -1,9 +1,7 @@
 ---
-translates: ed13305276c55aae86ed786b9075ee6a172d724a
+translates: fed6cead743881fa619c305e346105bd95097250
 title: HTTP API
 description: 경로, 읽는 것과 답하는 것, 그 둘레에서 하는 일, 그리고 거기에서 나오는 계약
-sidebar:
-  order: 9
 ---
 
 `ranvier-http`는 얇은 서버입니다. 워크플로 없이도 쓸 수 있고, 워크플로도 이것 없이 쓸 수 있습니다. 다른 서버에서도

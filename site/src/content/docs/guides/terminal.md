@@ -1,8 +1,6 @@
 ---
 title: From a terminal
 description: Decide about executions, let an automated tool propose, compare definitions, and begin a new project with the command ranvier
-sidebar:
-  order: 16
 ---
 
 ```sh

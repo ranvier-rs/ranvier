@@ -1,9 +1,7 @@
 ---
-translates: 53f088824d6e62072b1e1db1d7041c7a9c9d69ad
+translates: fc7a60d1cea8b572e3f16138c1aed0d51a7783e1
 title: 더 큰 워크플로
 description: 길을 고르고, 목록을 돌고, 답을 기다리고, 다른 워크플로를 시작합니다
-sidebar:
-  order: 3
 ---
 
 예제는 사무실의 주문입니다. 큰 주문은 관리자를 기다리고, 물건들은 나란히 포장하고, 보내는 일은 다른 워크플로가 합니다.

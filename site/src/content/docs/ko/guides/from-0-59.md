@@ -1,9 +1,7 @@
 ---
-translates: 35e02fc0f1a86d1b02cde5f99bba7e027a4d1dfc
+translates: 71189671f9986102963fa32cfebe522ba20ddae6
 title: 0.59에서 오기
 description: 이름이 바뀐 것, 뜻이 달라진 것, 그리고 끝나지 않은 실행을 어떻게 할지
-sidebar:
-  order: 21
 ---
 
 0.60은 새로 썼습니다. 0.59와 같은 일을 다른 코드로 합니다. 0.59의 타입과 macro는 하나도 없고, 0.59의 저널을 읽지 않습니다. 그러니

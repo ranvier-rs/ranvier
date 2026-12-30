@@ -1,6 +1,6 @@
 //! The rules of `docs/spec`, one after another.
 
-use super::adopt::{Adoption, Written, adopt};
+use super::adopt::{Adoption, Names, PART, Written, adopt};
 use super::decide::{Answered, Said};
 use super::next::{Answer, next};
 use super::plan::{
@@ -820,6 +820,23 @@ fn stp_012_a_step_that_ended_its_transaction_itself() {
 }
 
 #[test]
+fn stp_012_an_undo_that_ended_its_transaction_itself() {
+    let undone = step("write", Kind::Tx).undone(UndoKind::Tx);
+    let mut run = Run::new([undone.into(), once("charge").into()]);
+    run.step("write", ok())
+        .step("charge", no())
+        .begin_undo("write");
+    run.write([Record::Escaped {
+        step: "write".into(),
+        undo: true,
+        reason: "COMMIT".into(),
+    }]);
+    assert_eq!(run.next(), "undo held write", "it may be undone");
+    run.settle("write", Said::Happened(Json::null()));
+    assert_eq!(run.next(), "failed charge: no");
+}
+
+#[test]
 fn und_001_the_last_step_is_undone_first() {
     let mut run = Run::new([
         made("a").into(),
@@ -1074,6 +1091,26 @@ fn can_005_what_is_done_in_part() {
 }
 
 #[test]
+fn upg_005_what_is_done_in_part_and_gone() {
+    let mut run = Run::new([step("r", Kind::Rounds).into(), once("b").into()]);
+    run.begin("r");
+    let new = plan("w", [once("b").into()]);
+    let gone = [Names {
+        removed: vec!["r".into()],
+        ..Names::default()
+    }];
+    let nothing = Adoption::default();
+    let adopt = |run: &Run| {
+        let mut values = Written(&nothing);
+        adopt(&run.plan, &new, &run.state, &gone, &mut values)
+    };
+    assert!(adopt(&run).is_ok(), "no round is done");
+    run.state.progress(&run.plan, "r").unwrap();
+    let misfit = adopt(&run).unwrap_err();
+    assert_eq!((misfit.step.as_str(), misfit.why.as_str()), ("r", PART));
+}
+
+#[test]
 fn can_006_a_stream_without_its_runner() {
     let steps = || [made("a").into(), step("s", Kind::Stream).into()];
     for lose in [false, true] {
@@ -1282,6 +1319,66 @@ fn lan_004_a_lane_for_every_item() {
             "{lane}"
         );
     }
+}
+
+#[test]
+fn upg_004_the_values_of_lanes_and_of_a_choice() {
+    let choice = Node::Choose(Choose {
+        name: "c".into(),
+        arms: vec![plan("x", [once("a").into()])],
+    });
+    let lanes = all("l", [(plan("y", [once("a").into()]), false)]);
+    let mut run = Run::new([choice, lanes, once("b").into()]);
+    run.write([Record::Chose {
+        step: "c".into(),
+        arm: "x".into(),
+    }]);
+    let same = |run: &Run| {
+        let nothing = Adoption::default();
+        let mut values = Written(&nothing);
+        adopt(&run.plan, &run.plan, &run.state, &[], &mut values).unwrap()
+    };
+    run.step("c/x/a", Answered::Ok(json("4")));
+    assert_eq!(same(&run), run.state);
+    assert_eq!(run.state.root.input_of(1).text(), "4");
+    run.step("l/y/a", Answered::Ok(json("5")));
+    assert_eq!(same(&run), run.state);
+    assert_eq!(run.state.root.input_of(2).text(), "[5]");
+}
+
+#[test]
+fn jrn_005_what_a_later_version_wrote_after_the_end() {
+    let mut run = Run::new([once("a").into()]);
+    run.step("a", ok());
+    run.write([Record::Ended(End::Completed {
+        value: Json::null(),
+    })]);
+    let unread = Record::Unread("a kind of the future".into());
+    let unfit = run.state.apply(&run.plan, &unread).unwrap_err();
+    assert_eq!(unfit.why, "a kind of the future");
+}
+
+#[test]
+fn wai_002_a_signal_for_what_is_passed_or_was_not_chosen() {
+    let asks = |signal: &str| plan("ask", [step(signal, Kind::Signal).into()]);
+    let choice = Node::Choose(Choose {
+        name: "c".into(),
+        arms: vec![asks("maybe"), plan("not", [once("a").into()])],
+    });
+    let mut run = Run::new([all("l", [(asks("go"), false)]), choice, once("b").into()]);
+    let is_over = |run: &Run, signal| {
+        let place = run.state.place_of(&run.plan, signal, None);
+        place.unwrap().is_over
+    };
+    assert!(!is_over(&run, "go") && !is_over(&run, "maybe"));
+    run.step("l/ask/go", ok());
+    assert!(is_over(&run, "go") && !is_over(&run, "maybe"));
+    run.write([Record::Chose {
+        step: "c".into(),
+        arm: "not".into(),
+    }]);
+    assert_eq!(run.next(), "run c/not/a", "it goes on without an answer");
+    assert!(is_over(&run, "maybe"));
 }
 
 #[test]

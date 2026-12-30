@@ -585,5 +585,9 @@ mod tests {
         assert_eq!(inserted(&all, "l/7/newer"), Some((0, "l/7/new".into())));
         assert_eq!(inserted(&all, "l/7/new"), None);
         assert_eq!(inserted(&all, "short"), None);
+        // `a` is `b` now, and another `a` is in its place.
+        let instead = [names(&[("a", "b")], &[], &["a"])];
+        assert_eq!(inserted(&instead, "a"), Some((0, "a".into())));
+        assert_eq!(inserted(&instead, "b"), None);
     }
 }

@@ -1,9 +1,7 @@
 ---
-translates: a585731e112bebeb9e8c19b623cc5ac54ec00dd8
+translates: 0dac4bd7f2c44aba3aaed7afd096941fe51dde3e
 title: 실행이 멈췄을 때
 description: 실행이 어디까지 갔는지 알아보고, 어떻게 할지 정합니다
-sidebar:
-  order: 1
 ---
 
 저절로 이어 가면 해가 될 수 있을 때 실행은 멈춰서 사람을 기다립니다. 같은 일을 두 번 하거나, 일어나지 않았을지도 모르는

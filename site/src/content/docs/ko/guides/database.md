@@ -1,9 +1,7 @@
 ---
-translates: 2727158d41b98e5912d97c57ec44dbd4ef2e0833
+translates: 4db6026f2c40d4b9ec8630bb9bfaf561d63c0d12
 title: 데이터베이스에 두는 실행
 description: 저널을 PostgreSQL에 두고, 내 트랜잭션에서 실행을 시작하고, 화면에 보입니다
-sidebar:
-  order: 2
 ---
 
 `PgStore`를 쓰면 저널이 여러분의 PostgreSQL(15 이상)에, 여러분의 표 옆에 있습니다. 실행은 프로세스보다 오래 살고, runner가 있는

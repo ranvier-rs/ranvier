@@ -8,7 +8,7 @@
 | OBS-002 | If only a share of the traces is kept, a trace is there as a whole or not at all. The metrics count everything. |
 | OBS-003 | A `traceparent` that is not exactly as the W3C has it is as if there were none. |
 | OBS-004 | A value whose name has a word for a secret in it, or one that the application adds, does not leave the process, however the name is written: not as an attribute of a span, of an event or of a link, and not as the label of a number, which is then not counted at all. Texts are not looked at. |
-| OBS-005 | The attempts at steps are measured by workflow, step and outcome, and the ends counted by workflow and state. The numbers of the application are there as well. All of them are sent to the collector and can be asked for as Prometheus reads them, with the name of the service. |
+| OBS-005 | The attempts at steps are measured by workflow, step and outcome (`completed`, `refused`, `temporary`, `unknown` or `stopped`), and the ends counted by workflow and state. The numbers of the application are there as well. All of them are sent to the collector and can be asked for as Prometheus reads them, with the name of the service. |
 | OBS-006 | Every minute it is counted how many executions wait for a person, and how many could go on for a minute and no runner does. A workflow that had some and has none now has 0. |
 | OBS-007 | The service runs whether or not the collector answers. If the last of what there is to tell cannot be sent before the end, that is an error. |
 | OBS-008 | Settings that make no sense are an error at once, and no error and no debug text has a header or a password in it. |

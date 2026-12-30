@@ -5,16 +5,22 @@
 # Some mutants never stop and take all memory of the machine. Set this before:
 # CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="prlimit --data=2500000000"
 # and for the runner and the PostgreSQL store also RANVIER_TEST_PG, with
-# `--include-ignored` among the arguments of the tests.
+# `--include-ignored` among the arguments of the tests, and `--all-features`.
+# The state machine needs no feature, and is built twenty times as fast without.
+# `TMPDIR=/dev/shm` helps if the disk is slow.
+# It needs `cargo install cargo-nextest`: its runs end with the first failure.
+test_tool = "nextest"
 exclude_globs = ["**/rules.rs", "**/tests.rs", "**/deaths.rs", "**/explore/**", "**/explore.rs"]
 # A hash that is always the same is slow and not wrong. The texts of errors are
 # for people.
 exclude_re = ["impl.*fmt::Debug", "impl.*fmt::Display", "impl.*Hash for"]
 additional_cargo_test_args = ["--lib"]
-timeout_multiplier = 3.0
+# Enough for one that is only slow: what has no end counts as noticed.
+timeout_multiplier = 15.0
 
-# What survives and why that is right. Line numbers move, so these are the
-# functions:
+# What survives outside the state machine and why that is right (`cargo xtask
+# release-check` knows about the state machine). Line numbers move, so these
+# are the functions:
 # - `Shared::may_begin`, `Shared::heard`, `Drive::run`, `Client::wait`: `<` for
 #   `<=` at a moment nobody can hit, or one more look at the store.
 # - `Drive::run`, answers that are left: the write of the drive itself wakes it.

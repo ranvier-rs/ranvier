@@ -1,9 +1,7 @@
 ---
-translates: 45301504a8c04164a91c83d55a2e02d4d78b5c6e
+translates: a4b5383c69d33c4050568dc15af880b014a51352
 title: 어떻게 돌아가는지 보기
 description: 실행의 trace와 metric을 OpenTelemetry collector나 Prometheus로 보냅니다
-sidebar:
-  order: 14
 ---
 
 `ranvier-observe`는 실행이 어떻게 가는지 밖에 알립니다. 실행 하나가 trace 하나입니다. 시작한 요청부터 마지막 단계까지이고, 그 단계가 며칠

@@ -1,8 +1,6 @@
 ---
 title: Coming from 0.59
 description: What has another name now, what means something else, and what to do with executions that have not ended
-sidebar:
-  order: 21
 ---
 
 0.60 is written anew. It does the same thing as 0.59, with other code: no type and no macro of 0.59 is there any more, and

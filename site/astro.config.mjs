@@ -17,15 +17,33 @@ export default defineConfig({
       sidebar: [
         "start",
         {
-          label: "Guides",
-          translations: { ko: "안내" },
-          items: [{ autogenerate: { directory: "guides" } }],
+          label: "Workflows",
+          translations: { ko: "워크플로" },
+          items: ["guides/stopped", "guides/database", "guides/larger", "guides/streams", "guides/schedules", "guides/changing", "guides/testing"],
         },
+        {
+          label: "People and secrets",
+          translations: { ko: "사람과 비밀" },
+          items: ["guides/people", "guides/secrets"],
+        },
+        {
+          label: "HTTP",
+          items: ["guides/http", "guides/signing-in", "guides/twice", "guides/running"],
+        },
+        {
+          label: "Operating",
+          translations: { ko: "운영" },
+          items: ["guides/production", "guides/operators", "guides/terminal", "guides/studio", "guides/watching", "guides/audit", "guides/runbook"],
+        },
+        "guides/from-0-59",
         {
           label: "Rules of behavior",
           translations: { ko: "동작 규칙(영어)" },
-          link: `${github}/blob/next/docs/spec/README.md`,
+          link: `${github}/blob/main/docs/spec/README.md`,
         },
+      ],
+      head: [
+        { tag: "meta", attrs: { property: "og:image", content: "https://ranvier.studio/og-image.png" } },
       ],
       social: [{ icon: "github", label: "GitHub", href: github }],
       // The build fails if a link leads nowhere. A page that is not translated

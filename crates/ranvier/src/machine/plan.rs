@@ -411,6 +411,48 @@ mod tests {
     }
 
     #[test]
+    fn def_007_what_needs_a_database() {
+        for (kind, undo, needs) in [
+            (Kind::Once, None, false),
+            (Kind::Once, Some(UndoKind::Once), false),
+            (Kind::Once, Some(UndoKind::Tx), true),
+            (Kind::Tx, None, true),
+            (Kind::Tx, Some(UndoKind::Tx), true),
+            (Kind::Rounds, None, true),
+        ] {
+            let step = Step {
+                kind,
+                undo,
+                ..step("a")
+            };
+            assert_eq!(step.needs_sql(), needs, "{step:?}");
+        }
+    }
+
+    /// Definitions are in the store, and executions know theirs by this
+    /// fingerprint. Neither may ever change.
+    #[test]
+    fn def_003_the_text_of_everything_a_definition_can_have() {
+        let text = concat!(
+            r#"{"name":"order","version":"2","nodes":["#,
+            r#"{"step":{"name":"a","kind":"tx","undo":"tx"}},"#,
+            r#"{"step":{"name":"b","kind":"repeatable","undo":"repeatable","instead":{"name":"c","kind":"tx"}}},"#,
+            r#"{"step":{"name":"d","undo":"once","instead":{"name":"e"},"hold_on_refusal":true}},"#,
+            r#"{"step":{"name":"f","kind":"rounds"}},"#,
+            r#"{"step":{"name":"g","kind":"signal","guarded":true}},"#,
+            r#"{"step":{"name":"h","kind":"sleep"}},"#,
+            r#"{"step":{"name":"i","kind":"child","child":"ship"}},"#,
+            r#"{"all":{"name":"j","lanes":[{"plan":{"name":"k","nodes":[]}},{"plan":{"name":"l","nodes":[]},"optional":true}]}},"#,
+            r#"{"each":{"name":"m","lane":{"plan":{"name":"n","nodes":[]}}}},"#,
+            r#"{"choose":{"name":"o","arms":[{"name":"p","nodes":[]}]}},"#,
+            r#"{"step":{"name":"q","kind":"stream"}}]}"#,
+        );
+        let plan: Plan = serde_json::from_str(text).unwrap();
+        assert_eq!(serde_json::to_string(&plan).unwrap(), text);
+        assert_eq!(plan.fingerprint(), "4cd08a1c16a2c85450d37bef81067230");
+    }
+
+    #[test]
     fn def_004_the_shape_makes_the_fingerprint() {
         let mut seen = std::collections::BTreeSet::new();
         assert!(seen.insert(plan(step("charge")).fingerprint()));

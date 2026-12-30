@@ -1,9 +1,7 @@
 ---
-translates: 2c165797693e10bdbe2c84a525e7de8039aae4b3
+translates: 5eff642792f97d844f4ede0f06efa8f49353587c
 title: HTTP로 정하기
 description: 운영하는 사람과 도구에게 실행을 다루는 API를 따로 줍니다
-sidebar:
-  order: 13
 ---
 
 [멈춘 실행](/ko/guides/stopped/)에 대해 사람이 보고 정하는 것은 HTTP로도 있습니다. `ranvier-inspector`는 이것을 여러분의 서비스와 같은

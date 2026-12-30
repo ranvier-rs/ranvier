@@ -14,6 +14,7 @@ RUN cargo build --release --locked -p ranvier-studio
 
 # No shell, and nobody who may change anything in it.
 FROM gcr.io/distroless/cc-debian13:nonroot
+LABEL org.opencontainers.image.source=https://github.com/ranvier-rs/ranvier
 COPY --from=server /src/target/release/ranvier-studio /ranvier-studio
 COPY --from=web /src/studio/web/dist /web
 ENV RANVIER_STUDIO_WEB=/web RANVIER_STUDIO_CONFIG=/etc/ranvier-studio/studio.json

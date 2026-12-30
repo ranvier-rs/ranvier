@@ -18,6 +18,8 @@ use tokio::net::TcpStream;
 const CONNECTIONS: usize = 64;
 const ROUND: Duration = Duration::from_secs(3);
 const ROUNDS: usize = 5;
+/// In percent. Less than that is a defect.
+const LEAST: f64 = 80.0;
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -73,10 +75,11 @@ fn compare() -> Result {
         speeds.sort_by(f64::total_cmp);
         speeds[ROUNDS / 2]
     });
-    println!(
-        "ranvier-http has {:.0}% of axum (medians)",
-        100.0 * ours / theirs
-    );
+    let share = 100.0 * ours / theirs;
+    println!("ranvier-http has {share:.0}% of axum (medians)");
+    if share < LEAST {
+        return Err(format!("it has to be {LEAST:.0}%").into());
+    }
     Ok(())
 }
 

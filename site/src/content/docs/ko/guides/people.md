@@ -1,9 +1,7 @@
 ---
-translates: a1669ff717a7f26d24b0ed631f1d474ce1710a8b
+translates: c95815ac03af8bd104720a38f509d5798b98e502
 title: 누가 무엇을 할 수 있는지
 description: 누가 시작하고 묻고 정하는지 말하고, tenant를 나누고, 사람을 대신합니다
-sidebar:
-  order: 7
 ---
 
 Ranvier는 아무도 로그인시키지 않습니다. 그것은 애플리케이션이 하고([HTTP에서는 이렇게](/ko/guides/signing-in/) 합니다), 누구인지를

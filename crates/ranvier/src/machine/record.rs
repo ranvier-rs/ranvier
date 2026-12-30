@@ -660,4 +660,102 @@ mod tests {
             assert_eq!(serde_json::from_str::<Record>(text).unwrap(), record);
         }
     }
+
+    /// Every value has a `7` in it, and nothing else has. What is not named here
+    /// would be written as it is although the application has given a codec.
+    #[test]
+    fn enc_001_every_value_is_found() {
+        for (text, places) in [
+            (
+                r#"{"kind":"started","body":{"plan":"f","input":7,"key":"k","caller":{"subject":"ann"}}}"#,
+                vec![("started", "")],
+            ),
+            (
+                r#"{"kind":"succeeded","body":{"step":"a","value":7}}"#,
+                vec![("succeeded", "a")],
+            ),
+            (
+                r#"{"kind":"signalled","body":{"step":"a","value":7,"by":{"subject":"ann"}}}"#,
+                vec![("signalled", "a")],
+            ),
+            (
+                r#"{"kind":"proposed","body":{"what":{"settle":{"step":"a","decision":{"happened":{"value":7}}}},"by":{"subject":"ann"},"reason":"r"}}"#,
+                vec![("proposed", "a")],
+            ),
+            (
+                r#"{"kind":"settled","body":{"step":"a","decision":{"happened":{"value":7}},"by":{"subject":"ann"},"reason":"r"}}"#,
+                vec![("settled", "a")],
+            ),
+            (
+                r#"{"kind":"adopted","body":{"plan":"g","with":{"input":7,"values":{"a":7,"b":7}}}}"#,
+                vec![("adopted input", ""), ("adopted", "a"), ("adopted", "b")],
+            ),
+            (
+                r#"{"kind":"ended","body":{"completed":{"value":7}}}"#,
+                vec![("ended", "")],
+            ),
+        ] {
+            let mut record: Record = serde_json::from_str(text).expect(text);
+            let mut found = Vec::new();
+            for (what, step, value) in record.values() {
+                *value = Json::null();
+                found.push((what, step));
+            }
+            let places = places
+                .iter()
+                .map(|(what, step)| (*what, (*step).to_owned()));
+            assert_eq!(found, places.collect::<Vec<_>>());
+            assert!(!serde_json::to_string(&record).unwrap().contains('7'));
+        }
+    }
+
+    /// Everything that can be in a journal is here or in the tests before: with
+    /// all its fields, and with none that can be left out. A name that changes
+    /// is lost when it is read, and missing when it is written again.
+    #[test]
+    fn jrn_003_the_texts_of_every_kind() {
+        for text in [
+            r#"{"kind":"started","body":{"plan":"f","input":1,"key":"k","caller":{"subject":"ann"}}}"#,
+            r#"{"kind":"started","body":{"plan":"f","input":{"b":1,"a":2},"key":"k","sealed_by":"2026","caller":{"subject":"ann","tenant":"t","roles":["clerk"],"claims":{"desk":4},"agent":true,"via":"web"},"trace":"00-1-2-01","parent":"p","restarts":"e1"}}"#,
+            r#"{"kind":"began","body":{"step":"a","attempt":2,"how":"signal","key":"k","until":7}}"#,
+            r#"{"kind":"began","body":{"step":"a","attempt":1,"how":"child","key":"k","child":"c"}}"#,
+            r#"{"kind":"began","body":{"step":"a","attempt":1,"how":"repeatable","key":"k"}}"#,
+            r#"{"kind":"began","body":{"step":"a","attempt":1,"how":"tx","key":"k"}}"#,
+            r#"{"kind":"began","body":{"step":"a","attempt":1,"how":"rounds","key":"k"}}"#,
+            r#"{"kind":"began","body":{"step":"a","attempt":1,"how":"stream","key":"k"}}"#,
+            r#"{"kind":"began","body":{"step":"a","attempt":1,"how":"sleep","key":"k","until":7}}"#,
+            r#"{"kind":"chose","body":{"step":"a","arm":"card"}}"#,
+            r#"{"kind":"succeeded","body":{"step":"a","value":null}}"#,
+            r#"{"kind":"refused","body":{"step":"a","reason":"no","then":"instead"}}"#,
+            r#"{"kind":"refused","body":{"step":"a","reason":"no","then":{"undo":{"cause":"idle"}}}}"#,
+            r#"{"kind":"refused","body":{"step":"a","reason":"no","then":{"undo":{"cause":"fault"}}}}"#,
+            r#"{"kind":"undo_began","body":{"step":"a","attempt":1,"how":"once","key":"k"}}"#,
+            r#"{"kind":"undo_began","body":{"step":"a","attempt":1,"how":"repeatable","key":"k"}}"#,
+            r#"{"kind":"undo_began","body":{"step":"a","attempt":1,"how":"tx","key":"k"}}"#,
+            r#"{"kind":"undo_succeeded","body":{"step":"a"}}"#,
+            r#"{"kind":"undo_refused","body":{"step":"a","reason":"no","then":"hold"}}"#,
+            r#"{"kind":"undo_unknown","body":{"step":"a","reason":"?","then":"hold"}}"#,
+            r#"{"kind":"undo_interrupted","body":{"step":"a"}}"#,
+            r#"{"kind":"undo_lost","body":{"step":"a","runner":"r","then":{"again":{"at":0}}}}"#,
+            r#"{"kind":"told_child","body":{"step":"a"}}"#,
+            r#"{"kind":"requested","body":{"what":"pause","by":{"subject":"ann","via":"web","agent":true}}}"#,
+            r#"{"kind":"requested","body":{"what":"resume","by":{"subject":"ann"}}}"#,
+            r#"{"kind":"signalled","body":{"step":"a","value":true,"by":{"subject":"ann"}}}"#,
+            r#"{"kind":"adopted","body":{"plan":"g"}}"#,
+            r#"{"kind":"adopted","body":{"plan":"g","with":{"names":[{"renamed":{"a":"b"},"removed":["c"],"inserted":["d"]},{}],"input":1,"values":{"b":2}}}}"#,
+            r#"{"kind":"settled","body":{"step":"a","decision":{"happened":{"value":1}},"by":{"subject":"ann"},"reason":"seen","approved_by":{"subject":"bob"}}}"#,
+            r#"{"kind":"settled","body":{"step":"a","undo":true,"decision":{"happened":{}},"by":{"subject":"ann"},"reason":"seen"}}"#,
+            r#"{"kind":"settled","body":{"step":"a","decision":{"did_not_happen":{"then":"instead"}},"by":{"subject":"ann"},"reason":"seen"}}"#,
+            r#"{"kind":"settled","body":{"step":"a","decision":{"run_again":{}},"by":{"subject":"ann"},"reason":"seen"}}"#,
+            r#"{"kind":"settled","body":{"step":"a","decision":{"run_again":{"finish":true}},"by":{"subject":"ann"},"reason":"seen"}}"#,
+            r#"{"kind":"late","body":{"step":"a","undo":true,"attempt":1,"answer":"succeeded"}}"#,
+            r#"{"kind":"ended","body":{"completed":{"value":1}}}"#,
+            r#"{"kind":"ended","body":{"failed":{"step":"a","cause":"timeout","reason":"slow"}}}"#,
+            r#"{"kind":"ended","body":{"closed":{"by":{"subject":"ann"},"reason":"gone"}}}"#,
+            r#"{"kind":"restarted","body":{"id":"e2","by":{"subject":"ann"},"approved_by":{"subject":"bob"}}}"#,
+        ] {
+            let record: Record = serde_json::from_str(text).expect(text);
+            assert_eq!(serde_json::to_string(&record).unwrap(), text);
+        }
+    }
 }

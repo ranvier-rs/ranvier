@@ -1,8 +1,6 @@
 ---
 title: Handing out a stream
 description: Hand out items one after the other, and settle what was not read
-sidebar:
-  order: 4
 ---
 
 A step of a workflow can hand out items one after the other, for example the lines of a report or the words of a

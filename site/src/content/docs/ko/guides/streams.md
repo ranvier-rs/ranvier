@@ -1,9 +1,7 @@
 ---
-translates: 7ebfa5f3f47dbdf72ecafb3164f345624724c56b
+translates: 329fd9c9e5329c18b33fece3c9e4838f4b6bc312
 title: 스트림 내보내기
 description: 항목을 하나씩 내보내고, 읽지 않은 것을 정산합니다
-sidebar:
-  order: 4
 ---
 
 워크플로의 단계는 항목을 하나씩 내보낼 수 있습니다. 보고서의 줄이나 언어 모델의 낱말이 그렇습니다. 예제는 한 줄에 크레딧 하나를

@@ -1,8 +1,6 @@
 ---
 title: Changing what runs
 description: Deploy a new version while executions wait, go back, change limits at once, and close a store for new work
-sidebar:
-  order: 6
 ---
 
 An execution can take weeks, and your program changes meanwhile. This guide says which changes need nothing, and what

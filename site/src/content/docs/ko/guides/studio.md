@@ -1,9 +1,7 @@
 ---
-translates: 2891382a90879e6d4dcf69f342b140daaf2f0fd1
+translates: bfb601f9678d8e17b3aa1c0bc5f04d92be723f66
 title: 브라우저에서
 description: 사람들이 이름과 비밀번호로 로그인하는 Studio로 여러 서비스의 실행을 돌봅니다
-sidebar:
-  order: 17
 ---
 
 Studio는 모든 서비스의 실행을 한곳에 보여 주고, 거기에서 정하게 합니다. 로그인한 사람의 이름으로 서비스마다의

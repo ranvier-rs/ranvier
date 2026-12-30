@@ -1,9 +1,7 @@
 ---
-translates: 731f99a471e8e3939d6c6013af86ea19d55f8675
+translates: 28fbc45fda738273a493f71c5270ebd976bc0296
 title: 터미널에서
 description: 명령 ranvier로 실행에 대해 정하고, 자동화된 도구가 제안하게 하고, 정의를 비교하고, 새 프로젝트를 시작합니다
-sidebar:
-  order: 16
 ---
 
 ```sh

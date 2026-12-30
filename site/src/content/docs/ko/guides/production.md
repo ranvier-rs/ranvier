@@ -1,9 +1,7 @@
 ---
-translates: 4fe1d712b4deef4e1a91215c277e8ccf7de23f03
+translates: 67ae436dfad2c7fd49a913f5229372d96eff62bf
 title: 운영에 넣기 전에
 description: 시험 삼아 해 볼 때만 좋은 설정으로는 뜨지 않게 합니다
-sidebar:
-  order: 19
 ---
 
 시험 삼아 해 볼 때는 좋고 다른 모두에게는 나쁜 설정이 있습니다. 잊어버리는 저장소, 시험용 계정, 예제에서 가져온 열쇠입니다.

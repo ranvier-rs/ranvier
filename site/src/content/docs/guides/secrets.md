@@ -1,8 +1,6 @@
 ---
 title: Values that nobody may read
 description: Encrypt the values in the journal, change the key and forget it
-sidebar:
-  order: 8
 ---
 
 The journal has the input of every execution and the result of every step, because another process has to be able to

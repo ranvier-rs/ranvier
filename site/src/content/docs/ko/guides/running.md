@@ -1,9 +1,7 @@
 ---
-translates: 345e58f61d871bcb593302abbdcd2a4eabcad95a
+translates: 55994d48bb4f36c18dea54caffea05649500021a
 title: 돌리고 내리기
 description: 애플리케이션이 준비되었는지 말하고, 내릴 때 아무것도 잃지 않습니다
-sidebar:
-  order: 11
 ---
 
 애플리케이션은 새 버전이 올 때마다 내려갑니다. 순서가 틀리면 요청이 끊기거나 단계가 사람을 기다리게 됩니다. `Service`는 프로세스의

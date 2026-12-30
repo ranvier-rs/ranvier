@@ -1,9 +1,7 @@
 ---
-translates: 28e245288ee75ebdacae065331a148e111614597
+translates: e6fae6e962315c61827eea3653acc0c82906feba
 title: 시험하기
 description: 모든 곳에서 프로세스를 죽여 보고, 사람 대신 답하고, 사흘을 기다리지 않습니다
-sidebar:
-  order: 20
 ---
 
 시험에서 워크플로는 평범한 함수입니다. `MemoryStore`에서 시작하고, runner를 돌리고, 끝을 봅니다. 시험하기 어려운 것은 그 사이에 일어나는

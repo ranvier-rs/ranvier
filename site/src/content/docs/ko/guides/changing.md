@@ -1,9 +1,7 @@
 ---
-translates: b4b9ead03a32cada8ed43abf8735e3859dd3fdf6
+translates: 2499b4abddeb69ae8f5562cb12703985a4001c99
 title: 돌고 있는 것 바꾸기
 description: 실행이 기다리는 동안 새 버전을 배포하고, 되돌아가고, 한도를 바로 바꾸고, 새 일을 받지 않게 합니다
-sidebar:
-  order: 6
 ---
 
 실행은 몇 주가 걸릴 수 있고, 그동안 프로그램은 바뀝니다. 어떤 변경은 아무것도 필요 없고, 다른 변경에는 무엇을 써야 하는지

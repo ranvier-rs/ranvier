@@ -1,8 +1,6 @@
 ---
 title: Larger workflows
 description: Choose a way, go through a list, wait for an answer, and start another workflow
-sidebar:
-  order: 3
 ---
 
 The example is an order for the office. A large one waits for a manager, its items are packed side by side, and

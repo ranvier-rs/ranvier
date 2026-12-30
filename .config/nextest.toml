@@ -1,0 +1,4 @@
+# For `cargo mutants`: one failure is the answer, and the long tests that still
+# run would only make it wait.
+[profile.default]
+fail-fast = { max-fail = 1, terminate = "immediate" }

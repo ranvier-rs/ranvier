@@ -446,4 +446,22 @@ mod tests {
         // Whoever takes the effects remembers this value: it must never change.
         assert_eq!(keys[0], "91a36c7ddbc74f838243d00e25fa7345");
     }
+
+    /// Dashboards and alerts are made with these.
+    #[test]
+    fn obs_005_the_words_of_an_outcome() {
+        let (why, soon) = (String::new(), Duration::ZERO);
+        for (answered, word) in [
+            (Answered::Ok(Json::null()), "completed"),
+            (Answered::Refused(why.clone()), "refused"),
+            (Answered::Temporary(why.clone()), "temporary"),
+            (Answered::Later(why.clone(), soon), "temporary"),
+            (Answered::Unknown(why.clone()), "unknown"),
+            (Answered::Accident(Cause::Fault, why), "unknown"),
+            (Answered::Interrupted, "stopped"),
+            (Answered::Stopped, "stopped"),
+        ] {
+            assert_eq!(answered.word(), word);
+        }
+    }
 }

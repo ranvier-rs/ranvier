@@ -1,8 +1,6 @@
 ---
 title: Executions in your database
 description: Keep the journal in PostgreSQL, start executions in your own transactions and show them
-sidebar:
-  order: 2
 ---
 
 With `PgStore` the journal is in your PostgreSQL (15 or newer), in tables next to your own. Executions outlive

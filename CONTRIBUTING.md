@@ -6,7 +6,7 @@ changes that were agreed on in an issue are merged.
 ## Checking a change
 
 You need [rustup](https://rustup.rs) (it installs the toolchain in `rust-toolchain.toml`) and, for the gate,
-the oldest supported toolchain (`rust-version` in `Cargo.toml`), `cargo install cargo-deny --version 0.22.3 --locked`
+the oldest supported toolchain (`rust-version` in `Cargo.toml`), `cargo install cargo-deny --version 0.22.3 --locked`,
 [Node](https://nodejs.org) (`site/.node-version`)
 and a PostgreSQL that may be written to:
 
@@ -26,6 +26,7 @@ desktop comes with `cd studio/web && npx playwright install-deps chromium-headle
 | `cargo xtask check` | Format, lints, tests, the rules between crates | Any system |
 | `cargo xtask gate` | Everything a commit has to pass. The same commit gives the same answer on any day | Linux, or WSL in a clone below `$HOME` |
 | `cargo xtask audit` | Known vulnerabilities of the dependencies. Runs every week and before a release | Any system |
+| `cargo xtask release-check` | Both of these, and what only a release needs: the Korean pages, packing every crate, the speed, and the state machine changed in one place after another, to see whether a test notices. That needs `cargo install cargo-mutants@27.1.0 cargo-nextest@0.9.154 --locked` and an hour and a half with `TMPDIR` in memory | Linux |
 | `cargo xtask docs --write` | Writes the code of the examples into the guides in `site/` | Any system |
 | `cargo xtask templates --write` | Makes what `ranvier new` writes of the examples `order` and `hello` | Any system |
 | `cargo xtask api --write` | Writes the public API to `api/`. The diff belongs to the commit | Any system |
@@ -48,3 +49,21 @@ then `npm run dev` in `studio/web`.
 
 A Korean page (`ko/`) names in its head the Git hash of the English text it was made from. `cargo xtask docs`
 says which ones are out of date. That stops a release, not a commit.
+
+## A release
+
+All crates have the same version. One commit sets it (in `Cargo.toml`, `cargo xtask templates --write` does the rest),
+gives the changes under `[Unreleased]` their number and date, and passes `cargo xtask release-check`. Then, from that commit:
+
+```sh
+cargo publish --workspace --locked
+```
+
+It uploads one crate after the other, those that others need first. If it stops in the middle, what is there stays there, and
+the same command refuses to go on. Leave out what is there, and nothing else has to be done again:
+
+```sh
+cargo publish --workspace --locked --exclude ranvier-http --exclude ranvier
+```
+
+The tag comes last, when all of them are there: `v` and the version. It makes the image of Studio.

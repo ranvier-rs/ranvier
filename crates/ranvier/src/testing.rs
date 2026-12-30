@@ -11,10 +11,12 @@
 //! everything it writes, one place after the other, and another one goes on.
 
 #[cfg(test)]
+#[cfg_attr(not(feature = "encrypt"), allow(dead_code))]
 mod plain;
 #[cfg(test)]
 pub(crate) mod stores;
 #[cfg(test)]
+#[cfg(all(feature = "encrypt", feature = "schedule"))]
 pub(crate) mod tests;
 
 use crate::alive::Sign;

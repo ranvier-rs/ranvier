@@ -12,7 +12,7 @@ const FENCE: &str = "```";
 /// Fails if a guide shows other code than its example has.
 pub(crate) fn compare() -> Result {
     let mut broken = Vec::new();
-    for page in pages(Path::new(PAGES))? {
+    for page in with_front(pages(Path::new(PAGES))?) {
         let text = std::fs::read_to_string(&page)?;
         match with_code(&text) {
             Ok(now) if now == text => {}
@@ -25,6 +25,13 @@ pub(crate) fn compare() -> Result {
     for page in translations.behind {
         println!("note  {page}");
     }
+    let menu = std::fs::read_to_string("site/astro.config.mjs")?;
+    for page in pages(&Path::new(PAGES).join("guides"))? {
+        let name = page.file_stem().unwrap_or_default().to_string_lossy();
+        if !menu.contains(&format!("\"guides/{name}\"")) {
+            broken.push(format!("{} is not in the menu", page.display()));
+        }
+    }
     if broken.is_empty() {
         Ok(())
     } else {
@@ -33,9 +40,19 @@ pub(crate) fn compare() -> Result {
     }
 }
 
+/// Fails if a page has no Korean one, or an old one.
+pub(crate) fn translated() -> Result {
+    let behind = translations()?.behind;
+    if behind.is_empty() {
+        Ok(())
+    } else {
+        Err(behind.join("\n").into())
+    }
+}
+
 /// Writes the code of the examples into the guides.
 pub(crate) fn write() -> Result {
-    for page in pages(Path::new(PAGES))? {
+    for page in with_front(pages(Path::new(PAGES))?) {
         let text = std::fs::read_to_string(&page)?;
         let now = with_code(&text).map_err(|error| format!("{}: {error}", page.display()))?;
         if now != text {
@@ -44,6 +61,12 @@ pub(crate) fn write() -> Result {
         }
     }
     Ok(())
+}
+
+/// The page in front of the repository has code of the examples too.
+fn with_front(mut pages: Vec<PathBuf>) -> Vec<PathBuf> {
+    pages.push(PathBuf::from("README.md"));
+    pages
 }
 
 fn pages(directory: &Path) -> Result<Vec<PathBuf>> {

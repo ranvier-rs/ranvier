@@ -1,4 +1,71 @@
-//! Typed, journaled business workflows.
+//! Business workflows of several steps. What happened is in a journal, finished steps are
+//! undone if a later one is refused, and an execution that cannot safely go on by itself
+//! says how far it got and waits for a person.
+//!
+//! ```
+//! use ranvier::{Client, Cx, End, Failure, Flow, Flows, MemoryStore, Outcome, Runner, Workflow};
+//!
+//! struct Shop;
+//!
+//! async fn reserve(_: Cx<Shop>, item: String) -> Result<String, Failure> {
+//!     Ok(item)
+//! }
+//! async fn put_back(_: Cx<Shop>, _: String, item: String) -> Result<(), Failure> {
+//!     println!("the {item} is back in the stock");
+//!     Ok(())
+//! }
+//! async fn charge(_: Cx<Shop>, item: String) -> Result<u32, Failure> {
+//!     match item.as_str() {
+//!         "book" => Ok(1),
+//!         // Nothing has happened, and nothing will. After a request without an answer this
+//!         // would be `Failure::unknown`, and a person would be asked.
+//!         _ => Err(Failure::refused("the card was declined")),
+//!     }
+//! }
+//!
+//! fn order() -> Workflow<Shop, String, u32> {
+//!     Flow::new("order")
+//!         .step("reserve", reserve)
+//!         .undo(put_back)
+//!         .step("charge", charge)
+//!         .build()
+//! }
+//!
+//! # tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+//! let client = Client::new(MemoryStore::new());
+//! let runner = Runner::new(&client, Shop, Flows::new().with(order()));
+//! let local = runner.local();
+//! tokio::spawn(runner.run(std::future::pending()));
+//!
+//! let outcome = local.run(&order(), "o-1", &"book".to_owned()).await?;
+//! assert_eq!(outcome, Outcome::Ended(End::Completed(1)));
+//! let outcome = local.run(&order(), "o-2", &"piano".to_owned()).await?;
+//! assert!(matches!(outcome, Outcome::Ended(End::Failed { .. })));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! # }).unwrap();
+//! ```
+//!
+//! [Getting started](https://ranvier.studio/start/) goes through a larger one, and the guides
+//! there say how to do something. Here is what each thing does exactly:
+//!
+//! - [`Flow`] puts a [`Workflow`] together of steps, choices, lists, lanes, signals, pauses
+//!   and other workflows. A step gets a [`Cx`], and its [`Failure`] says what became of
+//!   the effect.
+//! - A [`Client`] starts executions, asks about them and decides about them. A [`Runner`]
+//!   does their steps.
+//! - The journal is in a [`Store`]: [`MemoryStore`], or `PgStore` in your PostgreSQL.
+//!
+//! # Features
+//!
+//! None is on if you do not say so.
+//!
+//! | Feature | What it is for |
+//! |---|---|
+//! | `postgres` | `PgStore`, and steps with SQL that are done exactly once |
+//! | `schedule` | Workflows that start at a time |
+//! | `encrypt` | Values in the journal that nobody can read without a key |
+//! | `http` | The crate `ranvier-http` as `ranvier::http`, and a `Service` of servers and runners that ends in the right order |
+//! | `testing` | Let the process die in every place, and pass the days that a workflow waits |
 
 #[cfg(feature = "http")]
 #[doc(inline)]

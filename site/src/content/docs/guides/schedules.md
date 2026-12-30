@@ -1,8 +1,6 @@
 ---
 title: Every night, or every ten minutes
 description: Start a workflow at certain times, once, however many processes there are
-sidebar:
-  order: 5
 ---
 
 A schedule starts a workflow at certain times. The example sums up old sensor readings every night: one row a day is

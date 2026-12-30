@@ -2,6 +2,7 @@
 
 mod api;
 mod docs;
+mod release;
 mod rules;
 mod size;
 mod steps;
@@ -29,6 +30,7 @@ cargo xtask <command>
   check          the quick part of the gate, on any system
   gate           everything a commit has to pass; its answer depends on the commit alone
   audit          known vulnerabilities; the answer changes from day to day
+  release-check  both of them, and everything else a release needs; takes an hour or more
   api [--write]  compare the public API with api/, or write it there
   docs [--write] compare the code in the guides with the examples, or write it there
   templates [--write]
@@ -43,6 +45,7 @@ fn main() -> ExitCode {
         ["check"] => steps::check(),
         ["gate"] => steps::gate(),
         ["audit"] => steps::audit(),
+        ["release-check"] => release::check(),
         ["api"] => api::compare(),
         ["api", "--write"] => api::write(),
         ["docs"] => docs::compare(),

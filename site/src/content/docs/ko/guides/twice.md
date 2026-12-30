@@ -1,9 +1,7 @@
 ---
-translates: 54b050fb5b77e6db6899c5325c30ba4d21571658
+translates: 92e3e271aa1c8974c227a01b1263d0dd4d0ed0cf
 title: 두 번 오는 요청
 description: 답을 받지 못한 클라이언트가 다시 물어도 일은 한 번만 합니다
-sidebar:
-  order: 12
 ---
 
 답을 받지 못한 클라이언트는 일이 되었는지 알 수 없습니다. 다시 요청하면 주문이 둘이 될 수 있고, 하지 않으면 하나도 없을 수 있습니다.
