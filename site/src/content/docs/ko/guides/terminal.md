@@ -1,11 +1,11 @@
 ---
-translates: 28fbc45fda738273a493f71c5270ebd976bc0296
+translates: ebf1d62855b6f7a94a44511e82388864d366886c
 title: 터미널에서
 description: 명령 ranvier로 실행에 대해 정하고, 자동화된 도구가 제안하게 하고, 정의를 비교하고, 새 프로젝트를 시작합니다
 ---
 
 ```sh
-cargo install --git https://github.com/ranvier-rs/ranvier --branch next ranvier-cli
+cargo install ranvier-cli --locked
 ```
 
 이것이 명령 `ranvier`입니다. 데이터베이스로 가는 길은 없습니다. 여러분으로서 서비스의 [운영 API](/ko/guides/operators/)에 묻습니다.

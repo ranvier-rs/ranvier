@@ -1,5 +1,5 @@
 ---
-translates: 0dac4bd7f2c44aba3aaed7afd096941fe51dde3e
+translates: e0170ebfa63d36fcdf7f078c41e86cfb0c4a4857
 title: 실행이 멈췄을 때
 description: 실행이 어디까지 갔는지 알아보고, 어떻게 할지 정합니다
 ---
@@ -70,7 +70,7 @@ fn runner(client: &Client<PgStore>, app: App) -> Runner<PgStore, App> {
 `client.list(&filter)`는 상태, 워크플로, tenant 등으로 실행을 찾습니다. 따로 말하지 않으면 한 번에 50개입니다.
 
 모두 직렬화할 수 있고, 워크플로의 코드가 없어도 됩니다. 동료가 볼 화면이나 도구에는 데이터베이스만 있으면 됩니다.
-[operate 예제](https://github.com/ranvier-rs/ranvier/tree/next/examples/operate)가 그런 도구이고, 같은 것이
+[operate 예제](https://github.com/ranvier-rs/ranvier/tree/main/examples/operate)가 그런 도구이고, 같은 것이
 [HTTP로도](/ko/guides/operators/) 있습니다. 사람을 기다리는 것의 목록은 이렇게 만듭니다.
 
 ```rust title="examples/operate/src/desk.rs" items="list"

@@ -133,7 +133,7 @@ give are there for everybody in the list: do not write anything into a `Failure`
 | `GET /metrics` | [The metrics](/guides/watching/#prometheus), if the application gives them, for whoever sees all tenants |
 | `GET /healthz` | Whether this server answers, for everybody |
 
-The [OpenAPI document](https://github.com/ranvier-rs/ranvier/blob/next/crates/ranvier-inspector/openapi/v1.json) has all
+The [OpenAPI document](https://github.com/ranvier-rs/ranvier/blob/main/crates/ranvier-inspector/openapi/v1.json) has all
 of it, to make a client from. Within `/v1` something may be added, and nothing changes its meaning: let your client
 ignore what it does not know.
 

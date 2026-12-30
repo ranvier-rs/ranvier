@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.60.0] — 2026-12-30
+
 0.60 is written anew. No type and no macro of 0.59 is there any more, and it does not read a journal of 0.59.
 [Coming from 0.59](site/src/content/docs/guides/from-0-59.md) says what has another name, what means something else,
 and what to do with executions that have not ended. It needs Rust 1.94, and PostgreSQL 15 for a journal.

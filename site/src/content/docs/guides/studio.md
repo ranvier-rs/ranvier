@@ -17,13 +17,7 @@ nothing to operate but itself.
 
 ## Starting it
 
-There is no image to download before the release. Make one:
-
-```sh
-git clone --branch next https://github.com/ranvier-rs/ranvier && cd ranvier
-docker build -f studio/Dockerfile -t ranvier-studio .
-```
-
+The image is `ghcr.io/ranvier-rs/studio:0.60.0`. It has no shell and does not run as root.
 It needs one file, `studio.json`, and next to it the tokens that it names:
 
 ```json
@@ -42,8 +36,8 @@ It needs one file, `studio.json`, and next to it the tokens that it names:
 ```
 
 ```sh
-docker run --rm -i ranvier-studio hash < password.txt    # what the file has for a password
-docker run -v ./studio:/etc/ranvier-studio:ro -p 8080:8080 ranvier-studio
+docker run --rm -i ghcr.io/ranvier-rs/studio:0.60.0 hash < password.txt    # what the file has for a password
+docker run -v ./studio:/etc/ranvier-studio:ro -p 8080:8080 ghcr.io/ranvier-rs/studio:0.60.0
 ```
 
 `check` instead of `hash` reads the file and the tokens, and says what is wrong with them.

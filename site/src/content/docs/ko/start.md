@@ -1,5 +1,5 @@
 ---
-translates: 8bce25ba1e19ce96abb48e8d50e7bdab04fda155
+translates: df630e590112db28576f4bdb4c33c7030826da7c
 title: 시작하기
 description: 여러 단계로 된 주문, 그리고 한 단계가 잘못되었을 때 일어나는 일
 ---
@@ -8,7 +8,7 @@ description: 여러 단계로 된 주문, 그리고 한 단계가 잘못되었�
 있으면 됩니다. 은행과 택배사는 메모리에 있는 목록입니다.
 
 ```sh
-git clone -b next https://github.com/ranvier-rs/ranvier
+git clone https://github.com/ranvier-rs/ranvier
 cd ranvier
 cargo run -p example-order
 ```

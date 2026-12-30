@@ -26,7 +26,4 @@ charge the card, hand it to the carrier.
 The journal is in your PostgreSQL. There is no other server to run. A thin HTTP server comes with it, and you
 can use another one.
 
-:::caution[Not released yet]
-These pages are about 0.60, which is being written. The published release is
-[0.59](https://github.com/ranvier-rs/ranvier/tree/v0.59.0), which is a different library in most respects.
-:::
+Those who know 0.59 begin with [what is different](/guides/from-0-59/): in most respects this is another library.

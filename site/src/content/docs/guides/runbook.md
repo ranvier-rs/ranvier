@@ -4,7 +4,7 @@ description: What to look at and what to do when a service with Ranvier is in tr
 ---
 
 For whoever is called at night. Each of these was done with the
-[small shop](https://github.com/ranvier-rs/ranvier/tree/next/examples/reference), which you can start with Docker to practise.
+[small shop](https://github.com/ranvier-rs/ranvier/tree/main/examples/reference), which you can start with Docker to practise.
 The commands are those of [`ranvier ops`](/guides/terminal/). Everything that is about one execution, a schedule or the
 store you can also do in [Studio](/guides/studio/).
 

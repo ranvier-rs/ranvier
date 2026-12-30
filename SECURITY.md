@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| 0.60 | Not released yet |
+| 0.60.x | Yes |
 | 0.59.x | Its [known defects](KNOWN_ISSUES.md) are not fixed; new reports are judged one by one |
 | older | No |
 

@@ -1,5 +1,5 @@
 ---
-translates: 5eff642792f97d844f4ede0f06efa8f49353587c
+translates: c321740631b16dfc5c1d68be4ab4e6850aa498dd
 title: HTTP로 정하기
 description: 운영하는 사람과 도구에게 실행을 다루는 API를 따로 줍니다
 ---
@@ -133,7 +133,7 @@ curl localhost:9090/v1/executions/refund-1/actions -H "authorization: Bearer $LE
 | `GET /metrics` | 애플리케이션이 주면 [metric](/ko/guides/watching/#prometheus). 모든 tenant를 보는 사람만 |
 | `GET /healthz` | 이 서버가 답하는지. 누구나 |
 
-[OpenAPI 문서](https://github.com/ranvier-rs/ranvier/blob/next/crates/ranvier-inspector/openapi/v1.json)에 전부 있고, 그것으로
+[OpenAPI 문서](https://github.com/ranvier-rs/ranvier/blob/main/crates/ranvier-inspector/openapi/v1.json)에 전부 있고, 그것으로
 클라이언트를 만들 수 있습니다. `/v1` 안에서는 더해지는 것은 있어도 뜻이 바뀌는 것은 없습니다. 모르는 것은 무시하게 만드세요.
 
 사람이 여기서 바꾸는 것은 [아무도 고칠 수 없는 log](/ko/guides/audit/)에 적을 수 있습니다. 해 보았지만 권한이 없던 사람도 함께 적힙니다.

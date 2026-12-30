@@ -5,10 +5,6 @@
 Ranvier is a Rust library for business workflows of several steps: take an order from the stock, charge the card, hand it
 to the carrier.
 
-> **This branch is the next release, 0.60, while it is being written.** The published release is
-> [0.59](https://github.com/ranvier-rs/ranvier/tree/v0.59.0); read its
-> [Known Issues](https://github.com/ranvier-rs/ranvier/blob/main/KNOWN_ISSUES.md).
-
 - **It writes down what happened.** Every result is in a journal before the next step begins. If the process dies, another
   one goes on from there.
 - **It undoes what was done.** If a later step is refused, the steps before it are undone, the last one first.

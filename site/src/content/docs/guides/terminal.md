@@ -4,7 +4,7 @@ description: Decide about executions, let an automated tool propose, compare def
 ---
 
 ```sh
-cargo install --git https://github.com/ranvier-rs/ranvier --branch next ranvier-cli
+cargo install ranvier-cli --locked
 ```
 
 This is the command `ranvier`. It has no way into your database: it asks the [operations API](/guides/operators/) of your

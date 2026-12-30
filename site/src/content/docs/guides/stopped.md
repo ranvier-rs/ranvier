@@ -70,7 +70,7 @@ without the values. `client.list(&filter)` finds the executions, by state, workf
 you do not say otherwise.
 
 All of it can be serialized, and none of it needs the code of the workflow: a page for your colleagues, or a tool,
-needs only the database. The [operate example](https://github.com/ranvier-rs/ranvier/tree/next/examples/operate) is
+needs only the database. The [operate example](https://github.com/ranvier-rs/ranvier/tree/main/examples/operate) is
 such a tool, and the same is there [over HTTP](/guides/operators/). This is its list of what waits for a person:
 
 ```rust title="examples/operate/src/desk.rs" items="list"

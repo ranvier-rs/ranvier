@@ -7,7 +7,7 @@ This page goes through an example: an order that is taken from the stock, charge
 mail. You need [rustup](https://rustup.rs) and nothing else; the bank and the carrier are lists in memory.
 
 ```sh
-git clone -b next https://github.com/ranvier-rs/ranvier
+git clone https://github.com/ranvier-rs/ranvier
 cd ranvier
 cargo run -p example-order
 ```

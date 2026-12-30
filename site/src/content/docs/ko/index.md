@@ -1,5 +1,5 @@
 ---
-translates: edef1614346f96d1118a778b352869ab5ada3519
+translates: 213bfb1681986a3f175753a61651ae453f2e8bf6
 title: Ranvier
 description: 여러 단계로 된 업무 워크플로를 위한 Rust 라이브러리
 template: splash
@@ -26,7 +26,4 @@ Ranvier는 여러 단계로 된 업무 워크플로를 위한 Rust 라이브러�
 
 저널은 여러분의 PostgreSQL에 있습니다. 따로 돌릴 서버가 없습니다. 얇은 HTTP 서버가 함께 있고, 다른 것을 써도 됩니다.
 
-:::caution[아직 릴리스하지 않았습니다]
-이 글은 지금 만들고 있는 0.60을 다룹니다. 게시된 판은
-[0.59](https://github.com/ranvier-rs/ranvier/tree/v0.59.0)이며, 대부분의 면에서 다른 라이브러리입니다.
-:::
+0.59를 쓰셨다면 [무엇이 다른지](/ko/guides/from-0-59/)부터 보세요. 대부분의 면에서 다른 라이브러리입니다.
