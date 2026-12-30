@@ -32,3 +32,10 @@ timeout_multiplier = 15.0
 # - `Names::fill`: no text begins with a name.
 # - `Waiting::begin`, `Items::mark`: one more look at a limit or a count that is
 #   as it should be.
+# - `ShelfStore::after`: how long it waits before it tries again. That it ends is
+#   also for `until` to say.
+# - In `store/shelf.rs`, `<` for `<=` at a moment nobody can hit, or one more
+#   look at an empty page; `Texts::list`, which names it looks through;
+#   `Texts::next_old`, because `is_old` asks the same; `Execution::marks`, because
+#   what has ended waits for no time.
+# `store/shelf.rs` needs `--features encrypt,schedule`: half of its tests do.

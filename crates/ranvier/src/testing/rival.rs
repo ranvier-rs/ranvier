@@ -23,6 +23,8 @@ pub(crate) enum Flaw {
     /// It is serializable and no more: one can be committed as if it had come before another one
     /// that has changed what it has read. PostgreSQL and others do that.
     Before,
+    /// It says that somebody was in the way as if it were any other error.
+    Nameless,
     /// Whoever reads sees what is there at the moment.
     NoMoment,
     /// Large and small letters are next to each other.
@@ -33,6 +35,8 @@ pub(crate) enum Flaw {
     Keeps,
     /// Somebody is always in the way.
     Busy,
+    /// Somebody is in the way ten times, and then nobody any more.
+    Crowded,
     /// Nobody answers any more.
     Gone,
     /// Nobody answers, and nobody says so.
@@ -55,6 +59,7 @@ struct All {
     /// When each name was written last, the names that are gone too.
     written: BTreeMap<String, u64>,
     commits: u64,
+    tries: u64,
     /// What each of them had read, if that is a question.
     past: Vec<Past>,
 }
@@ -226,9 +231,18 @@ impl ShelfTransaction for Sees {
             drop(all);
             return std::future::pending().await;
         }
-        if self.is_late(&all) || self.rival.flaw == Flaw::Busy {
+        all.tries += 1;
+        let is_busy = match self.rival.flaw {
+            Flaw::Busy => true,
+            Flaw::Crowded => all.tries <= 10,
+            _ => false,
+        };
+        if is_busy || self.is_late(&all) {
             self.wrote.clear();
-            return Err(ShelfError::conflict());
+            return Err(match self.rival.flaw {
+                Flaw::Nameless => ShelfError::other("could not serialize access"),
+                _ => ShelfError::conflict(),
+            });
         }
         self.write(&mut all);
         match self.rival.flaw == Flaw::Unsure && all.commits.is_multiple_of(3) {

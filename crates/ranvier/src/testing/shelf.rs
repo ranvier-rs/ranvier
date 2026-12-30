@@ -348,11 +348,37 @@ mod tests {
     use super::super::rival::{Flaw, Rival};
     use super::*;
     use crate::store::MemoryShelf;
+    use std::error::Error;
 
     #[tokio::test]
     async fn tst_004_a_shelf_that_can_keep_journals() {
         check_shelf(&MemoryShelf::default()).await;
         check_shelf(&Rival::default()).await;
+    }
+
+    /// What a database says, and why.
+    #[derive(Debug)]
+    struct Full(std::fmt::Error);
+
+    impl std::fmt::Display for Full {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("the disk is full")
+        }
+    }
+
+    impl Error for Full {
+        fn source(&self) -> Option<&(dyn Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+
+    #[test]
+    fn sto_013_what_went_wrong_can_be_read() {
+        let error = ShelfError::other(Full(std::fmt::Error));
+        assert_eq!(error.to_string(), "the disk is full");
+        assert!(error.source().is_some() && !error.is_conflict());
+        let conflict = ShelfError::conflict();
+        assert!(conflict.source().is_none() && conflict.is_conflict());
     }
 
     /// Each is what a database does that is not set up for it, or a mistake that is made easily.
@@ -363,6 +389,7 @@ mod tests {
             (Flaw::SameNames, "though another one had changed what it"),
             (Flaw::NewNames, "though another one had written a new text"),
             (Flaw::Before, "serializable, and not enough"),
+            (Flaw::Nameless, "two at the same time"),
             (Flaw::NoMoment, "whoever reads sees half"),
             (Flaw::Letters, "in the order of their bytes"),
             (Flaw::Ends, "without the first and the last one"),

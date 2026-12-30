@@ -291,6 +291,11 @@ pub(crate) async fn what_belongs_together<S: Store>(store: &S) {
     let again = writes(store, &change).await;
     assert!(["changed", "corrupt"].contains(&again), "{again}");
     assert_eq!(revision("other").await, 2, "nothing beside it either");
+    let mut change = next(store, "parent", vec![succeeded("b")]).await;
+    let twin = Beside::Start(Box::new(child("child", "parent", &plan)));
+    change.beside.push(twin);
+    assert_eq!(writes(store, &change).await, "corrupt");
+    assert_eq!((revision("child").await, revision("parent").await), (1, 2));
 
     // The end of a child is the moment for its parent.
     let mut waits = next(store, "parent", Vec::new()).await;
@@ -854,12 +859,16 @@ pub(crate) async fn schedules<S: Store>(store: &S) {
 
     // Somebody holds it, and lets it go.
     assert_eq!(store.hold_schedule("x", &kim(), None).await, Ok(false));
+    assert_eq!(store.hold_schedule("s", &kim(), None).await, Ok(true));
+    let next = only(HOUR).await.next;
+    assert_eq!(next, Some(Time(3_000)), "nobody has held it");
     assert_eq!(
         store.hold_schedule("s", &kim(), Some("why")).await,
         Ok(true)
     );
     let entry = only(HOUR).await;
     assert!(entry.held);
+    assert_eq!(entry.next, Some(Time(3_000)));
     assert_eq!(
         (entry.by, entry.reason.as_deref()),
         (Some(kim()), Some("why"))
@@ -977,14 +986,16 @@ async fn sto_013_several_processes_with_one_shelf() {
     assert_eq!(one.runners(HOUR).await.unwrap().len(), 2);
 
     // Another version has written in another way.
-    let mut texts = shelf.begin(true).await.unwrap();
-    texts.put("format", Some("2")).await.unwrap();
-    texts.commit().await.unwrap();
-    let new = ShelfStore::on(shelf.clone());
-    let unknown = StoreError::Format { found: 2 };
-    assert_eq!(new.load(None, "e").await.unwrap_err(), unknown);
-    let start = new.append(None, &birth("f", &plan)).await;
-    assert_eq!(start.err(), Some(unknown));
+    for (format, found) in [("2", 2), ("new", -1)] {
+        let mut texts = shelf.begin(true).await.unwrap();
+        texts.put("format", Some(format)).await.unwrap();
+        texts.commit().await.unwrap();
+        let new = ShelfStore::on(shelf.clone());
+        let unknown = StoreError::Format { found };
+        assert_eq!(new.load(None, "e").await.unwrap_err(), unknown);
+        let start = new.append(None, &birth("f", &plan)).await;
+        assert_eq!(start.err(), Some(unknown));
+    }
     let mut texts = shelf.begin(false).await.unwrap();
     assert_eq!(texts.get("execution/f").await.unwrap(), None);
 }
@@ -1052,4 +1063,70 @@ async fn sto_013_two_who_delete_at_the_same_time() {
     let (a, b) = tokio::join!(purge(one.clone()), purge(other));
     assert_eq!(a + b, 40, "{a} and {b}");
     assert_eq!(one.count().await, 1);
+}
+
+/// Whoever died is not asked for work, but is in the shelf until somebody else comes a day later.
+#[tokio::test(start_paused = true)]
+async fn sto_013_runners_that_never_left() {
+    let store = rival();
+    let names = async || {
+        let runners = store.runners(100 * 24 * HOUR).await.unwrap();
+        let names = runners.into_iter().map(|runner| runner.name);
+        names.collect::<Vec<_>>()
+    };
+    // One that begins looks at those whose ids are after its own.
+    let ids = [3, 2, 1].map(Uuid::from_u128);
+    store.register(ids[0], "a", &[], &[]).await.unwrap();
+    tokio::time::sleep(23 * HOUR).await;
+    store.register(ids[1], "b", &[], &[]).await.unwrap();
+    assert_eq!(names().await, ["a", "b"]);
+    tokio::time::sleep(2 * HOUR).await;
+    store.register(ids[2], "c", &[], &[]).await.unwrap();
+    assert_eq!(names().await, ["b", "c"]);
+}
+
+/// It waits a little longer each time, and never for long.
+#[tokio::test(start_paused = true)]
+async fn sto_013_somebody_is_in_the_way_for_a_while() {
+    let store = ShelfStore::on(Rival::with(Flaw::Crowded));
+    let begun = tokio::time::Instant::now();
+    let plan = plan("w", "1");
+    assert_eq!(writes(&store, &birth("e", &plan)).await, "written");
+    assert!(begun.elapsed() < Duration::from_secs(1));
+}
+
+/// More than it looks at in one go.
+#[tokio::test(start_paused = true)]
+async fn sto_013_many_executions() {
+    let store = MemoryStore::new();
+    let plan = plan("w", "1");
+    let ids: Vec<_> = (0..1_100).map(|number| format!("e{number:04}")).collect();
+    for id in &ids {
+        writes(&store, &birth(id, &plan)).await;
+    }
+    let list = async |after: &str, limit| {
+        let filter = Filter {
+            workflow: Some("w".into()),
+            after: after.to_owned(),
+            limit,
+            ..Filter::default()
+        };
+        let found = store.list(&filter, None).await.unwrap();
+        found.into_iter().map(|its| its.id).collect::<Vec<_>>()
+    };
+    for (from, limit) in [(0, 999), (0, 1_000), (0, 1_050), (0, 2_000), (29, 1_010)] {
+        let after = if from == 0 { "" } else { &ids[from - 1] };
+        let to = ids.len().min(from + limit);
+        assert_eq!(list(after, limit).await, ids[from..to], "{from} {limit}");
+    }
+
+    // Others have trouble with the first ones.
+    let runner = Uuid::new_v4();
+    let plans = std::slice::from_ref(&plan);
+    store.register(runner, "one", plans, &[]).await.unwrap();
+    for many in [99, 100, 101, 200, 1_099] {
+        let claimed = store.claim(runner, HOUR, &ids[..many]).await.unwrap();
+        assert!(!ids[..many].contains(&claimed.expect("there are more").0.id));
+    }
+    assert!(store.claim(runner, HOUR, &ids).await.unwrap().is_none());
 }
