@@ -1,5 +1,5 @@
 ---
-translates: 28a12d6e25785a95cfb5a2afef992831630bf133
+translates: 27ca1b59b3d385d15f3b39b8efd96d0e36e62e79
 title: 브라우저에서
 description: 비밀번호나 조직의 계정으로 로그인하는 Studio로 여러 서비스의 실행을 돌봅니다
 ---
@@ -17,7 +17,7 @@ Studio는 모든 서비스의 실행을 한곳에 보여 주고, 거기에서 �
 
 ## 띄우기
 
-image는 `ghcr.io/ranvier-rs/studio:0.60.0`입니다. shell이 없고, root로 돌지 않습니다.
+image는 `ghcr.io/ranvier-rs/studio:0.61.0`입니다. shell이 없고, root로 돌지 않습니다.
 파일 하나, `studio.json`이 필요하고, 그 옆에 거기에서 이름을 댄 token들이 있어야 합니다.
 
 ```json
@@ -36,8 +36,8 @@ image는 `ghcr.io/ranvier-rs/studio:0.60.0`입니다. shell이 없고, root로 �
 ```
 
 ```sh
-docker run --rm -i ghcr.io/ranvier-rs/studio:0.60.0 hash < password.txt    # 파일에 비밀번호 대신 적을 것
-docker run -v ./studio:/etc/ranvier-studio:ro -p 8080:8080 ghcr.io/ranvier-rs/studio:0.60.0
+docker run --rm -i ghcr.io/ranvier-rs/studio:0.61.0 hash < password.txt    # 파일에 비밀번호 대신 적을 것
+docker run -v ./studio:/etc/ranvier-studio:ro -p 8080:8080 ghcr.io/ranvier-rs/studio:0.61.0
 ```
 
 `hash` 대신 `check`를 주면 파일과 token을 읽고 무엇이 잘못되었는지 말합니다.

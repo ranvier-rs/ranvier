@@ -9,7 +9,7 @@ for that:
 
 ```toml
 [dev-dependencies]
-ranvier = { version = "0.60", features = ["testing"] }
+ranvier = { version = "0.61", features = ["testing"] }
 ```
 
 The example books a trip. It reserves a seat, charges a card, and three days later sends a reminder:

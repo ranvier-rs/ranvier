@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [0.61.0] — 2026-12-31
+
 0.61 only adds to 0.60: an application compiles as it is, and goes on with the executions in its journal.
 
 ### Added
@@ -31,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Studio with the account of your organisation:** people log in with an OpenID provider, and the file says which of them may do
   what. [In a browser](site/src/content/docs/guides/studio.md) shows how.
 - A `BodyError` becomes a `Problem` with `?`.
+
+### Changed
+
+- `MemoryStore` is a `ShelfStore` with its texts in memory. It is used as before.
 
 ---
 

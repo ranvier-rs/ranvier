@@ -2431,7 +2431,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier"
-version = "0.61.0-dev"
+version = "0.61.0"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
@@ -2451,7 +2451,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-audit"
-version = "0.61.0-dev"
+version = "0.61.0"
 dependencies = [
  "hmac",
  "ranvier",
@@ -2468,7 +2468,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-cli"
-version = "0.61.0-dev"
+version = "0.61.0"
 dependencies = [
  "clap",
  "ranvier",
@@ -2484,7 +2484,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-http"
-version = "0.61.0-dev"
+version = "0.61.0"
 dependencies = [
  "bytes",
  "cookie",
@@ -2523,7 +2523,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-inspector"
-version = "0.61.0-dev"
+version = "0.61.0"
 dependencies = [
  "bytes",
  "jiff",
@@ -2542,7 +2542,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-observe"
-version = "0.61.0-dev"
+version = "0.61.0"
 dependencies = [
  "flate2",
  "http",
@@ -2564,7 +2564,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-openapi"
-version = "0.61.0-dev"
+version = "0.61.0"
 dependencies = [
  "ranvier-http",
  "schemars",
@@ -2576,7 +2576,7 @@ dependencies = [
 
 [[package]]
 name = "ranvier-studio"
-version = "0.61.0-dev"
+version = "0.61.0"
 dependencies = [
  "argon2",
  "async-trait",

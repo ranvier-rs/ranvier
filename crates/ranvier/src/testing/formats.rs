@@ -178,7 +178,16 @@ async fn jrn_008_the_shelves_of_versions_before() {
     let shelf = a_shelf().await;
     // Until its last write.
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let texts = shelf.texts().await;
+    let mut texts = shelf.texts().await;
+    // The file is public, and nobody has to know where it was made.
+    for (_, text) in texts
+        .iter_mut()
+        .filter(|(name, _)| name.starts_with("runner/"))
+    {
+        let mut runner: serde_json::Value = serde_json::from_str(text).unwrap();
+        runner["name"] = "somewhere/1".into();
+        *text = runner.to_string();
+    }
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("formats");
     if let Ok(version) = std::env::var("RANVIER_WRITE_FORMAT") {
         let lines = texts

@@ -22,7 +22,7 @@ ranvier ops whoami
 you      kim
 sees     all tenants
 roles    operator
-server   ranvier-inspector 0.60.0
+server   ranvier-inspector 0.61.0
 ```
 
 The token is never an argument, because everybody on a computer can see those. It can also be in a file, with

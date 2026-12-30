@@ -1,5 +1,5 @@
 ---
-translates: e6fae6e962315c61827eea3653acc0c82906feba
+translates: 181f88e9e51df4a51746c82efbbf74c8eb69d9c2
 title: 시험하기
 description: 모든 곳에서 프로세스를 죽여 보고, 사람 대신 답하고, 사흘을 기다리지 않습니다
 ---
@@ -9,7 +9,7 @@ description: 모든 곳에서 프로세스를 죽여 보고, 사람 대신 답�
 
 ```toml
 [dev-dependencies]
-ranvier = { version = "0.60", features = ["testing"] }
+ranvier = { version = "0.61", features = ["testing"] }
 ```
 
 예제는 여행을 예약합니다. 자리를 잡고, 카드로 결제하고, 사흘 뒤에 알림을 보냅니다.

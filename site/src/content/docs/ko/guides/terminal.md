@@ -1,5 +1,5 @@
 ---
-translates: ebf1d62855b6f7a94a44511e82388864d366886c
+translates: ebe4a15d1d3ae73bf739685faddbc659434a65d4
 title: 터미널에서
 description: 명령 ranvier로 실행에 대해 정하고, 자동화된 도구가 제안하게 하고, 정의를 비교하고, 새 프로젝트를 시작합니다
 ---
@@ -22,7 +22,7 @@ ranvier ops whoami
 you      kim
 sees     all tenants
 roles    operator
-server   ranvier-inspector 0.60.0
+server   ranvier-inspector 0.61.0
 ```
 
 token은 인자로 받지 않습니다. 인자는 그 컴퓨터를 쓰는 모두에게 보이기 때문입니다. `--token-file`로 파일에 둘 수도 있습니다. token은 그
