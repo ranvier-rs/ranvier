@@ -21,7 +21,7 @@ const LONGEST: &str = "1500";
 
 /// The tag of the last release. What was written for it still compiles: until 1.0 a new
 /// minor version may break that, but this repository does it on purpose or not at all.
-pub(crate) const BEFORE: &str = "v0.60.0";
+pub(crate) const BEFORE: &str = "v0.61.0";
 
 /// One thing to run, and its output if it fails.
 pub(crate) struct Step {

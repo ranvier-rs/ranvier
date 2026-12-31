@@ -46,8 +46,3 @@ tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 
 [lints]
 workspace = true
-
-# `MemoryStore` was a struct in 0.60, and is a name for a `ShelfStore` now: whatever was written
-# for the one compiles with the other. Take this out once 0.61 is what it is compared with.
-[package.metadata.cargo-semver-checks.lints]
-struct_missing = "allow"

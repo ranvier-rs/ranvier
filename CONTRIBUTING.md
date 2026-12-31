@@ -53,14 +53,15 @@ says which ones are out of date. That stops a release, not a commit.
 ## A release
 
 All crates have the same version. One commit sets it (in `Cargo.toml`, `cargo xtask templates --write` does the rest),
-gives the changes under `[Unreleased]` their number and date, keeps what this version writes, and passes `cargo xtask release-check`.
+gives the changes under `[Unreleased]` their number and date, keeps what this version writes, and passes
+`cargo xtask release-check`. Commit it first: the rehearsal of the publication refuses what is not in a commit.
 
 What is kept is a journal and the document of the operations API. Every later version is tested with them, so they are
 written once, by the code that is released:
 
 ```sh
-RANVIER_WRITE_FORMAT=0.61.0 cargo test -p ranvier --lib of_versions_before
-cp crates/ranvier-inspector/openapi/v1.json crates/ranvier-inspector/openapi/before/0.61.0.json
+RANVIER_WRITE_FORMAT=0.62.0 cargo test -p ranvier --lib of_versions_before
+cp crates/ranvier-inspector/openapi/v1.json crates/ranvier-inspector/openapi/before/0.62.0.json
 ```
 
 The first commit after a release gives `BEFORE` in `xtask/src/steps.rs` its tag: the gate compares the public API with it.

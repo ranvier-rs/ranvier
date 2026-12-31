@@ -3,7 +3,7 @@
 //! wrote them would have done: that a text can still be read is not enough.
 //!
 //! The file of a version is written once, with its code, and never again:
-//! `RANVIER_WRITE_FORMAT=0.61.0 cargo test -p ranvier --lib of_versions_before`.
+//! `RANVIER_WRITE_FORMAT=0.62.0 cargo test -p ranvier --lib of_versions_before`.
 
 use super::stores;
 use crate::client::{Client, End, Outcome};
