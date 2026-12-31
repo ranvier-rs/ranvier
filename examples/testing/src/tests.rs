@@ -5,8 +5,8 @@ use std::time::Duration;
 
 const THREE_DAYS: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 
-/// What a person does who has to decide: they look for the key where the step
-/// has left it, and say what is there.
+/// What an operator does to decide: they look for the key where the step left it,
+/// and report what they find.
 fn look(books: &Books, card: &str, offer: &Offer) -> Decision {
     let key = offer.idempotency_key.clone().expect("the step has begun");
     let (has_happened, seat) = match offer.step.as_deref() {

@@ -45,7 +45,7 @@ fn http() -> reqwest::Client {
     client.build().expect("it needs nothing of the system")
 }
 
-/// Gives what proves that the alert arrived.
+/// Returns the proof that the alert arrived.
 async fn send(cx: Cx<App>, alert: Alert) -> std::result::Result<String, Failure> {
     let request = cx
         .http
@@ -90,8 +90,8 @@ fn alert_delivery() -> Workflow<App, Alert, String> {
         .build()
 }
 
-/// Somebody has to hear of it another way than by the webhook that does not
-/// work. Here that is the file.
+/// Somebody has to be notified in another way than by the webhook that does not
+/// work. Here that is a file.
 async fn report(cx: Cx<App>, trouble: Trouble) -> std::result::Result<String, Failure> {
     let Trouble {
         execution, state, ..
@@ -104,7 +104,7 @@ async fn report(cx: Cx<App>, trouble: Trouble) -> std::result::Result<String, Fa
     write(cx, alert).await
 }
 
-/// It is started for every execution that fails or waits for a person.
+/// Started for every execution that fails or waits for an operator.
 fn operators() -> Workflow<App, Trouble, String> {
     Flow::new("operators").step("report", report).build()
 }
@@ -114,9 +114,9 @@ const COOLDOWN: &str = "CREATE TABLE IF NOT EXISTS alert_cooldown (
     raised_at timestamptz NOT NULL
 )";
 
-/// Raises an alert, unless its rule did so in the last five minutes. The two
-/// are one transaction: no alert is lost or raised twice, whenever the process
-/// dies. Gives the id of the execution.
+/// Raises an alert, unless its rule did so in the last five minutes. Both happen
+/// in one transaction: no alert is lost or raised twice, no matter when the
+/// process dies. Returns the id of the execution.
 async fn raise(pool: &PgPool, client: &Client<PgStore>, alert: &Alert) -> Result<Option<String>> {
     let mut tx = pool.begin().await?;
     let raised: Option<i64> = sqlx::query_scalar(
@@ -140,8 +140,8 @@ async fn raise(pool: &PgPool, client: &Client<PgStore>, alert: &Alert) -> Result
     Ok(Some(id))
 }
 
-/// What a screen shows: the rows of the executions are for the application to
-/// read, so that nothing has to be copied.
+/// What a web page shows. The application may read the rows of the executions
+/// directly, so it does not have to copy anything.
 async fn latest(pool: &PgPool) -> sqlx::Result<Vec<(String, String, Option<String>)>> {
     sqlx::query_as(
         "SELECT id, state, reason FROM alert_execution
@@ -151,10 +151,10 @@ async fn latest(pool: &PgPool) -> sqlx::Result<Vec<(String, String, Option<Strin
     .await
 }
 
-/// A real one runs in every process of the service until that ends.
+/// In production, a runner runs in every process of the service until the process ends.
 fn runner(client: &Client<PgStore>, app: App) -> Runner<PgStore, App> {
     let flows = Flows::new().with(alert_delivery()).on_trouble(operators());
-    // One slow webhook does not hold up the others.
+    // One slow webhook must not block the others.
     Runner::new(client, app, flows).concurrency(8)
 }
 

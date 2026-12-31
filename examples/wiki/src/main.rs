@@ -60,7 +60,7 @@ async fn change(
     seen: IfMatch,
     Json(new): Json<Page>,
 ) -> Result<(ETag, NoContent), Problem> {
-    // Nobody else can change it between the look and the change.
+    // Nobody else can change the page between the check and the update.
     let mut pages = wiki.pages();
     let (version, page) = pages.get_mut(id.wrapping_sub(1)).ok_or_else(nowhere)?;
     seen.is(&ETag::of(*version))?;

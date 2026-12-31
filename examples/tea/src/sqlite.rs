@@ -46,8 +46,8 @@ impl Shelf for File {
     type Transaction = Texts;
 
     async fn begin(&self, for_writing: bool) -> Result<Texts, ShelfError> {
-        // There is only one at a time that writes. If it says so at the beginning, nothing can
-        // change what it has read.
+        // SQLite allows one writer at a time. If a transaction says at the start that it will
+        // write, nothing can change what it has read.
         let begun = match for_writing {
             true => self.0.begin_with("BEGIN IMMEDIATE").await,
             false => self.0.begin().await,

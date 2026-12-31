@@ -1,13 +1,15 @@
 ---
-translates: 3c0c3f3198a2ff7ca8a8a9aa01c51f26cf9c7393
-title: 고른 데이터베이스에
-description: 작은 trait 둘로 SQLite나 거래가 있는 다른 것에 저널을 둔다
+translates: 20bab08091bf87280df57b8e1e0cbc5c112cb890
+title: 다른 데이터베이스 사용하기
+description: 작은 trait 두 개를 구현해 SQLite나 트랜잭션이 있는 다른 데이터베이스에 저널을 저장합니다
 ---
 
-PostgreSQL이 있으면 `PgStore`를 쓰세요. 단계가 거래를 함께 쓸 수 있고, 여러분의 거래 안에서 실행을 시작할 수 있습니다. 그 밖의 것에는
-`ShelfStore`가 있습니다. 이름을 붙여 글을 둘 수 있는 곳이면 어디든 저널을 둡니다. 어떻게 두는지는 여러분이 말해 줍니다.
+PostgreSQL을 쓴다면 `PgStore`를 고르세요. 단계가 저널과 트랜잭션을 함께 쓸 수 있고(`step_tx`), 애플리케이션의 트랜잭션
+안에서 실행을 시작할 수 있습니다(`start_in`). 다른 데이터베이스에는 `ShelfStore`가 있습니다. 문자열 키 아래에 문자열 값을
+저장하고 트랜잭션을 지원하는 곳이라면 어디든 저널을 둘 수 있으며, 저장하는 방법은 여러분이 구현합니다.
 
-예제는 데이터베이스 서버가 없는 프로그램입니다. 차는 3분 동안 우려야 하고, 그사이에 누가 프로그램을 멈춰도 그래야 합니다.
+예제는 데이터베이스 서버 없이 동작하는 프로그램입니다. 차는 3분 동안 우려야 하고, 그사이에 프로그램이 멈추더라도 이
+시간은 지켜져야 합니다.
 
 ```sh
 cargo run -p example-tea -- sencha
@@ -15,19 +17,20 @@ cargo run -p example-tea -- sencha
 cargo run -p example-tea -- sencha
 ```
 
-저널은 SQLite 파일에 있고, 두 번째에는 하던 데서 이어 갑니다.
+저널이 SQLite 파일에 있으므로, 두 번째로 실행하면 첫 번째 실행이 멈춘 곳부터 이어 갑니다.
 
-## 선반
+## Shelf 구현하기
 
-`Shelf`는 거래를 시작합니다. 거래는 이름으로 글을 꺼내고, 몇 개를 차례대로 주고, 하나를 두고, 확정합니다.
+`Shelf`는 트랜잭션을 시작합니다. 트랜잭션은 키로 값을 읽고(`get`), 키의 범위를 순서대로 반환하고(`range`), 키를
+쓰거나 삭제하고(`put`), 커밋합니다(`commit`).
 
 ```rust title="examples/tea/src/sqlite.rs" items="Shelf:File ShelfTransaction:Texts"
 impl Shelf for File {
     type Transaction = Texts;
 
     async fn begin(&self, for_writing: bool) -> Result<Texts, ShelfError> {
-        // There is only one at a time that writes. If it says so at the beginning, nothing can
-        // change what it has read.
+        // SQLite allows one writer at a time. If a transaction says at the start that it will
+        // write, nothing can change what it has read.
         let begun = match for_writing {
             true => self.0.begin_with("BEGIN IMMEDIATE").await,
             false => self.0.begin().await,
@@ -73,31 +76,36 @@ impl ShelfTransaction for Texts {
 }
 ```
 
-표 하나면 되고, 여러분의 표가 그 옆에 있어도 됩니다. `ShelfStore::on(shelf)`는 다른 저장소와 똑같이 쓰입니다. `Client`, `Runner`,
-Inspector가 받고, 값을 암호화할 수 있고, tenant를 반드시 말하게 할 수도 있습니다.
+테이블 하나면 충분하고, 애플리케이션 테이블을 그 옆에 두어도 됩니다. 그러면 `ShelfStore::on(shelf)`는 다른 저장소와
+똑같이 쓸 수 있습니다. `Client`, `Runner`, Inspector에 넘길 수 있고, 값을 암호화할 수 있으며, 테넌트를 필수로 정할 수도
+있습니다.
 
-## 지켜야 하는 것
+## 데이터베이스가 보장해야 하는 것
 
-**쓰는 거래가 읽은 것은 그 사이에 바뀌지 않아야 합니다.** 다른 거래가 그것을 바꾸거나, 찾아보고 없던 자리에 무엇을 더하면, 둘 가운데
-하나만 commit할 수 있어야 합니다. 많은 데이터베이스가 따로 말하지 않으면 이보다 덜 지키고, 그러면 한 실행이 두 번 이어질 수
-있습니다. SQLite에서는 쓸 거래가 처음에 그렇다고 말하면 다른 거래가 끼어들지 않습니다.
+**쓰기 트랜잭션이 읽은 것은 커밋하기 전에 바뀌면 안 됩니다.** 다른 트랜잭션이 그 키를 바꾸거나, 훑어본 범위에 키를
+추가하면 둘 가운데 하나만 커밋되어야 합니다. 많은 데이터베이스는 따로 설정하지 않으면 이보다 약하게 보장하고, 그러면 한
+실행이 두 번 진행될 수 있습니다. SQLite에서는 쓰기 트랜잭션이 시작할 때 쓰기를 선언하면(`BEGIN IMMEDIATE`) 그
+트랜잭션만 쓸 수 있습니다.
 
-여럿이 함께 쓸 수 있는 데이터베이스라면 읽은 것을 끝까지 잠가야 합니다. MySQL의 `SERIALIZABLE`이 그렇게 합니다. PostgreSQL과
-CockroachDB의 `SERIALIZABLE`은 모자랍니다. 다른 거래가 읽은 것을 바꾼 뒤에도, 그보다 먼저 온 것처럼 commit될 수 있습니다. 그러면 저장소를
-닫은 뒤에 실행이 시작될 수 있습니다. 그런 데이터베이스에서는 한 번에 하나만 쓰게 하세요. PostgreSQL이라면 쓰는 거래의 첫 문장이
-`LOCK TABLE journal IN EXCLUSIVE MODE`입니다.
+여러 트랜잭션이 동시에 쓸 수 있는 데이터베이스라면, 읽은 것을 트랜잭션이 끝날 때까지 잠가야 합니다. MySQL의
+`SERIALIZABLE`이 그렇게 합니다. PostgreSQL과 CockroachDB에서는 `SERIALIZABLE`만으로는 부족합니다. 다른 트랜잭션이 읽은 것을
+바꾼 뒤에도, 자기가 먼저 실행된 것처럼 커밋될 수 있기 때문입니다. 그러면 저장소를 닫은 뒤에 실행이 시작될 수 있습니다.
+이런 데이터베이스에서는 한 번에 하나의 트랜잭션만 쓰게 하세요. PostgreSQL에서는 모든 쓰기 트랜잭션의 첫 문장으로
+`LOCK TABLE journal IN EXCLUSIVE MODE`를 실행합니다.
 
-**이름은 바이트의 차례입니다.** `Z`가 `a`보다 앞입니다. 사람이 읽기 좋게 정렬하는 데이터베이스라면 이 열의 collation을 바꿔야 합니다.
-MySQL의 `utf8mb4_bin` 같은 것입니다.
+**키는 바이트 순서로 정렬됩니다.** `Z`가 `a`보다 앞입니다. 데이터베이스가 사람이 읽기 좋은 순서로 정렬한다면, 이 열에
+MySQL의 `utf8mb4_bin` 같은 바이너리 collation을 지정하세요.
 
-**다른 거래와 부딪힌 거래는 그렇다고 말합니다.** `ShelfError::conflict()`를 돌려주면 다시 합니다. 그 밖의 오류는
-`ShelfError::other(error)`이고, 데이터베이스가 답하지 않는다는 뜻입니다. 오류는 여러분의 log에 남고, 물어본 쪽은
-`StoreError::Unavailable`을 받습니다. 10초 동안 답이 없어도 같습니다. 이 시간은 `ShelfStore::timeout`으로 바꿉니다.
+**다른 트랜잭션과 충돌한 트랜잭션은 그 사실을 알려야 합니다.** `ShelfError::conflict()`를 반환하면 Ranvier가 다시
+실행합니다. 그 밖의 오류인 `ShelfError::other(error)`는 데이터베이스를 쓸 수 없다는 뜻입니다. 오류는 로그에 남고,
+호출자는 `StoreError::Unavailable`을 받습니다. 10초 동안 응답이 없어도 같으며, 이 시간은 `ShelfStore::timeout`으로
+바꿉니다.
 
-**거래는 클 수 있습니다.** 읽기와 쓰기를 번갈아 하고, 글 하나에 실행이 이어 갈 값이 모두 들어 있으며, 실행은 자식들과 함께 지워집니다.
-작은 거래만 받거나 무엇이 들어갈지 처음에 다 알아야 하는 데이터베이스는 맞지 않습니다.
+**트랜잭션은 클 수 있습니다.** 읽기와 쓰기를 번갈아 하고, 값 하나에 실행이 이어 가는 데 필요한 값이 모두 들어 있으며,
+실행은 하위 실행과 함께 삭제됩니다. 작은 트랜잭션만 허용하거나, 트랜잭션이 무엇을 다룰지 시작할 때 알아야 하는
+데이터베이스에는 맞지 않습니다.
 
-이것을 다 지키는지 짐작하지 마세요. feature `testing`의 `check_shelf`가 알아봅니다.
+데이터베이스가 이것을 모두 지키는지 짐작하지 마세요. `testing` feature의 `check_shelf`로 확인합니다.
 
 ```rust title="examples/tea/src/tests.rs" items="it_can_keep_journals"
 #[tokio::test(flavor = "multi_thread")]
@@ -107,14 +115,16 @@ async fn it_can_keep_journals() {
 }
 ```
 
-흔한 실수들을 알고 있어서 무엇이 틀렸는지 말해 줍니다. 운영에서 쓸 것과 같은 데이터베이스에, 같은 설정으로 돌리세요. 그 위에서
-워크플로를 모든 자리에서 죽여 보는 방법은 [시험하기](/ko/guides/testing/)에 있습니다.
+흔한 실수들을 검사해서 어떤 것이 틀렸는지 알려 줍니다. 프로덕션과 같은 데이터베이스에, 같은 설정으로 실행하세요. 그
+위에서 워크플로를 모든 지점에서 비정상 종료시켜 보는 방법은 [워크플로 테스트하기](/ko/guides/testing/)에 있습니다.
 
-## 다른 점
+## PgStore와 다른 점
 
 - `step_tx`를 쓰는 단계에는 `PgStore`가 필요합니다.
-- 여러 프로세스가 선반 하나를 함께 쓸 수 있습니다. 다른 프로세스가 쓴 것은 바로가 아니라 5초 안에 압니다.
-- 시각은 프로세스마다 자기 시계로 봅니다. 시계들이 1초 안에서 맞아야 합니다. 다른 runner가 살아 있는지는 시계가 어긋나도 바르게 압니다.
-- 죽은 runner가 하던 일은 다른 runner가 그 runner를 처음 본 때부터 30초 뒤에 이어받습니다. 막 시작한 프로그램도 그만큼 기다립니다.
-- 상태나 워크플로로 실행을 찾을 때는 하나씩 봅니다. 끝나지 않은 것만 찾으면 끝나지 않은 것만 봅니다. 실행이 수백만이면 시간이
+- 여러 프로세스가 shelf 하나를 함께 쓸 수 있습니다. 다른 프로세스가 쓴 것은 바로 알지 못하고 5초 안에 알게 됩니다.
+- 시각은 프로세스마다 자기 시계로 정하므로, 시계들의 차이가 1초 안이어야 합니다. 다른 러너가 살아 있는지는 시계와
+  상관없이 판단합니다.
+- 중단된 러너의 실행은, 다른 프로세스가 그 러너의 마지막 생존 신호를 처음 본 때부터 30초 뒤에 넘겨받습니다. 막 시작한
+  프로세스도 그만큼 기다립니다.
+- 상태나 워크플로로 실행을 찾을 때는 모든 실행, 또는 끝나지 않은 모든 실행을 읽습니다. 실행이 수백만 개라면 시간이
   걸립니다.

@@ -9,6 +9,13 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "Ranvier",
+      logo: { dark: "./src/assets/logo-dark.svg", light: "./src/assets/logo-light.svg", alt: "" },
+      customCss: ["./src/styles/theme.css"],
+      components: {
+        Hero: "./src/components/Hero.astro",
+        ThemeProvider: "./src/components/ThemeProvider.astro",
+        ThemeSelect: "./src/components/ThemeSelect.astro",
+      },
       defaultLocale: "root",
       locales: {
         root: { label: "English", lang: "en" },
@@ -22,8 +29,8 @@ export default defineConfig({
           items: ["guides/stopped", "guides/database", "guides/another-database", "guides/larger", "guides/streams", "guides/schedules", "guides/changing", "guides/testing"],
         },
         {
-          label: "People and secrets",
-          translations: { ko: "사람과 비밀" },
+          label: "Permissions and secrets",
+          translations: { ko: "권한과 시크릿" },
           items: ["guides/people", "guides/secrets"],
         },
         {
@@ -31,14 +38,14 @@ export default defineConfig({
           items: ["guides/http", "guides/uploads", "guides/websockets", "guides/signing-in", "guides/tokens", "guides/twice", "guides/versions", "guides/running"],
         },
         {
-          label: "Operating",
+          label: "Operations",
           translations: { ko: "운영" },
           items: ["guides/production", "guides/operators", "guides/terminal", "guides/studio", "guides/watching", "guides/audit", "guides/runbook"],
         },
         "guides/from-0-59",
         {
-          label: "Rules of behavior",
-          translations: { ko: "동작 규칙(영어)" },
+          label: "Specification",
+          translations: { ko: "명세(영어)" },
           link: `${github}/blob/main/docs/spec/README.md`,
         },
       ],

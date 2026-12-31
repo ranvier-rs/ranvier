@@ -1,0 +1,6 @@
+{/* The site is dark unless somebody has chosen the light theme. It stands in the page so that nothing flickers. */}
+<script is:inline>
+	try {
+		if (localStorage.getItem("starlight-theme") === "light") document.documentElement.dataset.theme = "light";
+	} catch {}
+</script>

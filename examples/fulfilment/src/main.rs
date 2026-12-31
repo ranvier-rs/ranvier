@@ -40,15 +40,14 @@ struct Order {
     price: u32,
 }
 
-/// Whoever waits and whoever answers use the same constant: it has the type of
-/// the answer, and says who may give it.
+/// The code that waits and the code that answers use the same constant. It defines
+/// the type of the answer and who may give it.
 const APPROVAL: Signal<bool> =
     Signal::new("approval").allow(|caller, _| caller.roles.iter().any(|role| role == "manager"));
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// What an answer means, and what it means that there is none, is up to the
-/// workflow.
+/// The workflow decides what an answer means, and what it means if there is none.
 async fn decide(
     _: Cx<Shop>,
     (order, answer): (Order, Option<Answer<bool>>),
@@ -90,7 +89,7 @@ fn fulfilment() -> Workflow<Shop, Order, String> {
             Choice::when(|order: &Order| order.price > 500, ask).otherwise(as_it_is),
         )
         .step("items", items)
-        // As many lanes as there are items, two of them at the same time.
+        // One branch for each item, with at most two running at the same time.
         .each("lines", 2, line)
         .child("ship", &shipping())
         .build()
@@ -114,8 +113,8 @@ async fn hand_over(cx: Cx<Shop>, items: Vec<String>) -> Result<String, Failure> 
     Ok(format!("{} parcels are on the way", items.len()))
 }
 
-/// An execution of its own: another service could run it, and other workflows
-/// can start it as well.
+/// A separate execution: another service could run it, and other workflows can
+/// start it as well.
 fn shipping() -> Workflow<Shop, Vec<String>, String> {
     Flow::new("shipping")
         .step("book", book)
@@ -125,7 +124,7 @@ fn shipping() -> Workflow<Shop, Vec<String>, String> {
         .build()
 }
 
-/// Anybody but a manager gets `SignalError::Forbidden`.
+/// Anyone who is not a manager gets `SignalError::Forbidden`.
 async fn answer(
     client: &Client<MemoryStore>,
     who: Caller,

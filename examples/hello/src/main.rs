@@ -81,7 +81,7 @@ async fn list(
         id: *id,
         book: book.clone(),
     });
-    // One more than asked for says whether there is another page.
+    // Fetching one more than requested shows whether there is another page.
     let mut items: Vec<_> = found.take(page.limit as usize + 1).collect();
     let has_more = items.len() > page.limit as usize;
     items.truncate(page.limit as usize);
@@ -100,7 +100,7 @@ async fn place(
     let id = books.last_key_value().map_or(1, |(id, _)| id + 1);
     books.insert(id, book.clone());
     let placed = Placed { id, book };
-    // An error says that nobody listens.
+    // An error only means that nobody is listening.
     _ = shelf.news.send(placed.clone());
     Created::new(placed).at(format!("/books/{id}"))
 }
@@ -112,7 +112,7 @@ async fn news(State(shelf): State<Shelf>, stopping: Stopping) -> Sse<Placed> {
         loop {
             match news.recv().await {
                 Ok(placed) => events.send(Event::new(placed)).await,
-                // Whoever takes them too slowly misses some.
+                // A client that reads too slowly misses some.
                 Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => return,
             }
@@ -175,12 +175,12 @@ fn routes() -> Routes<Shelf> {
         .layer(CompressionLayer::new())
 }
 
-/// What clients are made of.
+/// The document from which clients are generated.
 fn document() -> Result<Document, OpenApiError> {
     OpenApi::new("Shelf", "1.0.0").document(&routes().contracts())
 }
 
-/// Everything that is served, also the document itself.
+/// Everything that is served, including the document itself.
 fn all() -> Result<Routes<Shelf>, OpenApiError> {
     let document = document()?;
     let show = move || std::future::ready(Untyped(document.clone()));

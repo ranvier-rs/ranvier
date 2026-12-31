@@ -54,7 +54,7 @@ async fn add_photo(
     State(album): State<Album>,
     Multipart(photo): Multipart<Photo>,
 ) -> Result<Created<Added>, Problem> {
-    // What the client says about a file is not always so.
+    // Do not trust what the client says about a file.
     let ending = match &*photo.file.content {
         [0x89, b'P', b'N', b'G', ..] => "png",
         [0xff, 0xd8, 0xff, ..] => "jpg",
@@ -71,7 +71,7 @@ async fn add_photo(
     }))
 }
 
-/// What is in the form with a video. The handler reads the parts itself.
+/// The fields of the form with a video. The handler reads the parts itself.
 #[derive(JsonSchema)]
 #[expect(dead_code, reason = "it is only for the contract")]
 struct Video {
@@ -91,7 +91,7 @@ async fn add_video(
         let half = Half(album.directory.join(format!("{id}.half")));
         let mut file = fs::File::create_new(&half.0).await.map_err(broken)?;
         let mut bytes = 0;
-        // The client sends the next chunk only when there is room for it again.
+        // The client sends the next chunk only when there is room for it.
         while let Some(chunk) = part.chunk().await? {
             file.write_all(&chunk).await.map_err(broken)?;
             bytes += chunk.len() as u64;
@@ -110,8 +110,8 @@ async fn add_video(
     Err(Problem::new(400, "there is no video in the form"))
 }
 
-/// A file that is not whole yet. It is deleted whatever ends the upload: an error, a limit,
-/// or a client that goes away, for whom the handler is dropped where it waits.
+/// A file that is still incomplete. It is deleted no matter what ends the upload: an error,
+/// a limit, or a client that disconnects, in which case the handler is dropped.
 struct Half(PathBuf);
 
 impl Drop for Half {
@@ -132,7 +132,7 @@ fn routes() -> Routes<Album> {
         .post(photo, add_photo)
         .policy(BodyLimit(20 << 20))
         .recommended();
-    // A gigabyte takes longer than the 30 seconds that `recommended` gives.
+    // A gigabyte takes longer than the 30 seconds that `recommended` allows.
     let videos = Routes::new()
         .post("/videos", add_video)
         .policy(SafeHeaders::new())

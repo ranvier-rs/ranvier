@@ -1,29 +1,30 @@
 ---
-translates: e0170ebfa63d36fcdf7f078c41e86cfb0c4a4857
-title: 실행이 멈췄을 때
-description: 실행이 어디까지 갔는지 알아보고, 어떻게 할지 정합니다
+translates: be7e24c5bd77db2e41ee298904446889897b6faf
+title: 멈춘 실행 처리하기
+description: 실행이 어디까지 진행됐는지 확인하고, 보류된 단계를 결정하고, 실행을 닫거나 취소하거나 다시 시작합니다
 ---
 
-저절로 이어 가면 해가 될 수 있을 때 실행은 멈춰서 사람을 기다립니다. 같은 일을 두 번 하거나, 일어나지 않았을지도 모르는
-일을 되돌리게 되는 때입니다. 이때 상태는 `held`입니다. 까닭은 보통 이렇습니다.
+스스로 계속 진행하면 해가 될 수 있을 때 실행은 멈추고 운영자를 기다립니다. 부수 효과를 두 번 일으키거나, 일어나지
+않았을 수도 있는 부수 효과를 되돌리게 되는 경우입니다. 부수 효과란 카드 결제나 이메일 발송처럼 단계가 저널 밖에서
+하는 일을 말합니다. 이때 실행은 `held`(보류됨) 상태가 됩니다. 흔한 원인은 다음과 같습니다.
 
-- 단계의 효과가 있었는지 아무도 모른다. 단계가 `Failure::unknown`이라고 했거나, panic이 났거나, 시간이 넘었거나, 프로세스가
-  죽었다.
-- 되풀이해도 되는 단계가 답을 얻지 못한 채 시도를 다 썼다.
-- 되돌리기가 되지 않았다.
-- 같은 단계를 하다가 프로세스가 세 번 죽었다.
+- 두 번 실행하면 안 되는 단계의 부수 효과가 일어났는지 알 수 없습니다. 단계가 `Failure::unknown`을 반환했거나,
+  패닉이 났거나, 시간 제한을 넘겼거나, 프로세스가 비정상 종료된 경우입니다.
+- 재시도할 수 있는 단계가 결과를 얻지 못한 채 시도 횟수를 모두 썼습니다.
+- 되돌리기(보상, compensation)가 실패했습니다.
+- 같은 단계를 실행하는 동안 프로세스가 세 번 비정상 종료되었습니다.
 
-단계가 거절된 것은 아무것도 멈추지 않습니다. 앞에서 한 일을 되돌리고 실행은 `failed`로 끝납니다.
+`Failure::refused`를 반환한 단계는 실행을 보류하지 않습니다. 그 앞의 단계들을 되돌리고, 실행은 `failed`로 끝납니다.
 
 ## 알림 받기
 
-온종일 화면을 보고 있는 사람은 없습니다. `on_trouble`에 준 워크플로는 실행이 사람을 기다리기 시작하거나 실패할 때마다
-시작됩니다. 이 워크플로는 실행과 상태와 까닭이 담긴 `Trouble`을 받아서 메시지를 보낼 수 있습니다.
-[알림 예제](/ko/guides/database/)에서는 파일에 적습니다.
+대시보드를 온종일 지켜보는 사람은 없습니다. `on_trouble`에 등록한 워크플로는 실행이 `held`가 되거나 실패할 때마다
+시작됩니다. 이 워크플로는 실행, 상태, 사유가 담긴 `Trouble`을 받아 메시지를 보낼 수 있습니다.
+[알림 예제](/ko/guides/database/)에서는 파일에 기록합니다.
 
 ```rust title="examples/alert-delivery/src/main.rs" items="report operators"
-/// Somebody has to hear of it another way than by the webhook that does not
-/// work. Here that is the file.
+/// Somebody has to be notified in another way than by the webhook that does not
+/// work. Here that is a file.
 async fn report(cx: Cx<App>, trouble: Trouble) -> std::result::Result<String, Failure> {
     let Trouble {
         execution, state, ..
@@ -36,45 +37,48 @@ async fn report(cx: Cx<App>, trouble: Trouble) -> std::result::Result<String, Fa
     write(cx, alert).await
 }
 
-/// It is started for every execution that fails or waits for a person.
+/// Started for every execution that fails or waits for an operator.
 fn operators() -> Workflow<App, Trouble, String> {
     Flow::new("operators").step("report", report).build()
 }
 ```
 
 ```rust title="examples/alert-delivery/src/main.rs" items="runner"
-/// A real one runs in every process of the service until that ends.
+/// In production, a runner runs in every process of the service until the process ends.
 fn runner(client: &Client<PgStore>, app: App) -> Runner<PgStore, App> {
     let flows = Flows::new().with(alert_delivery()).on_trouble(operators());
-    // One slow webhook does not hold up the others.
+    // One slow webhook must not block the others.
     Runner::new(client, app, flows).concurrency(8)
 }
 ```
 
-저장소에 있는 모든 워크플로에 적용됩니다. 멈추거나 실패할 때마다 한 번이고, 사이에 프로세스가 죽어도 그렇습니다. 지금 이런
-워크플로를 가진 runner가 없으면 나중에 합니다. 처음 붙이기 전에 있던 것은 알리지 않습니다. 메시지 자체를 보내지 못한 것은
-아무에게도 알리지 않으니, 메시지가 잘 가는지 볼 다른 길을 두세요.
+저장소의 모든 워크플로에 적용됩니다. 중간에 프로세스가 비정상 종료되어도 알림이 빠지거나 두 번 가지 않습니다. 지금
+`on_trouble` 워크플로를 가진 러너가 없으면, 그런 러너가 생겼을 때 알립니다. 저장소가 `on_trouble` 워크플로를 처음 보기
+전에 일어난 일은 알리지 않습니다. 알림 자체가 실패하면 아무에게도 알리지 않으니, 메시지가 제대로 도착하는지 확인할
+다른 방법을 마련해 두세요.
 
-## 어디까지 갔는지
+## 실행 상태 확인하기
 
-`client.explain(id)`는 `Explanation`을 줍니다.
+`client.explain(id)`는 `Explanation`을 반환합니다.
 
-- `summary`: 실행의 상태, 단계, 까닭, 누가 언제 시작했는지, 그리고 `revision`
-- `steps`: 단계마다 어디까지 갔는지
-- `offers`: 사람이 할 수 있는 일, 다른 사람의 승인이 필요한지, 단계의 idempotency key. `leads_to`에는 그다음에 실행이 어떤
-  상태가 되고 어느 단계를 되돌리는지가 있습니다.
-- `awaited`: 신호나 시각이나 다른 실행을 기다리는 단계와, 언제까지 기다리는지
-- `proposal`: 누가 이미 제안한 것
+- `summary`: 실행의 상태, 현재 단계, 사유, 시작한 사람과 시각, 그리고 `revision`(기록할 때마다 커지는 번호로, 결정에
+  함께 적습니다)
+- `steps`: 각 단계의 진행 상황
+- `offers`: 운영자가 할 수 있는 조치, 다른 사람의 승인이 필요한지, 단계의 멱등성 키. `leads_to`에는 조치한 뒤의 실행
+  상태와 되돌릴 단계가 있습니다.
+- `awaited`: 시그널, 타이머, 하위 실행을 기다리는 단계와 언제까지 기다리는지
+- `proposal`: 누군가 제안해서 승인을 기다리는 조치
 
-`client.history(id)`는 일어난 일을 모두 줍니다. 일마다 시각과 사람과 까닭이 있고, 값은 없습니다.
-`client.list(&filter)`는 상태, 워크플로, tenant 등으로 실행을 찾습니다. 따로 말하지 않으면 한 번에 50개입니다.
+`client.history(id)`는 모든 이벤트를 시각, 일으킨 사람, 사유와 함께 반환합니다. 입력값과 출력값은 들어 있지 않습니다.
+`client.list(&filter)`는 상태, 워크플로, 테넌트 등으로 실행을 찾습니다. 한도를 따로 정하지 않으면 한 페이지에
+50개입니다.
 
-모두 직렬화할 수 있고, 워크플로의 코드가 없어도 됩니다. 동료가 볼 화면이나 도구에는 데이터베이스만 있으면 됩니다.
-[operate 예제](https://github.com/ranvier-rs/ranvier/tree/main/examples/operate)가 그런 도구이고, 같은 것이
-[HTTP로도](/ko/guides/operators/) 있습니다. 사람을 기다리는 것의 목록은 이렇게 만듭니다.
+이 결과는 모두 직렬화할 수 있고, 워크플로 코드가 없어도 됩니다. 동료가 쓸 관리 화면이나 도구에는 데이터베이스만 있으면
+됩니다. [operate 예제](https://github.com/ranvier-rs/ranvier/tree/main/examples/operate)가 그런 도구이고, 같은 기능을
+[HTTP로도](/ko/guides/operators/) 쓸 수 있습니다. 보류된 실행의 목록은 이렇게 만듭니다.
 
 ```rust title="examples/operate/src/desk.rs" items="list"
-/// Everything that waits for a person, one line for each.
+/// Everything that waits for an operator, one line for each.
 pub(crate) async fn list<S: Store>(client: &Client<S>, workflow: Option<&str>) -> Result<String> {
     let mut filter = Filter {
         workflow: workflow.map(ToOwned::to_owned),
@@ -97,31 +101,32 @@ pub(crate) async fn list<S: Store>(client: &Client<S>, workflow: Option<&str>) -
 }
 ```
 
-실행은 id 순서로 읽습니다. 끝난 것이 아무리 많아도 끝나지 않은 것은 빨리 찾습니다. 끝난 것도 통과하는 필터로 찾으면 필요한
-만큼 모일 때까지 모두 읽습니다.
+실행은 ID 순서로 나옵니다. 끝난 실행이 아무리 많아도 끝나지 않은 실행은 빨리 찾습니다. 끝난 실행도 포함하는 필터로
+찾으면, 페이지가 찰 때까지 끝난 실행도 모두 훑습니다.
 
-| 상태 | |
+| 상태 | 뜻 |
 |---|---|
-| `ready`, `running` | 저절로 이어 간다 |
-| `waiting` | 다음 시도, 시각, [신호나 다른 실행](/ko/guides/larger/)을 기다린다 |
-| `held` | 사람의 결정을 기다린다 |
-| `paused` | 누가 멈춰 두었다. `client.resume(id)`로 이어 간다 |
-| `completed`, `failed`, `cancelled`, `closed` | 끝났다 |
+| `ready`, `running` | 스스로 진행합니다 |
+| `waiting` | 다음 시도, 타이머, [시그널이나 하위 실행](/ko/guides/larger/)을 기다립니다 |
+| `held` | 운영자의 결정을 기다립니다 |
+| `paused` | 누군가 일시 정지했습니다. `client.resume(id)`로 재개합니다 |
+| `completed`, `failed`, `cancelled`, `closed` | 끝났습니다 |
 
-## 정하기
+## 보류된 단계 결정하기
 
-먼저 무슨 일이 있었는지 알아봅니다. 은행이 답하지 않았다면 단계가 준 idempotency key로 은행에 물어보세요. 그다음에 알아낸
-것을 말합니다.
+먼저 실제로 무슨 일이 있었는지 확인합니다. 은행이 응답하지 않았다면, 단계가 은행에 보낸 멱등성 키로 은행에 조회합니다.
+그다음 결정을 기록합니다.
 
 | 결정 | 뜻 | 그다음 |
 |---|---|---|
-| `Happened(value)` | 일어났고, 결과는 이것이다 | 다음 단계가 이 값으로 시작한다 |
-| `DidNotHappen` | 일어나지 않았다 | 거절된 것과 같다. 앞에서 한 일을 되돌린다 |
-| `RunAgain` | 다시 하라 | 한 번 더 시도한다 |
+| `Happened(value)` | 부수 효과가 일어났고, 결과는 `value`입니다 | 다음 단계가 `value`로 시작합니다 |
+| `DidNotHappen` | 부수 효과가 일어나지 않았습니다 | 거절되었을 때처럼 앞의 단계들을 되돌립니다 |
+| `RunAgain` | 단계를 다시 실행합니다 | 단계를 한 번 더 시도합니다 |
 
-되돌리기에 대한 것이면 `DidNotHappen`은 그 단계를 그대로 두고 나머지를 마저 되돌립니다.
+되돌리기가 보류되었다면, `DidNotHappen`은 되돌리기가 일어나지 않았다는 뜻입니다. 그 단계는 그대로 두고 나머지
+되돌리기를 계속합니다.
 
-[주문 예제](/ko/start/)의 시험입니다. 은행이 답하지 않았습니다. Kim이 알아보고 Lee가 동의합니다.
+[주문 예제](/ko/start/)의 테스트입니다. 은행이 응답하지 않았습니다. Kim이 확인해서 결정을 제안하고, Lee가 승인합니다.
 
 ```rust title="examples/order/src/tests.rs" items="two_people_decide_when_the_bank_does_not_answer"
 #[tokio::test]
@@ -131,8 +136,8 @@ async fn two_people_decide_when_the_bank_does_not_answer() {
     assert_eq!(status, 503);
     assert_eq!(shop.books(), [2, 1, 0, 0]);
 
-    // Kim asks the bank about the key of the payment. It has the money, and Lee
-    // agrees.
+    // Kim asks the bank about the idempotency key of the payment. The bank has the
+    // money, and Lee approves.
     let kim = shop.client.by(Caller::new("kim"));
     let explained = kim.explain("o-1").await.unwrap();
     assert_eq!(explained.summary.step.as_deref(), Some("charge"));
@@ -155,7 +160,7 @@ async fn two_people_decide_when_the_bank_does_not_answer() {
     let acted = lee.act("o-1", revision, Action::Approve, "").await;
     assert!(matches!(acted, Ok(Acted::Applied { .. })), "{acted:?}");
 
-    // Whoever asks again gets the answer.
+    // A client that sends the request again gets the result.
     let (status, body) = shop.order("o-1", "book", "silent", "kim@example.com").await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(shop.books(), [2, 1, 1, 1]);
@@ -163,22 +168,23 @@ async fn two_people_decide_when_the_bank_does_not_answer() {
 }
 ```
 
-- 결정에는 무엇을 보고 정했는지가 `revision`으로 들어갑니다. 그 뒤에 일어난 일이 있으면 `ActError::Stale`로 거절합니다. 다시
-  보고 정하세요.
-- 효과를 되풀이하거나 남겨 둘 수 있는 결정은 **다른 사람**이 승인해야 적용됩니다. 그때까지는 아무것도 바뀌지 않습니다.
-  되풀이해도 되는 단계나 데이터베이스가 없던 일로 한 단계를 다시 하는 것만 혼자 정할 수 있습니다.
-- 자동화된 도구(`Caller::agent`)는 제안할 수 있고 승인할 수 없습니다.
-- 결정은 까닭과 사람과 함께 저널에 남습니다.
-- `Action::Reject`는 제안을 거절합니다. 제안한 사람이 거두어들일 때도 이것을 씁니다.
+- 결정에는 근거로 삼은 `revision`이 들어갑니다. 그 뒤에 기록된 것이 있으면 `ActError::Stale`로 거절됩니다. 실행을 다시
+  확인하세요.
+- 부수 효과를 되풀이하거나 남겨 둘 수 있는 결정은 **다른 사람**이 승인해야 적용됩니다. 그때까지는 아무것도 바뀌지
+  않습니다. 승인 없이 적용되는 것은 단계나 되돌리기를 다시 실행하는 경우뿐이며, 그것도 재시도할 수 있는 단계이거나
+  데이터베이스 트랜잭션이 롤백된 경우에 한합니다.
+- 자동화 도구(`Caller::agent`)는 제안만 할 수 있고 승인은 할 수 없습니다.
+- 모든 결정은 사유, 결정한 사람과 함께 저널에 기록됩니다.
+- `Action::Reject`는 제안을 거절합니다. 제안한 사람이 제안을 거둘 때도 이것을 씁니다.
 
-`Caller`는 애플리케이션이 확인한 사람입니다. Ranvier는 그 이름을 믿습니다. 어디로 들어오든 같은 사람은 이름이 같아야 합니다.
-그렇지 않으면 자기가 제안한 것을 자기가 승인할 수 있습니다.
+`Caller`는 애플리케이션이 인증한 사용자이고, Ranvier는 그 이름을 그대로 믿습니다. 같은 사람은 요청이 어디서 오든 이름이
+같아야 합니다. 그렇지 않으면 자기가 제안한 것을 자기가 승인할 수 있습니다.
 
-### 값이 틀렸다면
+### 값 바로잡기
 
-사람이 준 값은 받을 때 검사하지 않습니다. 값의 타입은 워크플로의 코드만 알기 때문입니다. 다음 단계가 읽지 못하면 실행은 다시
-멈춥니다. 그러면 같은 단계에 `Happened`를 한 번 더 정하세요. 그 값을 아직 아무것도 쓰지 않았다면, 타입은 맞고 내용만 틀린
-것도 이렇게 고칩니다.
+`Happened`로 전달한 값은 전달할 때 검사하지 않습니다. 값의 타입은 워크플로 코드만 알기 때문입니다. 다음 단계가 그 값을
+읽지 못하면 실행은 다시 보류됩니다. 그러면 같은 단계에 대해 `Happened`로 한 번 더 결정하세요. 아직 아무것도 그 값을 쓰지
+않았다면, 타입은 맞고 내용만 틀린 값도 이렇게 고칠 수 있습니다.
 
 ```rust title="examples/operate/src/tests.rs" items="a_value_of_the_wrong_type_is_given_again"
 #[tokio::test(start_paused = true)]
@@ -189,7 +195,7 @@ async fn a_value_of_the_wrong_type_is_given_again() {
     let pay = |value: &str| {
         format!(r#"{{"settle": {{"step": "pay", "decision": {{"happened": {value}}}}}}}"#)
     };
-    // The next step wants a text.
+    // The next step expects a string.
     act(&kim, "r-1", &pay("7"), "the bank has it")
         .await
         .unwrap();
@@ -209,14 +215,14 @@ async fn a_value_of_the_wrong_type_is_given_again() {
 }
 ```
 
-## 있는 그대로 끝내기
+## 있는 그대로 닫기
 
-끝까지 갈 수 없는 실행도 있습니다. 옛 워크플로의 코드가 이제 없거나, 값의 열쇠가 지워졌거나, 되돌리기가 앞으로도 되지 않아서
-누가 손으로 바로잡은 경우입니다. `Action::Close`가 이런 실행을 끝냅니다. 아무것도 되돌리지 않고, 다른 사람의 승인이 필요하며,
-코드와 열쇠가 없어도 됩니다.
+끝까지 진행할 수 없는 실행도 있습니다. 옛 워크플로의 코드가 없어졌거나, 값을 암호화한 키가 삭제되었거나, 되돌리기가
+앞으로도 성공할 수 없어서 누군가 직접 바로잡은 경우입니다. `Action::Close`는 이런 실행을 끝냅니다. 아무것도 되돌리지
+않고, 다른 사람의 승인이 필요하며, 워크플로 코드와 키가 없어도 됩니다.
 
 ```rust title="examples/operate/src/tests.rs" items="an_execution_that_no_code_goes_on_with"
-/// The workflow is gone from the service, and one execution was forgotten.
+/// The workflow was removed from the service, but one execution was left behind.
 #[tokio::test(start_paused = true)]
 async fn an_execution_that_no_code_goes_on_with() {
     let client = Client::new(MemoryStore::new());
@@ -240,19 +246,21 @@ async fn an_execution_that_no_code_goes_on_with() {
 }
 ```
 
-대신 무엇을 했는지 까닭에 적으세요. 나중에 알 수 있는 것은 그것뿐입니다. `held`이고 그 안에서 도는 것이 없을 때만 닫을 수
-있습니다. 이 실행을 단계로 기다리던 다른 실행은 그 단계가 일어났는지 알 수 없으므로, 이번에는 그쪽이 사람을 기다립니다.
+대신 무엇을 했는지 사유에 적으세요. 나중에 남는 기록은 그것뿐입니다. 실행은 `held` 상태이고 그 안에서 더 진행 중인
+것이 없을 때만 닫을 수 있습니다. 상위 실행의 단계가 닫힌 실행을 기다리고 있었다면, 그 단계가 일어났는지 아무도 알 수
+없으므로 이번에는 상위 실행이 보류됩니다.
 
-## 직접 멈추기
+## 일시 정지와 취소
 
-- `client.pause(id)`: 새 단계를 시작하지 않습니다. 하던 단계는 마치고 적습니다. 누가 읽고 있는 [스트림](/ko/guides/streams/)은
-  멈춰 둘 수 없습니다.
-- `client.cancel(id)`: 한 일을 되돌립니다. 어떻게 되었는지 모르는 단계가 있으면 먼저 그것에 대한 결정을 기다립니다.
+- `client.pause(id)`: 새 단계를 시작하지 않습니다. 이미 실행 중인 단계는 마저 끝나고, 그 결과가 저널에 기록됩니다.
+  누군가 읽고 있는 [스트림](/ko/guides/streams/)은 일시 정지할 수 없습니다.
+- `client.cancel(id)`: 완료된 단계들을 되돌립니다. 결과를 알 수 없는 단계가 있으면, 먼저 그 단계에 대한 결정을
+  기다립니다.
 
-## 다시 하기
+## 실행 다시 시작하기
 
-실패하거나 취소된 실행은 한 일을 이미 되돌렸습니다. 까닭이 없어지면 같은 입력으로 새 실행을 시작하세요.
-[급여 예제](/ko/guides/people/)는 닫힌 달이 다시 열리면 그렇게 합니다.
+실패하거나 취소된 실행은 이미 단계들을 되돌린 상태입니다. 원인을 해결했으면 `restart`로 같은 입력의 새 실행을
+시작합니다. [급여 예제](/ko/guides/people/)는 마감된 달이 다시 열리면 이렇게 합니다.
 
 ```rust title="examples/payroll/src/tests.rs" items="what_the_month_refuses_is_done_again"
 #[tokio::test]
@@ -267,7 +275,7 @@ async fn what_the_month_refuses_is_done_again() {
     let end = kim.wait(&workflow, "lee-1").await.unwrap();
     assert!(matches!(end, Outcome::Ended(End::Failed { .. })), "{end:?}");
     payroll.month().is_closed = false;
-    // Asked for twice, it is one change.
+    // Requesting it twice makes one change.
     for _ in 0..2 {
         kim.restart(&workflow, "lee-1", "lee-2").await.unwrap();
     }
@@ -279,22 +287,26 @@ async fn what_the_month_refuses_is_done_again() {
 }
 ```
 
-첫 단계부터 시작하고, 같은 tenant에 속합니다. 저널에는 어느 실행을 다시 한 것인지, 앞의 실행에는 어느 것으로 다시 했는지가
-남습니다. 같은 두 id로 다시 불러도 해가 없습니다. 그사이 워크플로의 버전이 올랐으면 [버전을 올리는 함수](/ko/guides/changing/)가
-입력을 새 버전에 맞게 바꿉니다.
+새 실행은 첫 단계부터 시작하고 같은 테넌트에 속합니다. 새 실행의 저널에는 어느 실행을 다시 시작한 것인지가, 이전 실행의
+저널에는 새 실행의 ID가 기록됩니다. 같은 두 ID로 `restart`를 다시 호출해도 안전합니다. 새로 시작되는 것은 없습니다.
+그사이 워크플로에 새 버전이 나왔다면 [업그레이드](/ko/guides/changing/)가 입력을 새 버전에 맞게 바꿉니다.
 
-이렇게 다시 할 수 없는 것이 하나 있습니다. 모두가 포기한 뒤에 답이 와서 효과가 남아 있을 수 있다고 말하는 실행입니다. 그때는
-`explain`이 이것을 내놓지 않습니다. 무엇이 있는지 보고, 괜찮으면 새로 시작하세요.
+이렇게 다시 시작할 수 없는 경우가 하나 있습니다. 결과를 기다리지 않고 단계를 이미 처리한 뒤에 그 결과가 늦게
+도착했고, 부수 효과가 남아 있을 수 있다고 알리는 경우입니다. 이때는 `explain`이 다시 시작을 제안하지 않습니다. 상대 시스템을
+확인하고, 새로 시작해도 된다고 판단되면 새 실행을 시작하세요.
 
-`restart`는 애플리케이션을 위한 것입니다. 워크플로가 있고, 그 `allow`에 묻습니다. 운영하는 사람은 코드 없이
-`Action::Restart { new_id }`로 같은 일을 합니다. 운영 화면을 쓸 수 있는 사람은 모든 워크플로에 이것을 할 수 있습니다. 도구는
-제안할 수 있습니다. 스트림이 있는 워크플로는 이렇게 다시 할 수 없습니다. 항목을 받을 사람이 없기 때문입니다.
+`client.restart`는 애플리케이션 코드에서 씁니다. 워크플로를 인자로 받고 그 `allow`를 검사합니다. 운영자는 코드 없이
+`Action::Restart { new_id }`로 같은 일을 하며, 운영 화면을 쓸 수 있는 사람은 모든 워크플로에 이것을 할 수 있습니다.
+자동화 도구는 제안할 수 있습니다. 스트림이 있는 워크플로는 이렇게 다시 시작할 수 없습니다. 항목을 받을 사람이 없기
+때문입니다.
 
-## 물을 일 줄이기
+## 결정할 일 줄이기
 
-사람에게 묻는 것은 효과를 프로그램이 알아낼 수 없는 단계입니다. 이렇게 하면 줄어듭니다.
+운영자가 결정해야 하는 일은 모두, 부수 효과가 일어났는지 프로그램이 확인할 수 없는 단계에 관한 것입니다. 다음과 같이
+하면 줄어듭니다.
 
-- 상대가 idempotency key를 받고, 단계가 `.repeatable()`이다.
-- 아무 일도 없었던 것이 분명한 곳에서 `Failure::temporary`라고 한다. 연결이 되지 않은 때가 그렇다. HTTP에서 어떻게 하는지는
-  [알림 예제](/ko/guides/database/)에 있다.
-- 효과가 여러분의 데이터베이스에 있다. 그러면 `step_tx`가 저널과 함께 확정하므로 모르는 일이 생기지 않는다.
+- 상대 서비스가 멱등성 키를 받는다면 단계를 `.repeatable()`로 만듭니다.
+- 아무 일도 없었던 것이 확실할 때, 예를 들어 연결 자체가 되지 않았을 때는 `Failure::temporary`를 반환합니다. HTTP에서
+  어떻게 하는지는 [알림 예제](/ko/guides/database/)에 있습니다.
+- 부수 효과가 여러분의 데이터베이스 안에서 일어난다면 `step_tx`를 씁니다. `step_tx`는 그 변경을 저널과 함께 커밋하므로
+  결과를 모르는 일이 생기지 않습니다.

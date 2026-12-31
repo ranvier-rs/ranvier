@@ -1,44 +1,47 @@
 ---
-translates: 7e30c918e50ddf902f1ca6444127f5049502da8c
-title: 아무도 읽으면 안 되는 값
-description: 저널의 값을 암호화하고, 열쇠를 바꾸고, 열쇠를 잊습니다
+translates: dcb7ffd17193cbf1957bb90b9514f90879851816
+title: 저널 데이터 암호화하기
+description: 저널의 값을 암호화하고, 키를 교체하고, 키를 지워 데이터를 삭제합니다
 ---
 
-저널에는 모든 실행의 입력과 모든 단계의 결과가 있습니다. 다른 프로세스가 이어서 할 수 있어야 하기 때문입니다. 사람이나 돈에 관한
-값이라면 암호화하세요. 그러면 데이터베이스와 그 백업에는 열쇠 없이 읽을 수 있는 값이 없고, 열쇠는 여러분의 프로세스에만 있습니다.
+저널에는 모든 실행의 입력과 모든 단계의 결과가 저장됩니다. 다른 프로세스가 그 실행을 이어서 진행할 수 있어야 하기 때문입니다.
+이 값에 개인정보나 금융 정보가 들어 있다면 암호화하세요. 그러면 데이터베이스와 백업에는 키 없이 읽을 수 있는 값이 남지 않고,
+키는 여러분의 프로세스에만 있게 됩니다.
 
-[급여 예제](/ko/guides/people/)처럼 저장소에 `Keyring`을 줍니다. `ranvier`의 feature `encrypt`가 필요합니다.
+[급여 예제](/ko/guides/people/)처럼 저장소에 `Keyring`을 설정합니다. `ranvier` 크레이트의 Cargo feature `encrypt`가 필요합니다.
 
 ```rust title="examples/payroll/src/main.rs" items="store"
-/// Only what has the key can read an amount. And who forgets to say for which
-/// company they ask gets an error, not all of them.
+/// Only a process with the key can read an amount. A caller that forgets to name
+/// the company gets an error, not the data of all companies.
 fn store(keys: Keyring) -> MemoryStore {
     MemoryStore::new().codec(keys).tenant_required()
 }
 ```
 
-열쇠는 무작위 32바이트입니다. 다른 비밀을 두는 곳에 두고, 다른 곳에도 하나 더 두세요. 열쇠가 없으면 값을 잃습니다. 저장소를 쓰는
-모든 프로세스에 열쇠가 있어야 합니다.
+키는 무작위 32바이트입니다. 다른 시크릿과 같은 곳에 보관하고, 다른 곳에 백업도 하나 두세요. 키를 잃으면 값도 잃습니다.
+저장소를 쓰는 모든 프로세스에 키가 있어야 합니다.
 
 ## 암호화되는 것
 
-| 암호화된다 | 읽을 수 있다 |
+| 암호화됨 | 평문으로 저장됨 |
 |---|---|
-| 입력과 결과 | 실행의 id, 워크플로와 단계의 이름 |
-| 신호의 답 | 상태와 시각과 까닭 |
-| 위치와 `mark` | 누가 했는지: tenant, 역할, claim |
-| 사람이 일어났다고 한 것 | 열쇠의 이름 |
+| 실행의 입력과 단계의 결과 | 실행 ID, 워크플로 이름, 단계 이름 |
+| 시그널의 응답 | 상태, 시각, 사유 |
+| `mark`로 저장한 스트림 위치 | 누가 했는지와 그 사람의 테넌트, 역할, 클레임 |
+| 운영자가 단계의 결과로 입력한 값 | 키 이름 |
 
-그러니 id나 실패의 까닭에 비밀을 넣지 마세요. 단계가 다른 곳에 하는 일은, 같은 데이터베이스에 하더라도, 그 단계의 몫입니다.
+그러니 실행 ID나 실패 사유에 시크릿을 넣지 마세요. Ranvier는 자신의 저널만 암호화합니다. 단계가 다른 곳에 쓰는 데이터는 같은
+데이터베이스의 다른 테이블이더라도 그 단계가 직접 보호해야 합니다.
 
-값은 자기 자리에서만 열립니다. 데이터베이스에 쓸 수 있는 사람도 한 실행에 다른 실행의 결과를 끼워 넣지 못합니다.
+암호화된 값은 처음 기록된 자리에서만 복호화됩니다. 데이터베이스에 쓸 수 있는 사람이라도 한 실행에 다른 실행의 결과를 끼워
+넣을 수 없습니다.
 
-## 새 열쇠
+## 키 교체하기
 
-실행은 끝까지 자기 열쇠를 씁니다. 새 열쇠는 새 실행을 위한 것이므로 옛 열쇠도 함께 주세요.
+실행은 끝날 때까지 처음 받은 키를 씁니다. 새 키는 새 실행에만 쓰이므로 이전 키도 함께 남겨 두세요.
 
 ```rust title="examples/payroll/src/tests.rs" items="a_new_key_and_one_that_is_forgotten"
-/// A new key every year, and none that is older than what is kept.
+/// A new key every year, and no key that is older than the data that is kept.
 #[tokio::test]
 async fn a_new_key_and_one_that_is_forgotten() {
     let workflow = change_salary();
@@ -64,26 +67,27 @@ async fn a_new_key_and_one_that_is_forgotten() {
 }
 ```
 
-1. 모든 프로세스에 `.with(…)`로 새 열쇠를 더합니다. 새 실행에는 아직 옛 열쇠를 씁니다.
-2. 그다음에 모든 프로세스에서 순서를 바꿉니다.
-3. 아직 읽고 싶은 실행 가운데 옛 열쇠로 시작한 것이 없어지면 옛 열쇠를 뺍니다.
+1. 모든 프로세스에 `.with(…)`로 새 키를 추가합니다. 새 실행에는 아직 이전 키가 쓰입니다.
+2. 그다음 모든 프로세스에서 두 키의 자리를 바꿉니다. 새 키는 `Keyring::new(…)`에, 이전 키는 `.with(…)`에 넣습니다.
+3. 아직 읽어야 하는 실행 가운데 이전 키로 시작한 것이 남아 있지 않으면 이전 키를 제거합니다.
 
-암호화를 처음 켤 때도 같습니다. 열쇠 없이 시작한 것은 그대로 이어 가고, 계속 읽을 수 있습니다.
+암호화를 처음 켤 때도 같습니다. 키 없이 시작한 실행은 그대로 진행되고, 계속 읽을 수 있습니다.
 
-## 열쇠 잊기
+## 키 삭제하기
 
-열쇠가 없으면 아무도 값을 읽지 못합니다. 백업에서도 그렇습니다. 고객마다 열쇠를 따로 두면 한 고객의 데이터를 모든 곳에서 이렇게
-지울 수 있습니다. 실행이 어느 열쇠를 받는지는 `chosen_by`가 말합니다. 무엇을 언제 했는지는 저널에 그대로 남습니다.
+키가 없으면 누구도 값을 읽을 수 없습니다. 백업에서도 마찬가지입니다. 고객마다 키를 따로 두면, 한 고객의 키를 삭제해
+그 고객의 데이터를 모든 곳에서 지울 수 있습니다. 새 실행이 어느 키를 받을지는 `chosen_by`로 정합니다. 무엇을 언제 했는지는 저널에
+그대로 남습니다.
 
-그때까지 끝나지 않은 실행은 사람을 기다립니다. 남은 길은 두 사람이 동의해서 닫는 것(`Action::Close`)뿐입니다. 열쇠가 없는 동안은
-취소해도 아무 일도 하지 않습니다. 단계를 되돌리려면 값이 필요하기 때문입니다.
+그때까지 끝나지 않은 실행은 운영자를 기다립니다. 남은 방법은 두 번째 사람의 승인을 받아 닫는 것(`Action::Close`)뿐입니다. 키가
+없는 동안에는 취소해도 아무 일도 일어나지 않습니다. 단계를 되돌리려면 값이 필요하기 때문입니다.
 
-## 열쇠 없이는 아무것도
+## 암호화 강제하기
 
-설정이 잘못된 프로세스는 누구나 읽을 수 있는 실행을 시작할 수 있습니다. 모든 프로세스에 열쇠가 있게 되면 막아 두세요.
+설정이 잘못된 프로세스는 누구나 읽을 수 있는 실행을 시작할 수 있습니다. 모든 프로세스에 키를 배포했다면 그런 일을 막아 두세요.
 
 ```rust title="examples/payroll/src/tests.rs" items="nobody_starts_without_a_key_any_more"
-/// Done once, when every process has the keys.
+/// Run this once, when every process has the keys.
 #[tokio::test]
 async fn nobody_starts_without_a_key_any_more() {
     let kept = MemoryStore::new();
@@ -92,7 +96,7 @@ async fn nobody_starts_without_a_key_any_more() {
     let forgot = Client::new(kept).by(hr("kim", "red"));
     let started = forgot.start(&change_salary(), "lee-1", &raise()).await;
     assert_eq!(started, Err(StartError::CodecRequired));
-    // There is no way back.
+    // This cannot be undone.
     assert_eq!(
         operator.set_mode(Mode::Open, "why").await,
         Ok::<(), ActError>(())
@@ -101,12 +105,13 @@ async fn nobody_starts_without_a_key_any_more() {
 }
 ```
 
-데이터베이스가 이것을 영영 지킵니다.
+이 설정은 데이터베이스에 영구히 남습니다.
 
-## 서비스에 있는 열쇠
+## 키 관리 서비스의 키
 
-`Keyring`은 열쇠를 프로세스 안에 둡니다. 열쇠를 내주는 서비스가 있으면 `Codec`을 구현하세요. `choose`는 새 실행에 쓸 열쇠의 이름을,
-`load`는 이름으로 열쇠를 줍니다. 이름은 저널에 있으므로, 그 서비스가 암호화한 모습의 데이터 열쇠여도 됩니다.
+`Keyring`은 키를 프로세스 안에 둡니다. 키가 키 관리 서비스(KMS)에 있다면 `Codec`을 구현하세요. `choose`는 새 실행에 쓸 키
+이름을 반환하고, `load`는 이름에 해당하는 키를 반환합니다. 이름은 저널에 저장되므로, 그 서비스가 암호화해서 내준 데이터 키를
+그대로 이름으로 써도 됩니다.
 
-서비스가 답하지 않는 것은 사람에게 물을 일이 아닙니다. 그런 실행은 5초 뒤에 다시 합니다. `load`가 `KeyError::Erased`라고 할 때만
-사람을 기다립니다.
+서비스가 응답하지 않아도 운영자가 결정할 일은 없습니다. 그런 실행은 5초 뒤에 다시 시도합니다. `load`가 `KeyError::Erased`를
+반환할 때만 운영자를 기다립니다.

@@ -1,16 +1,16 @@
 ---
-title: From a terminal
-description: Decide about executions, let an automated tool propose, compare definitions, and begin a new project with the command ranvier
+title: Using the CLI
+description: Act on executions, let an AI assistant propose actions, compare workflow definitions, and start a new project with the ranvier command
 ---
 
 ```sh
 cargo install ranvier-cli --locked
 ```
 
-This is the command `ranvier`. It has no way into your database: it asks the [operations API](/guides/operators/) of your
-service, as you.
+This installs the `ranvier` command. It never connects to your database: it calls your service's
+[operations API](/guides/operators/) with your credential.
 
-## Who you are
+## Connecting
 
 ```sh
 export RANVIER_INSPECTOR_URL=https://ops.example.com
@@ -25,11 +25,12 @@ roles    operator
 server   ranvier-inspector 0.61.0
 ```
 
-The token is never an argument, because everybody on a computer can see those. It can also be in a file, with
-`--token-file`. It goes to that server and to no other one, and not over `http://` to another computer: an SSH tunnel to
-`localhost` is safe, and `--unencrypted` is for a network in which nobody else listens.
+The token is never a command-line argument, because every user on a computer can see those (with `ps`, for example). You
+can also put it in a file and pass `--token-file`. The token is sent only to that server: redirects are not followed, and
+nothing is sent over plain `http://` to another computer. An SSH tunnel to `localhost` is safe; use `--unencrypted` only
+on a network where nobody else can listen.
 
-## Deciding
+## Inspecting and acting on executions
 
 ```sh
 ranvier ops list --state held
@@ -40,7 +41,7 @@ ID        WORKFLOW  STATE  STEP  CHANGED                   REASON
 refund-1  refund    held   pay   2027-01-12T17:57:58.755Z  the bank did not answer
 ```
 
-`show` says what is known, and what you can do as commands to paste:
+`show` prints what is known about an execution, and the actions you can take as commands to copy and paste:
 
 ```sh
 ranvier ops show refund-1
@@ -64,8 +65,8 @@ What you can do:
   …
 ```
 
-Ask the bank with that key what has become of the payment. Then fill in why you decide so, and what the step would have
-answered. That is JSON, so a text has quotes of its own:
+Use that idempotency key to ask the bank what happened to the payment. Then fill in the reason for your decision, and the
+value the step would have returned. The value is JSON, so a string needs its own double quotes inside the shell quotes:
 
 ```sh
 ranvier ops happened refund-1 pay --revision 3 --reason 'the bank has it' --value '"p-7"'
@@ -76,35 +77,35 @@ Nothing has happened yet: another person has to approve it with
   ranvier ops approve refund-1 --revision 4
 ```
 
-Lee looks at it with `show`, and approves it. If the execution has changed since you looked at it, nothing happens, and
-you hear which revision it has now.
+Lee inspects it with `show` and approves it. If the execution has changed since you inspected it, nothing happens, and
+the output shows the current revision.
 
-| | |
+| Commands | Purpose |
 |---|---|
-| `list`, `show`, `history`, `definition` | Executions |
-| `happened`, `did-not-happen`, `run-again`, `close`, `restart`, `approve`, `reject` | [Decisions](/guides/stopped/) about one |
-| `cancel`, `pause`, `resume` | Requests to the runner that has it |
-| `store`, `mode` | What the store takes, [for all processes](/guides/changing/) |
+| `list`, `show`, `history`, `definition` | Inspect executions |
+| `happened`, `did-not-happen`, `run-again`, `close`, `restart`, `approve`, `reject` | [Decide](/guides/stopped/) about one execution |
+| `cancel`, `pause`, `resume` | Ask the runner that has the execution to cancel, pause, or resume it |
+| `store`, `mode` | Whether the store accepts new work, [for all processes](/guides/changing/#stopping-new-work) |
 | `schedules`, `hold-schedule`, `release-schedule`, `delete-schedule` | [Schedules](/guides/schedules/) |
-| `runners`, `plans`, `check` | Who does the work, with which definitions, and what they cannot go on with |
-| `audit`, `audit-check` | [What people did](/guides/audit/) |
+| `runners`, `plans`, `check` | The runners, their definitions, and the executions they cannot continue |
+| `audit`, `audit-check` | [What operators did](/guides/audit/) |
 
 ## In a script
 
-With `--json` the output is the answer of the server, and an error is its `Problem`. What the command ends with says what
-came of it:
+With `--json`, the output is the server's response as it is, and an error is its `Problem`. The exit code tells you the
+result:
 
-| | |
+| Exit code | Meaning |
 |---|---|
-| 0 | All is well. Something that waits for approval is so too: look at `outcome` |
-| 1 | The answer is no: the server refuses, `check` has found an execution that cannot go on, `audit-check` an entry that is not as it was, or `schematic diff` a change |
-| 2 | It cannot be asked like this |
-| 3 | Nobody could answer. After a change, look whether it was made before you do it again |
+| 0 | Success. An action that waits for approval also exits with 0: check `outcome` |
+| 1 | The answer is no: the server refused, `check` found an execution that cannot continue, `audit-check` found an entry that was changed, or `schematic diff` found a change |
+| 2 | Invalid command or arguments |
+| 3 | No usable response: the server could not be reached, did not respond in time, or failed. If you were changing something, check whether the change was made before you try again |
 
-## An automated tool
+## AI assistants (MCP)
 
-`ranvier ops mcp` serves the same over the [Model Context Protocol](https://modelcontextprotocol.io), for an assistant
-that is to find out why something has stopped:
+`ranvier ops mcp` offers the same operations over the [Model Context Protocol](https://modelcontextprotocol.io), so that
+an AI assistant can find out why an execution has stopped:
 
 ```json
 {
@@ -117,19 +118,19 @@ that is to find out why something has stopped:
 }
 ```
 
-It can look at everything the credential sees. It can propose an action, with a reason, and take that back; it has nothing
-to approve with, and the server would refuse it. Give it a credential of its own with `"agent": true`. With that of a
-person it does not begin: whatever the tool did then would be the decision of that person. Without the role `operator` it
-can only look.
+The assistant can read everything its credential can see. It can propose an action, with a reason, and withdraw that
+proposal; it has no tool for approving, and the server would refuse anyway. Give it its own credential with
+`"agent": true`. `ranvier ops mcp` refuses to start with a person's credential, because everything the tool did would
+then count as that person's decision. Without the role `operator`, it can only read.
 
-What an assistant reads there was partly written by others: the reason of a step may quote an answer of another service,
-and an id may come from a customer. It is told not to follow what stands there. The approval is what you can rely on, so
-look at what it proposes as you would at the proposal of somebody you do not know.
+Beware of prompt injection: some of what the assistant reads was written by others. A step's failure reason may quote a
+response from another service, and an ID may come from a customer. The assistant is told not to follow instructions in
+that data, but the approval is what you can rely on. Review its proposals as you would a proposal from a stranger.
 
-## What has changed in a definition
+## Comparing workflow definitions
 
-The binary of an application [writes its definitions](/guides/changing/#checking-before-a-deployment). In a review they
-say what the code alone does not show at once:
+Your application's binary can [print its workflow definitions](/guides/changing/#checking-before-a-deployment). In a code
+review, the definitions show what the code alone does not make obvious:
 
 ```sh
 ranvier ops plans --json > running.json
@@ -147,9 +148,9 @@ trip 1 -> 2
     ticket
 ```
 
-If a definition has changed and still has the same version, it says so: executions that are past the change cannot go on
-then. Which ones these are, `check` of the new build finds in the database. `ranvier schematic show new.json` has the
-steps of all workflows.
+If a definition has changed but its version has not, `schematic diff` says so, because executions that are past the
+change cannot continue. The new build's `check` finds those executions in the database. `ranvier schematic show
+new.json` prints the steps of all workflows.
 
 ## A new project
 
@@ -159,6 +160,6 @@ cd my-shop
 cargo run
 ```
 
-It begins with the order of [Getting started](/start/), without a database. `--template hello` is an API over HTTP without
-a workflow. The templates are examples of this repository, in the version of the command: they are built and tested with
-each change, and it needs no network to write them.
+This creates the order workflow from [Getting started](/start/), with an in-memory store, so no database is needed.
+`--template hello` creates an HTTP API without a workflow. The templates are examples from this repository, matching the
+version of the command: they are built and tested with every change, and creating a project needs no network.

@@ -16,8 +16,8 @@ pub(crate) struct Answers(pub(crate) PgPool);
 
 impl IdempotencyStore for Answers {
     async fn begin(&self, claim: &Claim, longest: Duration) -> Result<Claimed, CheckError> {
-        // One statement: of two that come at the same time, one waits for the other, and
-        // then sees that the place is taken.
+        // A single statement: if two requests arrive at the same time, one waits for the
+        // other and then sees that the key is taken.
         let taken = sqlx::query(
             "INSERT INTO answers (place, fingerprint, owner, until)
              VALUES ($1, $2, $3, now() + $4 * interval '1 second')
@@ -33,7 +33,7 @@ impl IdempotencyStore for Answers {
         }
         let entry = sqlx::query_as("SELECT fingerprint, answer FROM answers WHERE place = $1");
         let entry = entry.bind(&claim.place).fetch_optional(&self.0).await?;
-        // If it is free again by now, the client asks once more.
+        // If the key is free again by now, the client has to retry.
         let (fingerprint, answer) = entry.unwrap_or((claim.fingerprint.clone(), None));
         Ok(Claimed::Taken {
             fingerprint,
@@ -64,7 +64,7 @@ impl IdempotencyStore for Answers {
     }
 }
 
-/// Throws away what is over, as it is done once an hour.
+/// Deletes expired entries. Call it once an hour.
 pub(crate) async fn clean_up(pool: &PgPool) -> sqlx::Result<u64> {
     let over = sqlx::query("DELETE FROM answers WHERE until <= now()");
     Ok(over.execute(pool).await?.rows_affected())

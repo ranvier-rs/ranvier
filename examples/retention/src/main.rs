@@ -47,12 +47,12 @@ const ROUND: i64 = 1000;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Night {
-    /// The time of the plan, such as `2027-01-31T00:10:00+09:00`.
+    /// The scheduled time, such as `2027-01-31T00:10:00+09:00`.
     time: String,
 }
 
-/// One round: some old readings go, and the rows of their days grow. `before`
-/// is how many went in the rounds before this one.
+/// One round: deletes some old readings and adds them to the totals of their days.
+/// `before` is how many were deleted in the previous rounds.
 async fn sum_up(
     _: Cx<()>,
     mut tx: Tx,
@@ -84,7 +84,7 @@ async fn sum_up(
     })
 }
 
-/// For whoever asks whether it was done.
+/// Records that the night was processed.
 async fn note(cx: Cx<()>, mut tx: Tx, readings: i64) -> std::result::Result<i64, Failure> {
     let night: Night = cx
         .input()
@@ -111,15 +111,15 @@ fn nightly() -> Schedule {
     Schedule::cron("nightly", "10 0 * * *", "Asia/Seoul")
 }
 
-/// A real one runs in every process of the service until that ends. However
-/// many there are, a night is done once.
+/// In production, a runner runs in every process of the service until the process
+/// ends. However many there are, each night is processed once.
 fn runner(client: &Client<PgStore>) -> Runner<PgStore, ()> {
     let flows = Flows::new().with(retention());
     let flows = flows.schedule(nightly(), &retention(), |tick| Night { time: tick.local });
     Runner::new(client, (), flows)
 }
 
-/// What a screen shows.
+/// What a web page shows.
 async fn show(client: &Client<PgStore>, out: &mut impl Write) -> Result {
     for schedule in client.schedules().await? {
         let last = schedule.last.as_deref().unwrap_or("nothing yet");

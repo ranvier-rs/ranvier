@@ -21,7 +21,7 @@ async fn charge(cx: Cx<Shop>, order: Order) -> Result<Paid, Failure> {
         Bank::Paid(payment) => Ok(Paid { order, payment }),
         Bank::Declined => Err(Failure::refused("the card was declined")),
         Bank::Busy => Err(Failure::temporary("the bank is busy")),
-        // Was it paid? The order waits for a person who asks the bank.
+        // Was it paid? The order waits for an operator who asks the bank.
         Bank::NoAnswer => Err(Failure::unknown("the bank did not answer")),
     }
 }
@@ -40,7 +40,7 @@ fn order() -> Workflow<Shop, Order, Done> {
         .retry(Retry::attempts(3).every(Duration::from_millis(200)))
         .timeout(Duration::from_secs(10))
         .undo(refund)
-        // Both at the same time. An order without a mail is still an order.
+        // Both run in parallel. If the email fails, the order is still complete.
         .all("send", (parcel, mail.optional()))
         .step("sum-up", sum_up)
         .build()
@@ -52,7 +52,7 @@ fn order() -> Workflow<Shop, Order, Done> {
 [keep the journal in your database](https://ranvier.studio/guides/database/),
 [change what runs](https://ranvier.studio/guides/changing/),
 [test that nothing is done twice](https://ranvier.studio/guides/testing/), and
-[come from 0.59](https://ranvier.studio/guides/from-0-59/). They are there [in Korean](https://ranvier.studio/ko/) too.
+[migrate from 0.59](https://ranvier.studio/guides/from-0-59/). They are there [in Korean](https://ranvier.studio/ko/) too.
 
 | Crate | What it is |
 |---|---|

@@ -61,7 +61,7 @@ async fn a_value_of_the_wrong_type_is_given_again() {
     let pay = |value: &str| {
         format!(r#"{{"settle": {{"step": "pay", "decision": {{"happened": {value}}}}}}}"#)
     };
-    // The next step wants a text.
+    // The next step expects a string.
     act(&kim, "r-1", &pay("7"), "the bank has it")
         .await
         .unwrap();
@@ -114,7 +114,7 @@ async fn two_people_decide_over_http() {
     assert_eq!(end, Outcome::Ended(End::Completed(told)));
 }
 
-/// The workflow is gone from the service, and one execution was forgotten.
+/// The workflow was removed from the service, but one execution was left behind.
 #[tokio::test(start_paused = true)]
 async fn an_execution_that_no_code_goes_on_with() {
     let client = Client::new(MemoryStore::new());

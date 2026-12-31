@@ -1,12 +1,12 @@
 ---
-title: Forms and files
-description: Reading a form with files into a type, taking large files while they arrive, and what not to believe
+title: Forms and file uploads
+description: Read a form with files into a struct, stream large files as they arrive, and handle untrusted files safely
 ---
 
-A browser sends a form with files as `multipart/form-data`. There are two ways to read one: into a type, as with JSON, or
-part by part, for files that are too large for the memory.
+A browser sends a form with files as `multipart/form-data`. There are two ways to read one: all at once into a struct,
+as with JSON, or part by part as it arrives, for files too large to keep in memory.
 
-The example is an album.
+The example is a photo and video album.
 
 ```sh
 cargo run -p example-uploads
@@ -14,7 +14,7 @@ curl localhost:3000/photos -F title=Sea -F tags=blue -F tags=2027 -F file=@sea.p
 curl localhost:3000/videos -F file=@waves.mp4
 ```
 
-## Into a type
+## Reading into a struct
 
 ```rust title="examples/uploads/src/main.rs" items="Photo add_photo"
 #[derive(Deserialize, JsonSchema)]
@@ -30,7 +30,7 @@ async fn add_photo(
     State(album): State<Album>,
     Multipart(photo): Multipart<Photo>,
 ) -> Result<Created<Added>, Problem> {
-    // What the client says about a file is not always so.
+    // Do not trust what the client says about a file.
     let ending = match &*photo.file.content {
         [0x89, b'P', b'N', b'G', ..] => "png",
         [0xff, 0xd8, 0xff, ..] => "jpg",
@@ -48,22 +48,23 @@ async fn add_photo(
 }
 ```
 
-| In the form | In the type |
+| In the form | In the struct |
 |---|---|
-| A file | `File`, with its content and what the client says about it. `Option<File>` if nobody has to choose one. |
-| A text | What a [`Query`](/guides/http/#a-handler-is-a-function) can have too: a text, a number, `true`, a word of an enum. |
-| A name that is there several times | A `Vec`. With `#[serde(default)]` it can be missing. |
-| A JSON object | Another struct. This is how clients that are made of an OpenAPI document send one. |
+| A file | `File`, with its content and what the client claims about it, such as its name and type. `Option<File>` if the file is optional. |
+| A text field | Anything a [`Query`](/guides/http/#handlers-are-functions) accepts: a string, a number, a boolean, an enum variant. |
+| A name that appears several times | A `Vec`. With `#[serde(default)]` it can be missing. |
+| A JSON object | A nested struct. Clients generated from an OpenAPI document send objects this way. |
 
-What does not fit is a 400 that says which part. `Valid` can be around it, as around `Json`.
+A part that does not fit the struct gets a 400 that names the part. You can wrap `Multipart` in `Valid`, as you can
+`Json`.
 
-All of it is in memory, up to 2 MiB together. `BodyLimit` around a group sets another limit. If it is large, think of how
-many of these can come at once.
+The whole form is kept in memory, up to 2 MiB in total. A `BodyLimit` policy on a group sets a different limit. If you
+raise it, consider how many such requests can arrive at the same time.
 
-## While it arrives
+## Streaming large files
 
 ```rust title="examples/uploads/src/main.rs" items="Video add_video Half"
-/// What is in the form with a video. The handler reads the parts itself.
+/// The fields of the form with a video. The handler reads the parts itself.
 #[derive(JsonSchema)]
 #[expect(dead_code, reason = "it is only for the contract")]
 struct Video {
@@ -83,7 +84,7 @@ async fn add_video(
         let half = Half(album.directory.join(format!("{id}.half")));
         let mut file = fs::File::create_new(&half.0).await.map_err(broken)?;
         let mut bytes = 0;
-        // The client sends the next chunk only when there is room for it again.
+        // The client sends the next chunk only when there is room for it.
         while let Some(chunk) = part.chunk().await? {
             file.write_all(&chunk).await.map_err(broken)?;
             bytes += chunk.len() as u64;
@@ -102,19 +103,20 @@ async fn add_video(
     Err(Problem::new(400, "there is no video in the form"))
 }
 
-/// A file that is not whole yet. It is deleted whatever ends the upload: an error, a limit,
-/// or a client that goes away, for whom the handler is dropped where it waits.
+/// A file that is still incomplete. It is deleted no matter what ends the upload: an error,
+/// a limit, or a client that disconnects, in which case the handler is dropped.
 struct Half(PathBuf);
 ```
 
-`next` gives the parts as the client sends them, and `chunk` what has arrived of one. The client sends more only when there is
-room again, so that a slow disk slows it down and does not fill the memory. What you do not read of a part is skipped.
+`next` returns the parts in the order the client sends them, and `chunk` returns the next piece of the current part
+that has arrived. The client sends more only when there is room for it again (backpressure), so a slow disk slows the
+upload down instead of filling memory. Whatever you do not read of a part is skipped.
 
-The type is for the contract only. The parts come in the order that the client chose: if you need a field before the file, say in
-your documentation that it has to come first, and refuse the form if it does not.
+The type parameter of `Parts<Video>` is used only for the contract. Parts arrive in the order the client chose: if you
+need a field before the file, state in your documentation that it must come first, and reject the form if it does not.
 
-A client may go away at any moment. Then the handler is dropped where it waits, and nothing after that is done. What has to
-be tidied up belongs in a `Drop`, like `Half` here.
+A client can disconnect at any moment. The handler is then dropped at the `.await` where it is waiting, and none of the
+code after it runs. Put cleanup in a `Drop` implementation, as `Half` does here.
 
 ## Limits
 
@@ -125,7 +127,7 @@ fn routes() -> Routes<Album> {
         .post(photo, add_photo)
         .policy(BodyLimit(20 << 20))
         .recommended();
-    // A gigabyte takes longer than the 30 seconds that `recommended` gives.
+    // A gigabyte takes longer than the 30 seconds that `recommended` allows.
     let videos = Routes::new()
         .post("/videos", add_video)
         .policy(SafeHeaders::new())
@@ -135,24 +137,27 @@ fn routes() -> Routes<Album> {
 }
 ```
 
-`recommended()` ends everything after 30 seconds, and a large file takes longer. Give such a route its own group, without
-a limit for the time. Nobody can keep it open by saying nothing: a client that sends nothing for 30 seconds is cut off.
+`recommended()` has a 30-second timeout for every request, and a large file takes longer. Give such a route its own
+group without a `TimeLimit`. A client still cannot hold the connection open by staying silent: a client that sends
+nothing for 30 seconds is disconnected.
 
-A page of another site can make a browser send a form to you, together with the cookies of your site. Unlike with JSON, the browser
-does not ask first. If cookies say who asks, there has to be an `OwnSite` around the route. `recommended()` has one.
+A page on another site can make a browser send a form to your server, together with your site's cookies (cross-site
+request forgery, CSRF). Unlike a JSON request, a form is sent without a CORS preflight request first. If you identify
+users by cookies, the route must have an `OwnSite` policy. `recommended()` includes one.
 
-## What not to believe
+## Untrusted file names and types
 
-The name and the type of a file are what the client says. So:
+The name and the type of a file are only what the client claims. So:
 
-- Never make a path of the name. Give the file a name of your own, and keep that of the client as a text.
-- Look at the content if it matters what it is, as `add_photo` does. An image can still be made to harm the program that reads
-  it: keep that one up to date.
-- When you hand it out again, send your own `content-type`, and `content-disposition: attachment` for everything that you do
-  not show in a page. Otherwise an uploaded page runs its scripts as if it were yours. A host of its own for the files of
-  others is better still.
+- Never build a file path from the name. Give the file a name of your own, and store the client's name only as a string.
+- If the format matters, check the content, as `add_photo` does. A crafted image can still attack the library that
+  decodes it, so keep that library up to date.
+- When you serve the file again, set your own `content-type`, and send `content-disposition: attachment` for everything
+  that you do not display in a page. Otherwise an uploaded HTML page runs its scripts as if it were part of your site.
+  Serving other people's files from a separate host is even safer.
 
-## A workflow for the file
+## Processing the file in a workflow
 
-If more follows, such as a check for viruses or other sizes of a picture, start a [workflow](/start/) once the file is whole,
-with its place as the input. A journal is no place for files: a value has 1 MiB at most.
+If more work follows, such as a virus scan or resized copies of a picture, start a [workflow](/start/) once the file is
+complete, with its storage location as the input. Do not put files in the journal: by default, a journal value can be
+at most 1 MiB.

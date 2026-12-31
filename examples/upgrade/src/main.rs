@@ -82,8 +82,8 @@ async fn ticket(
     ))
 }
 
-/// Version 2 has another type for a booking, another name for the step that
-/// makes it, one step more, and one less.
+/// Version 2 changes the type of a booking, renames the step that makes it,
+/// adds one step, and removes another.
 fn trip(attempts: u32) -> Workflow<Office, String, String> {
     Flow::new("trip")
         .version("2")
@@ -104,7 +104,7 @@ fn from_version_1() -> Upgrade {
         .renamed("book", "reserve")
         .value("book", move |number: u32| Ok(Booking { number, insured }))
         .removed("fax")
-        // Trips that are past this step were never insured.
+        // Trips that were already past this step were never insured.
         .inserted("insure", |booking: Booking| Ok(booking))
 }
 
@@ -112,8 +112,8 @@ fn flows() -> Flows<Office> {
     Flows::new().with(trip(3))
 }
 
-/// The hotels are slow today. For a page of the operators: every process has a
-/// runner of its own, so it is called in each of them.
+/// The hotels are slow today. An admin page for operators would call this. Every
+/// process has its own runner, so call it in each of them.
 async fn be_patient(handle: &Handle<MemoryStore, Office>) -> Result<(), ReplaceError> {
     handle.replace(&trip(50)).await
 }
@@ -165,7 +165,7 @@ async fn today() -> Result<(), Box<dyn Error>> {
 
 #[tokio::main]
 async fn main() -> Result<ExitCode, Box<dyn Error>> {
-    // `plans`, `check` and `prefer`. Everything else is for the program itself.
+    // Handles `plans`, `check`, and `prefer`. All other arguments are for the program itself.
     let args = std::env::args().skip(1);
     if let Some(code) = tooling::run(args, &flows(), open).await {
         return Ok(code);

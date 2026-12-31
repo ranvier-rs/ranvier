@@ -1,11 +1,11 @@
 ---
-title: Testing
-description: Let the process die in every place, answer for the people, and do not wait for three days
+title: Testing workflows
+description: Crash the process at every point, answer for the operator, and skip waits instead of sitting through them
 ---
 
-A workflow is an ordinary function in a test: start it in a `MemoryStore`, run a runner, look at the end. What is hard to
-test is what happens in between: the process dies, somebody has to decide, three days pass. The feature `testing` is
-for that:
+In a test, a workflow is like an ordinary function: start it in a `MemoryStore`, run a runner, and check the result.
+What is hard to test is what happens in between: the process crashes, an operator has to decide, three days pass. The
+`testing` feature is for these cases:
 
 ```toml
 [dev-dependencies]
@@ -26,16 +26,16 @@ fn trip(pause: Duration) -> Workflow<World, Trip, Trip> {
         .build()
 }
 
-/// The application makes its runner in one place, and the tests use it too.
+/// The application creates its runner in one place, and the tests use the same one.
 fn runner<S: Store>(client: &Client<S>, world: &World, pause: Duration) -> Runner<S, World> {
     let flows = Flows::new().with(trip(pause));
     Runner::new(client, world.clone(), flows)
 }
 ```
 
-`runner` works with any store. That is all a test needs from the application.
+`runner` works with any store. That is all a test needs from the application code.
 
-## The process dies
+## Testing crashes
 
 ```rust title="examples/testing/src/tests.rs" items="a_trip_is_booked_once_wherever_the_process_dies"
 #[tokio::test]
@@ -65,34 +65,36 @@ async fn a_trip_is_booked_once_wherever_the_process_dies() {
 }
 ```
 
-`Crashes` gives one crash after the other: none at first, then one before and one after each write of the runner, until
-there is no write left. `crash.run` runs your code while a runner works. When its process dies, everything it was doing
-is gone, and another one goes on.
+`Crashes` yields one crash after another: first a run with no crash, then a crash before and a crash after each write
+of the runner, until every write is covered. `crash.run` runs your test code while a runner works. When the runner's
+process crashes, everything it was doing is lost, and a new runner continues at once.
 
-Between two writes is where a step does what it does. So these are the places that matter: the seat is reserved, and
-nobody has written that down.
+A step does its work between two writes. So those are the points that matter: the seat is reserved, but the journal
+does not record it yet.
 
-- **What does not die is yours.** The store and what stands for the bank are made anew for each crash, outside of the
+- **Create what survives the crash yourself.** Create the store and the fake bank again for each crash, outside the
   runner.
-- **Check what the others have**, not only how the execution ends. Two seats and one booking look fine in the journal.
-- If the test fails, it prints the place:
+- **Check the state of the other systems**, not only how the execution ends. Two seats for one booking look fine in the
+  journal.
+- If the test fails, it prints where the crash happened:
 
   ```text
   the test failed with a crash before it wrote: succeeded reserve, began charge in t-1
   ```
 
-If you say that a step is `.repeatable()` and it is not, this test finds out.
+If you mark a step as `.repeatable()` but it is not safe to run twice, this test catches it.
 
-What it does not test: a step that does two things and dies between them. Make it two steps.
+What it does not catch: a step that does two things and crashes between them. Split it into two steps.
 
-## Somebody has to decide
+## Testing operator decisions
 
-A step that must not be repeated waits for a person when its process dies. `to_the_end` waits for the end of an
-execution and asks your test whenever a person would be asked. Do what that person would do, and look:
+When the process crashes during a step that must not be repeated, the step waits for an operator. `to_the_end` waits
+until an execution ends, and calls your test code whenever an operator would be asked. Do what the operator would do,
+and check what actually happened:
 
 ```rust title="examples/testing/src/tests.rs" items="look"
-/// What a person does who has to decide: they look for the key where the step
-/// has left it, and say what is there.
+/// What an operator does to decide: they look for the key where the step left it,
+/// and report what they find.
 fn look(books: &Books, card: &str, offer: &Offer) -> Decision {
     let key = offer.idempotency_key.clone().expect("the step has begun");
     let (has_happened, seat) = match offer.step.as_deref() {
@@ -107,9 +109,10 @@ fn look(books: &Books, card: &str, offer: &Offer) -> Decision {
 }
 ```
 
-The [offer](/guides/stopped/#where-it-stands) names the step, whether it is about its undo, and the idempotency key.
+The [`Offer`](/guides/stopped/#inspecting-an-execution) contains the step, whether the decision is about its undo, and the
+idempotency key.
 
-A refusal is worth a test of its own. Wherever the process dies, nothing is left behind:
+A refused step deserves a test of its own. Wherever the process crashes, nothing may be left behind:
 
 ```rust title="examples/testing/src/tests.rs" items="a_stolen_card_costs_no_seat"
 #[tokio::test]
@@ -131,20 +134,20 @@ async fn a_stolen_card_costs_no_seat() {
 }
 ```
 
-## Three days pass
+## Skipping waits
 
-The tests above do not take three days. When there is nothing to do but to wait for a time, `to_the_end` moves the clock
-of the `MemoryStore` there. This is the same for `sleep`, for a [signal](/guides/larger/) that nobody gives, and for the
-pause before another attempt.
+The tests above do not take three days. When there is nothing left to do but wait until a certain time, `to_the_end`
+moves the clock of the `MemoryStore` forward to that time. This works for `sleep`, for a [signal](/guides/larger/) that
+never arrives, and for the delay before a retry.
 
-- `store.skip(time)` moves the clock in a test that does not use `to_the_end`. Do it when the execution waits already:
-  what begins to wait later waits from then on.
-- `MemoryStore::new().at(milliseconds)` sets the date, for [schedules](/guides/schedules/).
-- A step that sleeps or has a time limit by itself does not use this clock, but that of Tokio. For these there is
+- `store.skip(time)` moves the clock forward in a test that does not use `to_the_end`. Call it once the execution is
+  already waiting: a wait that starts later is counted from the new time.
+- `MemoryStore::new().at(milliseconds)` sets the start date, for testing [schedules](/guides/schedules/).
+- A step that sleeps in its own code, and the timeout of a step, use Tokio's clock instead of this one. For those, use
   `#[tokio::test(start_paused = true)]`.
 
-## With a database
+## Testing with PostgreSQL
 
-`Crashes` and `to_the_end` work with a `PgStore`, too, and steps with SQL need one. Open one with a prefix of its own
-for each crash and drop its tables afterwards. Its clock is that of the database, so that days take days there: give
-your workflow shorter pauses in such a test.
+`Crashes` and `to_the_end` work with a `PgStore` too, and steps that run SQL need one. For each crash, open a `PgStore`
+with its own table prefix, and drop its tables afterwards. A `PgStore` uses the database's clock, so a wait of three
+days really takes three days: give your workflow shorter waits in such a test.

@@ -1,0 +1,84 @@
+---
+title: Ranvier
+description: A Rust library for multi-step business workflows
+template: splash
+head:
+  - tag: title
+    content: "Ranvier: business workflows in Rust"
+hero:
+  title: Know <em>how far</em> a stopped workflow got, and recover it safely.
+  tagline: Ranvier is a Rust library for multi-step business workflows, such as processing an order. The journal lives in your PostgreSQL database, so there is no separate workflow server to run.
+  actions:
+    - text: Getting started
+      link: /start/
+      icon: right-arrow
+    - text: Handling stopped executions
+      link: /guides/stopped/
+      variant: secondary
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+import Promise from "../../components/Promise.astro";
+
+<div class="promises">
+<Promise title="It records every result" steps="ddn">
+The result of each step is saved to a journal before the next step starts. If the process crashes, another one continues from there.
+</Promise>
+<Promise title="It undoes completed steps" steps="uux">
+If a later step is refused, the steps before it are undone in reverse order.
+</Promise>
+<Promise title="It never guesses" steps="dwn">
+If nobody knows whether the card was charged, Ranvier does not charge it again. The execution waits until an operator decides.
+</Promise>
+</div>
+
+## A workflow is Rust code
+
+Each step is an async function, and the compiler checks that its input type matches the output of the step before it.
+Retries, timeouts, and undo functions are declared right next to the step. This is the order shown above:
+
+```rust title="examples/order/src/main.rs" items="order"
+fn order() -> Workflow<Shop, Order, Done> {
+    let parcel = Flow::new("parcel").step("ship", ship).build();
+    let mail = Flow::new("mail").step("thank", thank).build();
+    Flow::new("order")
+        .step("reserve", reserve)
+        .undo(put_back)
+        .step("charge", charge)
+        .retry(Retry::attempts(3).every(Duration::from_millis(200)))
+        .timeout(Duration::from_secs(10))
+        .undo(refund)
+        // Both run in parallel. If the email fails, the order is still complete.
+        .all("send", (parcel, mail.optional()))
+        .step("sum-up", sum_up)
+        .build()
+}
+```
+
+An error tells Ranvier whether the side effect, here the payment, happened. That decides what comes next: retry,
+undo, or wait for an operator.
+
+```rust title="examples/order/src/main.rs" items="charge"
+async fn charge(cx: Cx<Shop>, order: Order) -> Result<Paid, Failure> {
+    match cx.pay(cx.idempotency_key(), &order.card).await {
+        Bank::Paid(payment) => Ok(Paid { order, payment }),
+        Bank::Declined => Err(Failure::refused("the card was declined")),
+        Bank::Busy => Err(Failure::temporary("the bank is busy")),
+        // Was it paid? The order waits for an operator who asks the bank.
+        Bank::NoAnswer => Err(Failure::unknown("the bank did not answer")),
+    }
+}
+```
+
+[Try the example](/start/). All you need is Rust.
+
+## Next steps
+
+<CardGrid>
+<LinkCard title="Store executions in PostgreSQL" href="/guides/database/" description="Start a workflow in the same transaction that saves your data." />
+<LinkCard title="Build an HTTP API" href="/guides/http/" description="Use the small server that comes with Ranvier, or bring your own." />
+<LinkCard title="Decide in a browser" href="/guides/studio/" description="Studio shows the executions that wait for an operator, across all your services." />
+<LinkCard title="Prepare for production" href="/guides/production/" description="What to set up before the first real order arrives." />
+</CardGrid>
+
+If you know 0.59, start with [Migrating from 0.59](/guides/from-0-59/). Ranvier has been rewritten from scratch since then.

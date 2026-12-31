@@ -1,36 +1,36 @@
 ---
-title: Handing out a stream
-description: Hand out items one after the other, and settle what was not read
+title: Streaming results
+description: Send items from a workflow step one at a time, and refund what the reader did not read
 ---
 
-A step of a workflow can hand out items one after the other, for example the lines of a report or the words of a
-language model. The example is a report that costs one credit a line. Nobody knows before how long it will be, so
-the reader pays for twenty lines first, and gets back what was not read.
+A workflow step can stream items one at a time, such as the lines of a report or the tokens of a language model. In
+the example, a report costs one credit per line. Its length is not known in advance, so the reader pays for 20 lines
+up front and gets a refund for the lines it did not read.
 
 ```sh
 cargo run -p example-streaming          # reads all twelve lines
-cargo run -p example-streaming -- 7     # leaves after seven
+cargo run -p example-streaming -- 7     # disconnects after seven
 ```
 
-The first one leaves 88 of 100 credits: the report has twelve lines. The second one leaves 95, because the
-position is written down after every fifth line.
+The first run leaves 88 of 100 credits, because the report has 12 lines. The second run stops after 7 lines and leaves
+95 credits: progress is saved after every fifth line, so the reader pays for the 5 lines up to the last saved position.
 
 ## The step
 
 ```rust title="examples/streaming/src/main.rs" items="PART write"
-/// How often it is written down how far the reader is. Every time is one write
-/// to the journal, and what is read after the last one costs nothing.
+/// How often the position of the reader is saved. Each time is one write to the
+/// journal, and what is read after the last one costs nothing.
 const PART: u32 = 5;
 
-/// A stream does nothing but hand out its items: what costs something belongs
-/// to a step before it, which can be undone.
+/// A stream only sends its items. Anything that has to be paid for belongs in a
+/// step before it, which can be undone.
 ///
-/// It gives the number of the lines.
+/// It returns the number of lines.
 async fn write(_: Cx<App>, report: Report, items: Items<String, u32>) -> Result<u32, Failure> {
     let lines = report.at_most.min(12);
     for line in 1..=lines {
         tokio::time::sleep(Duration::from_millis(50)).await;
-        // An error says that nobody reads any more.
+        // An error means that nobody is reading any more.
         items.send(format!("{}, line {line}", report.name)).await?;
         if line % PART == 0 {
             items.mark(line).await?;
@@ -40,14 +40,14 @@ async fn write(_: Cx<App>, report: Report, items: Items<String, u32>) -> Result<
 }
 ```
 
-- `send` waits if the reader is slow: at most 64 items wait for it, or as many as `buffer` says. It is an error
-  if nobody reads any more, and `?` ends the step.
-- `mark` writes down how far the reader is, after they have taken every item before it. Every mark is one write
-  to the journal; the items themselves are not in the journal.
+- `send` waits when the reader is slow. Up to 64 unread items are buffered, or as many as `buffer` sets. If the
+  reader is gone, `send` returns an error, and `?` ends the step.
+- `mark` saves the reader's position once the reader has received every item sent before it. Each mark is one write
+  to the journal. The items themselves are not stored in the journal.
 
 ## What it costs
 
-What costs something belongs to a step before the stream, because that can be undone:
+Put anything that costs money in a step before the stream, because that step can have an undo:
 
 ```rust title="examples/streaming/src/main.rs" items="pay pay_back"
 async fn pay(cx: Cx<App>, report: Report) -> Result<Report, Failure> {
@@ -70,14 +70,14 @@ async fn pay_back(cx: Cx<App>, report: Report, _: Report) -> Result<(), Failure>
 }
 ```
 
-`cx.mark()` gives the undo the last position, in whatever process it runs.
+In the undo, `cx.mark()` returns the last saved position, no matter which process runs the undo.
 
-That is for a stream that breaks off. If the report comes to its end, nothing is undone, and a step after the
-stream settles the rest:
+The undo runs only when the stream is cut off. If the report reaches its end, nothing is undone, and a step after the
+stream refunds the rest:
 
 ```rust title="examples/streaming/src/main.rs" items="settle"
-/// The report has its end. Nobody has to wait for this, and if the process dies
-/// now, another one goes on with it.
+/// The report is complete. Nobody has to wait for this step, and if the process
+/// dies now, another one continues with it.
 async fn settle(cx: Cx<App>, lines: u32) -> Result<u32, Failure> {
     let report = cx.input::<Report>();
     let report = report.map_err(|error| Failure::refused(error.to_string()))?;
@@ -86,11 +86,11 @@ async fn settle(cx: Cx<App>, lines: u32) -> Result<u32, Failure> {
 }
 ```
 
-The reader sees the end as soon as the stream step has its result, and does not wait for this step. It is a step
-like any other: if the process dies, another one goes on with it.
+The reader sees the end of the stream as soon as the stream step returns its result, without waiting for `settle`.
+`settle` is an ordinary step: if the process dies, another runner continues it.
 
 ```rust title="examples/streaming/src/main.rs" items="report"
-/// Gives how many credits it cost.
+/// Returns how many credits it cost, one for each line.
 fn report() -> StreamWorkflow<App, Report, String, u32> {
     Flow::new("report")
         .step("pay", pay)
@@ -102,14 +102,16 @@ fn report() -> StreamWorkflow<App, Report, String, u32> {
 }
 ```
 
-`idle` is the longest time until the next item. The time in which the step waits for the reader does not count.
+`idle` is the longest time the step may take to send the next item. Time spent waiting for a slow reader does not
+count.
 
 ## Reading
 
-`local.open` starts it and gives the reader. A stream is read in the process that runs it.
+`local.open` starts the execution and returns a handle for reading its items. A stream can only be read in the
+process that runs it.
 
 ```rust title="examples/streaming/src/main.rs" items="read"
-/// Reads so many lines, and gives them and how the report ended.
+/// Reads up to this many lines, and returns them and how the report ended.
 async fn read(
     client: &Client<MemoryStore>,
     app: App,
@@ -133,7 +135,7 @@ async fn read(
         writeln!(out, "{line}")?;
     }
     if lines < 12 {
-        // To drop `running` does the same, but then nobody sees the end.
+        // Dropping `running` has the same effect, but then nobody sees the outcome.
         client.cancel("r-1").await?;
     }
     let outcome = running.outcome().await?;
@@ -143,21 +145,22 @@ async fn read(
 }
 ```
 
-`next` gives `None` when nothing more will come. `outcome` waits for the end of the whole execution, and says how
-it ended.
+`next` returns `None` when no more items will come. `outcome` waits until the whole execution, including the steps
+after the stream, has ended, and returns how it ended.
 
-| What happens | What becomes of it |
+| Event | Result |
 |---|---|
-| The stream ends | The execution goes on with the steps after it |
-| The reader leaves before that, or somebody cancels | It is cancelled, and the steps before the stream are undone |
-| The step is refused, panics or runs out of time | It fails, and the steps before the stream are undone |
-| The process dies during the stream | Another runner cancels it and undoes the steps |
+| The stream ends | The execution continues with the steps after the stream |
+| The reader stops reading before the end, or someone cancels the execution | The execution is cancelled, and the steps before the stream are undone |
+| The stream step is refused, panics, or times out | The execution fails, and the steps before the stream are undone |
+| The process dies during the stream | Another runner cancels the execution and undoes the steps before the stream |
 
-A stream is not tried again, because the reader already has what was sent.
+A stream step is never retried, because the reader already has the items that were sent.
 
 ## Over HTTP
 
-An [`Sse`](/guides/http/#events-as-they-happen) sends the items to a client, and at the end what became of the execution:
+An [`Sse`](/guides/http/#server-sent-events) response sends the items to the client, followed by the outcome of the
+execution:
 
 ```rust title="crates/ranvier/src/service/tests.rs" items="stream"
 async fn stream(State(api): State<Api>) -> Sse<u64> {
@@ -175,5 +178,6 @@ async fn stream(State(api): State<Api>) -> Sse<u64> {
 }
 ```
 
-If the client goes away, the `Running` is dropped with the rest of the block, so the execution is cancelled. When the
-server stops, it goes on to its end, as long as [`finish_within`](/guides/running/) lasts.
+If the client disconnects, the block is dropped together with its `Running` handle, and the execution is cancelled.
+When the server shuts down, the stream keeps running until it ends or the [`finish_within`](/guides/running/) grace
+period runs out.

@@ -1,18 +1,18 @@
 ---
-title: Larger workflows
-description: Choose a way, go through a list, wait for an answer, and start another workflow
+title: Branches, loops, signals, and child workflows
+description: Choose a branch, process a list, wait for a signal or a timer, and start a child workflow
 ---
 
-The example is an order for the office. A large one waits for a manager, its items are packed side by side, and
-another workflow ships the parcels.
+The example is an office supply order. A large order waits for a manager's approval, its items are packed in parallel,
+and a child workflow ships the parcels.
 
 ```sh
-cargo run -p example-fulfilment -- chair lamp        # nobody is asked
-cargo run -p example-fulfilment -- chair lamp desk   # a manager agrees
-cargo run -p example-fulfilment -- chair piano       # and no carrier takes it
+cargo run -p example-fulfilment -- chair lamp        # no approval needed
+cargo run -p example-fulfilment -- chair lamp desk   # a manager approves it
+cargo run -p example-fulfilment -- chair piano       # no carrier accepts it
 ```
 
-The last one shows how it is undone:
+The last run shows how the order is undone:
 
 ```text
 pack the chair
@@ -24,7 +24,7 @@ unpack the piano
 Ended(Failed { step: "ship", cause: Refused, reason: "hand-over: no carrier takes a piano" })
 ```
 
-This is the whole workflow. The parts are explained below.
+This is the whole workflow. Each part is explained below.
 
 ```rust title="examples/fulfilment/src/main.rs" items="fulfilment"
 fn fulfilment() -> Workflow<Shop, Order, String> {
@@ -40,45 +40,46 @@ fn fulfilment() -> Workflow<Shop, Order, String> {
             Choice::when(|order: &Order| order.price > 500, ask).otherwise(as_it_is),
         )
         .step("items", items)
-        // As many lanes as there are items, two of them at the same time.
+        // One branch for each item, with at most two running at the same time.
         .each("lines", 2, line)
         .child("ship", &shipping())
         .build()
 }
 ```
 
-## Choosing a way
+## Choosing a branch
 
-`choose` goes on with one of several workflows. The first condition that holds for the value counts, and
-`otherwise` is what is left. All of them take the same value and give the same type. One without a step, like
-`as-it-is`, passes the value on.
+`choose` continues with one of several workflows. The first condition that matches the value wins, and `otherwise`
+takes everything else. All branches take the same input type and return the same output type. A branch without steps,
+like `as-it-is`, passes the value on unchanged.
 
-The choice is in the journal. It is not made again, even if a new version of your program would decide
-otherwise.
+The choice is recorded in the journal. It is not made again, even if a new version of your program would choose
+differently.
 
-## A list
+## Processing a list
 
-`each` runs a workflow for every item of a list, and the next step gets the list of the results in the same order.
-The number is how many of them are at work at the same time; one that waits is not counted. If one is refused, the others
-finish the step they are at, and all of them are undone. With `.optional()` only that one is undone, and its
-result is an `Err`.
+`each` runs a workflow for every item of a list, and the next step receives the results as a list in the same order.
+The number sets how many items run at the same time; an item that is waiting does not count. If one item is refused,
+the others finish the step they are on, and then all of them are undone. With `.optional()`, only the refused item is
+undone, and its result is an `Err`.
 
-A list has at most 1,000 items, and all of them are in one journal. For more, start an execution for each of
-them.
+A list can have at most 1,000 items, and all of them are kept in one journal. For more, start a separate execution for
+each item.
 
-To run a fixed number of different workflows side by side, use `all`: see [Getting started](/start/).
+To run a fixed number of different workflows in parallel, use `all`: see [Getting started](/start/).
 
-## Waiting for an answer
+## Waiting for a signal
 
-A `Signal` is an answer from outside. Whoever waits and whoever answers use the same constant:
+A `Signal` carries a value from outside, such as an approval, into an execution that waits for it. The workflow that
+waits and the code that sends the signal use the same constant:
 
 ```rust title="examples/fulfilment/src/main.rs" items="APPROVAL answer"
-/// Whoever waits and whoever answers use the same constant: it has the type of
-/// the answer, and says who may give it.
+/// The code that waits and the code that answers use the same constant. It defines
+/// the type of the answer and who may give it.
 const APPROVAL: Signal<bool> =
     Signal::new("approval").allow(|caller, _| caller.roles.iter().any(|role| role == "manager"));
 
-/// Anybody but a manager gets `SignalError::Forbidden`.
+/// Anyone who is not a manager gets `SignalError::Forbidden`.
 async fn answer(
     client: &Client<MemoryStore>,
     who: Caller,
@@ -89,12 +90,11 @@ async fn answer(
 }
 ```
 
-`wait_for` waits, here for a day at most. The next step gets the value it had before, and the answer, or `None`
-if there was none in time:
+`wait_for` makes the workflow wait for the signal, here for one day at most. The next step receives the previous
+value together with the signal's `Answer`, or `None` if no answer arrived in time:
 
 ```rust title="examples/fulfilment/src/main.rs" items="decide"
-/// What an answer means, and what it means that there is none, is up to the
-/// workflow.
+/// The workflow decides what an answer means, and what it means if there is none.
 async fn decide(
     _: Cx<Shop>,
     (order, answer): (Order, Option<Answer<bool>>),
@@ -110,26 +110,28 @@ async fn decide(
 }
 ```
 
-- No process is busy while an execution waits, and none has to be running.
-- The first answer counts. To send the same one again does no harm; another one is
+- While an execution waits, no process is busy with it, and no process has to be running.
+- The first answer counts. Sending the same value again is harmless; a different value returns
   `SignalError::AlreadyAnswered`.
-- An answer may come before the execution waits for it. One that comes too late is `SignalError::TooLate`.
-- `allow` says who may give which answer. It gets the `Caller` of the client that sends it: see
-  [Deciding](/guides/stopped/#deciding).
-- If several lanes wait for the same signal, `signal_within(id, "lines/0", …)` says which one is meant.
+- An answer may arrive before the execution starts waiting for it. One that arrives too late returns
+  `SignalError::TooLate`.
+- `allow` decides who may send which answer. It receives the `Caller` of the client that sends it: see
+  [Deciding about a held step](/guides/stopped/#deciding-about-a-held-step).
+- If several lanes (the parallel runs of `each` or `all`) wait for the same signal, `signal_within(id, "lines/0", …)`
+  names the lane: here the first item of `lines`.
 
 ## Waiting for a time
 
-`sleep` waits for a time, as in the workflow below. The end of the time is written down when it begins. A new
-process does not begin again, and a pause does not stop the clock.
+`sleep` waits for a period of time, as in the workflow below. The time it ends is recorded in the journal when the wait
+begins. A new process does not start the wait over, and pausing the execution does not stop the clock.
 
-## Another workflow
+## Starting a child workflow
 
-`child` starts an execution of another workflow and goes on with its result:
+`child` starts an execution of another workflow and continues with its result:
 
 ```rust title="examples/fulfilment/src/main.rs" items="shipping"
-/// An execution of its own: another service could run it, and other workflows
-/// can start it as well.
+/// A separate execution: another service could run it, and other workflows can
+/// start it as well.
 fn shipping() -> Workflow<Shop, Vec<String>, String> {
     Flow::new("shipping")
         .step("book", book)
@@ -140,8 +142,9 @@ fn shipping() -> Workflow<Shop, Vec<String>, String> {
 }
 ```
 
-It has a journal of its own, so another service can run it if both use the same tables, and several workflows can
-start it. A `Runner` that starts it does not need to know it; one that is to run it does:
+The child execution has its own journal, so another service can run it if both use the same tables, and several
+workflows can start it. The `Runner` that starts it does not need to know the child workflow; the `Runner` that runs it
+does:
 
 ```rust title="examples/fulfilment/src/main.rs" items="runner"
 fn runner(client: &Client<MemoryStore>, shop: Shop) -> Runner<MemoryStore, Shop> {
@@ -150,10 +153,10 @@ fn runner(client: &Client<MemoryStore>, shop: Shop) -> Runner<MemoryStore, Shop>
 }
 ```
 
-| The other execution | The step that waits for it |
+| Child execution | Step of the parent that waits for it |
 |---|---|
-| is completed | has its result |
-| fails or is cancelled | is refused. The other one has undone what it did, and now this one does |
-| waits for a person | goes on waiting. `client.explain(id)` says in `awaited` which execution it is |
+| Completes | Receives its result |
+| Fails or is cancelled | Is refused. The child has already undone its steps, and now the parent undoes its own |
+| Waits for an operator | Keeps waiting. `client.explain(id)` shows in `awaited` which execution it waits for |
 
-If an execution is cancelled, what it started is cancelled as well, and undone first.
+If a parent execution is cancelled, the child executions it started are cancelled too, and undone first.

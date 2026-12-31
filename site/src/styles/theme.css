@@ -1,0 +1,92 @@
+/* The colors of the logo: a trace in blue, and orange for what waits for a person. */
+:root {
+	--trace: #0088aa;
+	--waits: #c23a12;
+	--button: #ff6a3d;
+}
+
+/* Paper stays white. */
+@media screen {
+	:root {
+		--trace: #57d7f5;
+		--waits: #ff7a50;
+		--sl-color-white: #ffffff;
+		--sl-color-gray-1: #e8ecf1;
+		--sl-color-gray-2: #c4cad4;
+		--sl-color-gray-3: #929cab;
+		--sl-color-gray-4: #55606e;
+		--sl-color-gray-5: #2a313a;
+		--sl-color-gray-6: #161a20;
+		--sl-color-black: #0b0e12;
+		--sl-color-accent-low: #0c3441;
+		--sl-color-accent: #1794b5;
+		--sl-color-accent-high: #8be4f9;
+	}
+
+	:root[data-theme="light"] {
+		--trace: #0088aa;
+		--waits: #c23a12;
+		--sl-color-white: #10151b;
+		--sl-color-gray-1: #1d232b;
+		--sl-color-gray-2: #333c47;
+		--sl-color-gray-3: #55606e;
+		--sl-color-gray-4: #858e9c;
+		--sl-color-gray-5: #c4cad4;
+		--sl-color-gray-6: #e8ecf1;
+		--sl-color-gray-7: #f5f7f9;
+		--sl-color-black: #ffffff;
+		--sl-color-accent-low: #d3f0f8;
+		--sl-color-accent: #00708f;
+		--sl-color-accent-high: #004a5f;
+	}
+}
+
+.site-title {
+	color: var(--sl-color-white);
+	letter-spacing: -0.01em;
+	gap: 0.625rem;
+}
+
+.site-title img {
+	height: 1.75rem;
+}
+
+.sidebar-content a[aria-current="page"] {
+	background: var(--sl-color-accent-low);
+	color: var(--sl-color-accent-high);
+}
+
+.sl-link-button.primary,
+.sl-link-button.primary:hover {
+	background: var(--button);
+	border-color: var(--button);
+	color: #1a0800;
+	font-weight: 600;
+}
+
+.sl-link-button {
+	border-radius: 0.5rem;
+}
+
+/* Korean wraps between words. */
+:lang(ko) :is(h1, h2, h3, p, li, td, .tagline, .sl-link-card) {
+	word-break: keep-all;
+}
+
+.promises {
+	display: grid;
+	gap: 1rem;
+}
+
+@media (min-width: 50rem) {
+	.promises {
+		grid-template-columns: repeat(3, 1fr);
+	}
+}
+
+/* The colors of the code may be those for a dark page. */
+@media print {
+	.expressive-code .ec-line :is(.code, span) {
+		color: #1d232b !important;
+	}
+}

@@ -1,19 +1,20 @@
 ---
-translates: 378a95e864cc5233fa4b29818e6d98450c48f028
-title: 밤마다, 또는 십 분마다
-description: 프로세스가 몇 개이든, 정해진 때에 워크플로를 한 번 시작합니다
+translates: f5dce890c4f672473bf5a7a476f10f21ed60853b
+title: 스케줄로 워크플로 실행하기
+description: 프로세스가 몇 개이든, 정해진 시각마다 워크플로를 꼭 한 번 시작합니다
 ---
 
-일정은 정해진 때에 워크플로를 시작합니다. 예제는 밤마다 오래된 센서 기록을 요약합니다. 하루에 한 줄을 남기고 기록은 지웁니다.
+스케줄은 정해진 시각에 워크플로를 시작합니다. 예제는 매일 밤 오래된 센서 측정값을 요약합니다. 하루에 요약 행 하나를 남기고
+측정값은 삭제합니다.
 
 ```sh
 export DATABASE_URL=postgres://user:password@localhost/database
 cargo run -p example-retention
 ```
 
-`ranvier`의 feature `schedule`이 필요하고, 데이터베이스에서 하는 단계에는 `postgres`도 필요합니다.
+`ranvier`의 Cargo feature `schedule`이 필요하고, 데이터베이스 안에서 실행하는 단계에는 `postgres` feature도 필요합니다.
 
-## 언제인지 말하기
+## 스케줄 정의하기
 
 ```rust title="examples/retention/src/main.rs" items="nightly runner"
 /// Ten past midnight in Seoul.
@@ -21,8 +22,8 @@ fn nightly() -> Schedule {
     Schedule::cron("nightly", "10 0 * * *", "Asia/Seoul")
 }
 
-/// A real one runs in every process of the service until that ends. However
-/// many there are, a night is done once.
+/// In production, a runner runs in every process of the service until the process
+/// ends. However many there are, each night is processed once.
 fn runner(client: &Client<PgStore>) -> Runner<PgStore, ()> {
     let flows = Flows::new().with(retention());
     let flows = flows.schedule(nightly(), &retention(), |tick| Night { time: tick.local });
@@ -30,27 +31,28 @@ fn runner(client: &Client<PgStore>) -> Runner<PgStore, ()> {
 }
 ```
 
-- 때는 cron 표현입니다. 분, 시, 날, 달, 요일의 차례입니다. 날과 요일을 둘 다 주면 하나만 맞아도 됩니다.
-- 때는 시간대의 시각입니다. Ranvier는 시스템의 시간대 정보를 씁니다. 작은 container처럼 그것이 없으면 build할 때 넣은 것을
-  씁니다.
-- 입력은 시계가 아니라 계획된 때에서 만듭니다. 자정에 프로세스가 내려가 있다가 여섯 시에 돌아와도, 어느 밤의 일인지 압니다.
+- 시각은 cron 표현식으로 적습니다. 분, 시, 일, 월, 요일 순서입니다. 일과 요일을 모두 지정하면 둘 중 하나만 맞아도 실행됩니다.
+- 시각은 지정한 시간대의 현지 시각입니다. Ranvier는 시스템의 시간대 데이터를 사용합니다. 최소 구성의 컨테이너처럼 시스템에
+  데이터가 없으면 Ranvier에 내장된 데이터를 사용합니다.
+- 입력은 현재 시계가 아니라 예정된 시각으로 만듭니다. 자정에 프로세스가 내려가 있다가 6시에 다시 올라와도, 작업은 어느 날 밤의
+  작업인지 알 수 있습니다.
 
-서비스의 모든 프로세스가 같은 일정을 가지고, 한 때는 실행 하나입니다. id는 `~nightly@2027-01-30T15:10:00Z`처럼 이름과 때로
-만들므로 다른 실행처럼 찾을 수 있습니다.
+서비스의 모든 프로세스가 같은 스케줄을 등록하지만, 예정된 시각 하나에는 실행이 하나만 시작됩니다. 실행 ID는
+`~nightly@2027-01-30T15:10:00Z`처럼 스케줄 이름과 시각으로 만들므로, 다른 실행과 똑같이 찾아볼 수 있습니다.
 
-일정의 이름을 바꾸지 마세요. 이름이 다르면 다른 일정입니다. 바꾸었다면 옛것을 [지우세요](#일정-세우기).
+스케줄의 이름을 바꾸지 마세요. 이름이 다르면 다른 스케줄이 됩니다. 이름을 바꿨다면 기존 스케줄을 [삭제하세요](#스케줄-보류하기와-삭제하기).
 
-## 할 일
+## 스케줄이 실행하는 워크플로
 
 ```rust title="examples/retention/src/main.rs" items="Night sum_up"
 #[derive(Clone, Serialize, Deserialize)]
 struct Night {
-    /// The time of the plan, such as `2027-01-31T00:10:00+09:00`.
+    /// The scheduled time, such as `2027-01-31T00:10:00+09:00`.
     time: String,
 }
 
-/// One round: some old readings go, and the rows of their days grow. `before`
-/// is how many went in the rounds before this one.
+/// One round: deletes some old readings and adds them to the totals of their days.
+/// `before` is how many were deleted in the previous rounds.
 async fn sum_up(
     _: Cx<()>,
     mut tx: Tx,
@@ -83,11 +85,12 @@ async fn sum_up(
 }
 ```
 
-`repeat_tx` 단계입니다. `Round::Done`이라고 할 때까지 짧은 트랜잭션을 하나씩 되풀이합니다. `Round::More`로 준 것은 같은
-트랜잭션에 적히고 다음 차례가 받습니다. 프로세스가 죽으면 다른 것이 다음 차례부터 이어 가고, 어떤 기록도 두 번 세지 않습니다.
+`repeat_tx` 단계입니다. `Round::Done`을 반환할 때까지 짧은 트랜잭션을 하나씩 반복합니다. `Round::More`에 담아 반환한 값은 같은
+트랜잭션 안에서 저장되고 다음 라운드로 전달됩니다. 프로세스가 죽으면 다른 러너(`Runner`)가 다음 라운드부터 이어 가며, 측정값을 두
+번 세지 않습니다.
 
 ```rust title="examples/retention/src/main.rs" items="note retention"
-/// For whoever asks whether it was done.
+/// Records that the night was processed.
 async fn note(cx: Cx<()>, mut tx: Tx, readings: i64) -> std::result::Result<i64, Failure> {
     let night: Night = cx
         .input()
@@ -110,31 +113,32 @@ fn retention() -> Workflow<(), Night, i64> {
 }
 ```
 
-`step_tx`는 트랜잭션 하나입니다. 데이터베이스의 오류에는 `Failure::database`를 씁니다. 트랜잭션이 취소되었으므로 다시 해도 되는
-단계가 됩니다.
+`step_tx`는 단계를 트랜잭션 하나로 실행합니다. 데이터베이스 오류에는 `Failure::database`를 쓰세요. 트랜잭션이 롤백되므로 단계를
+안전하게 재시도할 수 있습니다.
 
-## 시계가 바뀔 때
+## 서머타임
 
-시와 분이 정해진 일정은 하루에 한 번입니다. 서머타임으로 시계가 바뀌는 이틀도 그렇습니다. 없는 시각이면 건너뛴 틈 바로 뒤에,
-두 번 있는 시각이면 처음에 합니다. `*/10 * * * *`처럼 계속 도는 일정은 실제로 흐르는 시간을 따릅니다.
+시와 분이 정해진 스케줄은 하루에 한 번 실행됩니다. 서머타임(DST)이 시작하거나 끝나는 두 날에도 마찬가지입니다. 서머타임이 시작해
+예정된 시각이 사라지면 그 구간 바로 뒤에 실행되고, 서머타임이 끝나 같은 시각이 두 번 오면 첫 번째에 실행됩니다. `*/10 * * * *`처럼
+일정한 간격으로 도는 스케줄은 실제로 흐른 시간을 따릅니다.
 
-## 너무 오래 걸리거나 아무도 없을 때
+## 겹치는 실행과 놓친 실행
 
-| | 기본 | 다른 선택 |
+| 상황 | 기본값 | 다른 선택 |
 |---|---|---|
-| 앞의 실행이 끝나지 않았다 | `Overlap::Skip`: 시작하지 않고 `skipped`로 센다 | `Overlap::Start`: 옆에 하나 더 시작한다 |
-| 도는 프로세스가 없었거나, 저장소가 새 일을 받지 않았다 | `Missed::Last`: 놓친 때 가운데 마지막 것을 한 번 한다 | `Missed::Skip`: 1분 넘게 지났으면 하지 않는다 |
+| 이전 실행이 아직 끝나지 않음 | `Overlap::Skip`: 새 실행을 시작하지 않고, 건너뛴 횟수를 `skipped`에 셈 | `Overlap::Start`: 이전 실행과 나란히 새 실행을 시작함 |
+| 실행 중인 프로세스가 없었거나, 저장소가 새 실행을 받지 않았음 | `Missed::Last`: 놓친 시각 가운데 가장 최근 것을 늦게라도 한 번 실행함 | `Missed::Skip`: 1분 넘게 늦었으면 실행하지 않음 |
 
-사람을 기다리는 실행은 끝난 것이 아닙니다. 그것이 다음 밤을 막지 않게 하려면 `Overlap::Start`를 고르고, 어제부터 새로 생긴 것이
-아니라 지금 있는 것을 처리하게 하세요.
+운영자를 기다리는 실행도 끝난 실행이 아닙니다. 이런 실행이 다음 날 밤의 실행을 막지 않게 하려면 `Overlap::Start`를 고르고,
+작업이 어제 이후에 새로 생긴 것만이 아니라 남아 있는 것을 모두 처리하도록 작성하세요.
 
-둘 다 일정과 함께 말합니다: `nightly().missed(Missed::Skip).overlap(Overlap::Start)`. 마찬가지로 `.tenant("red")`는 그 tenant에서
-시작합니다.
+두 가지 모두 스케줄에 지정합니다: `nightly().missed(Missed::Skip).overlap(Overlap::Start)`. 마찬가지로 `.tenant("red")`를 붙이면
+실행이 테넌트 `red`에서 시작됩니다.
 
-## 보기
+## 스케줄 목록 보기
 
 ```rust title="examples/retention/src/main.rs" items="show"
-/// What a screen shows.
+/// What a web page shows.
 async fn show(client: &Client<PgStore>, out: &mut impl Write) -> Result {
     for schedule in client.schedules().await? {
         let last = schedule.last.as_deref().unwrap_or("nothing yet");
@@ -153,12 +157,13 @@ async fn show(client: &Client<PgStore>, out: &mut impl Write) -> Result {
 }
 ```
 
-runner가 없는 일정은 아무것도 시작하지 않습니다. 서비스가 내려가 있거나, 일정이 코드에서 없어진 것입니다.
+러너가 없는 스케줄은 아무것도 시작하지 않습니다. 서비스가 내려가 있거나, 스케줄이 코드에서 빠진 경우입니다.
 
-## 일정 세우기
+## 스케줄 보류하기와 삭제하기
 
-`hold_schedule`은 까닭을 받아 일정을 세웁니다. `release_schedule`은 다음 때부터 다시 가게 하고, 그동안의 것을 메우지 않습니다.
-이미 시작한 것은 어느 쪽이든 이어 갑니다. 모든 tenant에 대해 정할 수 있는 사람만 할 수 있고, 자동화된 도구는 할 수 없습니다.
+`hold_schedule`은 사유를 기록하고 스케줄을 보류합니다. 보류된 스케줄은 풀릴 때까지 아무것도 시작하지 않습니다.
+`release_schedule`은 보류를 풀고, 그 뒤의 다음 시각부터 다시 실행하게 합니다. 보류된 동안 놓친 시각은 메우지 않습니다. 이미 시작된
+실행은 어느 쪽이든 계속 진행됩니다. 보류와 해제는 모든 테넌트에 대해 결정할 수 있는 사람만 할 수 있고, 자동화 도구는 할 수 없습니다.
 
 ```rust title="examples/retention/src/tests.rs" items="a_night_that_is_left_out"
 #[tokio::test]
@@ -198,11 +203,11 @@ async fn a_night_that_is_left_out() {
 }
 ```
 
-`delete_schedule`은 코드에 없는 일정을 지웁니다. 어느 프로세스가 가지고 있는 동안은 오류입니다.
+`delete_schedule`은 코드에서 빠진 스케줄을 삭제합니다. 실행 중인 프로세스가 아직 그 스케줄을 가지고 있으면 오류를 반환합니다.
 
-## 일정 바꾸기
+## 스케줄 변경하기
 
-코드에서 바꾸고 배포하면 됩니다. 두 버전의 프로세스가 함께 도는 동안은 옛 때가 유효합니다. 마지막 옛 프로세스가 끝나면 새 때가
-유효하고, 그 사이의 때를 잃지 않습니다. 옛 버전으로 돌아가는 것도 다르지 않습니다.
+코드에서 스케줄을 바꾸고 배포하면 됩니다. 두 버전의 프로세스가 함께 실행되는 동안에는 기존 시각이 적용됩니다. 마지막 구버전
+프로세스가 끝나면 새 시각이 적용되며, 그 사이의 예정된 시각을 놓치지 않습니다. 이전 버전으로 롤백할 때도 똑같이 동작합니다.
 
-말없이 죽은 프로세스는 30초 동안 더 도는 것으로 봅니다.
+정상적으로 종료하지 않고 죽은 프로세스는 30초 동안 더 실행 중인 것으로 간주합니다.

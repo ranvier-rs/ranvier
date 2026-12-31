@@ -1,13 +1,14 @@
 ---
-title: Running and stopping
-description: Say whether the application is ready, and let nothing be lost when it stops
+title: Running and shutting down a server
+description: Report whether the application is ready, and shut it down without losing requests or executions
 ---
 
-An application is stopped each time a new version comes. Done in the wrong order, that cuts off requests, or lets
-steps wait for a person. A `Service` has the servers and the runners of a process, and ends them in the right one:
+An application is stopped every time you deploy a new version. If its parts shut down in the wrong order, requests are
+cut off, or steps are interrupted and have to wait for an operator. A `Service` holds the servers and runners of a
+process and shuts them down in the right order:
 
 ```rust title="examples/order/src/main.rs" items="service main"
-/// Everything that runs, and the address at which it answers.
+/// Everything that runs, and the address it listens on.
 fn service(
     client: &Client<MemoryStore>,
     shop: Shop,
@@ -20,7 +21,7 @@ fn service(
     let routes = routes().nest("/", health.routes());
     let server = Server::bind(address, routes.with_state(api))?
         .health(&health)
-        // Nothing is in front of the example that has to notice its end.
+        // No load balancer in front of the example has to notice that it stops.
         .notice(Duration::ZERO);
     let address = server.address();
     Ok((Service::new().server(server).runner(runner), address))
@@ -28,63 +29,67 @@ fn service(
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
-    // This one forgets the orders when it stops: a shop would use `PgStore`.
+    // This store loses the orders when the process stops. A real shop would use `PgStore`.
     let client = Client::new(MemoryStore::new());
     let (service, _) = service(&client, Shop::open(), ([127, 0, 0, 1], 3000).into())?;
     Ok(service.run(terminated()).await?)
 }
 ```
 
-It stops when `terminated()` says so: on Ctrl-C, or on `SIGTERM`, which is what systemd, Docker and Kubernetes send.
+Shutdown begins when `terminated()` completes: on Ctrl-C, or on `SIGTERM`, the signal that systemd, Docker and
+Kubernetes send.
 
-| | What happens | How long |
+| Phase | What happens | How long (default) |
 |---|---|---|
-| 1 | The application says that it is not ready, and goes on answering. Whatever is in front of it sends the next requests to another one. | `Server::notice`, 5 seconds |
-| 2 | The servers take no more requests, and answer those that are under way. The runners go on, since a request may wait for an execution. | `Server::finish_within`, 30 seconds |
-| 3 | The runners begin nothing more, and finish the steps that are under way. | `Runner::grace`, as long as the longest step that must not be repeated |
-| 4 | The servers of `Service::last` stop, such as one for operators. | theirs |
+| 1 | `/readyz` reports that the application is not ready, but the application keeps handling requests. The load balancer in front of it sends new requests to another instance. | `Server::notice`, 5 seconds |
+| 2 | The servers accept no new requests and finish the ones in progress. The runners keep running, since a request may be waiting for an execution. | `Server::finish_within`, 30 seconds |
+| 3 | The runners start nothing new and finish the steps in progress. | `Runner::grace`, the longest timeout of a side effect that must not be repeated |
+| 4 | The servers added with `Service::last`, such as one for operators, shut down. | Each server's own limits |
 
-An execution that has not ended by then is not lost: another runner goes on with it, or this one when it runs again.
+An execution that has not finished by then is not lost: another runner continues it, or this runner does when it starts
+again.
 
-It is the same if one of them ends with an error, and `run` returns that error. Without a runner, a `Server` does the
-first two by itself: `server.run(terminated())`.
+The same sequence runs if one of the servers or runners exits with an error, and `run` returns that error. Without a
+runner, a `Server` handles the first two phases by itself: `server.run(terminated())`.
 
-## How long it may take
+## Shutdown timeouts
 
-Whoever stops the process kills it if it takes too long. `longest_stop()` is the time to give it; it is also in the log
-when the service starts. Say more than that:
+Whatever stops the process kills it if shutdown takes too long. `longest_stop()` returns how long shutdown can take; the
+service also logs it at startup. Set a longer timeout than that:
 
-| | |
+| Platform | Setting |
 |---|---|
-| Kubernetes | `terminationGracePeriodSeconds`, 30 if not set, which is less than the 50 seconds that a service with nothing else said may need |
-| Compose | `stop_grace_period`, 10 seconds if not set |
-| systemd | `TimeoutStopSec`, 90 seconds if not set |
+| Kubernetes | `terminationGracePeriodSeconds`, 30 seconds by default, which is less than the 50 seconds that a service with default settings may need |
+| Compose | `stop_grace_period`, 10 seconds by default |
+| systemd | `TimeoutStopSec`, 90 seconds by default |
 
-## Clients that keep a connection
+## Idle connections and connection limits
 
-A connection is closed if for 30 seconds the client asks for nothing on it, or takes nothing of an answer. If a proxy is in
-front, let it close those it does not use earlier than that, or it may send a request at the moment in which this side
-closes: `keepalive_timeout 20s` in the `upstream` of nginx, for example.
+The server closes a connection if the client sends no request on it for 30 seconds, or reads none of a response for 30
+seconds. If a proxy is in front, make it close idle connections sooner than that. Otherwise the proxy may send a request
+at the very moment the server closes the connection. In nginx, for example, set `keepalive_timeout 20s` in the
+`upstream` block.
 
-There are at most 10,000 connections at the same time, or as many as `Server::connections` says. The next ones wait. The
-limit of the system for open files has to be higher: `LimitNOFILE` in systemd, `ulimits` in Compose.
+The server accepts at most 10,000 connections at the same time, or the number set with `Server::connections`. Further
+connections wait. The system's limit on open files must be higher: `LimitNOFILE` in systemd, `ulimits` in Compose.
 
-## Whether it is ready
+## Health checks
 
 `Health` has two routes:
 
-- `/livez` is a 200 as long as the process answers. If it does not, start it anew.
-- `/readyz` is a 200 if every check is fine, and a 503 if not. Send it no requests then, but do not start it anew: that
-  does not bring a database back.
+- `/livez` returns 200 as long as the process responds. If it does not respond, restart the process.
+- `/readyz` returns 200 if every check passes, and 503 if not. Stop sending requests to the instance then, but do not
+  restart it: a restart does not bring a database back.
 
-A client checks whether its store answers, and the handle of a runner whether it runs. Your own check is an async closure
-that returns a `Result`, or a type that implements `Check`. Check only without what nothing can be answered: all copies of
-the application see the same database, and if none is ready, nobody answers at all.
+A `Client` checks whether its store responds, and a runner's handle checks whether the runner is running. Your own check
+is an async closure that returns a `Result`, or a type that implements `Check`. Check only what the application cannot
+serve any request without: all instances use the same database, so if a check fails on all of them, nothing responds
+at all.
 
-The answer has the names of the checks and whether they are fine, not why: that is in the log. They are done at most once a
-second.
+The response lists the name of each check and whether it passed, but not why it failed; the reason is in the log. The
+checks run at most once a second.
 
-In Kubernetes, ask more often than the notice lasts:
+In Kubernetes, probe readiness more often than the notice lasts:
 
 ```yaml
 readinessProbe:
@@ -93,15 +98,15 @@ readinessProbe:
   failureThreshold: 1
 livenessProbe:
   httpGet: { path: /livez, port: 8080 }
-terminationGracePeriodSeconds: 90 # of the pod
+terminationGracePeriodSeconds: 90 # in the Pod spec
 ```
 
-If nothing is in front of the application, set the notice to zero, as the example does.
+If there is no load balancer or proxy in front of the application, set the notice to zero, as the example does.
 
-## What has no end
+## Streams and long requests
 
-News that are sent as they come, and requests that wait for a person, would go on until they are cut off. A handler that
-takes a `Stopping` hears when the server takes no more requests:
+Event streams that send news as it happens, and requests that wait for an operator, would go on until they are cut off.
+A handler that takes a `Stopping` is notified when the server stops accepting requests:
 
 ```rust title="examples/hello/src/main.rs" items="news"
 /// Every book that is placed from now on.
@@ -111,7 +116,7 @@ async fn news(State(shelf): State<Shelf>, stopping: Stopping) -> Sse<Placed> {
         loop {
             match news.recv().await {
                 Ok(placed) => events.send(Event::new(placed)).await,
-                // Whoever takes them too slowly misses some.
+                // A client that reads too slowly misses some.
                 Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => return,
             }
@@ -121,22 +126,24 @@ async fn news(State(shelf): State<Shelf>, stopping: Stopping) -> Sse<Placed> {
 }
 ```
 
-The server waits for whoever holds one, also for a task that a handler has started. So it can be used to let such a task
-finish its work, and must not be put away somewhere.
+The server waits for everything that holds a `Stopping`, including a task that a handler has spawned. So you can use it
+to let such a task finish its work, but do not store it anywhere long-lived, or shutdown waits for it until the limit.
 
-Do not use `until` for events that have an end, such as those of a [workflow that hands out a stream](/guides/streams/):
-an execution whose reader is gone is cancelled, and what it did is undone. If these take longer than 30 seconds, set
-`finish_within` instead.
+Do not use `until` for events that end on their own, such as those of a [workflow that streams results](/guides/streams/):
+an execution whose reader disconnects is cancelled, and its completed steps are undone (compensated). If such streams
+take longer than 30 seconds, increase `finish_within` instead.
 
-## A limit for the time
+## Request timeouts
 
-`.policy(TimeLimit(Duration::from_secs(10)))` on a group answers with a 503 if a handler takes longer. The handler is
-dropped where it waits, as it is when the client goes away. An execution that it has started goes on.
+With `.policy(TimeLimit(Duration::from_secs(10)))` on a group, the response is a 503 if a handler takes longer. The
+handler is dropped at the point where it is waiting, just as when the client disconnects. An execution that it has
+already started continues.
 
 ## HTTPS and HTTP/2
 
-Most applications have a proxy in front that does this. Without one:
+In most deployments, a proxy in front of the application handles this. Without one:
 
-- With the feature `tls`, `server.tls(Tls::files("cert.pem", "key.pem")?)` speaks HTTPS. A renewed certificate is used
-  within about a minute, without a restart.
-- With the feature `http2`, clients can choose HTTP/2 over HTTPS, or begin with it. A server for gRPC needs that.
+- With the Cargo feature `tls`, `server.tls(Tls::files("cert.pem", "key.pem")?)` serves HTTPS. A renewed certificate is
+  used within about a minute, without a restart.
+- With the feature `http2`, clients can negotiate HTTP/2 over HTTPS, or start with HTTP/2 directly, also without TLS (`h2c`).
+  A gRPC server needs this.

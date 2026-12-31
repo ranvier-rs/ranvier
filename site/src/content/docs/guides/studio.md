@@ -1,24 +1,24 @@
 ---
-title: In a browser
-description: Look after the executions of several services with Studio, where people log in with a password or the account of their organisation
+title: Using Studio
+description: Manage the executions of several services in a browser with Studio, where operators sign in with a password or their organization's account
 ---
 
-Studio shows the executions of all your services in one place, and lets people decide about them there. It asks the
-[operations API](/guides/operators/) of each service, in the name of whoever has logged in. It has no database, and
-nothing to operate but itself.
+Studio shows the executions of all your services in one place and lets operators act on them there. It calls each
+service's [operations API](/guides/operators/) on behalf of whoever has signed in. It has no database; the only thing
+to run is Studio itself.
 
-| Page | |
+| Page | Shows |
 |---|---|
-| Executions | Those that wait for a person, then those that have failed. The others with a filter |
-| One of them | Why it stands where it does, its steps as a drawing, what can be done and what follows from it, and all that has happened |
-| Schedules | When something starts next, and what was skipped. Hold one, or let it go on |
-| Runners | Who does the work with which definitions, which executions they cannot go on with, and whether the service takes new ones |
-| Audit | What people have done, and whether the log is as it was written |
+| Executions | Executions that wait for an operator first, then those that have failed. Others with a filter |
+| An execution | Why it stopped where it did, a diagram of its steps, the actions available and what each would lead to, and its full history |
+| Schedules | When each schedule runs next, and which runs were skipped. Hold a schedule, or release it |
+| Runners | The runners and their definitions, the executions they cannot continue, and whether the service accepts new work |
+| Audit | What operators have done, and whether the audit log is unchanged |
 
-## Starting it
+## Running Studio
 
 The image is `ghcr.io/ranvier-rs/studio:0.61.0`. It has no shell and does not run as root.
-It needs one file, `studio.json`, and next to it the tokens that it names:
+It needs one file, `studio.json`, and the token files that `studio.json` names, in the same folder:
 
 ```json
 {
@@ -36,28 +36,31 @@ It needs one file, `studio.json`, and next to it the tokens that it names:
 ```
 
 ```sh
-docker run --rm -i ghcr.io/ranvier-rs/studio:0.61.0 hash < password.txt    # what the file has for a password
+docker run --rm -i ghcr.io/ranvier-rs/studio:0.61.0 hash < password.txt    # prints the hash for the file
 docker run -v ./studio:/etc/ranvier-studio:ro -p 8080:8080 ghcr.io/ranvier-rs/studio:0.61.0
 ```
 
-`check` instead of `hash` reads the file and the tokens, and says what is wrong with them.
+Run `check` instead of `hash` to validate the file and the tokens and see what is wrong with them.
 
-- **People need HTTPS.** Without it a browser does not keep the session. A proxy in front has the certificate, and
-  `trust_proxies` are its networks, so that Studio knows who comes. Or give Studio the certificate:
-  `"tls": { "certificate": "studio.pem", "key": "studio.key" }`. On your own computer say `"without_https": true`. If all of
-  that host has HTTPS, let the proxy say so to browsers (`strict-transport-security`): Studio cannot know.
-- **Whoever has no role `operator` only looks.** Who has a `tenant` sees its executions and no others.
-- **It is one process.** The sessions are in its memory: after a restart people log in again. They end by themselves 30
-  minutes after somebody did something last, and 12 hours after they have logged in.
-- **Not everybody should reach it.** After 10 wrong passwords from one address, or 200 for one name, nobody gets in from
-  there or with that name for up to 10 minutes. So somebody with many addresses can keep a person out. Let only your own
-  network reach Studio, if you can. The [terminal](/guides/terminal/) works without it.
-- Change the file, and start it anew.
+- **Operators need HTTPS.** Without it, a browser does not keep the session cookie. Usually a reverse proxy in front holds
+  the certificate, and `trust_proxies` lists its networks, so that Studio knows the client's real address. Or give Studio
+  the certificate itself: `"tls": { "certificate": "studio.pem", "key": "studio.key" }`. On your own computer, set
+  `"without_https": true`. If every site on that host uses HTTPS, have the proxy tell browsers so
+  (`strict-transport-security`): Studio cannot know that.
+- **Without the role `operator`, people can only look.** Someone with a `tenant` sees that tenant's executions and no
+  others.
+- **Studio is a single process.** Sessions are kept in memory, so everyone signs in again after a restart. A session
+  expires 30 minutes after the last activity, and 12 hours after signing in.
+- **Do not let everyone reach it.** After 10 wrong passwords from one IP address, or 200 for one user name, nobody can
+  sign in from that address or with that name for up to 10 minutes. So an attacker with many addresses can lock a
+  person out. If you can, let only your own network reach Studio. The [CLI](/guides/terminal/) works without it.
+- After changing the file, restart Studio.
 
-## With the account of the organisation
+## Signing in with your organization's account
 
-If your people have one account for everything, at an OpenID provider such as Keycloak, Entra ID, Okta or Google, let
-them come in with it. Then a person who leaves is out here too, and a second factor there counts here.
+If your organization has one account per person for everything, at an OpenID Connect provider such as Keycloak, Entra
+ID, Okta, or Google, let operators sign in to Studio with it. Then someone who leaves the organization loses access here
+too, and the provider's second factor applies here as well.
 
 ```json
 {
@@ -76,27 +79,28 @@ them come in with it. Then a person who leaves is out here too, and a second fac
 }
 ```
 
-At the provider, Studio is a web application with the code flow. It gets one address to send people back to, which is
-the `studio_url` with a `/` at its end: `https://studio.example.com/`.
+At the provider, register Studio as a web application that uses the authorization code flow. It has a single redirect
+URI: `studio_url` with a `/` at the end, here `https://studio.example.com/`.
 
-- **`people` says who gets in.** The first entry that fits somebody counts, and whoever fits none stays out. A claim is a
-  text, or a list with the text in it. For a provider without groups take another one: `"claim": "email"` for one person,
-  or for Google `"claim": "hd"` with your domain.
-- **`name_claim` is the name in the journals.** Take one that nobody can change for themselves. With a new name
-  somebody is a second person, and could approve what they have proposed.
-- **An email address counts if the provider has verified it,** which it says with the claim `email_verified`. Entra ID does not
-  say it: take `preferred_username` there. If you know that nobody at your provider can have the address of somebody
-  else, say `"trust_email": true`.
-- Studio reads the claims of the *id token* only. If the groups are not in it, tell the provider to put them there, or
-  name the scope that it needs: `"scopes": ["groups"]`. When Studio does not let somebody in, its log says which claims
-  there were.
-- **Whom the provider locks out stays in for up to 12 hours,** until the session ends. To be faster, start Studio anew.
-  Logging out of Studio does not log anybody out of the provider.
-- `operators` can stay next to it, or go. One with a password is a way in when the provider is down.
+- **`people` decides who gets in.** The first entry that matches a person applies, and someone who matches none is
+  refused. An entry matches if the claim equals its `value`, or is an array that contains
+  it. If your provider has no groups,
+  use another claim: `"claim": "email"` for a single person, or for Google `"claim": "hd"` with your domain.
+- **`name_claim` is the name recorded in the journals.** Choose a claim that people cannot change themselves. With a new
+  name, someone would count as a second person and could approve their own proposals.
+- **An email address counts only if the provider has verified it**, which the provider states with the claim
+  `email_verified`. Entra ID does not send that claim: use `preferred_username` there. If your provider does not send it
+  and you know that nobody there can take someone else's address, set `"trust_email": true`.
+- Studio reads claims from the *ID token* only. If the groups are not in it, configure the provider to include them, or
+  request the scope it needs: `"scopes": ["groups"]`. When Studio refuses someone, its log lists the claims it received.
+- **Someone the provider locks out keeps their session for up to 12 hours,** until it expires. To cut access sooner,
+  restart Studio. Signing out of Studio does not sign anyone out of the provider.
+- You can keep `operators` alongside the provider, or remove it. An operator with a password can still sign in when the
+  provider is down.
 
-## What a service gives it
+## Credentials at each service
 
-Studio has a credential of its own at each service, which may act for people:
+Studio has its own credential at each service, which may act for people:
 
 ```json
 {
@@ -105,18 +109,19 @@ Studio has a credential of its own at each service, which may act for people:
 }
 ```
 
-So the service decides how far Studio reaches, whatever the file of Studio says: only these tenants, and only these
-roles. In the journal and in the audit log there is the person, and that they came by way of Studio.
+So each service decides how far Studio can reach, whatever `studio.json` says: only these tenants and only these roles.
+The journal and the audit log record the person, and that they came through Studio.
 
-## Two people
+## Two-person approval
 
-Some decisions need a second person. **By default nobody can approve in Studio.** They propose there, and the other one
-approves with a credential of their own. Studio shows the command for it, also to whoever has proposed it:
+Some decisions need a second person. **By default, nobody can approve in Studio.** One operator proposes there, and
+another approves with their own credential. Studio shows the command for that, also to the operator who proposed:
 
 ```sh
 ranvier ops approve refund-1 --url https://refunds.internal:9090/ --revision 4
 ```
 
-The reason is that Studio could do both: whoever takes over its host has its token, and with that every name. If
-that is good enough for you, say `"approvals": true`. From then on, the login of Studio is all that makes sure that they
-were two people, and the service [says so](/guides/production/) when it starts.
+The reason is that Studio could otherwise do both: whoever takes over its host gets its token, and with it can act
+as any operator. If that risk is acceptable to you, set `"approvals": true` in Studio's credential at the service. From
+then on, only Studio's login ensures that two different people agreed, and the service
+[reports this](/guides/production/) when it starts.

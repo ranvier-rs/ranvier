@@ -1,0 +1,85 @@
+---
+translates: 03c8d2001b0c0afa2bab776091e5ffcd2437a689
+title: Ranvier
+description: 여러 단계로 이루어진 업무 워크플로를 위한 Rust 라이브러리
+template: splash
+head:
+  - tag: title
+    content: "Ranvier: Rust로 작성하는 업무 워크플로"
+hero:
+  title: 멈춘 워크플로가 <em>어디까지 진행됐는지</em> 확인하고 안전하게 복구하세요.
+  tagline: Ranvier는 주문 처리처럼 여러 단계로 이루어진 업무 워크플로를 위한 Rust 라이브러리입니다. 저널을 여러분의 PostgreSQL에 저장하므로 워크플로 서버를 따로 운영할 필요가 없습니다.
+  actions:
+    - text: 시작하기
+      link: /ko/start/
+      icon: right-arrow
+    - text: 멈춘 실행 처리하기
+      link: /ko/guides/stopped/
+      variant: secondary
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+import Promise from "../../../components/Promise.astro";
+
+<div class="promises">
+<Promise title="모든 결과를 기록합니다" steps="ddn">
+각 단계의 결과를 저널에 저장한 뒤에 다음 단계를 시작합니다. 프로세스가 죽으면 다른 프로세스가 그 지점부터 이어서 진행합니다.
+</Promise>
+<Promise title="완료한 단계를 되돌립니다" steps="uux">
+뒤 단계가 거절되면 앞서 완료한 단계를 역순으로 되돌립니다.
+</Promise>
+<Promise title="추측하지 않습니다" steps="dwn">
+카드가 결제됐는지 알 수 없으면 다시 결제하지 않습니다. 운영자가 결정할 때까지 실행을 보류합니다.
+</Promise>
+</div>
+
+## 워크플로는 Rust 코드입니다
+
+각 단계는 async 함수이고, 앞 단계의 출력 타입과 다음 단계의 입력 타입이 맞는지는 컴파일러가 검사합니다. 재시도, 시간 제한,
+되돌리기 함수는 단계 바로 옆에 선언합니다. 위 그림의 주문을 코드로 쓰면 다음과 같습니다.
+
+```rust title="examples/order/src/main.rs" items="order"
+fn order() -> Workflow<Shop, Order, Done> {
+    let parcel = Flow::new("parcel").step("ship", ship).build();
+    let mail = Flow::new("mail").step("thank", thank).build();
+    Flow::new("order")
+        .step("reserve", reserve)
+        .undo(put_back)
+        .step("charge", charge)
+        .retry(Retry::attempts(3).every(Duration::from_millis(200)))
+        .timeout(Duration::from_secs(10))
+        .undo(refund)
+        // Both run in parallel. If the email fails, the order is still complete.
+        .all("send", (parcel, mail.optional()))
+        .step("sum-up", sum_up)
+        .build()
+}
+```
+
+오류는 부수 효과(여기서는 결제)가 실제로 일어났는지를 Ranvier에 알려 줍니다. 그에 따라 재시도할지, 되돌릴지, 운영자의 결정을
+기다릴지가 정해집니다.
+
+```rust title="examples/order/src/main.rs" items="charge"
+async fn charge(cx: Cx<Shop>, order: Order) -> Result<Paid, Failure> {
+    match cx.pay(cx.idempotency_key(), &order.card).await {
+        Bank::Paid(payment) => Ok(Paid { order, payment }),
+        Bank::Declined => Err(Failure::refused("the card was declined")),
+        Bank::Busy => Err(Failure::temporary("the bank is busy")),
+        // Was it paid? The order waits for an operator who asks the bank.
+        Bank::NoAnswer => Err(Failure::unknown("the bank did not answer")),
+    }
+}
+```
+
+[예제를 직접 실행해 보세요](/ko/start/). Rust만 설치되어 있으면 됩니다.
+
+## 다음 단계
+
+<CardGrid>
+<LinkCard title="PostgreSQL에 실행 저장하기" href="/ko/guides/database/" description="데이터를 저장하는 트랜잭션 안에서 워크플로를 시작합니다." />
+<LinkCard title="HTTP API 만들기" href="/ko/guides/http/" description="Ranvier의 가벼운 서버를 쓰거나, 이미 쓰는 서버에 연결합니다." />
+<LinkCard title="브라우저에서 결정하기" href="/ko/guides/studio/" description="Studio에서 운영자를 기다리는 실행을 여러 서비스에 걸쳐 한눈에 봅니다." />
+<LinkCard title="프로덕션 준비하기" href="/ko/guides/production/" description="첫 실제 주문을 받기 전에 준비할 것을 안내합니다." />
+</CardGrid>
+
+0.59를 사용했다면 [0.59에서 마이그레이션하기](/ko/guides/from-0-59/)부터 읽어 보세요. 그 뒤로 Ranvier를 처음부터 새로 작성했습니다.

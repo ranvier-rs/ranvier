@@ -1,19 +1,19 @@
 ---
-title: Every night, or every ten minutes
-description: Start a workflow at certain times, once, however many processes there are
+title: Running workflows on a schedule
+description: Start a workflow at set times, exactly once per time, no matter how many processes are running
 ---
 
-A schedule starts a workflow at certain times. The example sums up old sensor readings every night: one row a day is
-kept, and the readings go.
+A schedule starts a workflow at set times. The example summarizes old sensor readings every night: it keeps one
+summary row per day and deletes the readings.
 
 ```sh
 export DATABASE_URL=postgres://user:password@localhost/database
 cargo run -p example-retention
 ```
 
-It needs the feature `schedule` of `ranvier`, and `postgres` for the steps in the database.
+It needs the `schedule` feature of `ranvier`, and the `postgres` feature for the steps that run in the database.
 
-## Saying when
+## Defining a schedule
 
 ```rust title="examples/retention/src/main.rs" items="nightly runner"
 /// Ten past midnight in Seoul.
@@ -21,8 +21,8 @@ fn nightly() -> Schedule {
     Schedule::cron("nightly", "10 0 * * *", "Asia/Seoul")
 }
 
-/// A real one runs in every process of the service until that ends. However
-/// many there are, a night is done once.
+/// In production, a runner runs in every process of the service until the process
+/// ends. However many there are, each night is processed once.
 fn runner(client: &Client<PgStore>) -> Runner<PgStore, ()> {
     let flows = Flows::new().with(retention());
     let flows = flows.schedule(nightly(), &retention(), |tick| Night { time: tick.local });
@@ -30,29 +30,31 @@ fn runner(client: &Client<PgStore>) -> Runner<PgStore, ()> {
 }
 ```
 
-- The times are a cron expression: minute, hour, day of the month, month, day of the week. If both days are given,
-  one of them is enough.
-- They are those of a time zone. Ranvier takes the time zones of the system. If there are
-  none, as in a small container, it takes those it was built with.
-- The input is made from the time of the plan, not from the clock. If the process was down at midnight and is back at
-  six, the job still knows which night it is for.
+- The times are a cron expression: minute, hour, day of the month, month, day of the week. If you set both the day of
+  the month and the day of the week, the schedule runs when either one matches.
+- The times are local times in the given time zone. Ranvier uses the system's time zone data. If the system has none,
+  as in a minimal container, Ranvier uses the data built into it.
+- The input is built from the scheduled time, not from the current clock. If the process was down at midnight and comes
+  back at 6:00, the job still knows which night it is for.
 
-Every process of the service has the same schedule, and each time is one execution. Its id is made of the name and the
-time, such as `~nightly@2027-01-30T15:10:00Z`, so you find it like any other one.
+Every process of the service registers the same schedule, and each scheduled time starts exactly one execution. Its
+ID is made of the schedule name and the time, such as `~nightly@2027-01-30T15:10:00Z`, so you can look it up like any
+other execution.
 
-Do not rename a schedule: under another name it is another one. [Delete](#holding-one) the old one then.
+Do not rename a schedule: a schedule with a new name is a different schedule. If you do rename one,
+[delete](#holding-and-deleting-schedules) the old one.
 
-## The job
+## The scheduled workflow
 
 ```rust title="examples/retention/src/main.rs" items="Night sum_up"
 #[derive(Clone, Serialize, Deserialize)]
 struct Night {
-    /// The time of the plan, such as `2027-01-31T00:10:00+09:00`.
+    /// The scheduled time, such as `2027-01-31T00:10:00+09:00`.
     time: String,
 }
 
-/// One round: some old readings go, and the rows of their days grow. `before`
-/// is how many went in the rounds before this one.
+/// One round: deletes some old readings and adds them to the totals of their days.
+/// `before` is how many were deleted in the previous rounds.
 async fn sum_up(
     _: Cx<()>,
     mut tx: Tx,
@@ -85,12 +87,12 @@ async fn sum_up(
 }
 ```
 
-This is a `repeat_tx` step: it does one short transaction after the other, until it says `Round::Done`. What it gives
-with `Round::More` is written in the same transaction, and the next round gets it. If the process dies, another one
-goes on with the next round, and no reading is counted twice.
+This is a `repeat_tx` step: it runs one short transaction after another until it returns `Round::Done`. The value
+it returns in `Round::More` is saved in the same transaction and passed to the next round. If the process dies, another
+runner continues with the next round, and no reading is counted twice.
 
 ```rust title="examples/retention/src/main.rs" items="note retention"
-/// For whoever asks whether it was done.
+/// Records that the night was processed.
 async fn note(cx: Cx<()>, mut tx: Tx, readings: i64) -> std::result::Result<i64, Failure> {
     let night: Night = cx
         .input()
@@ -113,32 +115,32 @@ fn retention() -> Workflow<(), Night, i64> {
 }
 ```
 
-`step_tx` is a single transaction. For an error of the database there is `Failure::database`: the transaction is rolled
-back, so the step can be done again.
+`step_tx` runs the step in a single transaction. For database errors, use `Failure::database`: the transaction is
+rolled back, so the step can safely be retried.
 
-## When the clocks change
+## Daylight saving time
 
-A schedule with fixed hours and minutes comes once a day, also on the two days when the clocks change. If its time
-does not exist, it comes right after the gap. If it exists twice, it comes the first time. A schedule that runs all the
-time, such as `*/10 * * * *`, follows the time that really passes.
+A schedule with a fixed hour and minute runs once a day, even on the two days when daylight saving time (DST) starts
+or ends. If its time is skipped, it runs right after the gap. If its time occurs twice, it runs the first time. A
+schedule that runs at intervals, such as `*/10 * * * *`, follows the time that actually passes.
 
-## When it takes too long, or nobody is there
+## Overlapping and missed runs
 
-| | Default | Instead |
+| Situation | Default | Alternative |
 |---|---|---|
-| The execution before has not ended | `Overlap::Skip`: nothing starts, and `skipped` counts it | `Overlap::Start`: another one starts beside it |
-| No process ran, or the store took nothing new | `Missed::Last`: the last of the missed times is made up for, once | `Missed::Skip`: nothing is, if it was more than a minute ago |
+| The previous execution has not ended | `Overlap::Skip`: nothing starts, and `skipped` counts the skipped run | `Overlap::Start`: a new execution starts alongside the previous one |
+| No process was running, or the store was not accepting new executions | `Missed::Last`: the most recent missed time is run once, late | `Missed::Skip`: a missed time is skipped if it is more than a minute late |
 
-An execution that waits for a person has not ended. If it should not hold up the next night, choose `Overlap::Start`,
-and let the job do what is there, not what is new since yesterday.
+An execution that waits for an operator has not ended. If it should not block the next night's run, choose
+`Overlap::Start`, and write the job to process everything that is pending, not only what is new since yesterday.
 
-Both are said with the schedule: `nightly().missed(Missed::Skip).overlap(Overlap::Start)`. In the same way,
-`.tenant("red")` starts it in a tenant.
+Set both on the schedule: `nightly().missed(Missed::Skip).overlap(Overlap::Start)`. In the same way,
+`.tenant("red")` starts its executions in the tenant `red`.
 
-## Seeing them
+## Listing schedules
 
 ```rust title="examples/retention/src/main.rs" items="show"
-/// What a screen shows.
+/// What a web page shows.
 async fn show(client: &Client<PgStore>, out: &mut impl Write) -> Result {
     for schedule in client.schedules().await? {
         let last = schedule.last.as_deref().unwrap_or("nothing yet");
@@ -157,13 +159,14 @@ async fn show(client: &Client<PgStore>, out: &mut impl Write) -> Result {
 }
 ```
 
-A schedule that has no runner starts nothing: the service is down, or the schedule is not in its code any more.
+A schedule that has no runner starts nothing. Either the service is down, or the schedule is no longer in its code.
 
-## Holding one
+## Holding and deleting schedules
 
-`hold_schedule` stops one, with a reason. `release_schedule` lets it go on with its next time, and nothing is made up
-for. What has started goes on either way. Only somebody who may decide for all tenants can do that, and no automated
-tool.
+`hold_schedule` holds a schedule and records a reason: it starts nothing until it is released. `release_schedule`
+lets it continue with its next time after the release, and missed times are not made up for. Executions that have
+already started continue either way. Only a person who may act for all tenants can hold or release a schedule, not an
+automated tool.
 
 ```rust title="examples/retention/src/tests.rs" items="a_night_that_is_left_out"
 #[tokio::test]
@@ -203,11 +206,13 @@ async fn a_night_that_is_left_out() {
 }
 ```
 
-`delete_schedule` deletes one that is not in the code any more. As long as a process has it, that is an error.
+`delete_schedule` deletes a schedule that is no longer in the code. While a running process still has it,
+`delete_schedule` returns an error.
 
-## Changing one
+## Changing a schedule
 
-Change it in the code and deploy. While processes of both versions run, the old times hold. When the last old process
-has ended, the new times do, and no time between the two is lost. Going back to the old version is no different.
+Change the schedule in the code and deploy. While processes of both versions are running, the old times apply. When
+the last old process has ended, the new times apply, and no scheduled time in between is lost. Rolling back to the old
+version works the same way.
 
-A process that died without a word counts as running for 30 seconds more.
+A process that crashed without shutting down cleanly still counts as running for another 30 seconds.

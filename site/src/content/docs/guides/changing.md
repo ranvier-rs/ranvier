@@ -1,12 +1,13 @@
 ---
-title: Changing what runs
-description: Deploy a new version while executions wait, go back, change limits at once, and close a store for new work
+title: Changing workflows safely
+description: Deploy a new workflow version while executions are waiting, roll back, change limits without a deployment, and stop a store from accepting new work
 ---
 
-An execution can take weeks, and your program changes meanwhile. This guide says which changes need nothing, and what
-to write for the others.
+An execution can take weeks, and your program changes in the meantime. This guide explains which changes need no
+extra work, and what to write for the others.
 
-The example is a trip. It was booked yesterday with version 1 of the program, and is paid when version 2 runs:
+The example is a trip. It was booked yesterday with version 1 of the workflow, and is paid after version 2 has been
+deployed:
 
 ```sh
 cargo run -p example-upgrade
@@ -20,30 +21,33 @@ Ended(Completed("a ticket for the room 7 without insurance"))
 
 ## What happens in a deployment
 
-A runner goes on only with a definition it has. While old processes run, they go on with what began there, and the
-new ones with what is new. Once no process has the old definition any more, the new one takes the rest over.
+A runner continues only executions whose workflow definition it has. While old processes are running, they continue
+the executions that started under the old definition, and the new processes handle the new ones. Once no process has
+the old definition any more, the new processes take over the remaining executions.
 
-It does so if what has happened fits: every step that is done is still there with the same name, and still has or
-still lacks an undo. What has not begun may be anything.
+They take over an execution only if its history fits the new definition: every finished step must still exist under
+the same name, and must still have an undo if it had one, or still have none if it had none. Steps that have not
+started yet can change in any way.
 
 | Change | What it needs |
 |---|---|
-| Other code in a step, other retries and time limits | nothing |
-| Steps added, removed or changed after the place where the execution is | nothing |
-| A step added, removed or renamed before it | a new version |
-| Another type for the input or a result, or another meaning | a new version |
-| A stream after the place where the execution is | it cannot: nobody is there to take the items. Cancel it, or keep the old process until it has ended |
+| New code in a step, new retries or timeouts | Nothing |
+| Steps added, removed, or changed after the point the execution has reached | Nothing |
+| A step added, removed, or renamed before that point | A new version |
+| A new type for the input or a result, or a new meaning for a value | A new version |
+| A stream after the point the execution has reached | Not possible: there is no reader to receive the items. Cancel the execution, or keep the old process running until the execution has ended |
 
-A new type with an old version is a mistake that the definition does not show. If the old value cannot be read, the
-execution waits. If it can be read and means something else, nobody notices.
+Changing a type without changing the version is a mistake that the definition does not reveal. If the old value
+cannot be deserialized, the execution waits. If it can be deserialized but means something else, nobody notices.
 
-## A new version
+## Releasing a new version
 
-Give the workflow a `version`, and say how executions of the version before go on. One that says nothing has version 1.
+Give the workflow a `version`, and add an `Upgrade` that says how executions of the previous version continue. A
+workflow without a `version` has version 1.
 
 ```rust title="examples/upgrade/src/main.rs" items="trip from_version_1"
-/// Version 2 has another type for a booking, another name for the step that
-/// makes it, one step more, and one less.
+/// Version 2 changes the type of a booking, renames the step that makes it,
+/// adds one step, and removes another.
 fn trip(attempts: u32) -> Workflow<Office, String, String> {
     Flow::new("trip")
         .version("2")
@@ -64,7 +68,7 @@ fn from_version_1() -> Upgrade {
         .renamed("book", "reserve")
         .value("book", move |number: u32| Ok(Booking { number, insured }))
         .removed("fax")
-        // Trips that are past this step were never insured.
+        // Trips that were already past this step were never insured.
         .inserted("insure", |booking: Booking| Ok(booking))
 }
 ```
@@ -83,34 +87,34 @@ pub(crate) fn trip() -> Workflow<Office, String, String> {
 }
 ```
 
-- `renamed` and `removed` take the name the step had, `inserted` the one it has now. In a lane it is an address:
-  `prepare/payment/charge`. For the lanes of a list, write `*` for the number: `lines/*/pack`.
-- `value` changes the result of a step that is done, `input` the input, and `position` how far a `repeat_tx` or a
-  stream has come. The undos get the new values as well.
-- `inserted` is for executions that are past the step. For them it was never done, and will not be undone. The others do
-  it.
-- A step with an undo cannot be removed from an execution that has begun it: nobody could undo it. The same holds for a
-  repeated transaction or a stream that has written how far it has come, and for a step that waits for another
-  execution. Any other step can go, also if nobody knows whether it happened.
+- `renamed` and `removed` take the old name of the step, and `inserted` takes the new name. A step inside a lane is
+  named by its path: `prepare/payment/charge`. For the lanes of a list, write `*` instead of the index: `lines/*/pack`.
+- `value` converts the result of a finished step, `input` converts the input, and `position` converts the saved
+  position of a `repeat_tx` or a stream. The undos receive the converted values as well.
+- `inserted` is for executions that are already past the new step. For them the step counts as finished with the given
+  value; it never ran and will not be undone. Executions that have not reached it yet run it normally.
+- A step with an undo cannot be removed from an execution that has started it, because nothing could undo it any more.
+  The same applies to a `repeat_tx` or a stream that has saved a position, and to a step that waits for another
+  execution. Any other step can be removed, even if nobody knows whether it ran.
 
-The functions must follow from the value and nothing else. What they give is written to the journal once, when the
-execution is taken over; the records before stay as they are.
+The upgrade functions must depend only on the value they receive. What they return is written to the journal once,
+when the execution is taken over; earlier records stay as they are.
 
-With version 3, keep the upgrade from version 1 and add one from version 2. An execution of version 1 takes both. When no
-execution of a version is left, delete its upgrade; the check below says whether that is so.
+For version 3, keep the upgrade from version 1 and add one from version 2. An execution of version 1 goes through both.
+When no execution of a version is left, delete its upgrade; the check below tells you whether any are left.
 
-An answer that comes back from a process of the old version, after it was taken for dead, is only noted. Its step
-waits for a person.
+If a process of the old version was presumed dead and its executions were taken over, a result it reports later is
+only recorded, not used. That step waits for an operator.
 
 ## Checking before a deployment
 
-Only the new build has the new types, so the new build has to answer. Give your binary the commands of
-`ranvier::tooling`:
+Only the new build has the new types, so the check must run with the new build. Add the commands of
+`ranvier::tooling` to your binary:
 
 ```rust title="examples/upgrade/src/main.rs" items="main"
 #[tokio::main]
 async fn main() -> Result<ExitCode, Box<dyn Error>> {
-    // `plans`, `check` and `prefer`. Everything else is for the program itself.
+    // Handles `plans`, `check`, and `prefer`. All other arguments are for the program itself.
     let args = std::env::args().skip(1);
     if let Some(code) = tooling::run(args, &flows(), open).await {
         return Ok(code);
@@ -120,53 +124,54 @@ async fn main() -> Result<ExitCode, Box<dyn Error>> {
 }
 ```
 
-| Command | |
+| Command | Description |
 |---|---|
-| `check` | Lists the executions that could not go on with this build, with the step and the reason. It ends with 1 if there is one. It reads their values with the new types, writes nothing and does no step |
-| `check --skip NAME` | Leaves a workflow out, for example one that another service runs |
-| `plans` | Writes the definitions as JSON, to [compare them](/guides/terminal/#what-has-changed-in-a-definition) in a review. It does not open the store |
-| `prefer NAME` | For going back, see below |
+| `check` | Lists the executions that could not continue with this build, with the step and the reason. Exits with status 1 if there is at least one. It deserializes their values with the new types, but writes nothing and runs no step |
+| `check --skip NAME` | Skips a workflow, for example one that another service runs |
+| `plans` | Prints the definitions as JSON, so you can [compare them](/guides/terminal/#comparing-workflow-definitions) in a code review. It does not open the store |
+| `prefer NAME` | For rolling back; see below |
 
-Run `check` with the new build against the database in production, before the first new process starts.
+Run `check` with the new build against the production database before the first new process starts.
 
-An execution that does not fit is not lost. Its row says why, nothing is written to its journal, and it goes on when a
-process that fits is there.
+An execution that does not fit is not lost. Its row records the reason, nothing is written to its journal, and it
+continues once a process with a matching definition is running.
 
-## Going back
+## Rolling back
 
-When you deploy the build before, it does not take over what began with the newer one. The shape of a definition does
-not show whether the older code understands the values. These executions wait until the newer build is back, or a still
-newer one.
+When you deploy the previous build again, it does not take over executions that started with the newer one, because
+the shape of a definition does not show whether the older code understands their values. These executions wait until
+the newer build, or an even newer one, is running again.
 
-If you know that the older code can go on with them, say so with `prefer NAME`, or
-`client.prefer(&workflow)`. From then on its definition is the latest one. To deploy the newer build once more after
-that, prefer it as well.
+If you know that the older code can continue them, mark its definition with `prefer NAME` or
+`client.prefer(&workflow)`. From then on, that definition counts as the latest one. If you later deploy the newer build
+again, run `prefer` for it as well.
 
-## Without a deployment
+## Changing a running runner
 
-`runner.handle()` changes a runner while it runs:
+`runner.handle()` lets you change a runner while it is running, without a deployment:
 
 ```rust title="examples/upgrade/src/main.rs" items="be_patient"
-/// The hotels are slow today. For a page of the operators: every process has a
-/// runner of its own, so it is called in each of them.
+/// The hotels are slow today. An admin page for operators would call this. Every
+/// process has its own runner, so call it in each of them.
 async fn be_patient(handle: &Handle<MemoryStore, Office>) -> Result<(), ReplaceError> {
     handle.replace(&trip(50)).await
 }
 ```
 
-- With the same steps, the new retries and time limits hold for every attempt that begins from now on. The time of the
-  next attempt does not change if it is planned already.
-- With other steps, the rules of a deployment hold. If an execution could not go on, nothing changes, and the error lists
-  what does not fit.
+- If the steps are the same, the new retries and timeouts apply to every attempt that starts from now on. A retry that
+  is already scheduled keeps its time.
+- If the steps differ, the rules of a deployment apply. If any execution could not continue, nothing changes, and the
+  error lists the executions that do not fit.
 - `handle.concurrency(n)` changes how many executions run at the same time.
 
-It changes this process only, until it ends. But what has gone on with other steps does not go back by itself: when the
-process starts again with its own build, those executions wait as described in "Going back". Deploy the new definition
-before that, or prefer the old one.
+The change applies only to this process, and only until it exits. But executions that have continued with the new
+steps do not switch back by themselves: when the process restarts with its original build, those executions wait as
+described in "Rolling back". Deploy the new definition before that, or run `prefer` for the old one.
 
-## Taking nothing new
+## Stopping new work
 
-A store has a mode. All processes see it, also those that only start executions, and those of an older build.
+A store has a mode. Every process sees it, including processes that only start executions and processes of an older
+build.
 
 ```rust title="examples/upgrade/src/tests.rs" items="a_store_that_takes_nothing_new"
 #[tokio::test(start_paused = true)]
@@ -181,21 +186,21 @@ async fn a_store_that_takes_nothing_new() {
     let refused = client.start(&trip(3), "t-2", &rome).await;
     assert_eq!(refused, Err(StartError::NotAccepting));
 
-    // The trip that is there goes on to its end.
+    // The trip that is already there runs to its end.
     client.signal("t-1", &PAID, &120).await.unwrap();
     let outcome = client.wait(&trip(3), "t-1").await.unwrap();
     assert!(matches!(outcome, Outcome::Ended(End::Completed(_))));
 }
 ```
 
-| Mode | Starts | What is there |
+| Mode | New executions | Existing executions |
 |---|---|---|
-| `Open` | yes | goes on |
-| `Draining` | `StartError::NotAccepting` | goes on to its end, with the executions its steps start |
-| `Stopped` | `StartError::NotAccepting` | no step and no undo begins. Answers, signals and requests are written |
+| `Open` | Accepted | Continue |
+| `Draining` | Refused with `StartError::NotAccepting` | Continue to the end, together with the executions their steps start |
+| `Stopped` | Refused with `StartError::NotAccepting` | No step and no undo starts. Results of running attempts, signals, and requests are still recorded |
 
-When `set_mode` returns, every start that was let in before is in the tables, and no other one follows. So a store that
-is draining is empty when this gives 0:
+When `set_mode` returns, every execution accepted before it is in the tables, and no other one can start. So a
+draining store is empty when this query returns 0:
 
 ```sql
 SELECT count(*) FROM app_execution WHERE ended_at IS NULL;
@@ -203,49 +208,52 @@ SELECT count(*) FROM app_execution WHERE ended_at IS NULL;
 
 Two things to know:
 
-- What a step starts with `client.start` is let in, or executions that are there could not end. A task that the step has
-  spawned does not count as the step.
-- A workflow that starts itself again keeps the store from being empty. Cancel it.
+- Executions that a step starts with `client.start` are still accepted; otherwise existing executions could not end. A
+  task that the step has spawned does not count as the step, so its starts are refused.
+- A workflow that starts itself again keeps the store from ever becoming empty. Cancel it.
 
-`start_in` waits for the end of your transaction. If one stays open too long, `set_mode` gives `ActError::Busy`, and
-nothing has changed.
+`set_mode` waits for open transactions in which `start_in` has started an execution. If such a transaction stays open
+too long, `set_mode` returns `ActError::Busy`, and the mode does not change.
 
-## After a backup was restored
+## After restoring a backup
 
-The journal of a restored database ends with the backup. What happened later is not in it, and a runner would do it
-again at once: charge a card twice, for example. So before you start any process, stop the store:
+The journal of a restored database ends at the time of the backup. Anything that happened later is missing from it,
+and a runner would immediately do it again, for example charge a card twice. So stop the store before you start any
+process:
 
 ```sql
 UPDATE app_format
 SET mode = 'stopped', mode_reason = 'restored', mode_at = now(), mode_by = NULL;
 ```
 
-The [schedules](/guides/schedules/) went back as well. Whatever should have come since the backup would start as soon
-as the store is open, also if it was done already. Hold them all:
+The [schedules](/guides/schedules/) were restored to the time of the backup as well. Every scheduled time since the
+backup would start as soon as the store opens, even if it already ran. Hold all schedules:
 
 ```sql
 UPDATE app_schedule SET held = true, held_reason = 'restored', held_by = NULL;
 ```
 
-Then start your program. It runs nothing. These are the executions that may have gone on after the backup:
+Then start your program. It runs nothing while the store is stopped. These are the executions that may have made
+progress after the backup:
 
 ```sql
 SELECT id, workflow, state, step, updated_at FROM app_execution
 WHERE ended_at IS NULL ORDER BY updated_at DESC;
 ```
 
-Compare them with what the other systems say: the payment provider, the carrier. The idempotency keys are the same as
-before, so a system that takes them does nothing twice. These executions can go on.
+Compare them with the records of the other systems, such as the payment provider and the carrier. The steps use the
+same idempotency keys as before, so a system that accepts these keys does nothing twice. These executions can
+continue.
 
-What was started after the backup is not there at all. Nobody goes on with it, and nobody undoes it: look for payments that
-belong to no execution, and pay them back by hand. This is easy if your steps tell the other system the id of the
-execution. If somebody asks for the same once more, it begins anew, with other keys.
+Executions that started after the backup are missing entirely. Nothing continues them, and nothing undoes them: look
+for payments that belong to no execution, and refund them manually. This is easy if your steps send the execution ID to
+the other system. If someone submits the same request again, it starts from scratch, with new keys.
 
-Signals that came after the backup are gone as well. While the store is stopped you can give them once more.
+Signals that arrived after the backup are lost as well. You can send them again while the store is stopped.
 
-If a step has happened that the journal does not know, and to do it again would be wrong, cancel the execution with
-`client.cancel(id)`. It undoes what is in the journal; undo that one step by hand.
+If a step ran but the journal does not know about it, and running it again would be wrong, cancel the execution with
+`client.cancel(id)`. This undoes the steps recorded in the journal; undo that one step manually.
 
-Then open the store with `client.set_mode(Mode::Open, "compared with the bank")`, and let the schedules go one by
-one with `client.release_schedule(name)`. They go on with their next time. What was missed and is not done yet, you
-start by hand.
+Then open the store with `client.set_mode(Mode::Open, "compared with the bank")`, and release the schedules one by
+one with `client.release_schedule(name)`. Each one continues with its next scheduled time. Start manually any missed
+run that has not been done yet.

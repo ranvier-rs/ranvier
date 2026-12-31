@@ -1,16 +1,17 @@
 ---
-translates: 92e3e271aa1c8974c227a01b1263d0dd4d0ed0cf
-title: 두 번 오는 요청
-description: 답을 받지 못한 클라이언트가 다시 물어도 일은 한 번만 합니다
+translates: f7b86469101f1536cf410d0db79016382eb61a77
+title: 중복 요청 처리하기
+description: 응답을 받지 못한 클라이언트가 재시도해도 요청은 한 번만 처리됩니다
 ---
 
-답을 받지 못한 클라이언트는 일이 되었는지 알 수 없습니다. 다시 요청하면 주문이 둘이 될 수 있고, 하지 않으면 하나도 없을 수 있습니다.
-그러니 같은 것을 다시 요청할 방법이 필요합니다.
+응답을 받지 못한 클라이언트는 요청이 처리되었는지 알 수 없습니다. 재시도하면 주문이 두 건이 될 수 있고, 재시도하지 않으면 한
+건도 없을 수 있습니다. 그래서 같은 요청을 안전하게 다시 보낼 방법이 필요합니다. 여러 번 보내도 결과가 같은 요청을 멱등한
+요청이라고 합니다.
 
-그 일이 [워크플로](/ko/start/)라면 방법이 이미 있습니다. 같은 id와 같은 입력으로 시작한 것은 한 번만 합니다. 두 번 일어나면 안 되거나
-단계가 둘 이상인 일에는 언제나 이것을 쓰세요.
+요청이 [워크플로](/ko/start/)를 시작한다면 이 방법은 이미 들어 있습니다. 같은 ID와 같은 입력으로 시작하면 워크플로는 한 번만
+실행됩니다. 두 번 일어나면 안 되는 일이나 단계가 둘 이상인 일에는 언제나 워크플로를 쓰세요.
 
-표의 한 행인 댓글처럼 나머지 모든 것에는 policy가 있습니다.
+테이블의 한 행인 댓글처럼 그 밖의 경우에는 `Idempotency` 정책을 씁니다.
 
 ```rust title="examples/once/src/main.rs" items="routes"
 fn routes(pool: &PgPool) -> Routes<PgPool> {
@@ -27,30 +28,32 @@ curl localhost:3000/comments -H 'x-user: ann' -H 'idempotency-key: 7f1c' \
     -H 'content-type: application/json' -d '{"text": "Good."}' -i
 ```
 
-클라이언트는 바라는 일마다 UUID 같은 key를 만들고, 다시 요청할 때 같은 key를 보냅니다.
+클라이언트는 작업마다 UUID 같은 키를 만들어 `idempotency-key` 헤더로 보내고, 재시도할 때는 같은 키를 다시 보냅니다.
 
-| 요청의 key가 | 답 |
+| 요청의 키 | 응답 |
 |---|---|
-| 처음 보는 것이다 | 일을 한다 |
-| 이미 답이 있다 | 같은 답에 header `idempotency-replayed`를 붙인다. cookie는 다시 주지 않는다 |
-| 아직 하는 중이다 | 409. 조금 뒤에 다시 묻는다 |
-| 다른 일에 쓰였다 | 422 |
+| 처음 받은 키 | 핸들러를 실행합니다. |
+| 이미 응답이 있는 키 | 같은 응답에 `idempotency-replayed` 헤더를 붙여 돌려줍니다. 쿠키는 다시 설정하지 않습니다. |
+| 아직 처리 중인 키 | 409를 돌려줍니다. 잠시 뒤에 재시도하면 됩니다. |
+| 다른 요청에 쓰인 키 | 422를 돌려줍니다. |
 
-key가 있는 요청은 클라이언트가 떠나도 끝까지 하고, 서버를 내릴 때도 기다립니다. key는 `by`가 말하는 사람의 것입니다. 두 사람이 같은 key를
-써도 됩니다. `required()`는 key가 없는 요청을 거절합니다.
+키가 있는 요청은 클라이언트의 연결이 끊겨도 끝까지 처리되고, 서버도 종료할 때 그 요청이 끝나기를 기다립니다. 키는 `by`가
+반환하는 소유자의 것이므로, 두 사용자가 같은 키를 써도 충돌하지 않습니다. `required()`는 키가 없는 요청을 거절합니다.
 
-400 이상인 답은 두지 않습니다. 그때는 아무 일도 하지 않았어야 하기 때문입니다. 그러니 무엇을 한 handler는 오류로 답하면 안 됩니다.
+상태 코드가 400 이상인 응답은 저장하지 않습니다. 그런 경우에는 요청이 아무것도 바꾸지 않았어야 하기 때문입니다. 그러니 이미
+무언가를 바꾼 핸들러는 오류로 응답하면 안 됩니다.
 
-## 할 수 없는 것
+## 한계
 
-handler가 여러분의 데이터베이스에 쓰고, 그다음에 답을 다른 곳에 씁니다. 그 사이에 프로세스가 죽으면 답이 없고, 1분 조금 넘어서 온 요청은
-일을 다시 합니다. 처음 요청이 `longest`가 허락한 것보다 오래 걸린 뒤에 온 것도, 처음 것이 그때까지 무엇을 했든 다시 합니다. 여러분의
-표에 unique 열을 두면 이 틈이 없어지고, 워크플로를 써도 없어집니다.
+핸들러가 데이터베이스에 쓰고, 그다음에 응답이 다른 곳에 저장됩니다. 그 사이에 프로세스가 죽으면 응답은 저장되지 않고, 1분이
+조금 지나서(`longest`의 기본값) 온 재시도는 핸들러를 다시 실행합니다. 첫 요청이 `longest`가 허용하는 시간보다 오래 걸린 뒤에
+온 재시도도, 첫 요청이 그때까지 무엇을 했든 핸들러를 다시 실행합니다. 여러분의 테이블에 고유(`UNIQUE`) 제약을 둔 열이 있으면 이 틈이 사라지고,
+워크플로를 써도 사라집니다.
 
-## 답을 두는 곳
+## 응답 저장하기
 
-`IdempotencyMemory`는 프로세스가 하나일 때 씁니다. 여럿이면 모두가 보는 곳이 필요합니다. 거기에 맞게 `IdempotencyStore`를 구현하세요.
-예제는 PostgreSQL의 표로 합니다.
+`IdempotencyMemory`는 프로세스가 하나일 때 씁니다. 프로세스가 여럿이면 모두가 함께 쓰는 저장소가 필요합니다. 그 저장소에 맞게
+`IdempotencyStore`를 구현하세요. 예제는 PostgreSQL의 테이블을 씁니다.
 
 ```rust title="examples/once/src/answers.rs" items="TABLE Answers IdempotencyStore:Answers clean_up"
 pub(crate) const TABLE: &str = "CREATE TABLE IF NOT EXISTS answers (
@@ -65,8 +68,8 @@ pub(crate) struct Answers(pub(crate) PgPool);
 
 impl IdempotencyStore for Answers {
     async fn begin(&self, claim: &Claim, longest: Duration) -> Result<Claimed, CheckError> {
-        // One statement: of two that come at the same time, one waits for the other, and
-        // then sees that the place is taken.
+        // A single statement: if two requests arrive at the same time, one waits for the
+        // other and then sees that the key is taken.
         let taken = sqlx::query(
             "INSERT INTO answers (place, fingerprint, owner, until)
              VALUES ($1, $2, $3, now() + $4 * interval '1 second')
@@ -82,7 +85,7 @@ impl IdempotencyStore for Answers {
         }
         let entry = sqlx::query_as("SELECT fingerprint, answer FROM answers WHERE place = $1");
         let entry = entry.bind(&claim.place).fetch_optional(&self.0).await?;
-        // If it is free again by now, the client asks once more.
+        // If the key is free again by now, the client has to retry.
         let (fingerprint, answer) = entry.unwrap_or((claim.fingerprint.clone(), None));
         Ok(Claimed::Taken {
             fingerprint,
@@ -113,11 +116,11 @@ impl IdempotencyStore for Answers {
     }
 }
 
-/// Throws away what is over, as it is done once an hour.
+/// Deletes expired entries. Call it once an hour.
 pub(crate) async fn clean_up(pool: &PgPool) -> sqlx::Result<u64> {
     let over = sqlx::query("DELETE FROM answers WHERE until <= now()");
     Ok(over.execute(pool).await?.rows_affected())
 }
 ```
 
-답에 든 것은 하루 동안, 또는 `keep`이 말하는 동안 그 표에 있습니다.
+저장된 응답은 하루 동안, 또는 `keep`으로 정한 기간 동안 그 테이블에 남습니다.

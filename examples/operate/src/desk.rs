@@ -4,7 +4,7 @@ use crate::Result;
 use ranvier::{Acted, Action, Client, Filter, Phase, Store};
 use std::fmt::Write;
 
-/// Everything that waits for a person, one line for each.
+/// Everything that waits for an operator, one line for each.
 pub(crate) async fn list<S: Store>(client: &Client<S>, workflow: Option<&str>) -> Result<String> {
     let mut filter = Filter {
         workflow: workflow.map(ToOwned::to_owned),

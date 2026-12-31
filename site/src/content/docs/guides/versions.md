@@ -1,10 +1,11 @@
 ---
-title: Changing the same thing
-description: Nobody loses what they wrote because somebody else was faster, and nobody gets twice what they have already
+title: Preventing lost updates with ETags
+description: Keep one user's save from silently overwriting another's, and avoid sending clients what they already have
 ---
 
-Ann and Bob open the same page. Ann changes a line and saves. Then Bob saves too, and what Ann wrote is gone, although nobody has
-done anything wrong. HTTP has headers against that: an answer says which state it shows, and a change says which one it has seen.
+Ann and Bob open the same page. Ann changes a line and saves. Then Bob saves too, and Ann's change is gone, although
+nobody did anything wrong. This is called a lost update. HTTP has headers to prevent it: a response specifies which
+version it shows (`etag`), and a change specifies which version it is based on (`if-match`).
 
 ```sh
 cargo run -p example-wiki
@@ -12,9 +13,9 @@ curl -i localhost:3000/pages -H 'content-type: application/json' -d '{"text": "T
 curl -i -X PUT localhost:3000/pages/1 -H 'if-match: "1"' -H 'content-type: application/json' -d '{"text": "Tea and milk"}'
 ```
 
-If the second one comes again, it is a 412: there is no version 1 any more.
+If you send the `PUT` again, the response is a 412: version 1 no longer exists.
 
-## Which state it is
+## Returning the version
 
 ```rust title="examples/wiki/src/main.rs" items="show"
 async fn show(
@@ -27,24 +28,27 @@ async fn show(
 }
 ```
 
-An `ETag` before the reply says which state it is. Take a version that every change raises, such as a column of the table. The time
-of the last change is one too, if there cannot be two at the same. For something that has neither, `ETag::of_value(&value)` makes a hash of
-it. The value must not have a `HashSet` in it: its order is another one each time.
+An `ETag` returned before the response body specifies which version the response shows. Use a version number that
+every change increments, such as a column of the table. The time of the last change also works, if two changes can never
+have the same time. For data that has neither, `ETag::of_value(&value)` makes a hash of the value. The value must not
+contain a `HashSet`, because its order differs each time.
 
-It has to be another one whenever the answer is. If a page also shows the name of its owner, a new name has to raise it, or go into it:
+The tag must change whenever the response changes. If a page also shows its owner's name, changing the name must
+increment the page's version, or the owner's version must be part of the tag:
 `ETag::of(format!("{}-{}", page.version, owner.version))`.
 
-## What the client has already
+## Not sending what the client already has
 
-A client that asks again says in `if-none-match` what it has. If that is still so, the answer is a 304 without a body. You do nothing for
-it, and browsers do it by themselves, also with `fetch`: the script gets the answer it had.
+A client that requests the page again sends the tag it already has in `if-none-match`. If the tag is still current, the
+response is a 304 without a body. You need no code for this, and browsers do it on their own, also with `fetch`: the
+script receives the response it had before.
 
-The handler runs all the same, so this saves the line and not your database.
+The handler still runs, so this saves network traffic, not database work.
 
-A 304 needs somebody who has kept the answer. Unless you say something else in `cache-control`, only whoever has asked may keep it, and
-has to ask each time.
+A 304 is useful only if somebody has stored the response. Unless you set another `cache-control`, only the client that
+made the request may store it, and it must check with the server each time it uses it.
 
-## What the client has seen
+## Rejecting changes based on an old version
 
 ```rust title="examples/wiki/src/main.rs" items="change"
 async fn change(
@@ -53,7 +57,7 @@ async fn change(
     seen: IfMatch,
     Json(new): Json<Page>,
 ) -> Result<(ETag, NoContent), Problem> {
-    // Nobody else can change it between the look and the change.
+    // Nobody else can change the page between the check and the update.
     let mut pages = wiki.pages();
     let (version, page) = pages.get_mut(id.wrapping_sub(1)).ok_or_else(nowhere)?;
     seen.is(&ETag::of(*version))?;
@@ -63,26 +67,28 @@ async fn change(
 }
 ```
 
-A handler that takes an `IfMatch` is called only if the client says what it has seen: without that the answer is a 428. `is` compares it
-with what there is now, and is a 412 if somebody else was faster.
+A handler that takes an `IfMatch` is called only if the client specifies the version it has seen; otherwise the
+response is a 428. `is` compares that version with the current one, and returns a 412 if somebody else saved first.
 
-**Compare and change in one step.** The example holds its lock for both. In a database, the version is a condition of the change:
+**Compare and change in one step.** The example holds its lock for both. In a database, make the version a condition of
+the update:
 
 ```sql
 UPDATE pages SET text = $1, version = version + 1 WHERE id = $2 AND version = $3
 ```
 
-`seen.version::<i32>()?` is the `$3`. If no row was changed, answer with `IfMatch::changed()`, or with a 404 if there is no such page at all.
-To look first and to change after that is not enough: between them there is room for somebody else.
+`seen.version::<i32>()?` is the `$3`. If no row was updated, respond with `IfMatch::changed()`, or with a 404 if the
+page does not exist at all. Reading first and updating afterwards is not enough: somebody else can save in between.
 
-## What to do with a 412
+## Handling a 412
 
-The client asks for the page again and shows both to the person, or puts them together itself if it can. It must not just try again with
-the new tag. That is what the header is against.
+The client fetches the page again and shows both versions to the user, or merges them itself if it can. It must not
+simply resend its change with the new tag: that is exactly the overwrite the header prevents.
 
-A client whose line breaks while it saves does not know whether that was done. If it asks again, its own change can be what makes it a 412. With an
-[`Idempotency`](/guides/twice/) around the route it gets the first answer instead.
+A client whose connection drops while saving does not know whether the save succeeded. If it retries, its own earlier
+change can cause the 412. With [`Idempotency`](/guides/twice/) on the route, it gets the first response instead.
 
-## Not for a workflow
+## Workflows do not need this
 
-An execution has its own order, and nobody changes it behind its back. Take this for what your application keeps itself.
+The changes to an execution happen in a single order, and nothing changes it behind the workflow's back. Use ETags for
+data that your application stores itself.

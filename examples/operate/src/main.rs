@@ -53,14 +53,15 @@ type Result<T = ()> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 const HELP: &str = "serve | audit | archive <folder> | grant <name> <role> | list [workflow] | show <id> | act <id> <action> [reason]";
 
-/// Next to the executions. Whoever has the key can seal, so the database must not have it.
+/// The log is stored next to the executions. Whoever has the key can seal, so keep the key out
+/// of the database.
 async fn audit(pool: PgPool) -> Result<Log> {
     let key = std::fs::read(std::env::var("AUDIT_KEY")?)?;
     let key = key.try_into().map_err(|_| "a key has 32 bytes")?;
     Ok(Log::create(pool, "operate_example", Keys::new("2027", key)).await?)
 }
 
-/// Gives somebody a role. The change and the entry about it are there together or not at all.
+/// Gives somebody a role. The change and its log entry are committed together or not at all.
 async fn grant(pool: &PgPool, log: &Log, by: &Caller, name: &str, role: &str) -> Result {
     let mut tx = pool.begin().await?;
     sqlx::query(
@@ -79,12 +80,12 @@ async fn grant(pool: &PgPool, log: &Log, by: &Caller, name: &str, role: &str) ->
     Ok(())
 }
 
-/// Puts what is older than a year into files. Gives how many that were.
+/// Archives entries older than a year into files. Returns how many there were.
 async fn archive(log: &Log, folder: &str) -> Result<u32> {
     let year = Duration::from_secs(365 * 24 * 3600);
     let keep = async |file: File| {
         let path = Path::new(folder).join(&file.name);
-        // Once this is `Ok` the entries are deleted. The file has to be safe by then.
+        // Once this returns `Ok`, the entries are deleted. The file has to be safely stored by then.
         let mut to = tokio::fs::File::create(path).await?;
         to.write_all(&file.content).await?;
         Ok(to.sync_all().await?)

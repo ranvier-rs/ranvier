@@ -1,13 +1,13 @@
 ---
-title: Seeing how it goes
-description: Traces and metrics of executions, for an OpenTelemetry collector or for Prometheus
+title: Logs, traces, and metrics
+description: Send traces and metrics of executions to an OpenTelemetry collector, or let Prometheus scrape them
 ---
 
-`ranvier-observe` tells the outside how your executions go. An execution is one trace, from the request that started it
-to its last step, also if that runs days later in another process.
+`ranvier-observe` exports traces and metrics of your executions. Each execution is one trace, from the request that
+started it to its last step, even if that step runs days later in another process.
 
 ```rust title="examples/operate/src/service.rs" items="telemetry"
-/// The log of the service, and next to it the traces and numbers.
+/// The logs of the service, together with its traces and metrics.
 fn telemetry() -> Result<Telemetry> {
     let mut observe = Observe::new("refunds").hide(["account"]);
     if let Ok(collector) = std::env::var("COLLECTOR") {
@@ -22,36 +22,38 @@ fn telemetry() -> Result<Telemetry> {
 }
 ```
 
-`send_to` is the address of a collector that takes OTLP over HTTP. Without it nothing leaves the process, and the
-metrics are there for [whoever asks](#prometheus). You give the [layer](https://docs.rs/tracing-subscriber) to the
-subscriber you have already, and it sees what that lets through: with the level `INFO` that is everything below.
+`send_to` is the address of a collector that accepts OTLP over HTTP. Without it, nothing is sent out of the process, and
+the metrics are available only for [Prometheus to scrape](#prometheus). Add the [layer](https://docs.rs/tracing-subscriber)
+to the subscriber you already have; it sees only what that subscriber's filter lets through. At level `INFO`, that
+includes everything listed below.
 
-Call `telemetry.shutdown()` after your [`Service`](/guides/running/) has ended. It sends what is left. If the collector
-does not answer, the service runs as if nothing were wrong, and its log says what could not be sent.
+Call `telemetry.shutdown()` after your [`Service`](/guides/running/) has stopped, to send whatever is still buffered. If
+the collector does not respond, the service keeps running normally, and its log shows what could not be sent.
 
-## What you see
+## Spans and metrics
 
-| Span | |
+| Span | Description |
 |---|---|
-| `refund pay` | An attempt at the step `pay` of the workflow `refund`, or at its undo, with `execution`, `attempt` and `outcome` |
-| `refund completed` | The end of the execution, or `refund failed` and so on |
-| `GET /orders/{id}` | A request, see [below](#requests) |
+| `refund pay` | One attempt at the step `pay` of the workflow `refund`, or at its undo, with the attributes `execution`, `attempt`, and `outcome` |
+| `refund completed` | The end of the execution; for other end states, `refund failed` and so on |
+| `GET /orders/{id}` | An HTTP request; see [below](#http-requests) |
 
-What your step does is inside of its span: `tracing::info!` in it, or the call of a client that makes spans of its own.
-An attempt that failed for now or did not say what happened is marked as an error. A refusal is an answer, and is not.
+Whatever your step does is nested in its span: a `tracing::info!` inside it, or a call through a client that creates its
+own spans. An attempt that failed temporarily, or whose outcome is unknown, is marked as an error. A refusal is an
+expected outcome, not an error.
 
-| Metric | With | |
+| Metric | Labels | Description |
 |---|---|---|
-| `ranvier.step.duration` | `workflow`, `step`, `undo`, `outcome` | How long the attempts took, in seconds, and how many there were |
-| `ranvier.execution.ended` | `workflow`, `state` | Executions that a runner has brought to an end |
-| `ranvier.execution.held` | `workflow` | Those that [wait for a person](/guides/stopped/) |
-| `ranvier.execution.late` | `workflow` | Those that could go on for a minute, and no runner does |
+| `ranvier.step.duration` | `workflow`, `step`, `undo`, `outcome` | How long attempts took, in seconds, and how many there were |
+| `ranvier.execution.ended` | `workflow`, `state` | Executions that a runner has finished |
+| `ranvier.execution.held` | `workflow` | Executions that [wait for an operator](/guides/stopped/) |
+| `ranvier.execution.late` | `workflow` | Executions that have been ready to continue for over a minute without any runner picking them up |
 
-The last two are there after `telemetry.watch(&client)`, which counts them in the store every minute. Every process that
-does this has the same numbers, so look at the largest one and not at the sum. If you make alerts of two things, take
-these: `held` more than 0 for longer than your people need, and `late` more than 0.
+The last two exist only after you call `telemetry.watch(&client)`, which counts them in the store every minute. Every
+process that does this reports the same numbers, so aggregate with the maximum, not the sum. If you set up only two
+alerts, make them these: `held` above 0 for longer than your team needs to respond, and `late` above 0.
 
-Your own numbers need nothing else than `tracing`:
+For your own metrics, `tracing` is all you need:
 
 ```rust title="examples/operate/src/service.rs" items="tell"
 async fn tell(_: Cx<()>, payment: String) -> std::result::Result<String, Failure> {
@@ -60,37 +62,37 @@ async fn tell(_: Cx<()>, payment: String) -> std::result::Result<String, Failure
 }
 ```
 
-The prefixes are `monotonic_counter.` for what only grows, `counter.`, `gauge.` and `histogram.`. The other fields are
-the labels: take only what has few values, never an id.
+The field prefix sets the metric type: `monotonic_counter.` for values that only increase, `counter.`, `gauge.`, and
+`histogram.`. The other fields become labels. Use only fields with few distinct values, never an ID.
 
-## Only some of the traces
+## Trace sampling
 
-`share_of_traces(0.1)` keeps one of ten, each of them as a whole. The metrics count everything.
+`share_of_traces(0.1)` keeps one trace in ten, and each kept trace is complete. Metrics still count everything.
 
-## What does not leave the process
+## Hiding sensitive values
 
-The value of everything whose name has `password`, `secret`, `token`, `authorization`, `cookie`, `session`, `api_key`,
-`credit_card`, `ssn`, `email`, `phone` and a few more in it is replaced, however the name is written. `hide` adds words
-of your own. A number with such a label is not counted at all.
+Any field whose name contains `password`, `secret`, `token`, `authorization`, `cookie`, `session`, `api_key`,
+`credit_card`, `ssn`, `email`, `phone`, or a few similar words has its value redacted, however the name is written.
+`hide` adds words of your own. A metric with such a label is not recorded at all.
 
-It looks at the names and not at the texts. `tracing::error!("cannot charge {card}")` tells everybody the card, here and
-in your log. Write `tracing::error!(card, "cannot charge it")`.
+Only field names are checked, not message text. `tracing::error!("cannot charge {card}")` exposes the card number, both
+in your telemetry and in your log. Write `tracing::error!(card, "cannot charge it")` instead.
 
-## Requests
+## HTTP requests
 
-With the feature `http`, `Routes::policy(telemetry.requests())` makes a span of each request and measures it. Put it
-around all your routes.
+With the `http` feature, `Routes::policy(telemetry.requests())` creates a span for each request and measures its duration.
+Apply it around all your routes.
 
-An execution that is started in a request belongs to its trace. If only your own services ask this one, let
-`telemetry.requests().from_other_services()` go on with the trace they send along. Do not do that for everybody:
-whoever can send that header decides which traces you keep.
+An execution that is started during a request belongs to that request's trace. If only your own services call this one,
+use `telemetry.requests().from_other_services()` to continue the traces they send. Do not do this for public endpoints:
+anyone who can send that header decides which traces you keep.
 
-The metric is `http.server.request.duration`, with the method, the route and the status.
+The metric is `http.server.request.duration`, labeled with the method, the route, and the status.
 
 ## Prometheus
 
-`telemetry.prometheus()` is a text that Prometheus can read. The [operations API](/guides/operators/) has it at
-`/metrics`, if you give it to `Inspector::metrics`. It wants a credential, as everything there does:
+`telemetry.prometheus()` returns the metrics in the text format that Prometheus reads. Pass it to `Inspector::metrics`, and
+the [operations API](/guides/operators/) serves it at `/metrics`. Like every endpoint there, it requires a credential:
 
 ```yaml
 scrape_configs:
@@ -99,4 +101,4 @@ scrape_configs:
     static_configs: [{ targets: ["refunds:9090"] }]
 ```
 
-Its credential needs no role, and `all_tenants`.
+That credential needs no role, but it must have `all_tenants`.

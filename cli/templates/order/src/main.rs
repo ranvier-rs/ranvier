@@ -54,7 +54,7 @@ async fn reserve(cx: Cx<Shop>, order: Order) -> Result<Order, Failure> {
     }
 }
 
-/// An undo gets what the step got and what it gave.
+/// An undo receives the input of the step and its return value.
 async fn put_back(cx: Cx<Shop>, order: Order, _: Order) -> Result<(), Failure> {
     cx.put_into_stock(&order.item);
     Ok(())
@@ -65,7 +65,7 @@ async fn charge(cx: Cx<Shop>, order: Order) -> Result<Paid, Failure> {
         Bank::Paid(payment) => Ok(Paid { order, payment }),
         Bank::Declined => Err(Failure::refused("the card was declined")),
         Bank::Busy => Err(Failure::temporary("the bank is busy")),
-        // Was it paid? The order waits for a person who asks the bank.
+        // Was it paid? The order waits for an operator who asks the bank.
         Bank::NoAnswer => Err(Failure::unknown("the bank did not answer")),
     }
 }
@@ -102,7 +102,7 @@ fn order() -> Workflow<Shop, Order, Done> {
         .retry(Retry::attempts(3).every(Duration::from_millis(200)))
         .timeout(Duration::from_secs(10))
         .undo(refund)
-        // Both at the same time. An order without a mail is still an order.
+        // Both run in parallel. If the email fails, the order is still complete.
         .all("send", (parcel, mail.optional()))
         .step("sum-up", sum_up)
         .build()
@@ -122,7 +122,7 @@ struct Api {
     order: Workflow<Shop, Order, Done>,
 }
 
-/// If the client goes away in the meantime, the order goes on.
+/// If the client disconnects in the meantime, the order still continues.
 async fn create(State(api): State<Api>, Json(new): Json<NewOrder>) -> Result<Json<Done>, Problem> {
     match api.orders.run(&api.order, &new.id, &new.order).await {
         Ok(Outcome::Ended(End::Completed(done))) => Ok(Json(done)),
@@ -138,7 +138,7 @@ async fn create(State(api): State<Api>, Json(new): Json<NewOrder>) -> Result<Jso
     }
 }
 
-/// The runner does the steps, and the handlers start orders in it.
+/// The runner executes the steps, and the handlers start orders in it.
 fn build(client: &Client<MemoryStore>, shop: Shop) -> (Runner<MemoryStore, Shop>, Arc<Api>) {
     let order = order();
     let runner = Runner::new(client, shop, Flows::new().with(order.clone()));
@@ -150,7 +150,7 @@ fn routes() -> Routes<Api> {
     Routes::new().post("/orders", create)
 }
 
-/// Everything that runs, and the address at which it answers.
+/// Everything that runs, and the address it listens on.
 fn service(
     client: &Client<MemoryStore>,
     shop: Shop,
@@ -163,7 +163,7 @@ fn service(
     let routes = routes().nest("/", health.routes());
     let server = Server::bind(address, routes.with_state(api))?
         .health(&health)
-        // Nothing is in front of the example that has to notice its end.
+        // No load balancer in front of the example has to notice that it stops.
         .notice(Duration::ZERO);
     let address = server.address();
     Ok((Service::new().server(server).runner(runner), address))
@@ -171,7 +171,7 @@ fn service(
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
-    // This one forgets the orders when it stops: a shop would use `PgStore`.
+    // This store loses the orders when the process stops. A real shop would use `PgStore`.
     let client = Client::new(MemoryStore::new());
     let (service, _) = service(&client, Shop::open(), ([127, 0, 0, 1], 3000).into())?;
     Ok(service.run(terminated()).await?)

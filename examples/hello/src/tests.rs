@@ -3,7 +3,7 @@ use http_body_util::BodyExt;
 use ranvier_http::{Body, Endpoint, http};
 use serde::de::DeserializeOwned;
 
-/// Asks without a connection.
+/// Sends a request without a network connection.
 async fn ask(endpoint: &Endpoint, method: &str, path: &str, body: &str) -> Response {
     let request = http::Request::builder().method(method).uri(path);
     let request = request.header("content-type", "application/json");
@@ -70,7 +70,7 @@ async fn a_book_has_a_title() {
     assert_eq!(refused["errors"][0]["pointer"], "/title");
 }
 
-/// A review shows what changes for clients.
+/// A code review then shows what changes for clients.
 #[test]
 fn the_document_is_current() {
     let document = document().unwrap();
@@ -99,7 +99,7 @@ async fn a_closed_shelf_can_be_looked_at() {
     assert_eq!(ask(&endpoint, "GET", "/books", "").await.status(), 200);
 }
 
-/// It needs no shelf: a document for clients can be made of this in CI.
+/// It needs no shelf, so CI can generate the document for clients from this.
 #[test]
 fn the_contract_says_what_can_come() {
     for contract in routes().contracts() {

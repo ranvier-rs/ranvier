@@ -1,24 +1,24 @@
 ---
-title: Who asks
-description: Know people by a key or a cookie, let only some of them in, and be careful with browsers
+title: Authentication and authorization
+description: Identify callers by an API key or a session cookie, restrict routes to some of them, and protect browser sessions
 ---
 
-`ranvier-http` does not know what a user is. You say it once, as an argument of a handler, and from then on nothing
-that needs a user can be asked without one.
+`ranvier-http` has no built-in user type. You define your own once, as a type that a handler takes as an argument (an
+extractor), and from then on no route that needs a user can be called without one.
 
-The example is for days off: everybody asks for their own, and a manager answers. People come with a browser and a
-cookie, programs with a key.
+The example is a time-off app: employees request their own days off, and a manager approves or denies each request.
+Browsers authenticate with a session cookie, and other programs with an API key in a `Bearer` header.
 
 ```sh
 cargo run -p example-auth
 curl localhost:3000/me -H 'authorization: Bearer key-of-lee'
 ```
 
-## A user is an argument
+## The user as an argument
 
 ```rust title="examples/auth/src/main.rs" items="User FromRequest:User"
-/// Somebody the application knows. Whoever takes one as an argument is not called for
-/// anybody else.
+/// A user the application knows. A handler that takes one as an argument is only called
+/// for such a user.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 struct User {
     name: String,
@@ -30,7 +30,7 @@ impl FromRequest<App> for User {
         contract.needs([SecurityScheme::cookie(SESSION), SecurityScheme::bearer()]);
     }
 
-    /// All parts of a request see the same user.
+    /// Everything that handles the request sees the same user.
     fn keep(&self) -> Option<Self> {
         Some(self.clone())
     }
@@ -49,17 +49,18 @@ impl FromRequest<App> for User {
 }
 ```
 
-`needs` says in the [contract](/guides/http/#the-contract) in which ways clients can prove who they are, and that the
-answer is a 401 if they do not. Each guard needs one of its ways: of two guards with different ways, clients need both.
-In the OpenAPI document this is the `security` of the operation.
+`needs` records in the [contract](/guides/http/#the-contract) which authentication schemes clients can use, and that the
+response is a 401 if they use none. An extractor that checks identity in this way is a guard. A client must satisfy one
+scheme of each guard, so with two guards that list different schemes, it needs both. In the OpenAPI document this
+becomes the operation's `security`.
 
-`keep` is for what can be asked for more than once in the same request. A group that requires a `User` and a handler
-that takes one look it up only once, and see the same one.
+`keep` is for values that more than one part of a request may ask for. If a group requires a `User` and its handler also
+takes one, the user is looked up only once, and both get the same value.
 
-Somebody who may do more is another type:
+A user with more permissions is a separate type:
 
 ```rust title="examples/auth/src/main.rs" items="Manager FromRequest:Manager"
-/// A user who may answer.
+/// A user who may approve.
 struct Manager(User);
 
 impl FromRequest<App> for Manager {
@@ -78,8 +79,8 @@ impl FromRequest<App> for Manager {
 }
 ```
 
-A handler that takes a `Manager` cannot be called for anybody else, wherever its route is. `require` says it for a
-whole group, also for what has no handler of yours, such as files:
+A handler that takes a `Manager` runs only for managers, wherever its route is mounted. `require` applies the same check
+to a whole group, including routes that have no handler of yours, such as static files:
 
 ```rust title="examples/auth/src/main.rs" items="routes"
 fn routes() -> Routes<App> {
@@ -101,7 +102,7 @@ fn routes() -> Routes<App> {
         .require::<User>()
         .policy(RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE));
     let manager = Routes::new().put(decide_one, decide).require::<Manager>();
-    // Nobody can try many keys.
+    // Limits how many keys anyone can try.
     let sign_in = Routes::new()
         .post("/session", sign_in)
         .policy(RateLimit::by_address(10, MINUTE));
@@ -115,14 +116,15 @@ fn routes() -> Routes<App> {
 }
 ```
 
-What depends on the values of a request, such as that nobody answers for themselves, is for the handler.
+Rules that depend on the data of a request, such as that managers cannot decide their own requests, belong in the
+handler.
 
 ## In a workflow
 
-A workflow asks for a `Caller`. How a user becomes one is said once too:
+A workflow identifies who calls it by a `Caller`. Define once how a user becomes one:
 
 ```rust title="examples/auth/src/main.rs" items="From:Caller ask"
-/// Who it is for a workflow, and so for its journal.
+/// Tells the workflow, and so its journal, who the caller is.
 impl From<User> for Caller {
     fn from(user: User) -> Self {
         let mut caller = Self::new(user.name);
@@ -150,22 +152,22 @@ async fn ask(
 }
 ```
 
-The journal then says who has started it and who has answered. The workflow itself can say who may do so. This holds
-even if a route forgets it:
+The journal then records who started the execution and who answered it. The workflow itself can also specify who may
+answer, and that rule holds even if a route forgets to check:
 
 ```rust title="examples/auth/src/main.rs" items="GRANTED"
-/// Nobody answers for themselves, whatever they are.
+/// Only a manager may approve. `decide` also refuses managers who approve their own request.
 const GRANTED: Signal<bool> =
     Signal::new("granted").allow(|caller, _| caller.roles.iter().any(|role| role == "manager"));
 ```
 
-[Who may do what](/guides/people/) has more on that. The id of an execution has the name of the user in it: otherwise
-whoever comes second with `easter` would be told that it is taken, or be shown what is not theirs.
+[Permissions and tenants](/guides/people/) has more on this. The execution ID includes the user's name. Otherwise, a
+second user who asks for `easter` would be told that the ID is taken, or would see somebody else's request.
 
-## A session for a browser
+## Browser sessions
 
 ```rust title="examples/auth/src/main.rs" items="sign_in sign_out"
-/// Changes the key for a cookie, which scripts of the page cannot read.
+/// Exchanges the key for a cookie, which scripts on the page cannot read.
 async fn sign_in(
     State(app): State<App>,
     Json(SignIn { key }): Json<SignIn>,
@@ -187,52 +189,56 @@ async fn sign_out(State(app): State<App>, cookies: Cookies) -> (Cookie, NoConten
 }
 ```
 
-A `Cookie` is careful if you say nothing: scripts cannot read it, it goes over HTTPS only, and not along with what
-other sites make the browser send. The example keeps its sessions in memory. If there is more than one server, or people
-should stay signed in when it starts anew, keep them in your database, and there only the hash of what is in the cookie.
+A `Cookie` has safe defaults: it is `HttpOnly` (scripts cannot read it), `Secure` (sent over HTTPS only), and
+`SameSite=Lax` (not sent with requests that other sites make the browser send). The example keeps its sessions in
+memory. If you run more than one server, or users should stay signed in after a restart, store the sessions in your
+database, and store only a hash of the cookie value.
 
-The example has no passwords. If yours has, store them with a slow hash such as Argon2, from a crate that is made for
-it. If another service signs people in, take the crate for its protocol, such as OpenID Connect, and give out a session
-of your own at the end. If programs come with its tokens, [Tokens of another service](/guides/tokens/) is for them.
+The example has no passwords. If your application has them, store them with a slow hash such as Argon2, using a crate
+made for password hashing. If another service handles sign-in, use a crate for its protocol, such as OpenID Connect,
+and issue a session of your own once the user has signed in. If programs send that service's tokens to your API, see
+[Accepting JWT bearer tokens](/guides/tokens/).
 
-## What browsers need
+## Browser security
 
-Browsers send the cookies along even if the page of somebody else has made the request. `OwnSite::only()` refuses that
-with a 403, unless it only reads. So a `GET` must not change anything. If your own pages are on another host, name it:
-`OwnSite::only().and("https://app.example.com")`.
+Browsers send cookies even with requests that a page of another site has made (cross-site request forgery, or CSRF).
+`OwnSite::only()` refuses such requests with a 403, unless they only read. So a `GET` must never change anything. If
+your own pages are on another host, allow it: `OwnSite::only().and("https://app.example.com")`.
 
-`SafeHeaders::new()` puts headers on every answer of the routes and policies that tell browsers to be careful: they do not guess what a file is, no
-other page shows yours in itself, and scripts come from your host only. The last one may be too strict for your pages;
-`with` replaces it. Once every address of your host has HTTPS, add `https_only()`.
+`SafeHeaders::new()` adds security headers to every response of its routes and policies: browsers do not guess the type
+of a file (`x-content-type-options: nosniff`), no other page can show yours in a frame, and scripts and other resources
+load only from your host (`content-security-policy`). That last header may be too strict for your pages; replace it
+with `with`. Once every address of your host serves HTTPS, add `https_only()`, which sends HSTS.
 
-Both go on the outermost group, so that they are around everything.
+Put both on the outermost group, so that they cover every route.
 
-## Where a request comes from
+## Client addresses behind a proxy
 
-`ClientIp` is an argument too: the address that has connected. Behind a proxy that is the proxy, so tell the server
-which ones are yours: `Server::bind(address, endpoint)?.trust_proxies(["10.0.0.0/8"])?`. It then takes the last address in `x-forwarded-for` that is none of them. Anybody can write into that header what they
-like, so without `trust_proxies` it is not looked at. Name only addresses at which nobody else can be.
+`ClientIp` is an extractor too: the address of the peer that has connected. Behind a proxy, that is the proxy's
+address, so tell the server which proxies are yours: `Server::bind(address, endpoint)?.trust_proxies(["10.0.0.0/8"])?`.
+The server then takes the last address in `x-forwarded-for` that is not one of them. Anybody can write anything into
+that header, so without `trust_proxies` it is ignored. Trust only addresses that nobody else can use.
 
-## How often
+## Rate limiting
 
-`RateLimit` is a policy that lets so many requests through, and answers the next one with a 429 that says in `retry-after` when to
-try again. The routes above have two:
+`RateLimit` is a policy that allows a set number of requests and answers the next one with a 429, whose `retry-after`
+header says when to try again. The routes above have two:
 
-- `RateLimit::by_address(10, MINUTE)` around the one that signs in, so that nobody tries many keys. It goes by `ClientIp`: behind
-  a proxy that you do not trust, everybody has the same address, and one of them locks out all.
-- `RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE)` around what a user can ask for, against programs that run wild.
+- `RateLimit::by_address(10, MINUTE)` on the sign-in route, so that nobody can try many keys. It counts by `ClientIp`:
+  behind a proxy you have not marked as trusted, every client has the same address, and one of them can lock out all.
+- `RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE)` on the routes of signed-in users, against programs that run wild.
 
-With 300 for a minute, 300 can come at once, and then one every fifth of a second. `RateLimit::of_all` counts everybody together,
-for what is expensive whoever wants it.
+With 300 per minute, a client can send 300 requests at once, and then one every 0.2 seconds. `RateLimit::of_all`
+counts all clients together, for routes that are expensive no matter who calls them.
 
-Each process counts for itself and begins anew when it starts, so three of them let up to three times as many through. That is
-enough for these two. Against a flood that fills your line, only what is in front of you helps, and what somebody has paid
-for belongs into your database.
+Each process counts on its own and starts from zero when it restarts, so three processes let up to three times as many
+requests through. That is enough for these two cases. Only your load balancer or another service in front can stop a
+flood that fills your network, and paid quotas belong in your database.
 
-Many people can share one address, in an office or behind a mobile network. Do not make that limit tight, and do not make it
-the only one that protects a password: count what was tried for each name as well.
+Many users can share one address, in an office or on a mobile network. Do not set that limit too low, and do not make
+it the only protection for a password: also count the failed attempts for each user name.
 
-## Large bodies
+## Request body size
 
-A handler reads up to 2 MiB, and more is a 413. `.policy(BodyLimit(20 * 1024 * 1024))` says otherwise for a group, and
-is also a limit for a `Body` that is read while it arrives, which has none if you say nothing.
+A handler reads a body of up to 2 MiB, and a larger one gets a 413. `.policy(BodyLimit(20 * 1024 * 1024))` sets
+another limit for a group. It also limits a `Body` that is read as it arrives, which otherwise has no limit.

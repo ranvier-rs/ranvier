@@ -1,24 +1,25 @@
 ---
-translates: 9ac431dec3af165793457c8a6b22fce685fc59cf
-title: 누가 묻는지
-description: 열쇠나 cookie로 사람을 알아보고, 몇 사람만 들여보내고, 브라우저를 조심합니다
+translates: fd718e5df820eadc2c5451c771b3c71bd521e3b4
+title: 인증과 인가
+description: API 키나 세션 쿠키로 호출자를 식별하고, 일부 사용자만 라우트에 접근하게 하며, 브라우저 세션을 보호합니다
 ---
 
-`ranvier-http`는 사용자가 무엇인지 모릅니다. 여러분이 handler의 인자로 한 번 말하면, 그때부터 사용자가 필요한 것은 사용자 없이
-부를 수 없습니다.
+`ranvier-http`에는 기본 사용자 타입이 없습니다. 핸들러가 인자로 받는 타입, 즉 추출기(extractor)로 사용자 타입을 한 번
+정의해 두면, 그때부터 사용자가 필요한 라우트는 사용자 없이 호출할 수 없습니다.
 
-예제는 휴가 신청입니다. 모두가 자기 휴가를 신청하고 관리자가 답합니다. 사람은 브라우저와 cookie로, 프로그램은 열쇠로 옵니다.
+예제는 휴가 신청 앱입니다. 직원은 자기 휴가를 신청하고, 관리자는 신청마다 승인하거나 거절합니다. 브라우저는 세션 쿠키로,
+다른 프로그램은 `Bearer` 헤더에 담은 API 키로 인증합니다.
 
 ```sh
 cargo run -p example-auth
 curl localhost:3000/me -H 'authorization: Bearer key-of-lee'
 ```
 
-## 사용자는 인자다
+## 사용자를 인자로 받기
 
 ```rust title="examples/auth/src/main.rs" items="User FromRequest:User"
-/// Somebody the application knows. Whoever takes one as an argument is not called for
-/// anybody else.
+/// A user the application knows. A handler that takes one as an argument is only called
+/// for such a user.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 struct User {
     name: String,
@@ -30,7 +31,7 @@ impl FromRequest<App> for User {
         contract.needs([SecurityScheme::cookie(SESSION), SecurityScheme::bearer()]);
     }
 
-    /// All parts of a request see the same user.
+    /// Everything that handles the request sees the same user.
     fn keep(&self) -> Option<Self> {
         Some(self.clone())
     }
@@ -49,17 +50,18 @@ impl FromRequest<App> for User {
 }
 ```
 
-`needs`는 클라이언트가 자기를 어떤 방법으로 밝힐 수 있는지를 [계약](/ko/guides/http/#계약)에 적고, 밝히지 않으면 401이라고 적습니다.
-검사하는 것마다 자기가 말한 방법 가운데 하나가 필요합니다. 방법이 다른 둘이 있으면 클라이언트에게 둘 다 필요합니다. OpenAPI
-문서에서는 그 operation의 `security`가 됩니다.
+`needs`는 클라이언트가 쓸 수 있는 인증 방식을 [계약](/ko/guides/http/#계약)에 기록하고, 인증하지 못하면 401로 응답한다는 것도
+기록합니다. 이렇게 신원을 확인하는 추출기를 가드(guard)라고 합니다. 클라이언트는 가드마다 그 가드의 방식 가운데 하나를
+충족해야 하므로, 서로 다른 방식을 나열한 가드가 둘이면 둘 다 충족해야 합니다. OpenAPI 문서에서는 이것이 그 오퍼레이션의
+`security`가 됩니다.
 
-`keep`은 한 요청에서 여러 번 물을 수 있는 것에 씁니다. `User`가 필요한 묶음 안에 `User`를 받는 handler가 있어도 한 번만 찾고, 같은
-것을 봅니다.
+`keep`은 한 요청에서 여러 곳이 요구할 수 있는 값에 씁니다. 라우트 그룹이 `User`를 요구하고 그 안의 핸들러도 `User`를 받으면,
+사용자는 한 번만 조회되고 둘 다 같은 값을 받습니다.
 
-더 많이 할 수 있는 사람은 다른 타입입니다.
+권한이 더 많은 사용자는 별도의 타입으로 만듭니다.
 
 ```rust title="examples/auth/src/main.rs" items="Manager FromRequest:Manager"
-/// A user who may answer.
+/// A user who may approve.
 struct Manager(User);
 
 impl FromRequest<App> for Manager {
@@ -78,8 +80,8 @@ impl FromRequest<App> for Manager {
 }
 ```
 
-`Manager`를 받는 handler는 경로가 어디에 있든 다른 사람에게는 불리지 않습니다. `require`는 묶음 전체에 같은 것을 말합니다. 파일처럼
-여러분의 handler가 없는 것에도 됩니다.
+`Manager`를 받는 핸들러는 라우트가 어디에 등록되어 있든 관리자에게만 실행됩니다. `require`는 같은 검사를 라우트 그룹 전체에
+적용하며, 정적 파일처럼 여러분이 작성한 핸들러가 없는 라우트에도 적용됩니다.
 
 ```rust title="examples/auth/src/main.rs" items="routes"
 fn routes() -> Routes<App> {
@@ -101,7 +103,7 @@ fn routes() -> Routes<App> {
         .require::<User>()
         .policy(RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE));
     let manager = Routes::new().put(decide_one, decide).require::<Manager>();
-    // Nobody can try many keys.
+    // Limits how many keys anyone can try.
     let sign_in = Routes::new()
         .post("/session", sign_in)
         .policy(RateLimit::by_address(10, MINUTE));
@@ -115,14 +117,14 @@ fn routes() -> Routes<App> {
 }
 ```
 
-아무도 자기 신청에 답하지 못한다는 것처럼 요청의 값에 달린 규칙은 handler의 몫입니다.
+관리자가 자기 신청을 결정할 수 없다는 규칙처럼 요청의 데이터에 따라 달라지는 규칙은 핸들러에서 검사합니다.
 
 ## 워크플로에서
 
-워크플로는 `Caller`를 바랍니다. 사용자가 어떻게 `Caller`가 되는지도 한 번만 말합니다.
+워크플로는 `Caller`로 호출자를 식별합니다. 사용자가 `Caller`가 되는 방법을 한 번 정의해 둡니다.
 
 ```rust title="examples/auth/src/main.rs" items="From:Caller ask"
-/// Who it is for a workflow, and so for its journal.
+/// Tells the workflow, and so its journal, who the caller is.
 impl From<User> for Caller {
     fn from(user: User) -> Self {
         let mut caller = Self::new(user.name);
@@ -150,22 +152,22 @@ async fn ask(
 }
 ```
 
-그러면 누가 시작했고 누가 답했는지가 저널에 남습니다. 누가 그래도 되는지는 워크플로가 스스로 말할 수 있습니다. 경로가 잊어도
-지켜집니다.
+그러면 누가 실행을 시작했고 누가 응답했는지가 저널에 기록됩니다. 누가 응답할 수 있는지는 워크플로 자체에서도 정할 수 있고,
+이 규칙은 라우트가 검사를 빠뜨려도 지켜집니다.
 
 ```rust title="examples/auth/src/main.rs" items="GRANTED"
-/// Nobody answers for themselves, whatever they are.
+/// Only a manager may approve. `decide` also refuses managers who approve their own request.
 const GRANTED: Signal<bool> =
     Signal::new("granted").allow(|caller, _| caller.roles.iter().any(|role| role == "manager"));
 ```
 
-[누가 무엇을 할 수 있는지](/ko/guides/people/)에 더 있습니다. 실행의 id에는 사용자의 이름이 들어 있습니다. 그러지 않으면 `easter`라는
-id로 둘째로 온 사람이 이미 있다는 말을 듣거나, 자기 것이 아닌 것을 보게 됩니다.
+자세한 내용은 [권한과 테넌트](/ko/guides/people/)에 있습니다. 실행 ID에는 사용자 이름이 들어 있습니다. 그렇지 않으면 두 번째로
+`easter`를 신청한 사용자는 그 ID가 이미 쓰였다는 응답을 받거나, 다른 사람의 신청을 보게 됩니다.
 
-## 브라우저의 session
+## 브라우저 세션
 
 ```rust title="examples/auth/src/main.rs" items="sign_in sign_out"
-/// Changes the key for a cookie, which scripts of the page cannot read.
+/// Exchanges the key for a cookie, which scripts on the page cannot read.
 async fn sign_in(
     State(app): State<App>,
     Json(SignIn { key }): Json<SignIn>,
@@ -187,51 +189,54 @@ async fn sign_out(State(app): State<App>, cookies: Cookies) -> (Cookie, NoConten
 }
 ```
 
-`Cookie`는 아무 말도 하지 않으면 조심스럽습니다. script가 읽을 수 없고, HTTPS로만 가고, 다른 사이트가 시킨 요청에는 따라가지 않습니다.
-예제는 session을 메모리에 둡니다. 서버가 둘 이상이거나 서버가 다시 떠도 로그인이 남아야 하면 데이터베이스에 두고, 거기에는 cookie에
-든 것의 hash만 두세요.
+`Cookie`의 기본값은 안전합니다. `HttpOnly`라 스크립트가 읽을 수 없고, `Secure`라 HTTPS로만 전송되며, `SameSite=Lax`라 다른
+사이트가 브라우저에 보내게 한 요청에는 실리지 않습니다. 예제는 세션을 메모리에 둡니다. 서버가 둘 이상이거나 재시작한 뒤에도
+로그인이 유지되어야 한다면 세션을 데이터베이스에 저장하고, 쿠키 값은 해시로만 저장하세요.
 
-예제에는 비밀번호가 없습니다. 여러분에게 있다면 그 일을 위해 만든 crate로 Argon2 같은 느린 hash를 만들어 저장하세요. 다른 서비스가
-사람을 로그인시킨다면 OpenID Connect 같은 그 protocol의 crate를 쓰고, 마지막에 여러분의 session을 내주세요. 프로그램이 그 서비스의
-토큰을 들고 온다면 [다른 서비스의 토큰](/ko/guides/tokens/)을 보세요.
+예제에는 비밀번호가 없습니다. 비밀번호를 쓴다면 비밀번호 해시 전용 크레이트로 Argon2 같은 느린 해시를 만들어 저장하세요. 다른
+서비스가 로그인을 맡는다면 OpenID Connect처럼 그 서비스의 프로토콜을 다루는 크레이트를 쓰고, 로그인이 끝나면 여러분의 세션을
+발급하세요. 다른 프로그램이 그 서비스의 토큰을 여러분의 API로 보낸다면 [JWT Bearer 토큰 받기](/ko/guides/tokens/)를 보세요.
 
-## 브라우저에 필요한 것
+## 브라우저 보안
 
-브라우저는 다른 사람의 화면이 만든 요청에도 cookie를 딸려 보냅니다. `OwnSite::only()`는 읽기만 하는 요청이 아니면 이것을 403으로
-거절합니다. 그러니 `GET`은 아무것도 바꾸면 안 됩니다. 여러분의 화면이 다른 host에 있으면 이름을 대세요:
-`OwnSite::only().and("https://app.example.com")`.
+브라우저는 다른 사이트의 페이지가 만든 요청에도 쿠키를 함께 보냅니다(사이트 간 요청 위조, CSRF). `OwnSite::only()`는 읽기만
+하는 요청이 아니면 이런 요청을 403으로 거절합니다. 그러므로 `GET`은 아무것도 바꾸면 안 됩니다. 여러분의 페이지가 다른 호스트에
+있다면 그 호스트를 허용하세요: `OwnSite::only().and("https://app.example.com")`.
 
-`SafeHeaders::new()`는 경로와 policy의 모든 답에 브라우저를 조심시키는 header를 붙입니다. 파일이 무엇인지 추측하지 않고, 다른 화면이
-여러분의 화면을 자기 안에 보이지 못하고, script는 여러분의 host에서만 옵니다. 마지막 것은 여러분의 화면에 너무 엄할 수 있고, `with`로
-바꿉니다. host의 모든 주소에 HTTPS가 있게 되면 `https_only()`를 더하세요.
+`SafeHeaders::new()`는 자신이 감싸는 라우트와 정책의 모든 응답에 보안 헤더를 붙입니다. 브라우저는 파일의 형식을 추측하지 않고
+(`x-content-type-options: nosniff`), 다른 페이지는 여러분의 페이지를 프레임 안에 보여 줄 수 없으며, 스크립트를 비롯한 리소스는
+여러분의 호스트에서만 불러옵니다(`content-security-policy`). 마지막 헤더는 여러분의 페이지에 너무 엄격할 수 있으니, 그때는
+`with`로 바꾸세요. 호스트의 모든 주소가 HTTPS를 제공하게 되면 HSTS를 보내는 `https_only()`를 추가하세요.
 
-둘 다 가장 바깥 묶음에 두어서 모든 것을 감싸게 합니다.
+두 정책은 가장 바깥 라우트 그룹에 두어 모든 라우트를 감싸게 합니다.
 
-## 요청이 어디에서 오는지
+## 프록시 뒤의 클라이언트 주소
 
-`ClientIp`도 인자입니다. 연결해 온 주소입니다. proxy 뒤에서는 proxy의 주소이므로, 어느 것이 여러분의 proxy인지 서버에 말하세요:
-`Server::bind(address, endpoint)?.trust_proxies(["10.0.0.0/8"])?`. 그러면 `x-forwarded-for`에서 proxy가 아닌 마지막 주소를 씁니다. 그
-header에는 누구나 아무것이나 쓸 수 있으므로, `trust_proxies`가 없으면 보지 않습니다. 다른 사람이 있을 수 없는 주소만 말하세요.
+`ClientIp`도 추출기입니다. 서버에 연결한 상대의 주소를 줍니다. 프록시 뒤에서는 이 주소가 프록시의 주소이므로, 어느 프록시가
+여러분의 것인지 서버에 알려 주세요: `Server::bind(address, endpoint)?.trust_proxies(["10.0.0.0/8"])?`. 그러면 서버는
+`x-forwarded-for`에서 그 프록시가 아닌 마지막 주소를 씁니다. 이 헤더에는 누구나 아무 값이나 쓸 수 있으므로, `trust_proxies`가
+없으면 이 헤더를 보지 않습니다. 다른 사람이 쓸 수 없는 주소만 신뢰하세요.
 
-## 얼마나 자주
+## 요청 횟수 제한
 
-`RateLimit`은 정한 수만큼의 요청을 들이고, 그다음 요청에는 429로 답하는 policy입니다. 언제 다시 물어볼 만한지는 `retry-after`에
-있습니다. 위의 route에는 둘이 있습니다.
+`RateLimit`은 정해진 수만큼 요청을 받고, 그다음 요청에는 429로 응답하는 정책입니다. 언제 다시 시도하면 되는지는 `retry-after`
+헤더로 알려 줍니다. 위의 라우트에는 두 가지가 있습니다.
 
-- 로그인하는 route의 둘레에 `RateLimit::by_address(10, MINUTE)`. 열쇠를 많이 시험해 보지 못합니다. `ClientIp`를 보므로, 믿는다고
-  말하지 않은 proxy 뒤에서는 모두가 같은 주소이고 한 사람이 모두를 막게 됩니다.
-- 사용자가 요청하는 것들의 둘레에 `RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE)`. 폭주하는 프로그램을 막습니다.
+- 로그인 라우트의 `RateLimit::by_address(10, MINUTE)`. 키를 이것저것 대입해 보지 못하게 합니다. `ClientIp`로 세므로, 신뢰한다고
+  지정하지 않은 프록시 뒤에서는 모든 클라이언트의 주소가 같아져 한 사람이 모두를 막을 수 있습니다.
+- 로그인한 사용자의 라우트에 둔 `RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE)`. 폭주하는 프로그램을 막습니다.
 
-1분에 300이면 한꺼번에 300개가 올 수 있고, 그 뒤로는 0.2초마다 하나씩입니다. `RateLimit::of_all`은 모두를 합쳐서 셉니다. 누가 부르든
-비싼 일에 씁니다.
+1분에 300이면 클라이언트는 한꺼번에 300개를 보낼 수 있고, 그 뒤로는 0.2초마다 하나씩 보낼 수 있습니다.
+`RateLimit::of_all`은 모든 클라이언트를 합쳐서 셉니다. 누가 호출하든 비용이 큰 라우트에 씁니다.
 
-프로세스마다 따로 세고 다시 뜨면 처음부터 셉니다. 셋이면 세 배까지 들어올 수 있습니다. 위의 두 경우에는 그것으로 충분합니다.
-회선을 채우는 공격은 앞단에 있는 것만이 막을 수 있고, 돈을 받고 파는 횟수는 여러분의 데이터베이스에서 세어야 합니다.
+프로세스마다 따로 세고 재시작하면 0부터 다시 세므로, 프로세스가 셋이면 세 배까지 통과할 수 있습니다. 위의 두 경우에는 그것으로
+충분합니다. 네트워크를 가득 채우는 공격은 앞단의 로드 밸런서나 다른 서비스만 막을 수 있고, 유료 사용량 한도는 데이터베이스에서
+관리해야 합니다.
 
-사무실이나 이동통신망에서는 여러 사람이 주소 하나를 함께 씁니다. 이 한도를 너무 빠듯하게 두지 말고, 비밀번호를 지키는 것을
-이 한도 하나에 맡기지 마세요. 이름마다 시도한 횟수도 세세요.
+사무실이나 이동통신망에서는 여러 사용자가 주소 하나를 함께 씁니다. 이 한도를 너무 낮게 잡지 말고, 비밀번호를 이 한도 하나로만
+보호하지 마세요. 사용자 이름마다 실패한 시도 횟수도 세세요.
 
-## 큰 본문
+## 요청 본문 크기
 
-handler는 2 MiB까지 읽고, 더 크면 413입니다. `.policy(BodyLimit(20 * 1024 * 1024))`는 한 묶음의 한도를 바꿉니다. 오는 대로 읽는
-`Body`에는 따로 말하지 않으면 한도가 없고, 이 policy가 있으면 그 한도를 따릅니다.
+핸들러는 본문을 2 MiB까지 읽고, 그보다 크면 413으로 응답합니다. `.policy(BodyLimit(20 * 1024 * 1024))`는 라우트 그룹에 다른
+한도를 정합니다. 이 정책은 도착하는 대로 읽는 `Body`에도 적용됩니다. 이 정책이 없으면 그런 `Body`에는 한도가 없습니다.

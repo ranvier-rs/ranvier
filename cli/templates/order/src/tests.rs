@@ -113,8 +113,8 @@ async fn two_people_decide_when_the_bank_does_not_answer() {
     assert_eq!(status, 503);
     assert_eq!(shop.books(), [2, 1, 0, 0]);
 
-    // Kim asks the bank about the key of the payment. It has the money, and Lee
-    // agrees.
+    // Kim asks the bank about the idempotency key of the payment. The bank has the
+    // money, and Lee approves.
     let kim = shop.client.by(Caller::new("kim"));
     let explained = kim.explain("o-1").await.unwrap();
     assert_eq!(explained.summary.step.as_deref(), Some("charge"));
@@ -137,7 +137,7 @@ async fn two_people_decide_when_the_bank_does_not_answer() {
     let acted = lee.act("o-1", revision, Action::Approve, "").await;
     assert!(matches!(acted, Ok(Acted::Applied { .. })), "{acted:?}");
 
-    // Whoever asks again gets the answer.
+    // A client that sends the request again gets the result.
     let (status, body) = shop.order("o-1", "book", "silent", "kim@example.com").await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(shop.books(), [2, 1, 1, 1]);

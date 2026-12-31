@@ -1,14 +1,14 @@
 ---
-title: Before production
-description: Do not start with a configuration that is only for trying things out
+title: Preparing for production
+description: Keep a service from starting in production with settings that are only meant for development
 ---
 
-Some configurations are good for trying things out and bad for everybody else: a store that forgets, a test account, a
-key from an example. `startup::check` asks each part of your application for such things and says all of them at once.
-You decide what happens then. For production, do not start:
+Some settings are fine for trying things out but unsafe in production: an in-memory store, a test account, a key copied
+from an example. `startup::check` asks each part of your application about such settings and reports all of them at
+once. What happens next is up to you. In production, refuse to start:
 
 ```rust title="examples/operate/src/service.rs" items="parts"
-/// What runs, if the service may start with this configuration.
+/// What runs, if this configuration allows the service to start.
 pub(crate) fn parts<S: Store>(
     client: &Client<S>,
     config: &Config,
@@ -22,40 +22,43 @@ pub(crate) fn parts<S: Store>(
 }
 ```
 
-Nothing calls it for you, and it reads no files or variables. Where `profile` comes from is your decision:
+Ranvier never calls `startup::check` for you, and it reads no files or environment variables. You decide where `profile`
+comes from:
 
-| `Profile` | |
+| `Profile` | Behavior |
 |---|---|
-| `Development` | It never fails. The report says what would be in the way |
-| `Production` | It fails if something is in the way that nobody has accepted |
+| `Development` | Never fails. The report still lists what would block a production start |
+| `Production` | Fails if any finding has not been accepted |
 
-## What is found
+## Built-in checks
 
-| Id | From | |
+| ID | Reported by | Meaning |
 |---|---|---|
-| `memory-store` | `Client`, `Runner` | The journals are gone with the process. Nobody can accept this |
-| `short-grace` | `Runner` | The process ends sooner than a step with an effect may take. That step then waits for a person |
-| `silent-trouble` | `Runner` | No workflow is there for [trouble](/guides/stopped/#being-told-of-it), so nobody hears of it |
-| `delegated-approval` | `Inspector` | A credential can [approve in the name of others](/guides/operators/#acting-for-people) |
+| `memory-store` | `Client`, `Runner` | The store is in memory, so the journals are lost when the process exits. This cannot be accepted |
+| `short-grace` | `Runner` | A step that must not be repeated can take longer than the shutdown grace period. If the process exits during that step, the step waits for an operator |
+| `silent-trouble` | `Runner` | No workflow [sends alerts](/guides/stopped/#getting-notified) about failed or held executions, so nobody finds out |
+| `delegated-approval` | `Inspector` | A credential can [approve on behalf of other people](/guides/operators/#acting-for-people) |
 
-Your application knows more about itself. Whatever implements `Reviewed` can be asked too:
+Your application knows more about its own settings. Implement the `Reviewed` trait on your own types, and pass them to
+the check as well:
 
 ```rust title="examples/operate/src/service.rs" items="Config"
 #[derive(Deserialize)]
 pub(crate) struct Config {
     pub(crate) profile: Profile,
     pub(crate) bank: String,
-    /// What somebody answers for, although it does not belong into production.
+    /// Settings that do not belong in production, but that somebody takes responsibility for.
     #[serde(default)]
     pub(crate) accepted: Vec<Accepted>,
 }
 ```
 
-A `Finding::fatal` cannot be accepted. Say what is wrong, but not the value: the report goes into logs.
+A `Finding::fatal` cannot be accepted. In the text of a finding, say what is wrong but not the value itself: the report
+goes into the logs.
 
-## Accepting something
+## Accepting findings
 
-Sometimes there is a reason. Then somebody answers for it, until a day:
+Sometimes there is a good reason to start anyway. Then someone takes responsibility for a finding until a set date:
 
 ```json
 {
@@ -66,5 +69,6 @@ Sometimes there is a reason. Then somebody answers for it, until a day:
 }
 ```
 
-After that day, in UTC, the application does not start any more. Look at the report from time to time, not only when it
-fails: it has what was accepted, too. An application that runs is not stopped by a day that is over.
+After that date (in UTC), the application refuses to start again. Read the report from time to time, not only when the
+check fails: it also lists everything that has been accepted. A service that is already running does not stop when the
+date passes.

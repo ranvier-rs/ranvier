@@ -1,73 +1,78 @@
 ---
-title: Runbook
-description: What to look at and what to do when a service with Ranvier is in trouble, step by step
+title: Operations runbook
+description: What to check and what to do, step by step, when a service that uses Ranvier is in trouble
 ---
 
-For whoever is called at night. Each of these was done with the
-[small shop](https://github.com/ranvier-rs/ranvier/tree/main/examples/reference), which you can start with Docker to practise.
-The commands are those of [`ranvier ops`](/guides/terminal/). Everything that is about one execution, a schedule or the
-store you can also do in [Studio](/guides/studio/).
+For whoever is on call. Every procedure here was tried on the
+[small shop](https://github.com/ranvier-rs/ranvier/tree/main/examples/reference), which you can start with Docker to
+practice. The commands are those of [`ranvier ops`](/guides/terminal/). Anything that concerns one execution, a schedule,
+or the store can also be done in [Studio](/guides/studio/).
 
 ```sh
 export RANVIER_INSPECTOR_URL=https://ops.example.com RANVIER_INSPECTOR_TOKEN=…
 ```
 
-## Which one is it?
+## Symptoms
 
-| You see | Go to |
+| Symptom | Section |
 |---|---|
-| `ranvier.execution.held` is more than 0, or somebody was [told of trouble](/guides/stopped/#being-told-of-it) | [An execution waits for a person](#an-execution-waits-for-a-person) |
-| Many executions have failed with the same reason | [Another system was away](#another-system-was-away) |
-| `ranvier.execution.late` is more than 0, or executions stay `ready` | [Nothing goes on](#nothing-goes-on) |
-| `/readyz` answers with a 503 | [The database is away](#the-database-is-away) |
-| A process has died | [Usually nothing](#a-process-has-died) |
-| A new version makes trouble | [Going back](#going-back) |
-| The database was restored from a backup | [After a backup](#after-a-backup) |
-| `ranvier ops audit-check` ends with 1 | [The audit log is not as it was](#the-audit-log-is-not-as-it-was) |
+| `ranvier.execution.held` is above 0, or someone got an [alert](/guides/stopped/#getting-notified) | [An execution waits for an operator](#an-execution-waits-for-an-operator) |
+| Many executions failed for the same reason | [Another system was down](#another-system-was-down) |
+| `ranvier.execution.late` is above 0, or executions stay `ready` | [Executions do not progress](#executions-do-not-progress) |
+| `/readyz` returns 503 | [The database is unreachable](#the-database-is-unreachable) |
+| A process crashed | [A process crashed (usually nothing to do)](#a-process-crashed) |
+| A new version causes problems | [Rolling back](#rolling-back) |
+| The database was restored from a backup | [After restoring a backup](#after-restoring-a-backup) |
+| `ranvier ops audit-check` exits with 1 | [The audit log was changed](#the-audit-log-was-changed) |
 
-If it gets worse while you look, stop the store first. No step begins any more, in any process, and nothing is lost:
+If things get worse while you investigate, first switch the store to `stopped`. This does not shut down the database: no
+new step starts in any process, and nothing is lost:
 
 ```sh
 ranvier ops mode stopped --reason 'the bank charges twice'
 ranvier ops mode open --reason 'the bank has repaired it'
 ```
 
-`draining` instead of `stopped` lets what is there go on, and takes nothing new. In Studio both are on the page Runners.
+With `draining` instead of `stopped`, executions already under way continue, and no new ones are accepted. In Studio,
+both modes are on the **Runners** page.
 
-## An execution waits for a person
+## An execution waits for an operator
 
-1. Find it, and see why:
+1. Find it, and see why it stopped:
 
    ```sh
    ranvier ops list --state held
    ranvier ops show 4f5a8dbe-…
    ```
 
-2. Ask the other system what has happened. `show` has the key that the step has sent it. The bank of the small shop:
+2. Ask the other system what happened. `show` displays the idempotency key that the step sent. For the bank of the small
+   shop:
 
    ```sh
    curl localhost:3001/payments -H "authorization: Bearer $(cat secrets/bank.token)"
    ```
 
-   Do not guess. If nobody can say it today, leave the execution as it is: it waits as long as it takes.
-3. Decide with one of the commands that `show` has. Fill in the reason, and for `happened` what the step would have
-   answered.
+   Do not guess. If nobody can confirm it today, leave the execution as it is: it waits as long as needed.
+3. Decide with one of the commands that `show` prints. Fill in the reason, and for `happened`, the value the step would
+   have returned.
 
-   | It | |
+   | What happened in the other system | Command |
    |---|---|
-   | has happened | `happened`, and the execution goes on |
-   | has not happened, and it is worth another try | `run-again` |
-   | has not happened, and it is over | `did-not-happen`, and what was done before is undone |
-   | was put right by hand, and nothing should be done or undone | `close` |
+   | It happened | `happened`, and the execution continues |
+   | It did not happen, and it is worth another try | `run-again` |
+   | It did not happen, and it should not be tried again | `did-not-happen`, and the earlier steps are undone |
+   | It was fixed by hand, and nothing should be done or undone | `close` |
 
-4. If another person has to approve it, the answer has the command for them. They look at it with `show` first.
+4. If a second person has to approve, the output shows the command for them. They inspect the execution with `show`
+   first.
 
-[When an execution stops](/guides/stopped/) says more about each of these.
+[Handling stopped executions](/guides/stopped/) explains each of these options.
 
-## Another system was away
+## Another system was down
 
-A step that says `Failure::temporary` has done nothing. When its attempts are used up, what was done before is undone, and
-the execution has failed. Nothing is left to repair. Start those again that somebody still wants, each with a new id:
+A step that returns `Failure::temporary` has had no side effect. When its retries are used up, the earlier steps are
+undone and the execution has failed. Nothing is left to repair. Restart the executions that are still wanted, each with a
+new ID:
 
 ```sh
 ranvier ops list --state failed --workflow order
@@ -75,11 +80,11 @@ ranvier ops show 4f5a8dbe-…
 ranvier ops restart 4f5a8dbe-… 0f3c9a57-… --revision 13 --reason 'the bank is back'
 ```
 
-Tell whoever waits for it the new id. In the small shop only the browser of the customer knows the ids, so there they
-order again.
+Give the new ID to whoever is waiting for the result. In the small shop, only the customer's browser knows the IDs, so
+customers simply order again.
 
-If the step may be repeated and did not get an answer, the executions are held instead. `run-again` needs nobody else
-then. For many of them, take the output of `--json`:
+If the step is safe to repeat and got no response, the executions are held instead. Then `run-again` needs no second
+person. For many executions, use the `--json` output:
 
 ```sh
 ranvier ops list --state held --workflow order --limit 100 --json |
@@ -89,53 +94,53 @@ ranvier ops list --state held --workflow order --limit 100 --json |
   done
 ```
 
-If this happens often, let the step try for longer: that needs [no new version](/guides/changing/).
+If this happens often, let the step retry for longer: that needs [no new version](/guides/changing/).
 
-## Nothing goes on
+## Executions do not progress
 
-1. `ranvier ops store`: is it `stopped`? Somebody has done that, and it says who and why.
-2. `ranvier ops runners`: is a runner there, and when was it seen last? Without one, look at the log of the service.
-3. `ranvier ops check`: can the runners go on with what is there? For each execution that they cannot, it says why. Usually
-   a version is missing that began it, or a key: deploy that one again.
-4. `ranvier ops show` of one of them: is it `paused`, or does it wait for something? A signal comes from your own service.
+1. `ranvier ops store`: is it `stopped`? Then someone stopped it, and the output shows who and why.
+2. `ranvier ops runners`: is any runner alive, and when was it last seen? If there is none, check the service's logs.
+3. `ranvier ops check`: can the runners continue the executions that are there? For each one they cannot, it prints the
+   reason. Usually the workflow version that started it is missing, or a key is: deploy a build that has it again.
+4. `ranvier ops show` on one of them: is it `paused`, or waiting for something? Signals come from your own service.
 
-## The database is away
+## The database is unreachable
 
-There is nothing to do but to bring it back. `/readyz` is a 503, so that nobody is sent there, and `/livez` stays a 200: do
-not start the processes anew. Steps that are under way finish, and their results are written when the database answers. If
-it was away for longer than 30 seconds, another process may have taken this one for dead: a step then waits for a person,
-until its own process has written what came of it.
+The only thing to do is to bring the database back. `/readyz` returns 503, so that no traffic is routed to the service,
+while `/livez` stays at 200: do not restart the processes. Steps that are under way finish, and their results are saved
+once the database responds. If it was unreachable for more than 30 seconds, another process may have taken this one for
+dead: a step then waits for an operator until its own process has saved its result.
 
-When it is back, the service is ready again within seconds. Then look at `ranvier ops list --state held`.
+Once the database is back, the service is ready again within seconds. Then check `ranvier ops list --state held`.
 
-## A process has died
+## A process crashed
 
-Another one goes on with its executions, or the same one when it is there again. A step that may be repeated is
-repeated, a transaction was rolled back, and any other step that was under way
-[waits for a person](#an-execution-waits-for-a-person). If the same step has killed the process three times, its execution
-is held, so that the others can go on.
+Another process continues its executions, or the same one does once it has restarted. A step that is safe to repeat is
+run again, a step's database transaction was rolled back, and any other step that was under way
+[waits for an operator](#an-execution-waits-for-an-operator). If the same step has crashed the process three times, its
+execution is held, so that the others can continue.
 
-## Before a new version
+## Before deploying a new version
 
-With the new build, against the database in production, before the first new process starts:
+Run these with the new build, against the production database, before the first new process starts:
 
 ```sh
 ranvier ops plans --json > running.json
 my-service plans > new.json
-ranvier schematic diff running.json new.json   # what has changed
-my-service check                               # what could not go on
+ranvier schematic diff running.json new.json   # what changed
+my-service check                               # which executions could not continue
 ```
 
-Give a process the time to stop that it says when it starts (`the end can take this long`). `check` also finds a key that
-the new processes do not have.
+Give each process as much time to shut down as it reports when it starts (`the end can take this long`). `check` also
+finds keys that the new processes are missing.
 
-## Going back
+## Rolling back
 
-Start the build before. It does not touch what began with the newer one, and `ranvier ops check` lists that. If the old code
-can go on with it, say so with `my-service prefer order`. Otherwise these executions wait for the next version.
-[More about it](/guides/changing/#going-back).
+Deploy the previous build. It leaves alone what the newer one started, and `ranvier ops check` lists those executions. If
+the older code can continue them, tell it so with `my-service prefer order`. Otherwise these executions wait for the next
+version. [Read more](/guides/changing/#rolling-back).
 
-## A schedule must not start
+## Holding a schedule
 
 ```sh
 ranvier ops schedules
@@ -143,28 +148,29 @@ ranvier ops hold-schedule tidy --reason 'we count by hand tonight'
 ranvier ops release-schedule tidy
 ```
 
-It holds in all processes, also after they were started anew. What was due in the meantime is not made up for.
+The hold applies in all processes, even after they restart. Runs that were due in the meantime are not made up later.
 
-## After a backup
+## After restoring a backup
 
 1. Stop all processes, and restore the database.
-2. Before one of them starts, stop the store and hold the schedules with SQL. Then start them, and compare. The
-   statements and what to look at are in [After a backup was restored](/guides/changing/#after-a-backup-was-restored).
+2. Before any process starts, set the store to `stopped` and hold the schedules with SQL. Then start the processes, and
+   compare the executions with what the other systems say. The statements and what to check are in
+   [After a backup was restored](/guides/changing/#after-restoring-a-backup).
 3. Open the store, and release the schedules one by one.
 
-## A key or a token has got out
+## A key or a token was leaked
 
-| | |
+| What leaked | What to do |
 |---|---|
-| The token of an operator, of Studio or of a tool | Take it out of the credentials, and start the service anew. `ranvier ops audit --subject kim` says what was done with it |
-| The key of the journals | [Take a new one](/guides/secrets/#a-new-key). What is written keeps the old key: delete it [as soon as you can](/guides/database/#deleting) |
-| The key of the audit log | A new one, and the old one stays to check with. From then on only an [anchor](/guides/audit/#the-proof) proves what was sealed before |
+| The token of an operator, of Studio, or of a tool | Remove it from the credentials, and restart the service. `ranvier ops audit --subject kim` shows what was done with it |
+| The journal encryption key | [Switch to a new key](/guides/secrets/#rotating-keys). What is already written stays encrypted with the old key: delete those executions [as soon as you can](/guides/database/#deleting-old-executions) |
+| The audit log key | Switch to a new key, and keep the old one for checking. From then on, only an [anchor](/guides/audit/#verifying-the-log) proves what was sealed before |
 
-## The audit log is not as it was
+## The audit log was changed
 
-`audit-check` names the seals that are wrong. Somebody with access to the database has changed or deleted something:
-that is not a defect to repair. Keep a copy of the database as it is, look at who could write to it, and compare with
-the last [archive or anchor](/guides/audit/#keeping-it).
+`audit-check` lists the seals that do not verify. Someone with access to the database has changed or deleted something:
+treat it as a security incident, not as a bug to fix. Keep a copy of the database as it is, find out who could write to
+it, and compare with the latest [archive](/guides/audit/#archiving-old-entries) or [anchor](/guides/audit/#verifying-the-log).
 
-If it says that entries are not sealed for a long time, the process that seals them does not run, or cannot reach the
-database. Its log says which.
+If the check reports entries that have not been sealed for a long time, the process that seals them is not running, or
+cannot reach the database. Its log shows which.

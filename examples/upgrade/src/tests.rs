@@ -76,7 +76,7 @@ async fn a_store_that_takes_nothing_new() {
     let refused = client.start(&trip(3), "t-2", &rome).await;
     assert_eq!(refused, Err(StartError::NotAccepting));
 
-    // The trip that is there goes on to its end.
+    // The trip that is already there runs to its end.
     client.signal("t-1", &PAID, &120).await.unwrap();
     let outcome = client.wait(&trip(3), "t-1").await.unwrap();
     assert!(matches!(outcome, Outcome::Ended(End::Completed(_))));

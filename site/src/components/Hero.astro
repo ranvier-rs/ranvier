@@ -1,0 +1,203 @@
+---
+/** The first page shows an order that waits for a person. Its steps are those of `examples/order`. */
+import Default from "@astrojs/starlight/components/Hero.astro";
+import Steps from "./Steps.astro";
+import ThemeSelect from "./ThemeSelect.astro";
+
+const { id, lang } = Astro.locals.starlightRoute;
+const first = id === "" || id === "ko";
+const korean = lang === "ko";
+const t = (english: string, translated: string) => (korean ? translated : english);
+
+const steps = [
+	{ name: "reserve", state: "d", says: t("book reserved", "책 재고 확보됨") },
+	{ name: "charge", state: "w", says: t("no response from the bank", "은행이 응답하지 않음") },
+	{ name: "send", state: "n", says: t("not started", "시작 전") },
+	{ name: "sum-up", state: "n", says: t("not started", "시작 전") },
+];
+const offers = [
+	[t("It happened", "결제됨"), t("continue with send", "send 단계로 진행")],
+	[t("It did not happen", "결제되지 않음"), t("put the book back in stock", "책을 재고로 되돌림")],
+	[t("Run it again", "다시 실행"), t("send the same idempotency key", "같은 멱등성 키로 요청")],
+];
+---
+
+{first ? (
+	<div class="front">
+		{/* On a narrow screen these are in the menu, and this page has none. */}
+		<nav>
+			<a href={korean ? "/" : "/ko/"} lang={korean ? "en" : "ko"} hreflang={korean ? "en" : "ko"}>
+				{korean ? "English" : "한국어"}
+			</a>
+			<ThemeSelect />
+		</nav>
+		<Default />
+		<figure>
+			<figcaption>
+				<span><b>order</b> o-1</span>
+				<span class="held">{t("waiting for an operator", "운영자 결정 대기")}</span>
+			</figcaption>
+			<ol>
+				{steps.map(({ name, state, says }) => (
+					<li class={state}>
+						<Steps steps={state} />
+						<code>{name}</code>
+						<span>{says}</span>
+					</li>
+				))}
+			</ol>
+			<div class="offers">
+				<p>{t("Was the card charged? You decide:", "카드가 결제됐나요? 직접 결정하세요.")}</p>
+				<dl>
+					{offers.map(([decision, then]) => (
+						<div>
+							<dt>{decision}</dt>
+							<dd>{then}</dd>
+						</div>
+					))}
+				</dl>
+			</div>
+		</figure>
+	</div>
+) : (
+	<Default />
+)}
+
+<style>
+	.front {
+		display: grid;
+		gap: 2rem;
+		padding-block: 1rem 2rem;
+	}
+	.front :global(.hero) {
+		grid-template-columns: 100%;
+		padding-block: 1rem;
+	}
+	.front :global(h1) {
+		font-size: clamp(2rem, 1rem + 3.4vw, 3.5rem);
+		font-weight: 700;
+		letter-spacing: -0.025em;
+		line-height: 1.15;
+		text-wrap: balance;
+	}
+	.front :global(h1 em) {
+		font-style: normal;
+		color: var(--waits);
+	}
+	nav {
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: -1.5rem;
+	}
+	nav a {
+		padding: 0.5rem;
+		color: var(--sl-color-gray-2);
+		text-decoration: none;
+	}
+	figure {
+		margin: 0;
+		align-self: center;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.75rem;
+		background: var(--sl-color-bg-nav);
+		box-shadow: var(--sl-shadow-md);
+		font-size: var(--sl-text-sm);
+		overflow: hidden;
+	}
+	figcaption {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		padding: 0.75rem 1.25rem;
+		border-bottom: 1px solid var(--sl-color-gray-5);
+		color: var(--sl-color-gray-2);
+	}
+	b {
+		color: var(--sl-color-white);
+	}
+	.held {
+		color: var(--waits);
+		font-weight: 600;
+	}
+	ol {
+		list-style: none;
+		margin: 0;
+		padding: 1rem 1.25rem;
+	}
+	li {
+		position: relative;
+		display: grid;
+		grid-template-columns: 1.5rem 5rem 1fr;
+		gap: 0.75rem;
+		align-items: center;
+		padding-block: 0.5rem;
+		color: var(--sl-color-gray-3);
+	}
+	li + li::before {
+		content: "";
+		position: absolute;
+		left: calc(0.75rem - 1px);
+		top: -0.5rem;
+		height: 1rem;
+		border-left: 2px solid var(--trace);
+	}
+	li.n + li::before,
+	li.w + li::before {
+		border-left: 2px dashed var(--sl-color-gray-4);
+	}
+	li code {
+		font-family: var(--__sl-font-mono);
+		color: var(--sl-color-white);
+	}
+	li.n code {
+		color: var(--sl-color-gray-3);
+	}
+	li.w span {
+		color: var(--waits);
+	}
+	.offers {
+		border-top: 1px solid var(--sl-color-gray-5);
+		padding: 1rem 1.25rem;
+		background: var(--sl-color-bg);
+	}
+	p {
+		margin: 0 0 0.75rem;
+		color: var(--sl-color-white);
+		font-weight: 600;
+	}
+	dl {
+		display: grid;
+		gap: 0.5rem;
+		margin: 0;
+	}
+	dl div {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0 1rem;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.375rem;
+	}
+	dt {
+		color: var(--sl-color-white);
+	}
+	dd {
+		margin: 0;
+		color: var(--sl-color-gray-3);
+	}
+	@media (min-width: 50rem) {
+		nav {
+			display: none;
+		}
+	}
+	@media (min-width: 60rem) {
+		.front {
+			grid-template-columns: 7fr 5fr;
+			gap: 3rem;
+			padding-block: 3rem 4rem;
+		}
+	}
+</style>

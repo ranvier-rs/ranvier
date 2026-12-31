@@ -36,7 +36,7 @@ impl AsRef<Tokens> for App {
     }
 }
 
-/// What this API needs of a token. There is more in it.
+/// The claims this API needs. A token contains more than these.
 #[derive(Clone, Deserialize)]
 struct Claims {
     sub: String,
@@ -44,7 +44,7 @@ struct Claims {
     scope: String,
 }
 
-/// Somebody the issuer has signed in.
+/// A user whom the issuer has signed in.
 struct User {
     id: String,
     scopes: Vec<String>,
@@ -65,7 +65,7 @@ impl FromRequest<App> for User {
     }
 }
 
-/// Somebody who may change the reports.
+/// A user who may change the reports.
 struct Writer;
 
 impl FromRequest<App> for Writer {
@@ -97,12 +97,12 @@ fn routes() -> Routes<App> {
         .delete("/reports", clear_reports)
 }
 
-/// The tokens of this issuer that are for this API.
+/// Accepts the tokens that this issuer created for this API.
 fn tokens(issuer: &str) -> Result<Tokens, reqwest::Error> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
         .build()?;
-    // Yours says in `/.well-known/openid-configuration` where it has them: `jwks_uri`.
+    // Your issuer lists this address as `jwks_uri` in `/.well-known/openid-configuration`.
     let keys = format!("{issuer}/keys");
     Ok(Tokens::new(issuer, AUDIENCE, move || {
         let asked = client.get(&keys).send();

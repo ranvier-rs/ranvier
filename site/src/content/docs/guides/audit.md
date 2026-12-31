@@ -1,15 +1,16 @@
 ---
-title: Who did what
-description: An audit log in your database, and proof that nobody has changed it since
+title: Audit log
+description: Keep an audit log in your database, with proof that nobody has changed it since it was written
 ---
 
-The journal says who has started and decided what, as long as you keep the execution. Some things you have to be able to
-show years later, to somebody who does not trust you: who has given whom a role, who has stopped the service, who has
-tried to and was not allowed to. `ranvier-audit` keeps that in two tables next to your own, and proves that nobody has
-changed it since.
+The journal records who started an execution and who made decisions about it, but only as long as you keep the
+execution. Some records you must be able to show years later, to someone who does not simply trust you, such as an
+auditor: who granted whom a role, who stopped the service, who tried something they were not allowed to do.
+`ranvier-audit` keeps these records in two tables alongside your own, and proves that nobody has changed them since.
 
 ```rust title="examples/operate/src/main.rs" items="audit"
-/// Next to the executions. Whoever has the key can seal, so the database must not have it.
+/// The log is stored next to the executions. Whoever has the key can seal, so keep the key out
+/// of the database.
 async fn audit(pool: PgPool) -> Result<Log> {
     let key = std::fs::read(std::env::var("AUDIT_KEY")?)?;
     let key = key.try_into().map_err(|_| "a key has 32 bytes")?;
@@ -17,13 +18,13 @@ async fn audit(pool: PgPool) -> Result<Log> {
 }
 ```
 
-The key is 32 random bytes. Whoever has it can make a proof, so keep it where those who administer the database cannot
+The key is 32 random bytes. Anyone who has it can create valid seals, so keep it where database administrators cannot
 read it.
 
-## Writing
+## Recording entries
 
 ```rust title="examples/operate/src/main.rs" items="grant"
-/// Gives somebody a role. The change and the entry about it are there together or not at all.
+/// Gives somebody a role. The change and its log entry are committed together or not at all.
 async fn grant(pool: &PgPool, log: &Log, by: &Caller, name: &str, role: &str) -> Result {
     let mut tx = pool.begin().await?;
     sqlx::query(
@@ -43,21 +44,22 @@ async fn grant(pool: &PgPool, log: &Log, by: &Caller, name: &str, role: &str) ->
 }
 ```
 
-The entry is there if the change is. In a step with a transaction it is the same: `log.record(&mut tx, …)`. For
-something that has no transaction, such as a login that was refused, there is `log.write(entry)`.
+The entry is saved if and only if the change is committed. The same works in a step that has a transaction:
+`log.record(&mut tx, …)`. For events without a transaction, such as a refused login, use `log.write(entry)`.
 
-Nobody can take an entry out again, not even you. Do not put passwords into it, nor anything that a person may ask you to
-forget: write the id of the account, and not the name.
+Nobody can remove a sealed entry without the check finding out, not even you. So do not put passwords into an entry, or
+anything a person may ask you to delete: record the account ID, not the name.
 
-## What operators do
+## Auditing operator actions
 
-`Inspector::audited(log)` writes down every request to the [operations API](/guides/operators/) that wants to change
-something: once before it is done, and once with what came of it. Those of people who may not are there too. If it
-cannot be written, nothing is changed. It needs the feature `inspector` of `ranvier-audit`.
+`Inspector::audited(log)` records every request to the [operations API](/guides/operators/) that would change something:
+once before the change is made, and once with its result. Requests from people who are not allowed to make the change
+are recorded too. If the entry cannot be written, nothing is changed. This needs the `inspector` feature of
+`ranvier-audit`.
 
 ```rust title="examples/operate/src/service.rs" items="serve"
-/// The operators have a port of their own, and see how the service ends. What they do is
-/// written down, and sealed also after that.
+/// The operators have a port of their own, and can watch the service shut down. What they do
+/// is recorded, and is still sealed after that.
 pub(crate) async fn serve<S: Store>(client: &Client<S>, config: &Config, audit: Log) -> Result {
     let telemetry = telemetry()?;
     telemetry.watch(client);
@@ -81,12 +83,13 @@ pub(crate) async fn serve<S: Store>(client: &Client<S>, config: &Config, audit: 
 }
 ```
 
-If your application decides about executions in its own code, with `client.act` and so on, write the entry there.
+If your application acts on executions in its own code, with `client.act` and similar calls, record the entry there.
 
-## The proof
+## Verifying the log
 
-`log.run(stop)` seals the new entries every ten seconds. A seal has a digest of its entries and the code of the seal
-before it, and is signed with the key. `log.check(&[])` reads everything and says what is not as it was:
+`log.run(stop)` seals new entries every ten seconds. A seal holds a digest of its entries and the code (HMAC) of the seal
+before it, and its own code is computed with the key. `log.check(&[])` reads everything and reports whatever has
+changed (the empty slice means that no anchor is used; see below):
 
 ```sh
 cargo run -p example-operate -- audit
@@ -103,45 +106,46 @@ cargo run -p example-operate -- audit
 }
 ```
 
-Operators can ask for the same at `/v1/audit/check`, and find entries at `/v1/audit`, by `target`, `subject`, `tenant`,
-`what` and `request`.
+Operators can run the same check at `/v1/audit/check`, and search entries at `/v1/audit` by `target`, `subject`,
+`tenant`, `what`, and `request`.
 
-The entries up to the seal `archived_to` are in [files](#keeping-it): check those with `Keys::check_file`.
+Entries up to the seal `archived_to` have been moved to [files](#archiving-old-entries): verify those with `Keys::check_file`.
 
-Do this regularly, and tell somebody if `broken` is not empty or `open_since` is long ago.
+Run the check regularly, and alert someone if `broken` is not empty or if `open_since` (when the oldest entry that is
+not sealed yet was written) is long ago.
 
-| Somebody | Is it found? |
+| Someone | Detected? |
 |---|---|
 | changes or deletes an entry that is sealed | Yes |
-| does so in the ten seconds before that | No |
-| deletes the last seals with their entries | Only with an anchor |
-| has the key as well, and makes everything anew | Only with an anchor |
-| writes an entry that is not true | No |
+| does so in the ten seconds before it is sealed | No |
+| deletes the latest seals along with their entries | Only with an anchor |
+| also has the key, and rebuilds the whole chain | Only with an anchor |
+| records an entry that is not true | No |
 
-An `Anchor` keeps the seals somewhere else: in a bucket whose objects cannot be deleted, or with another company. Give
-what it has to `check`.
+An `Anchor` keeps copies of the seals somewhere else: in a storage bucket whose objects cannot be deleted, or with
+another company. Pass the seals it holds to `check`.
 
-To make it harder in the first place, let your service only add. This is enough for `record` and `write`; the process
-that seals needs `SELECT`, `UPDATE` and `INSERT` on both tables:
+To make tampering harder in the first place, let your service only insert. That is enough for `record` and `write`; the
+process that seals needs `SELECT`, `UPDATE`, and `INSERT` on both tables:
 
 ```sql
 GRANT INSERT ON shop_audit TO shop_service;
 ```
 
-`Log::schema_sql("shop")` is the SQL of the tables, if your service must not create any.
+If your service must not create tables, `Log::schema_sql("shop")` returns the SQL that creates them.
 
-## Keeping it
+## Archiving old entries
 
-`archive` gives entries that are older than you say to a function of yours, a file for each seal, and deletes them when
-that has said that the file is safe. The seals stay in the database:
+`archive` hands entries older than the age you give to a function of yours, one file per seal, and deletes them once
+that function returns `Ok`, which means that the file is safe. The seals stay in the database:
 
 ```rust title="examples/operate/src/main.rs" items="archive"
-/// Puts what is older than a year into files. Gives how many that were.
+/// Archives entries older than a year into files. Returns how many there were.
 async fn archive(log: &Log, folder: &str) -> Result<u32> {
     let year = Duration::from_secs(365 * 24 * 3600);
     let keep = async |file: File| {
         let path = Path::new(folder).join(&file.name);
-        // Once this is `Ok` the entries are deleted. The file has to be safe by then.
+        // Once this returns `Ok`, the entries are deleted. The file has to be safely stored by then.
         let mut to = tokio::fs::File::create(path).await?;
         to.write_all(&file.content).await?;
         Ok(to.sync_all().await?)
@@ -150,7 +154,8 @@ async fn archive(log: &Log, folder: &str) -> Result<u32> {
 }
 ```
 
-A file is one JSON a line, the seal first. `Keys::check_file` says years later whether it is as it was, without the
+A file has one JSON object per line, the seal first. Years later, `Keys::check_file` can verify the file without the
 database.
 
-A new key is for new seals: `Keys::new("2028", new).with("2027", old)`. Keep the old ones as long as the files.
+A new key is used for new seals: `Keys::new("2028", new).with("2027", old)`. Keep each old key as long as you keep the
+files it sealed.

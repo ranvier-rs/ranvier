@@ -1,47 +1,47 @@
 ---
-title: Values that nobody may read
-description: Encrypt the values in the journal, change the key and forget it
+title: Encrypting journal data
+description: Encrypt the values in the journal, rotate keys, and delete data by deleting its key
 ---
 
-The journal has the input of every execution and the result of every step, because another process has to be able to
-go on with them. If they are about people or money, encrypt them. The database and its backups then have nothing
-that can be read without the key, which is only in your processes.
+The journal stores the input of every execution and the result of every step, so that another process can continue
+the execution. If these values contain personal or financial data, encrypt them. The database and its backups then
+hold nothing that can be read without the key, and the key exists only in your processes.
 
-Give the store a `Keyring`, as the [payroll example](/guides/people/) does. It needs the feature `encrypt` of
-`ranvier`.
+Give the store a `Keyring`, as the [payroll example](/guides/people/) does. This needs the `encrypt` feature of the
+`ranvier` crate.
 
 ```rust title="examples/payroll/src/main.rs" items="store"
-/// Only what has the key can read an amount. And who forgets to say for which
-/// company they ask gets an error, not all of them.
+/// Only a process with the key can read an amount. A caller that forgets to name
+/// the company gets an error, not the data of all companies.
 fn store(keys: Keyring) -> MemoryStore {
     MemoryStore::new().codec(keys).tenant_required()
 }
 ```
 
-A key is 32 random bytes. Keep it where your other secrets are, and somewhere else as well: without it the values are
-lost. Every process that uses the store needs it.
+A key is 32 random bytes. Keep it with your other secrets, and keep a backup copy somewhere else: without the key, the
+values are lost. Every process that uses the store needs the key.
 
 ## What is encrypted
 
-| Encrypted | Readable |
+| Encrypted | Stored in plain text |
 |---|---|
-| The input and the results | The ids of executions, the names of workflows and steps |
-| The answers of signals | The state, the times and the reasons |
-| Positions and marks | Who did it, with their tenant, roles and claims |
-| What a person says has happened | The name of the key |
+| Execution inputs and step results | Execution IDs, workflow names and step names |
+| Signal answers | States, timestamps and reasons |
+| Stream positions saved with `mark` | Who did something, with their tenant, roles and claims |
+| Results that an operator enters for a step | Key names |
 
-So do not put a secret into an id or into the reason of a failure. What a step does elsewhere, also in the same
-database, is its own business.
+So do not put a secret in an execution ID or in a failure reason. Ranvier encrypts only its own journal. Anything a step
+writes elsewhere, even to another table in the same database, is up to that step to protect.
 
-A value opens only in its own place. Somebody who can write to the database cannot give one execution the result of
-another one.
+An encrypted value can be decrypted only in the place where it was written. Someone who can write to the database
+still cannot give one execution the result of another.
 
-## A new key
+## Rotating keys
 
-An execution keeps its key to the end. A new key is for new executions, so give the old one along:
+An execution keeps its key until it ends. A new key is used only for new executions, so keep the old key as well:
 
 ```rust title="examples/payroll/src/tests.rs" items="a_new_key_and_one_that_is_forgotten"
-/// A new key every year, and none that is older than what is kept.
+/// A new key every year, and no key that is older than the data that is kept.
 #[tokio::test]
 async fn a_new_key_and_one_that_is_forgotten() {
     let workflow = change_salary();
@@ -67,28 +67,29 @@ async fn a_new_key_and_one_that_is_forgotten() {
 }
 ```
 
-1. Add the new key to every process with `.with(…)`, while the old one is still used for new executions.
-2. Then change the order in every process.
-3. Take the old one away once no execution that you still want to read was started with it.
+1. Add the new key to every process with `.with(…)`. New executions still use the old key.
+2. Then swap the two keys in every process: the new one goes to `Keyring::new(…)`, the old one to `.with(…)`.
+3. Remove the old key once no execution that you still need to read was started with it.
 
-To start with encryption is the same: what was started without a key goes on as it is, and stays readable.
+Turning on encryption for the first time works the same way: executions started without a key continue as they are
+and stay readable.
 
-## Forgetting one
+## Deleting a key
 
-Without its key nobody reads a value any more, not even in a backup. With a key for each customer, that deletes the
-data of one of them everywhere: `chosen_by` says which key an execution gets. The journal still says what was done
-and when.
+Without its key, nobody can read a value any more, not even in a backup. If each customer has their own key, deleting
+that key deletes the customer's data everywhere. `chosen_by` decides which key a new execution gets. The journal still
+shows what was done and when.
 
-An execution that has not ended by then waits for a person. All that is left is to close it, if two people agree
-(`Action::Close`). To cancel it does nothing as long as the key is gone: to undo a step needs the values.
+An execution that has not ended by then waits for an operator. The only thing left is to close it with the approval of
+a second person (`Action::Close`). Canceling it does nothing while the key is gone, because undoing a step needs the
+values.
 
-## Nothing without a key
+## Requiring encryption
 
-A process that was set up wrongly would start executions that everybody can read. Once every process has the key,
-rule that out:
+A misconfigured process could start executions that anyone can read. Once every process has the key, rule that out:
 
 ```rust title="examples/payroll/src/tests.rs" items="nobody_starts_without_a_key_any_more"
-/// Done once, when every process has the keys.
+/// Run this once, when every process has the keys.
 #[tokio::test]
 async fn nobody_starts_without_a_key_any_more() {
     let kept = MemoryStore::new();
@@ -97,7 +98,7 @@ async fn nobody_starts_without_a_key_any_more() {
     let forgot = Client::new(kept).by(hr("kim", "red"));
     let started = forgot.start(&change_salary(), "lee-1", &raise()).await;
     assert_eq!(started, Err(StartError::CodecRequired));
-    // There is no way back.
+    // This cannot be undone.
     assert_eq!(
         operator.set_mode(Mode::Open, "why").await,
         Ok::<(), ActError>(())
@@ -106,13 +107,13 @@ async fn nobody_starts_without_a_key_any_more() {
 }
 ```
 
-The database keeps that for good.
+The database keeps this setting permanently.
 
-## Keys of a service
+## Keys from a key service
 
-`Keyring` has its keys in the process. If yours are in a service that gives them out, implement `Codec`: `choose`
-gives the name of the key for a new execution, and `load` the key with a name. The name is in the journal, so it can
-be a data key in the form in which the service has encrypted it.
+`Keyring` keeps its keys in the process. If your keys are in a key management service (KMS), implement `Codec`:
+`choose` returns the key name for a new execution, and `load` returns the key for a name. The name is stored in the
+journal, so it can be a data key in the encrypted form that the service gives out.
 
-If the service does not answer, that is no reason to ask a person. Such an execution is tried again after five
-seconds. It waits for one only if `load` says `KeyError::Erased`.
+If the service does not respond, no operator needs to decide anything: the execution is tried again after five
+seconds. It waits for an operator only if `load` returns `KeyError::Erased`.

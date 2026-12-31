@@ -1,0 +1,33 @@
+---
+import Steps from "./Steps.astro";
+
+interface Props {
+	title: string;
+	steps: string;
+}
+const { title, steps } = Astro.props;
+---
+
+<section>
+	<Steps steps={steps} />
+	<h3>{title}</h3>
+	<slot />
+</section>
+
+<style>
+	section {
+		margin: 0 !important;
+		padding: 1.5rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.75rem;
+		background: var(--sl-color-bg-nav);
+	}
+	h3 {
+		margin-top: 1.25rem !important;
+		font-size: var(--sl-text-xl);
+	}
+	section :global(p) {
+		margin-top: 0.5rem !important;
+		font-size: var(--sl-text-sm);
+	}
+</style>

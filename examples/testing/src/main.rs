@@ -89,7 +89,7 @@ fn trip(pause: Duration) -> Workflow<World, Trip, Trip> {
         .build()
 }
 
-/// The application makes its runner in one place, and the tests use it too.
+/// The application creates its runner in one place, and the tests use the same one.
 fn runner<S: Store>(client: &Client<S>, world: &World, pause: Duration) -> Runner<S, World> {
     let flows = Flows::new().with(trip(pause));
     Runner::new(client, world.clone(), flows)

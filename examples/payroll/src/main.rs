@@ -54,7 +54,7 @@ async fn change(cx: Cx<Payroll>, change: Change) -> std::result::Result<Option<u
     Ok(month.salaries.insert(change.employee, change.salary))
 }
 
-/// It does not matter where the start comes from: this is asked every time.
+/// This check runs on every start, no matter where it comes from.
 fn change_salary() -> Workflow<Payroll, Change, Option<u32>> {
     let flow = Flow::new("change-salary").step("change", change);
     flow.build().allow(|caller, change| {
@@ -62,22 +62,22 @@ fn change_salary() -> Workflow<Payroll, Change, Option<u32>> {
     })
 }
 
-/// Only what has the key can read an amount. And who forgets to say for which
-/// company they ask gets an error, not all of them.
+/// Only a process with the key can read an amount. A caller that forgets to name
+/// the company gets an error, not the data of all companies.
 fn store(keys: Keyring) -> MemoryStore {
     MemoryStore::new().codec(keys).tenant_required()
 }
 
-/// The person in front of the web application, which has a credential of its
-/// own. What it may do is in its configuration. Everything else comes with the
-/// request, and gets no further than that.
+/// The person who uses the web application. The application has a credential of its
+/// own, and its configuration says what it may do. Everything else comes with the
+/// request, and cannot exceed those permissions.
 fn person(name: &str, company: &str, roles: &[String]) -> Result<Caller> {
     let scope = Delegation::in_tenants(["red", "blue"]).roles(["hr"]);
     let desk = Caller::new("web-desk");
     Ok(desk.acting_for(&scope, name, Some(company), roles)?)
 }
 
-/// Deletes what ended long ago, as it is done once a day.
+/// Deletes executions that ended long ago. Call it once a day.
 async fn clean_up(client: &Client<MemoryStore>) -> Result<u64> {
     let year = Duration::from_secs(365 * 24 * 60 * 60);
     let everywhere = client.by(Caller::new("clean-up")).across_tenants();

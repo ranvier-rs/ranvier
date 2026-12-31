@@ -1,12 +1,13 @@
 ---
-title: Tokens of another service
-description: Let in whoever an issuer has signed in, such as one of OpenID Connect, and know what is checked
+title: Accepting JWT bearer tokens
+description: Accept users signed in by an external issuer, such as an OpenID Connect provider, and know what is verified
 ---
 
-Another service signs people in, and programs come to your API with a token of it: a JWT in `authorization: Bearer …`. With the
-feature `bearer`, `Bearer<Claims>` is an argument that is there only if the token is valid.
+Another service handles sign-in, and programs call your API with a token from it: a JWT in the header
+`authorization: Bearer …`. With the Cargo feature `bearer`, a handler can take `Bearer<Claims>` as an argument, and it is
+called only if the token is valid.
 
-The example has a service of its own that only pretends to sign people in, so that there is something to try:
+The example includes a mock issuer that only pretends to sign users in, so that you have something to try:
 
 ```sh
 cargo run -p example-tokens
@@ -14,15 +15,15 @@ TOKEN=$(curl -s -X POST localhost:3001/tokens/ann)
 curl localhost:3000/me -H "authorization: Bearer $TOKEN"
 ```
 
-## Whose tokens
+## Configuring the issuer
 
 ```rust title="examples/tokens/src/main.rs" items="tokens App AsRef:App"
-/// The tokens of this issuer that are for this API.
+/// Accepts the tokens that this issuer created for this API.
 fn tokens(issuer: &str) -> Result<Tokens, reqwest::Error> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(5))
         .build()?;
-    // Yours says in `/.well-known/openid-configuration` where it has them: `jwks_uri`.
+    // Your issuer lists this address as `jwks_uri` in `/.well-known/openid-configuration`.
     let keys = format!("{issuer}/keys");
     Ok(Tokens::new(issuer, AUDIENCE, move || {
         let asked = client.get(&keys).send();
@@ -41,21 +42,22 @@ impl AsRef<Tokens> for App {
 }
 ```
 
-You need three things from the service that issues them:
+You need three things from the issuer:
 
-- **Its name,** exactly as it is in `iss`: if there is a `/` at its end, it belongs to it.
-- **What it calls your API,** in `aud`. That is not the id of a client. A token with the id of a client as its audience tells
-  that client who has signed in. Whoever takes it as a key lets one application act for the users of another.
-- **Where its keys are.** `https://…/.well-known/openid-configuration` says it as `jwks_uri`. You bring the HTTP client, so your
-  proxy and your certificates are its business. Use HTTPS, except on your own machine: whoever can change the keys can sign in as
-  anybody.
+- **Its identifier,** exactly as it appears in `iss`. A trailing `/` is part of it.
+- **The identifier it uses for your API,** found in `aud` (the audience). This is not a client ID. A token whose audience
+  is a client ID tells that client who has signed in. If you accept such a token as a credential, one application can
+  act for the users of another.
+- **The location of its keys.** `https://…/.well-known/openid-configuration` lists it as `jwks_uri`. You provide the HTTP
+  client, so configure proxies and certificates on that client. Use HTTPS except on your own machine: anybody who can
+  change the keys can sign in as any user.
 
-## Who it is
+## Turning claims into a user
 
-The token is not your user yet. Say once what you read of it, and how somebody comes from it:
+A valid token is not your user yet. Define once which claims you read from it, and how they become a user:
 
 ```rust title="examples/tokens/src/main.rs" items="Claims User FromRequest:User"
-/// What this API needs of a token. There is more in it.
+/// The claims this API needs. A token contains more than these.
 #[derive(Clone, Deserialize)]
 struct Claims {
     sub: String,
@@ -63,7 +65,7 @@ struct Claims {
     scope: String,
 }
 
-/// Somebody the issuer has signed in.
+/// A user whom the issuer has signed in.
 struct User {
     id: String,
     scopes: Vec<String>,
@@ -85,11 +87,11 @@ impl FromRequest<App> for User {
 }
 ```
 
-If you have to look them up in your database, do it there, by `sub`: a name or an address can go to somebody else one day. What
-a token may be used for is another guard:
+If you have to look users up in your database, do it in `from_request`, by `sub`: a name or an email address can belong to
+somebody else one day. What a token may be used for (its scopes) is checked by another guard:
 
 ```rust title="examples/tokens/src/main.rs" items="Writer FromRequest:Writer"
-/// Somebody who may change the reports.
+/// A user who may change the reports.
 struct Writer;
 
 impl FromRequest<App> for Writer {
@@ -108,30 +110,31 @@ impl FromRequest<App> for Writer {
 }
 ```
 
-From here on it is as with any other user: [Who asks](/guides/signing-in/) has the rest, also how they become the
-`Caller` of a workflow.
+From here on, this user works like any other. [Authentication and authorization](/guides/signing-in/) covers the rest,
+including how a user becomes the `Caller` of a workflow.
 
-## What is checked
+## What is verified
 
-- A key of the issuer has signed it. The key says with which algorithm, never the token. Without one of its own, an RSA key is for
-  `RS256`. The elliptic ones are for `ES256`, `ES384` or `EdDSA`. A secret that both sides know (`HS256`) is not taken.
-- `iss` and `aud` are there, and right.
-- `exp` is there and has not passed, and `nbf`, if it is there, has. The clocks may differ by a minute.
-- The rest of it fits into your `Claims`.
+- **Signature:** a key of the issuer has signed the token. The key decides the algorithm, never the token. If the key
+  names none, an RSA key means `RS256`, and an elliptic-curve key means `ES256`, `ES384` or `EdDSA`, depending on its
+  curve. A shared secret (`HS256`) is not accepted.
+- **Issuer and audience:** `iss` and `aud` are present and match.
+- **Time:** `exp` is present and has not passed, and `nbf`, if present, has passed. Clocks may differ by up to a minute.
+- **Claims:** the rest of the token deserializes into your `Claims`.
 
-If something is wrong, the answer is a 401, with what [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) wants in
-`www-authenticate`. The client is told if the token has expired, since it can get a new one. Anything else is only in your log, at
-the level `debug`. All of it is in the contract.
+If any check fails, the response is a 401 with a `www-authenticate` header as [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)
+specifies. It tells the client whether the token has expired, since the client can then get a new one. Any other reason
+is only in your log, at the level `debug`. The contract of the route lists this 401.
 
-A token is good until it expires, even if the issuer has locked its user out. So let the issuer make them short, and look into
-your database for what cannot wait.
+A token stays valid until it expires, even if the issuer has locked its user out. So have the issuer make tokens
+short-lived, and check your database for actions that cannot wait that long.
 
-## The keys
+## Keys and key rotation
 
-They are read when the first token comes, and again every ten minutes while there are tokens. The issuer can change them whenever
-it wants to: a token with a new key makes your process ask for it, but not more often than every ten seconds, whatever somebody
-makes up.
+The keys are fetched when the first token arrives, and again when ten minutes have passed and another token comes. The
+issuer can rotate its keys at any time: a token signed with an unknown key makes your process fetch the keys again, but
+not more often than every ten seconds, however many forged tokens arrive.
 
-If the issuer does not answer, the keys that are known are good for a day. If no key is known, nobody can say whether a
-token is valid, and the answer is a 503: with a 401, clients would throw away good tokens. That is not a reason for `/readyz`
-to fail: another process of yours cannot read them either.
+If the issuer does not respond, the keys already known stay valid for a day. If no key is known, nobody can tell whether
+a token is valid, so the response is a 503: a 401 would make clients throw away valid tokens. Do not let this fail
+`/readyz`: your other processes cannot fetch the keys either.

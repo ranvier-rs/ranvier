@@ -18,7 +18,7 @@ use tracing_subscriber::prelude::*;
 pub(crate) struct Config {
     pub(crate) profile: Profile,
     pub(crate) bank: String,
-    /// What somebody answers for, although it does not belong into production.
+    /// Settings that do not belong in production, but that somebody takes responsibility for.
     #[serde(default)]
     pub(crate) accepted: Vec<Accepted>,
 }
@@ -57,7 +57,7 @@ pub(crate) fn refund() -> Workflow<(), u32, String> {
         .build()
 }
 
-/// What runs, if the service may start with this configuration.
+/// What runs, if this configuration allows the service to start.
 pub(crate) fn parts<S: Store>(
     client: &Client<S>,
     config: &Config,
@@ -70,7 +70,7 @@ pub(crate) fn parts<S: Store>(
     Ok((runner, inspector))
 }
 
-/// The log of the service, and next to it the traces and numbers.
+/// The logs of the service, together with its traces and metrics.
 fn telemetry() -> Result<Telemetry> {
     let mut observe = Observe::new("refunds").hide(["account"]);
     if let Ok(collector) = std::env::var("COLLECTOR") {
@@ -84,8 +84,8 @@ fn telemetry() -> Result<Telemetry> {
     Ok(telemetry)
 }
 
-/// The operators have a port of their own, and see how the service ends. What they do is
-/// written down, and sealed also after that.
+/// The operators have a port of their own, and can watch the service shut down. What they do
+/// is recorded, and is still sealed after that.
 pub(crate) async fn serve<S: Store>(client: &Client<S>, config: &Config, audit: Log) -> Result {
     let telemetry = telemetry()?;
     telemetry.watch(client);

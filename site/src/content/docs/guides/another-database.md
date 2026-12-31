@@ -1,13 +1,14 @@
 ---
-title: A database of your choice
-description: Keep the journal in SQLite or anything else that has transactions, with two small traits
+title: Using another database
+description: Keep the journal in SQLite or any other database with transactions by implementing two small traits
 ---
 
-If you have PostgreSQL, take `PgStore`: a step can share its transaction, and an execution can start in one of yours. For
-anything else there is `ShelfStore`. It keeps journals in whatever can keep texts by their names, and you say how that is done.
+If you use PostgreSQL, choose `PgStore`: a step can share its transaction (`step_tx`), and an execution can start inside
+one of your transactions (`start_in`). For any other database there is `ShelfStore`. It keeps journals in any store that
+saves string values under string keys and has transactions, and you implement how that is done.
 
-The example is a program without a database server. Tea has to draw for three minutes, also if somebody stops the program
-meanwhile:
+The example is a program without a database server. The tea has to steep for three minutes, even if someone stops the
+program in the meantime:
 
 ```sh
 cargo run -p example-tea -- sencha
@@ -15,19 +16,20 @@ cargo run -p example-tea -- sencha
 cargo run -p example-tea -- sencha
 ```
 
-The journal is in a file with SQLite, and the second time it goes on where it was.
+The journal is in a SQLite file, so the second run continues where the first one stopped.
 
-## A shelf
+## Implementing a shelf
 
-A `Shelf` begins transactions. A transaction gets a text by its name, gives some of them in order, keeps one, and commits:
+A `Shelf` begins transactions. A transaction reads a value by its key (`get`), returns a range of keys in order
+(`range`), writes or deletes a key (`put`), and commits (`commit`):
 
 ```rust title="examples/tea/src/sqlite.rs" items="Shelf:File ShelfTransaction:Texts"
 impl Shelf for File {
     type Transaction = Texts;
 
     async fn begin(&self, for_writing: bool) -> Result<Texts, ShelfError> {
-        // There is only one at a time that writes. If it says so at the beginning, nothing can
-        // change what it has read.
+        // SQLite allows one writer at a time. If a transaction says at the start that it will
+        // write, nothing can change what it has read.
         let begun = match for_writing {
             true => self.0.begin_with("BEGIN IMMEDIATE").await,
             false => self.0.begin().await,
@@ -73,32 +75,35 @@ impl ShelfTransaction for Texts {
 }
 ```
 
-One table is enough, and yours can be next to it. `ShelfStore::on(shelf)` is then a store like the others: `Client`, `Runner` and
-the Inspector take it, values can be encrypted, and tenants can be required.
+One table is enough, and your own tables can live next to it. `ShelfStore::on(shelf)` is then a store like the others:
+`Client`, `Runner`, and the Inspector accept it, values can be encrypted, and a tenant can be required.
 
-## What it has to promise
+## What the database must guarantee
 
-**Nothing changes under a transaction that writes.** If another one changes what it has read, or adds something where it
-has looked, only one of the two can be committed. Many databases do less than that unless you ask for it, and then an execution may
-go on twice. In SQLite, a transaction that is going to write says so at the beginning, and there is no other one.
+**Nothing a write transaction has read may change before it commits.** If another transaction changes a key it has
+read, or adds a key in a range it has scanned, only one of the two may commit. Many databases guarantee less than that
+unless you configure them to, and then an execution may advance twice. In SQLite, a write transaction that announces
+itself at the beginning (`BEGIN IMMEDIATE`) is the only writer.
 
-A database in which many can write at a time has to lock what was read until the end, as `SERIALIZABLE` does in MySQL. In PostgreSQL
-and CockroachDB `SERIALIZABLE` is not enough: a transaction can be committed there after another one has changed what it has read, as
-if it had come before. An execution could then begin after you have closed the store. Let only one write at a time there. In
-PostgreSQL that is `LOCK TABLE journal IN EXCLUSIVE MODE` as the first statement of a transaction for writing.
+A database that allows several writers at a time has to lock what was read until the transaction ends, as
+`SERIALIZABLE` does in MySQL. In PostgreSQL and CockroachDB, `SERIALIZABLE` is not enough: a transaction can still
+commit after another one has changed what it read, as if it had come first. An execution could then start after you
+have closed the store. Allow only one writer at a time there. In PostgreSQL, run `LOCK TABLE journal IN EXCLUSIVE MODE`
+as the first statement of every write transaction.
 
-**Names are in the order of their bytes.** `Z` comes before `a`. A database that sorts for people needs another collation for
-this column, such as `utf8mb4_bin` in MySQL.
+**Keys are sorted by their bytes.** `Z` comes before `a`. If your database sorts text for human readers, give this
+column a binary collation, such as `utf8mb4_bin` in MySQL.
 
-**A transaction that got into the way of another one says so,** with `ShelfError::conflict()`. It is done again. Any other error,
-`ShelfError::other(error)`, means that the database is not there. It is in your log, and whoever has asked gets
-`StoreError::Unavailable`. The same happens after ten seconds without an answer, which `ShelfStore::timeout` changes.
+**A transaction that conflicts with another one reports it** with `ShelfError::conflict()`, and Ranvier runs it again.
+Any other error, `ShelfError::other(error)`, means that the database is unavailable. The error goes to your log, and
+the caller receives `StoreError::Unavailable`. The same happens after ten seconds without a response; change that time
+with `ShelfStore::timeout`.
 
-**A transaction can be large.** It reads and writes in turns, a text has all values that an execution goes on with, and an
-execution is deleted together with its children. Databases that take only small transactions, or want to know at the beginning
-what is in one, do not fit.
+**A transaction can be large.** It reads and writes in turns, a single value holds every value an execution needs to
+continue, and an execution is deleted together with its children. Databases that allow only small transactions, or
+need to know at the start what a transaction will touch, do not fit.
 
-Do not guess whether yours does all this. `check_shelf`, with the feature `testing`, finds out:
+Do not guess whether your database does all this. `check_shelf`, from the `testing` feature, finds out:
 
 ```rust title="examples/tea/src/tests.rs" items="it_can_keep_journals"
 #[tokio::test(flavor = "multi_thread")]
@@ -108,16 +113,18 @@ async fn it_can_keep_journals() {
 }
 ```
 
-It knows the usual mistakes, and says which one it is. Run it against the same database, with the same settings, as in production.
-[Testing](/guides/testing/) shows how to let your workflow die at every place on top of it.
+It checks for the common mistakes and tells you which one it found. Run it against the same database, with the same
+settings, as in production. [Testing workflows](/guides/testing/) shows how to crash your workflow at every point on
+top of it.
 
-## What is different
+## Differences from PgStore
 
 - Steps with `step_tx` need `PgStore`.
-- Several processes can share a shelf. One hears of what another one has written within five seconds, not at once.
-- Times come from the clock of each process, so these should agree to a second. Whether another runner is still there does not
-  depend on them.
-- What a runner had that died is taken over 30 seconds after somebody else has seen it for the first time. A program that has just
-  begun waits that long, too.
-- To find executions by their state or their workflow, it looks at each one, or at each that has not ended. With millions of
-  them that takes a while.
+- Several processes can share a shelf. A process learns of what another one has written within five seconds, not at
+  once.
+- Times come from the clock of each process, so the clocks should agree to within a second. Whether another runner is
+  still alive does not depend on them.
+- The executions of a runner that died are taken over 30 seconds after another process first sees its last sign of
+  life. A process that has just started waits that long, too.
+- To find executions by state or workflow, the store reads every execution, or every unfinished one. With millions of
+  executions that takes a while.

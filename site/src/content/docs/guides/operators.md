@@ -1,13 +1,13 @@
 ---
-title: Deciding over HTTP
-description: Give operators and their tools an API of their own for the executions
+title: Operations API
+description: Give operators and their tools a separate HTTP API for inspecting and acting on executions
 ---
 
-What people see of an execution that [has stopped](/guides/stopped/), and what they decide, is there over HTTP too.
-`ranvier-inspector` puts it on a port of its own, in the process of your service:
+Everything operators can see and decide about an execution that [has stopped](/guides/stopped/) is also available over
+HTTP. `ranvier-inspector` serves this API on a separate port, inside your service's process:
 
 ```rust title="examples/operate/src/service.rs" items="parts serve"
-/// What runs, if the service may start with this configuration.
+/// What runs, if this configuration allows the service to start.
 pub(crate) fn parts<S: Store>(
     client: &Client<S>,
     config: &Config,
@@ -20,8 +20,8 @@ pub(crate) fn parts<S: Store>(
     Ok((runner, inspector))
 }
 
-/// The operators have a port of their own, and see how the service ends. What they do is
-/// written down, and sealed also after that.
+/// The operators have a port of their own, and can watch the service shut down. What they do
+/// is recorded, and is still sealed after that.
 pub(crate) async fn serve<S: Store>(client: &Client<S>, config: &Config, audit: Log) -> Result {
     let telemetry = telemetry()?;
     telemetry.watch(client);
@@ -45,15 +45,16 @@ pub(crate) async fn serve<S: Store>(client: &Client<S>, config: &Config, audit: 
 }
 ```
 
-It belongs to operators: do not let the port be reached from outside. It is the `last` server of the
-[`Service`](/guides/running/), so that they still see how the runners finish what they are doing. If the way to it is
-not safe, give the server a certificate with `.tls(…)`: whoever hears a request has the token that comes with it.
+The port is for operators only: do not expose it outside your network. Register the server as the `last` one in the
+[`Service`](/guides/running/), so that operators can still watch the runners finish their work during shutdown. If the
+network path to it is not trusted, give the server a certificate with `.tls(…)`: anyone who can read a request also gets
+the token in it.
 
-## Who may use it
+## Authentication and permissions
 
-Nothing works without a credential, not on your own computer either. Any page in your browser can reach that port, and
-an API that writes "it did not happen" into a journal must not take that from a page. The credentials are a list that
-your application reads from wherever it keeps its secrets:
+Every request needs a credential, even on your own computer. Any web page open in your browser can send requests to
+that port, and an API that records "it did not happen" in a journal must not accept that from a web page. The credentials
+are a list that your application loads from wherever it keeps its secrets:
 
 ```json
 [
@@ -63,27 +64,29 @@ your application reads from wherever it keeps its secrets:
 ]
 ```
 
-- A token has at least 32 characters. Make it with `openssl rand -hex 32`. The server keeps only a hash of it.
-- Each person has their own. The journal says who has decided something, and two people have to agree to some things: a
-  token that several people have makes both worthless. While you replace a token, a person can have two.
-- `tenant` lets them see the executions of that tenant only. Without it, `all_tenants` has to say that this is meant.
-- Everybody in the list can look. With the role `operator` they can also change something.
-- An `agent` is an automated tool. With the role `operator` it can propose an action, and a person approves it.
+- A token has at least 32 characters. Generate one with `openssl rand -hex 32`. The server keeps only a hash of it.
+- Give each person their own token. The journal records who made each decision, and some decisions need two people to
+  agree. A token shared by several people defeats both. While you rotate a token, a person can have two.
+- With `tenant`, a credential sees only that tenant's executions. Without it, you must set `all_tenants` to show that
+  access to every tenant is intended.
+- Every credential in the list can read. With the role `operator`, it can also make changes.
+- An `agent` is an automated tool. With the role `operator`, it can propose an action, and a person approves it.
 
-The list is read when the service starts. If something is wrong with it, the service does not start.
+The list is loaded when the service starts. If anything in it is invalid, the service does not start.
 
-## Looking and deciding
+## Inspecting and acting on executions
 
-In a terminal there is [`ranvier ops`](/guides/terminal/) for all of this, and in a browser [Studio](/guides/studio/). What
-they do is here, for a client of your own.
+In a terminal, [`ranvier ops`](/guides/terminal/) does all of this, and in a browser, [Studio](/guides/studio/) does.
+This section shows the HTTP requests behind them, in case you build your own client.
 
 ```sh
 curl localhost:9090/v1/executions?state=held -H "authorization: Bearer $KIM"
 curl localhost:9090/v1/executions/refund-1 -H "authorization: Bearer $KIM"
 ```
 
-The second answer has the steps, what a person can do now (`offers`) and what follows from it, and the `revision`. An
-action names that revision, so that nobody decides about something else than what they have seen:
+The second response contains the steps, the actions an operator can take now (`offers`) along with what each one would
+lead to, and the `revision`. An action includes that revision, so that nobody acts on a state other than the one they
+have seen:
 
 ```sh
 curl localhost:9090/v1/executions/refund-1/actions -H "authorization: Bearer $KIM" \
@@ -95,53 +98,56 @@ curl localhost:9090/v1/executions/refund-1/actions -H "authorization: Bearer $KI
 { "outcome": "proposed", "revision": 4 }
 ```
 
-It could leave a payment behind that nobody knows of, so another person has to agree. Lee looks at the execution, sees
-the proposal with its value, and approves revision 4:
+This decision could leave behind a payment that nobody tracks, so a second person has to approve it. Lee inspects the
+execution, reviews the proposal and its value, and approves revision 4:
 
 ```sh
 curl localhost:9090/v1/executions/refund-1/actions -H "authorization: Bearer $LEE" \
     -H 'content-type: application/json' -d '{"revision": 4, "action": {"kind": "approve"}}'
 ```
 
-| `kind` | with | |
+| `kind` | Fields | Meaning |
 |---|---|---|
-| `happened` | `step`, `value` | The step, or its undo, has happened |
-| `did_not_happen`, `run_again` | `step` | It has not, or it is to be tried again |
-| `close` | | The execution ends as it is |
-| `restart` | `new_id` | Another one begins with the same input |
-| `approve`, `reject` | | About what was proposed |
+| `happened` | `step`, `value` | The step, or its undo, did happen |
+| `did_not_happen`, `run_again` | `step` | It did not happen, or it should be tried again |
+| `close` | none | End the execution as it is |
+| `restart` | `new_id` | Start a new execution with the same input |
+| `approve`, `reject` | none | Approve or reject the pending proposal |
 
-An answer that is no success is a `Problem`. A 409 of the `type` `/problems/stale` says that the execution has changed:
-look again. A 503 of the `type` `/problems/busy` says that the same request may work later.
+Every error response is a `Problem`. A 409 with the `type` `/problems/stale` means that the execution has changed since
+you read it: read it again. A 503 with the `type` `/problems/busy` means that the same request may succeed later.
 
-No answer has values from the journal, except the one of a proposal, and only operators see that. The reasons that steps
-give are there for everybody in the list: do not write anything into a `Failure` that they should not know.
+No response contains values from the journal, except the value of a pending proposal, and only operators see that one.
+The failure reasons that steps return are visible to every credential in the list: do not put anything into a `Failure`
+that they should not know.
 
-## Everything else
+## Other endpoints
 
-| | |
+| Endpoint | Description |
 |---|---|
-| `GET /` | The versions of the API, and who the server takes you for |
-| `GET /v1/executions` | `workflow`, `state`, `tenant`, `parent`, `unfinished`, `unchanged_for` (seconds) |
-| `GET /v1/executions/{id}`, `…/history`, `…/definition` | Where it stands, what has happened, its steps |
-| `POST /v1/executions/{id}/cancel`, `…/pause`, `…/resume` | |
-| `GET /v1/store`, `PUT /v1/store/mode` | What the store takes, [for all processes](/guides/changing/) |
+| `GET /` | The API versions, and who the server takes you for |
+| `GET /v1/executions` | List executions, filtered by `workflow`, `state`, `tenant`, `parent`, `unfinished`, `unchanged_for` (seconds) |
+| `GET /v1/executions/{id}`, `…/history`, `…/definition` | Where the execution stands, what has happened, and its steps |
+| `POST /v1/executions/{id}/cancel`, `…/pause`, `…/resume` | Ask the runner that has the execution to cancel, pause, or resume it |
+| `GET /v1/store`, `PUT /v1/store/mode` | Whether the store accepts new work, [for all processes](/guides/changing/#stopping-new-work) |
 | `GET /v1/schedules`, `POST …/{name}/hold`, `…/release`, `DELETE …/{name}` | [Schedules](/guides/schedules/) |
 | `GET /v1/runners`, `/v1/plans` | The runners that are alive, and their definitions |
-| `GET /v1/check` | The executions that this process cannot go on with |
-| `GET /v1/audit`, `/v1/audit/check` | [What people did](/guides/audit/), and whether that is as it was written. For operators |
-| `GET /metrics` | [The metrics](/guides/watching/#prometheus), if the application gives them, for whoever sees all tenants |
-| `GET /healthz` | Whether this server answers, for everybody |
+| `GET /v1/check` | The executions that this process cannot continue. For operators of all tenants |
+| `GET /v1/audit`, `/v1/audit/check` | [What operators did](/guides/audit/), and whether that record is unchanged. For operators |
+| `GET /metrics` | [Metrics](/guides/watching/#prometheus), if the application provides them. For credentials with access to all tenants |
+| `GET /healthz` | Whether this server responds. No credential needed |
 
-The [OpenAPI document](https://github.com/ranvier-rs/ranvier/blob/main/crates/ranvier-inspector/openapi/v1.json) has all
-of it, to make a client from. Within `/v1` something may be added, and nothing changes its meaning: let your client
-ignore what it does not know.
+The [OpenAPI document](https://github.com/ranvier-rs/ranvier/blob/main/crates/ranvier-inspector/openapi/v1.json) describes
+all of it, so you can generate a client from it. Within `/v1`, things may be added, but nothing changes its meaning: make
+your client ignore fields it does not know.
 
-What people change here can go into a [log that nobody can change](/guides/audit/), with those who have tried and may not.
+Changes made through this API can be recorded in a [tamper-evident audit log](/guides/audit/), including attempts by
+people who were not allowed to make them.
 
 ## Acting for people
 
-An application that your operators log in to, such as [Studio](/guides/studio/), has one credential, and says with each request whom it acts for:
+An application that your operators sign in to, such as [Studio](/guides/studio/), has a single credential and states in
+each request whom it acts for:
 
 ```json
 { "token": "…", "subject": "desk", "all_tenants": true,
@@ -153,10 +159,10 @@ curl localhost:9090/v1/executions -H "authorization: Bearer $DESK" \
     -H 'ranvier-for: kim' -H 'ranvier-for-tenant: acme' -H 'ranvier-for-roles: operator'
 ```
 
-The person is then the one who has decided, and the journal has the credential next to them, as `via`. Names are
-percent-encoded. `*` is all tenants, if `acts_for` says `all_tenants`. If the application forgets the tenant, that is an
-error.
+The person named in `ranvier-for` is then the one who made the decision, and the journal records the application's
+credential next to them, as `via`. Names in these headers are percent-encoded. `*` means all tenants, which is allowed
+only if `acts_for` includes `all_tenants`. A request without the tenant is an error.
 
-[As always](/guides/people/#approving), whoever comes this way can propose and not approve. `"approvals": true` turns that
-on, and then only the login of that application makes sure that two people have agreed. `startup::check` says so, and
-somebody has to [accept](/guides/production/) it.
+[As always](/guides/people/#approving), someone who acts through such a credential can propose but not approve.
+`"approvals": true` allows approving too, and then only that application's login ensures that two different people
+agreed. `startup::check` reports this, and someone has to [accept](/guides/production/) it.

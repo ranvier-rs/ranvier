@@ -1,0 +1,68 @@
+---
+/** Steps on a line, one letter for each: `d` done, `u` undone, `x` refused, `w` waits for a person, `n` not begun. */
+interface Props {
+	steps: string;
+}
+const steps = [...Astro.props.steps];
+const x = (index: number) => 12 + index * 52;
+---
+
+<svg viewBox={`0 0 ${x(steps.length - 1) + 12} 24`} height="24" aria-hidden="true">
+	{steps.slice(1).map((step, index) => (
+		<line x1={x(index) + 9} x2={x(index + 1) - 9} y1="12" y2="12" class:list={["trace", step]} />
+	))}
+	{steps.map((step, index) => (
+		<g class={step} transform={`translate(${x(index)} 12)`}>
+			<circle r="8" />
+			{step === "d" && <path d="M-3.5 0.5L-1 3L3.5 -2.5" />}
+			{step === "u" && <path d="M3.5 0H-3.5M-0.5 -3L-3.5 0L-0.5 3" />}
+			{step === "x" && <path d="M-2.8 -2.8L2.8 2.8M2.8 -2.8L-2.8 2.8" />}
+			{step === "w" && <path d="M-1.8 -3.5V3.5M1.8 -3.5V3.5" />}
+		</g>
+	))}
+</svg>
+
+<style>
+	svg {
+		display: block;
+		fill: none;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	circle,
+	line {
+		stroke: var(--sl-color-gray-4);
+	}
+	.d circle {
+		fill: var(--trace);
+		stroke: var(--trace);
+	}
+	line:is(.d, .u, .x, .w) {
+		stroke: var(--trace);
+	}
+	.d path {
+		stroke: var(--sl-color-black);
+	}
+	.u circle {
+		stroke: var(--trace);
+		stroke-dasharray: 3 4;
+	}
+	.u path {
+		stroke: var(--trace);
+	}
+	.x path {
+		stroke: var(--sl-color-gray-2);
+	}
+	.w circle {
+		fill: var(--waits);
+		stroke: var(--waits);
+	}
+	.w path {
+		stroke: var(--sl-color-black);
+	}
+	.n circle,
+	line.n {
+		stroke-dasharray: 2 5;
+	}
+</style>

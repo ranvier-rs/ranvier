@@ -67,7 +67,7 @@ async fn talk(mut socket: Socket, by: String, room: &broadcast::Sender<Said>) {
         tokio::select! {
             message = socket.receive() => {
                 let Some(message) = message else {
-                    // The client has gone, or the server stops.
+                    // The client has disconnected, or the server is stopping.
                     return;
                 };
                 let Message::Text(json) = message else {
@@ -82,7 +82,7 @@ async fn talk(mut socket: Socket, by: String, room: &broadcast::Sender<Said>) {
             said = heard.recv() => {
                 let said = match said {
                     Ok(said) => said,
-                    // It takes less than is said, and nobody waits for it.
+                    // The client reads too slowly, and nobody waits for it.
                     Err(RecvError::Lagged(_)) => return socket.close(4001, "too slow"),
                     Err(RecvError::Closed) => return,
                 };

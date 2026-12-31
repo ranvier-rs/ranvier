@@ -1,19 +1,20 @@
 ---
 title: WebSockets
-description: A connection on which both sides say something whenever they want to, who may open one, and how it ends
+description: A connection on which both sides can send messages at any time, who can open one, and how it closes
 ---
 
-On a WebSocket both sides send messages whenever they want to. That is right for a room where people talk, a document that
-several change, or a game. It is not the first thing to reach for:
+On a WebSocket, both sides can send messages at any time. That suits a chat room, a document that several people edit,
+or a game. It should not be your first choice:
 
-| You want | Take |
+| You want | Use |
 |---|---|
-| The browser to see what happens on the server | [`Sse`](/guides/http/#events-as-they-happen). A browser connects anew by itself, and the type of the events is in the contract. |
-| The result of a workflow, or its items one by one | An `Sse` too, see [Streams](/guides/streams/). |
-| To send something, and to know what became of it | A request. It has a status, and can be [sent twice](/guides/twice/). |
-| Both sides to speak at any time | A WebSocket |
+| The browser to see what happens on the server | [`Sse`](/guides/http/#server-sent-events). A browser reconnects by itself, and the type of the events is in the contract. |
+| The result of a workflow, or its items one by one | `Sse` as well; see [Streaming results](/guides/streams/). |
+| To send something and know whether it worked | A request. It has a status code, and can safely be [sent twice](/guides/twice/). |
+| Both sides to send at any time | A WebSocket |
 
-It is in the feature `websocket` of `ranvier-http`. The example is a room where everybody hears what the others say:
+WebSockets need the `websocket` feature of `ranvier-http`. The example is a chat room where everyone sees what the
+others write:
 
 ```sh
 cargo run -p example-room
@@ -21,7 +22,7 @@ cargo run -p example-room
 
 Open `http://localhost:3000/enter/ann` in one browser, and `/enter/bob` in another.
 
-## Opening one
+## Accepting a connection
 
 ```rust title="examples/room/src/main.rs" items="room"
 async fn room(Guest(name): Guest, State(room): State<Room>, asked: WebSocket) -> Switched {
@@ -29,14 +30,15 @@ async fn room(Guest(name): Guest, State(room): State<Room>, asked: WebSocket) ->
 }
 ```
 
-A handler for `GET` takes a `WebSocket`, and `run` makes the answer. The other arguments and the policies of the route are the same
-as everywhere, so they say who may open one. Whoever may not gets an answer like any other, here a 401. A browser does not show
-it to the page: that only learns that there is no connection.
+A `GET` handler takes a `WebSocket` argument, and `run` builds the response. The other extractors and the policies of
+the route work as they do everywhere else, so they decide who can open a connection. A client that is not allowed gets
+an ordinary HTTP response, here a 401. A browser does not pass that response to the page: the page only learns that
+the connection failed.
 
-They are asked once. A connection goes on although the session has ended or a right was taken away: if that matters, look
-again from time to time, or before what counts.
+These checks run once, when the connection opens. The connection stays open even if the session ends or a permission
+is revoked. If that matters, check again from time to time, or before anything important.
 
-## Talking
+## Sending and receiving
 
 ```rust title="examples/room/src/main.rs" items="talk"
 async fn talk(mut socket: Socket, by: String, room: &broadcast::Sender<Said>) {
@@ -45,7 +47,7 @@ async fn talk(mut socket: Socket, by: String, room: &broadcast::Sender<Said>) {
         tokio::select! {
             message = socket.receive() => {
                 let Some(message) = message else {
-                    // The client has gone, or the server stops.
+                    // The client has disconnected, or the server is stopping.
                     return;
                 };
                 let Message::Text(json) = message else {
@@ -60,7 +62,7 @@ async fn talk(mut socket: Socket, by: String, room: &broadcast::Sender<Said>) {
             said = heard.recv() => {
                 let said = match said {
                     Ok(said) => said,
-                    // It takes less than is said, and nobody waits for it.
+                    // The client reads too slowly, and nobody waits for it.
                     Err(RecvError::Lagged(_)) => return socket.close(4001, "too slow"),
                     Err(RecvError::Closed) => return,
                 };
@@ -74,55 +76,62 @@ async fn talk(mut socket: Socket, by: String, room: &broadcast::Sender<Said>) {
 }
 ```
 
-`receive` gives the next message, and `send` waits until the client has taken those before it. Both can be in a `select!`:
-nothing is lost if one of them is dropped where it waits.
+`receive` returns the next message, and `send` waits until the client has received the earlier messages. Both can be
+used in a `select!`: nothing is lost if one of them is dropped while it waits.
 
-- **Always come back to `receive`,** also if the client has nothing to say. It answers when the client asks whether somebody is there,
-  and asks the client in turn. One that says nothing for a minute, not even that, is gone.
-- **`None` is the end.** Unlike a handler, what talks is not dropped when the client goes away: what comes after the loop is done.
-- **Somebody will be too slow.** Never let the others wait for them. Here the channel of `tokio` keeps 100 messages, and whoever
-  misses one is sent away, and starts anew.
-- What a message means is yours. It is in no contract and in no document for clients, so write it down, and check what arrives as you
-  would check a body. `BodyLimit` says how large one can be, 2 MiB if there is none.
+- **Always go back to `receive`,** even if the client has nothing to send. `receive` answers the client's pings and sends
+  pings of its own. A client that sends nothing for a minute, not even a reply to a ping, is considered gone.
+- **`None` means the end.** Unlike a handler, the function that runs the socket is not dropped when the client
+  disconnects, so the code after the loop still runs.
+- **Some client will be too slow.** Never make the others wait for it. Here the `tokio` channel keeps 100 messages, and a
+  client that misses one is disconnected and has to start again.
+- The meaning of a message is up to you. Messages are not in the contract or in the OpenAPI document, so document them
+  yourself, and check what arrives as you would check a request body. `BodyLimit` sets the largest message size,
+  2 MiB if there is none.
 
-## Pages of other sites
+## Pages on other sites
 
-A browser lets every page open a WebSocket to every host, and sends the cookies of that host along. Nothing asks first, as it does
-for a `fetch`. So a page of another site gets a 403 here, without you doing anything for it. If your page has another host than
-your API, name it with the same policy as for other requests,
+A browser lets any page open a WebSocket to any host, and sends that host's cookies along. Unlike for a `fetch`, there
+is no CORS preflight request first. So here a page on another site gets a 403, without you doing anything. If your page
+is on a different host than your API, allow it with the same policy as for other requests,
 `.policy(OwnSite::only().and("https://app.example.com"))`.
 
-`AnySite` lets every page in. It is for what everybody may see, or for clients that say with their first message who they are.
-The policy that is closest to the route counts, so it can be inside of `recommended()`.
+`AnySite` lets any page connect. It is for public data, or for clients that identify themselves in their first message.
+The policy closest to the route wins, so `AnySite` can be used in a group nested inside `recommended()`.
 
-## How it ends
+## Closing a connection
 
-| Who | What the client sees |
+| What happens | Close code the client sees |
 |---|---|
-| What talks returns, or drops the socket | 1000 |
-| It calls `close` | Your code, from 4000 to 4999, and a few words |
-| The server stops | 1001 |
+| The function returns, or drops the socket | 1000 |
+| It calls `close` | The code you give (your own codes are 4000 to 4999) and a short reason |
+| The server shuts down | 1001 |
 | A message is too large | 1009 |
 | Something panics | 1011 |
-| The connection breaks | 1006, which nobody has sent |
+| The connection breaks | 1006, which neither side sent |
 
-When the server stops, `receive` gives `None`, and what you send then still arrives. The server waits for what talks as long as
-for a request, see [Running a server](/guides/running/#what-has-no-end), and then cuts it off. Something that never comes back to
-`receive` holds up every deployment for that long.
+When the server shuts down, `receive` returns `None`, and messages you send after that still arrive. The server waits for
+the socket function as long as it waits for a request (see
+[Running and shutting down a server](/guides/running/#streams-and-long-requests)), and then cuts the connection. A function that
+never goes back to `receive` delays every deployment by that long.
 
-Every deployment ends all of them, so clients have to connect anew. A browser does not do that by itself: the script of the example
-does, and waits a little longer each time, so that not everybody comes at the same moment. What was said in between is lost to them.
-If it must not be, let the client say with its first message what it has last seen.
+Every deployment closes all connections, so clients have to reconnect. A browser does not do that by itself: the
+example's script does, and waits a little longer after each attempt, so that not every client reconnects at the same
+moment. Messages sent in between are lost to them. If that is not acceptable, let the client send the last message it
+saw as its first message.
 
 ## Several processes
 
-A room like this is in the memory of one process. With several, those in one do not hear those in the other. What happens has to go
-through something that all of them see: a table, `LISTEN` and `NOTIFY` of PostgreSQL, or a broker.
+A room like this lives in the memory of one process. With several processes, clients connected to one process do not
+see messages sent through another. Messages have to go through something that all processes share: a database table,
+PostgreSQL's `LISTEN` and `NOTIFY`, or a message broker.
 
-A proxy in front has to let WebSockets through. nginx needs `proxy_http_version 1.1` and the headers `Upgrade` and `Connection`, and
-cuts what is silent for 60 seconds. Here somebody says something every 30. Over HTTP/2 there are none: browsers open a connection of
-its own with HTTP/1.1 by themselves.
+A proxy in front of the server has to let WebSockets through. nginx needs `proxy_http_version 1.1` and the `Upgrade`
+and `Connection` headers, and closes connections that are silent for 60 seconds. Here the server sends a ping every 30
+seconds of silence, so that does not happen. The server does not accept WebSockets over HTTP/2: browsers open a separate
+HTTP/1.1 connection for them by themselves.
 
-## Testing it
+## Testing WebSockets
 
-Start a server at the port 0, and talk to it with a client such as `tokio-tungstenite`. The tests of the example do that.
+Start a server on port 0 so that the system picks a free port, and connect to it with a client such as
+`tokio-tungstenite`. The example's tests do that.

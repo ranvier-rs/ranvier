@@ -36,8 +36,8 @@ const SESSION: &str = "__Host-session";
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// Somebody the application knows. Whoever takes one as an argument is not called for
-/// anybody else.
+/// A user the application knows. A handler that takes one as an argument is only called
+/// for such a user.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 struct User {
     name: String,
@@ -89,7 +89,7 @@ impl FromRequest<App> for User {
         contract.needs([SecurityScheme::cookie(SESSION), SecurityScheme::bearer()]);
     }
 
-    /// All parts of a request see the same user.
+    /// Everything that handles the request sees the same user.
     fn keep(&self) -> Option<Self> {
         Some(self.clone())
     }
@@ -111,7 +111,7 @@ fn nobody() -> Problem {
     Problem::new(401, "sign in, or send a key")
 }
 
-/// A user who may answer.
+/// A user who may approve.
 struct Manager(User);
 
 impl FromRequest<App> for Manager {
@@ -129,7 +129,7 @@ impl FromRequest<App> for Manager {
     }
 }
 
-/// Who it is for a workflow, and so for its journal.
+/// Tells the workflow, and so its journal, who the caller is.
 impl From<User> for Caller {
     fn from(user: User) -> Self {
         let mut caller = Self::new(user.name);
@@ -145,7 +145,7 @@ struct SignIn {
     key: String,
 }
 
-/// Changes the key for a cookie, which scripts of the page cannot read.
+/// Exchanges the key for a cookie, which scripts on the page cannot read.
 async fn sign_in(
     State(app): State<App>,
     Json(SignIn { key }): Json<SignIn>,
@@ -175,7 +175,7 @@ struct DaysOff {
     days: u8,
 }
 
-/// Nobody answers for themselves, whatever they are.
+/// Only a manager may approve. `decide` also refuses managers who approve their own request.
 const GRANTED: Signal<bool> =
     Signal::new("granted").allow(|caller, _| caller.roles.iter().any(|role| role == "manager"));
 
@@ -287,7 +287,7 @@ fn routes() -> Routes<App> {
         .require::<User>()
         .policy(RateLimit::by(|user: &User| user.name.clone(), 300, MINUTE));
     let manager = Routes::new().put(decide_one, decide).require::<Manager>();
-    // Nobody can try many keys.
+    // Limits how many keys anyone can try.
     let sign_in = Routes::new()
         .post("/session", sign_in)
         .policy(RateLimit::by_address(10, MINUTE));

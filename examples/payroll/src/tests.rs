@@ -68,7 +68,7 @@ async fn what_the_month_refuses_is_done_again() {
     let end = kim.wait(&workflow, "lee-1").await.unwrap();
     assert!(matches!(end, Outcome::Ended(End::Failed { .. })), "{end:?}");
     payroll.month().is_closed = false;
-    // Asked for twice, it is one change.
+    // Requesting it twice makes one change.
     for _ in 0..2 {
         kim.restart(&workflow, "lee-1", "lee-2").await.unwrap();
     }
@@ -79,7 +79,7 @@ async fn what_the_month_refuses_is_done_again() {
     running.ends().await;
 }
 
-/// A new key every year, and none that is older than what is kept.
+/// A new key every year, and no key that is older than the data that is kept.
 #[tokio::test]
 async fn a_new_key_and_one_that_is_forgotten() {
     let workflow = change_salary();
@@ -104,7 +104,7 @@ async fn a_new_key_and_one_that_is_forgotten() {
     assert_eq!(last.explain("lee-2").await.unwrap().unread, None);
 }
 
-/// Done once, when every process has the keys.
+/// Run this once, when every process has the keys.
 #[tokio::test]
 async fn nobody_starts_without_a_key_any_more() {
     let kept = MemoryStore::new();
@@ -113,7 +113,7 @@ async fn nobody_starts_without_a_key_any_more() {
     let forgot = Client::new(kept).by(hr("kim", "red"));
     let started = forgot.start(&change_salary(), "lee-1", &raise()).await;
     assert_eq!(started, Err(StartError::CodecRequired));
-    // There is no way back.
+    // This cannot be undone.
     assert_eq!(
         operator.set_mode(Mode::Open, "why").await,
         Ok::<(), ActError>(())

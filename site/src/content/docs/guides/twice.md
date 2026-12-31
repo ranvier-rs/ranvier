@@ -1,15 +1,16 @@
 ---
-title: Requests that come twice
-description: A client that got no answer asks again, and the thing is done once
+title: Handling duplicate requests
+description: A client that got no response retries, and the request is still carried out only once
 ---
 
-A client that does not get an answer cannot know whether the thing was done. If it asks again, there may be two orders, and
-if it does not, there may be none. So it needs a way to ask for the same thing again.
+A client that gets no response cannot know whether its request was carried out. If it retries, there may be two orders;
+if it does not, there may be none. So it needs a way to send the same request again safely. A request that is safe to
+send more than once is called idempotent.
 
-If the thing is a [workflow](/start/), there is one already: a start with the same id and the same input is done once. Take
-that whenever something must not happen twice, or has more than one step.
+If the request starts a [workflow](/start/), this is built in: starting with the same ID and the same input runs the
+workflow only once. Use a workflow whenever something must not happen twice, or has more than one step.
 
-For everything else, such as a comment that is one row in a table, there is a policy:
+For everything else, such as a comment that is one row in a table, use the `Idempotency` policy:
 
 ```rust title="examples/once/src/main.rs" items="routes"
 fn routes(pool: &PgPool) -> Routes<PgPool> {
@@ -26,32 +27,34 @@ curl localhost:3000/comments -H 'x-user: ann' -H 'idempotency-key: 7f1c' \
     -H 'content-type: application/json' -d '{"text": "Good."}' -i
 ```
 
-The client makes up a key for each thing it wants, such as a UUID, and sends the same one if it asks again:
+The client generates a key for each operation, such as a UUID, sends it in the `idempotency-key` header, and sends the
+same key again when it retries:
 
-| A request with a key that | Answer |
+| A request whose key | Response |
 |---|---|
-| is new | It is done. |
-| has an answer | The same answer, with the header `idempotency-replayed`. A cookie is not given again. |
-| is under way | 409. Ask again a little later. |
-| was for something else | 422 |
+| is new | The handler runs. |
+| already has a response | The same response, with the header `idempotency-replayed`. Cookies are not set again. |
+| is still in progress | 409. Retry a little later. |
+| was used for a different request | 422 |
 
-A request with a key is done to its end, also if the client goes away, and the server waits for it when it stops. A key
-belongs to whoever `by` says: two people can have the same one. `required()` refuses requests without a key.
+A request with a key runs to completion even if the client disconnects, and the server waits for it when it shuts down.
+A key belongs to the owner that `by` returns, so two users can use the same key without conflict. `required()` refuses
+requests without a key.
 
-An answer of 400 or more is not kept, since nothing should have been done then. So a handler that has done something must
-not answer with an error.
+A response with a status of 400 or higher is not stored, because the request should not have changed anything in that
+case. So a handler that has already changed something must not respond with an error.
 
-## What it cannot do
+## Limitations
 
-The handler writes into your database, and then its answer is written somewhere else. If the process dies between the two, the
-answer is missing, and a request that comes a little more than a minute later is done again. So is one that comes after the
-first has taken longer than `longest` allows, whatever that one had done by then. A unique column in your own table closes
-these gaps, and so does a workflow.
+The handler writes to your database, and then its response is stored somewhere else. If the process dies between the two,
+no response is stored, and a retry that comes a little more than a minute later (the default of `longest`) runs the
+handler again. The same happens to a retry after the first request has taken longer than `longest` allows, whatever the
+first request had done by then. A unique column in your own table closes these gaps, and so does a workflow.
 
-## Where the answers are
+## Storing responses
 
-`IdempotencyMemory` is for a single process. If there are more, they need a place that all of them see. Implement
-`IdempotencyStore` for it; the example does so with a table in PostgreSQL:
+`IdempotencyMemory` is for a single process. With more than one process, they all need a shared store. Implement
+`IdempotencyStore` for it; the example uses a table in PostgreSQL:
 
 ```rust title="examples/once/src/answers.rs" items="TABLE Answers IdempotencyStore:Answers clean_up"
 pub(crate) const TABLE: &str = "CREATE TABLE IF NOT EXISTS answers (
@@ -66,8 +69,8 @@ pub(crate) struct Answers(pub(crate) PgPool);
 
 impl IdempotencyStore for Answers {
     async fn begin(&self, claim: &Claim, longest: Duration) -> Result<Claimed, CheckError> {
-        // One statement: of two that come at the same time, one waits for the other, and
-        // then sees that the place is taken.
+        // A single statement: if two requests arrive at the same time, one waits for the
+        // other and then sees that the key is taken.
         let taken = sqlx::query(
             "INSERT INTO answers (place, fingerprint, owner, until)
              VALUES ($1, $2, $3, now() + $4 * interval '1 second')
@@ -83,7 +86,7 @@ impl IdempotencyStore for Answers {
         }
         let entry = sqlx::query_as("SELECT fingerprint, answer FROM answers WHERE place = $1");
         let entry = entry.bind(&claim.place).fetch_optional(&self.0).await?;
-        // If it is free again by now, the client asks once more.
+        // If the key is free again by now, the client has to retry.
         let (fingerprint, answer) = entry.unwrap_or((claim.fingerprint.clone(), None));
         Ok(Claimed::Taken {
             fingerprint,
@@ -114,11 +117,11 @@ impl IdempotencyStore for Answers {
     }
 }
 
-/// Throws away what is over, as it is done once an hour.
+/// Deletes expired entries. Call it once an hour.
 pub(crate) async fn clean_up(pool: &PgPool) -> sqlx::Result<u64> {
     let over = sqlx::query("DELETE FROM answers WHERE until <= now()");
     Ok(over.execute(pool).await?.rows_affected())
 }
 ```
 
-What is in the answers is in that table for a day, or as long as `keep` says.
+Stored responses stay in that table for a day, or for as long as `keep` specifies.

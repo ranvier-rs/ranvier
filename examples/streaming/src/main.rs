@@ -36,8 +36,8 @@ struct Report {
     at_most: u32,
 }
 
-/// How often it is written down how far the reader is. Every time is one write
-/// to the journal, and what is read after the last one costs nothing.
+/// How often the position of the reader is saved. Each time is one write to the
+/// journal, and what is read after the last one costs nothing.
 const PART: u32 = 5;
 
 async fn pay(cx: Cx<App>, report: Report) -> Result<Report, Failure> {
@@ -59,15 +59,15 @@ async fn pay_back(cx: Cx<App>, report: Report, _: Report) -> Result<(), Failure>
     Ok(())
 }
 
-/// A stream does nothing but hand out its items: what costs something belongs
-/// to a step before it, which can be undone.
+/// A stream only sends its items. Anything that has to be paid for belongs in a
+/// step before it, which can be undone.
 ///
-/// It gives the number of the lines.
+/// It returns the number of lines.
 async fn write(_: Cx<App>, report: Report, items: Items<String, u32>) -> Result<u32, Failure> {
     let lines = report.at_most.min(12);
     for line in 1..=lines {
         tokio::time::sleep(Duration::from_millis(50)).await;
-        // An error says that nobody reads any more.
+        // An error means that nobody is reading any more.
         items.send(format!("{}, line {line}", report.name)).await?;
         if line % PART == 0 {
             items.mark(line).await?;
@@ -76,8 +76,8 @@ async fn write(_: Cx<App>, report: Report, items: Items<String, u32>) -> Result<
     Ok(lines)
 }
 
-/// The report has its end. Nobody has to wait for this, and if the process dies
-/// now, another one goes on with it.
+/// The report is complete. Nobody has to wait for this step, and if the process
+/// dies now, another one continues with it.
 async fn settle(cx: Cx<App>, lines: u32) -> Result<u32, Failure> {
     let report = cx.input::<Report>();
     let report = report.map_err(|error| Failure::refused(error.to_string()))?;
@@ -85,7 +85,7 @@ async fn settle(cx: Cx<App>, lines: u32) -> Result<u32, Failure> {
     Ok(lines)
 }
 
-/// Gives how many credits it cost.
+/// Returns how many credits it cost, one for each line.
 fn report() -> StreamWorkflow<App, Report, String, u32> {
     Flow::new("report")
         .step("pay", pay)
@@ -96,7 +96,7 @@ fn report() -> StreamWorkflow<App, Report, String, u32> {
         .build()
 }
 
-/// Reads so many lines, and gives them and how the report ended.
+/// Reads up to this many lines, and returns them and how the report ended.
 async fn read(
     client: &Client<MemoryStore>,
     app: App,
@@ -120,7 +120,7 @@ async fn read(
         writeln!(out, "{line}")?;
     }
     if lines < 12 {
-        // To drop `running` does the same, but then nobody sees the end.
+        // Dropping `running` has the same effect, but then nobody sees the outcome.
         client.cancel("r-1").await?;
     }
     let outcome = running.outcome().await?;
