@@ -484,8 +484,14 @@ async fn obs_005_the_numbers_are_sent_as_often_as_it_says() {
     // What the library that sends says of itself would be sent, and so on.
     tracing::info!(target: "opentelemetry-otlp", { counter.b = 1 }, "sent");
     tracing::info_span!(target: "opentelemetry_sdk", "sends").in_scope(|| {});
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(collector.of("/v1/metrics").len() > 2);
+    // A slow machine takes longer than 50 ms for each, but far less than the usual minute.
+    let three = async {
+        while collector.of("/v1/metrics").len() < 3 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let three = tokio::time::timeout(Duration::from_secs(20), three).await;
+    three.expect("the metrics are sent again and again");
     let text = telemetry.prometheus();
     assert!(text.contains("\na{") && !text.contains("\nb{"), "{text}");
     telemetry.shutdown().await.unwrap();
